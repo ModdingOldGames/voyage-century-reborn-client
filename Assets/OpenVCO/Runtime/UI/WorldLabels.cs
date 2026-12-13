@@ -1,0 +1,570 @@
+using System.Collections.Generic;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Core;
+using OpenVCO.Game;
+using OpenVCO.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// World-space overlays under the windows: name plates, speech bubbles and the rising combat text.
+    /// Name plates as the second audit (section 27) saw them: GAME FUNCTIONS "permanently display the player names" (off
+    /// by default) gives every player (own and others) the blue ribbon banner (part003 scroll) with the white name and the
+    /// yellow rank/title (interface_main.ini [TopPos]); player ships get plain white text on a dark band ("X's ship").
+    /// NPCs and monsters show a plain white name with a red HP bar only while hovered; a hovered or selected NPC ship shows
+    /// a dark box with its name, a red hull bar and a white sail bar.
+    /// Speech bubbles: the white rounded part003 box with its tail, black 12 px text wrapped at ~100 px, shown for
+    /// [time] chat_delay (5 s). Combat text: "Miss" in large grey serif, damage numbers in the server's colour, rising
+    /// and fading.
+    /// </summary>
+    public sealed class WorldLabels : MonoBehaviour
+    {
+        static WorldLabels _instance;
+        Canvas _canvas;
+        RectTransform _root;
+        sealed class Plate
+        {
+            public RectTransform Root;
+            public Image Back, Back2, BarBack, Bar1, Bar1Back, Bar2, StallBack, NameBack, Marker;
+            public Text Name, Stall;
+        }
+        readonly List<Plate> _plates = new List<Plate>();
+        sealed class Floater
+        {
+            public Text Text; public VcoBitmapText Bitmap; public Vector3 Pos; public float Born; public Color Color; public bool Fixed; public Vector3 Screen;
+            public bool Gain; public float Width, Lift;
+        }
+        readonly List<Floater> _floaters = new List<Floater>();
+        readonly Stack<Text> _pool = new Stack<Text>();
+        readonly Stack<VcoBitmapText> _bitmapPool = new Stack<VcoBitmapText>();
+
+        // The original's floating text (wn_3dwnd FUN_10179740 / FUN_10179d20, one routine for damage, heal and EXP): fonts.ini
+        // [INTERFACE] bitmap glyphs tinted by the colour at full alpha, the screen point frozen where it appeared, the text's left
+        // edge on it. A countdown of 50 engine ms runs down by Core.exe's whole-ms frame time and resets (remainder dropped), so
+        // a step lands every floor(50/dt)+1 frames: 66.7 ms at 60 and at 30 fps. Each step: 5 px higher (768-line reference) and
+        // 15/255 more transparent; alpha 255..15 is drawn for 16 steps, the 17th removes it: 1.13 s, 80 px, no hold or easing.
+        const float FloatStep = 1f / 15f, FloatRiseStep = 5f, FloatAlphaStep = 15f / 255f;
+        const int FloatSteps = 17;
+        const float FloatSeconds = FloatStep * FloatSteps;
+        // OpenVCO addition (not in 0.70): the original pushes every text at its object's projected point with no look at the
+        // texts already up (wn_3dwnd FUN_1016aa20 -> vector push FUN_10179a40), so fast hits, the EXP of a kill and the hits
+        // taken on the own head land on one another. A new text that would cover one still up is lifted above it by one
+        // line; gains (EXP, heals, SP: "+...") start one line above the hit numbers of the same head. Each keeps the original
+        // look, timing and rise from its own (lifted) spawn point; texts rise together, so the gap (a 24 px glyph cell plus
+        // one rise step of phase) holds. A text is lifted at most FloatStack lines: past that the oldest text in its way gives
+        // way (removed early), so a fast fight never stacks numbers far from their target.
+        const float FloatLine = 30f, FloatClear = 30f, FloatPad = 4f;
+        const int FloatStack = 4;
+        sealed class Bubble { public int Speaker; public string Name; public RectTransform Box; public Text Text; public float Until; }
+        readonly List<Bubble> _bubbles = new List<Bubble>();
+        static Font _serif;
+        static float _chatDelay = -1;
+
+        static Font Serif => _serif != null ? _serif : (_serif = Font.CreateDynamicFontFromOSFont(new[] { "Times New Roman", "Georgia", "Serif" }, 22));
+
+        public static WorldLabels Ensure()
+        {
+            if (_instance != null) return _instance;
+            var go = new GameObject("[OpenVCO WorldLabels]", typeof(RectTransform));
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<WorldLabels>();
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 50;
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(VcoUiBuilder.ReferenceWidth, VcoUiBuilder.ReferenceHeight);
+            scaler.matchWidthOrHeight = 1f;
+            _instance._canvas = canvas;
+            _instance._root = (RectTransform)go.transform;
+            CombatFx.FloatingText += _instance.AddFloater;
+            return _instance;
+        }
+
+        void OnDestroy() => CombatFx.FloatingText -= AddFloater;
+
+        Text Make(int size)
+        {
+            Text t = _pool.Count > 0 ? _pool.Pop() : null;
+            if (t == null)
+            {
+                var rt = UiKit.Node(_root, "label", 0, 0, 240, 20);
+                rt.anchorMin = rt.anchorMax = Vector2.zero;
+                rt.pivot = new Vector2(0.5f, 0f);
+                t = UiKit.Text(rt.gameObject, "", size, Color.white, TextAnchor.LowerCenter);
+                var outline = rt.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0, 0, 0, 0.8f);
+                outline.effectDistance = new Vector2(1, -1);
+            }
+            t.font = UiStyle.Font;
+            t.fontSize = size;
+            t.fontStyle = FontStyle.Normal;
+            t.gameObject.SetActive(true);
+            return t;
+        }
+
+        void AddFloater(string text, Color color, Vector3 pos)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            VcoBitmapText b = _bitmapPool.Count > 0 ? _bitmapPool.Pop() : VcoBitmapText.Create(_root, "floater", 0, 0);
+            if (b != null)
+            {
+                var rt = (RectTransform)b.transform;
+                rt.anchorMin = rt.anchorMax = Vector2.zero;
+                rt.pivot = new Vector2(0f, 1f);
+                b.gameObject.SetActive(true);
+                b.Color = color;
+                b.Text = text;
+                _floaters.Add(new Floater { Bitmap = b, Pos = pos, Born = Time.time, Color = color, Gain = IsGain(text), Width = b.Width });
+                return;
+            }
+            // no INTERFACE font in the install: a bold serif of about its height
+            var t = Make(20);
+            t.font = Serif;
+            t.fontStyle = FontStyle.Bold;
+            t.text = text;
+            t.color = color;
+            _floaters.Add(new Floater { Text = t, Pos = pos, Born = Time.time, Color = color, Gain = IsGain(text), Width = t.preferredWidth });
+        }
+
+        /// <summary>EXP, heal and SP texts ("+N", "+N EXP", "+N Sea Battle EXP") ride their own lane over the hit numbers.</summary>
+        static bool IsGain(string text) => text.StartsWith("+") || text.IndexOf("EXP", System.StringComparison.Ordinal) >= 0;
+
+        int FloaterStep(Floater f) => Mathf.Min(FloatSteps - 1, Mathf.FloorToInt((Time.time - f.Born) / FloatStep));
+
+        /// <summary>Canvas x of the text's left edge and y of its base line now (the bitmap's left edge is on the point; the
+        /// fallback Text is centred on it).</summary>
+        Vector2 FloaterAt(Floater f, float scale, int step)
+        {
+            float x = f.Screen.x * scale - (f.Bitmap == null ? f.Width * 0.5f : 0f);
+            return new Vector2(x, f.Screen.y * scale + f.Lift + step * FloatRiseStep);
+        }
+
+        /// <summary>Freezes a new text's screen point and lifts it clear of the texts still up (OpenVCO, see FloatLine).</summary>
+        void PlaceFloater(Floater f, Camera cam, float scale)
+        {
+            f.Screen = cam.WorldToScreenPoint(f.Pos);
+            f.Fixed = true;
+            f.Lift = f.Gain ? FloatLine : 0f;
+            if (f.Screen.z <= 0f) return;
+            var passed = new List<Floater>();
+            for (int guard = 0; guard < 4 * FloatStack + 4; guard++)
+            {
+                var at = FloaterAt(f, scale, 0);
+                Floater hit = null;
+                float top = float.MinValue;
+                foreach (var o in _floaters)
+                {
+                    if (o == f || !o.Fixed || o.Screen.z <= 0f) continue;
+                    var p = FloaterAt(o, scale, FloaterStep(o));
+                    if (p.x >= at.x + f.Width + FloatPad || at.x >= p.x + o.Width + FloatPad) continue;
+                    if (Mathf.Abs(p.y - at.y) < FloatClear && p.y > top) { top = p.y; hit = o; }
+                }
+                if (hit == null) return;
+                passed.Add(hit);
+                float lift = f.Lift + top + FloatClear - at.y;
+                if (lift > FloatClear * FloatStack)
+                {
+                    // too high over its point: the oldest text in the way gives way (a hit number never pushes out an
+                    // EXP or heal), and the new one starts again from its own point
+                    Floater oldest = null;
+                    foreach (var o in passed) if ((f.Gain || !o.Gain) && (oldest == null || o.Born < oldest.Born)) oldest = o;
+                    if (oldest != null)
+                    {
+                        Retire(oldest);
+                        passed.Clear();
+                        f.Lift = f.Gain ? FloatLine : 0f;
+                        continue;
+                    }
+                }
+                f.Lift = lift;
+            }
+        }
+
+        void Retire(Floater f)
+        {
+            if (f.Bitmap != null) { f.Bitmap.gameObject.SetActive(false); _bitmapPool.Push(f.Bitmap); }
+            else { f.Text.gameObject.SetActive(false); f.Text.fontStyle = FontStyle.Normal; _pool.Push(f.Text); }
+            _floaters.Remove(f);
+        }
+
+        /// <summary>Speech bubble over the speaker (by object id, else by name).</summary>
+        public static void Say(int speakerId, string speaker, string text)
+        {
+            var w = Ensure();
+            if (_chatDelay < 0)
+            {
+                var s = UiText.IniOf("interface_main.ini")?.GetSection("time");
+                _chatDelay = (s?.GetInt("chat_delay") ?? 5000) / 1000f;
+            }
+            Bubble b = null;
+            foreach (var x in w._bubbles) if (x.Speaker == speakerId && x.Name == speaker) b = x;
+            if (b == null)
+            {
+                b = new Bubble { Speaker = speakerId, Name = speaker };
+                var box = UiKit.Node(w._root, "bubble", 0, 0, 120, 40);
+                box.anchorMin = box.anchorMax = Vector2.zero;
+                box.pivot = new Vector2(0.5f, 0f);
+                var bg = UiKit.Paint(box.gameObject, BubbleSprite, Color.white);
+                bg.type = Image.Type.Sliced;
+                var tail = UiKit.Image(box, "tail", 0, 0, 10, 8, VcoUi.Sprites.Sub("part003", 349, 109, 359, 117), Color.white);
+                tail.rectTransform.anchorMin = tail.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+                tail.rectTransform.pivot = new Vector2(0.5f, 1f);
+                tail.rectTransform.anchoredPosition = new Vector2(0, 2);
+                var layout = box.gameObject.AddComponent<VerticalLayoutGroup>();
+                layout.padding = new RectOffset(7, 7, 5, 6);
+                layout.childControlWidth = layout.childControlHeight = true;
+                var fit = box.gameObject.AddComponent<ContentSizeFitter>();
+                fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+                fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+                var tgo = new GameObject("text", typeof(RectTransform));
+                tgo.transform.SetParent(box, false);
+                b.Text = UiKit.Text(tgo, "", 12, Color.black, TextAnchor.UpperLeft, true);
+                Object.Destroy(tgo.GetComponent<Shadow>());
+                b.Text.lineSpacing = 1.35f;
+                tgo.AddComponent<LayoutElement>();
+                tail.transform.SetParent(box, false);
+                tail.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                b.Box = box;
+                w._bubbles.Add(b);
+            }
+            b.Text.text = (text ?? "").Replace("<", "\u2039").Replace(">", "\u203a");
+            var le = b.Text.GetComponent<LayoutElement>();
+            le.preferredWidth = Mathf.Min(b.Text.preferredWidth, 100f);
+            b.Text.horizontalOverflow = b.Text.preferredWidth > 100f ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+            b.Until = Time.time + _chatDelay;
+            b.Box.gameObject.SetActive(true);
+        }
+
+        static Sprite _bubble;
+        static Sprite BubbleSprite
+        {
+            get
+            {
+                if (_bubble != null) return _bubble;
+                var s = VcoUi.Sprites.Sub("part003", 330, 46, 438, 105);
+                if (s == null) return _bubble = UiStyle.White;
+                _bubble = Sprite.Create(s.texture, s.rect, new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(10, 10, 10, 10));
+                return _bubble;
+            }
+        }
+
+        enum PlateKind { Ribbon, Hover, PlayerShip, NpcShip, Pickup }
+
+        /// <summary>50 % black as the original's gamma-space blend shows it (alpha 1 - 0.5^2.2 in this linear project).</summary>
+        static readonly Color NameBoxColor = new Color(0, 0, 0, 0.78f);
+        static Sprite MarkerFrame(int i) => i == 0 ? P3x("top", 0, 17, 32, 46) : P3x("top", 0, 11, 32, 50);
+        static Sprite P3x(string tex, int l, int t, int r, int b) => VcoUi.Sprites.Sub(tex, l, t, r, b);
+
+        static Sprite P3(int l, int t, int r, int b) => VcoUi.Sprites.Sub("part003", l, t, r, b);
+        // part003: the scroll banner (0,336)-(240,383), the dark fading band (16,431)-(160,449), the red, white and dark bars
+        static Sprite Ribbon => P3(0, 336, 240, 383);
+        /// <summary>Bottom of the 16 px name box on the 250x40 ribbon: its centre on the band's (rows 4..27 of 47 -> 26.8 px up; the
+        /// capitals' ink sits ~1 px above the line box's centre).</summary>
+        const float RibbonNameY = 18f;
+        static Sprite Band => P3(16, 431, 160, 449);
+        static Sprite RedBar => P3(238, 437, 462, 448);
+        static Sprite WhiteBar => P3(238, 455, 462, 465);
+        static Sprite DarkBar => P3(4, 470, 233, 484);
+
+        static string ShipName(Entity e)
+        {
+            string s = e.Text("S/Name");
+            return s.Length > 0 ? s : (string.IsNullOrEmpty(e.Name) ? "" : e.Name + "'s ship");
+        }
+
+        Plate MakePlate()
+        {
+            var p = new Plate();
+            p.Root = UiKit.Node(_root, "plate", 0, 0, 230, 34);
+            p.Root.anchorMin = p.Root.anchorMax = Vector2.zero;
+            p.Root.pivot = new Vector2(0.5f, 0f);
+            // the banner texture is half transparent: two layers give the solid navy scroll of the original
+            p.Back2 = UiKit.Image(p.Root, "back2", 0, 0, 230, 34, null, Color.white);
+            p.Back2.raycastTarget = false;
+            p.Back = UiKit.Image(p.Root, "back", 0, 0, 230, 34, null, Color.white);
+            p.Back.raycastTarget = false;
+            p.BarBack = UiKit.Image(p.Root, "barBack", 0, 0, 106, 9, null, Color.white);
+            p.Bar1Back = UiKit.Image(p.Root, "bar1Back", 0, 0, 106, 9, null, new Color(0, 0, 0, 0.75f));
+            p.Bar1 = UiKit.Image(p.Root, "bar1", 0, 0, 106, 9, null, Color.white);
+            p.Bar2 = UiKit.Image(p.Root, "bar2", 0, 0, 106, 9, null, Color.white);
+            foreach (var img in new[] { p.BarBack, p.Bar1Back, p.Bar1, p.Bar2 }) { img.raycastTarget = false; img.type = Image.Type.Filled; img.fillMethod = Image.FillMethod.Horizontal; }
+            var t = new GameObject("name", typeof(RectTransform));
+            t.transform.SetParent(p.Root, false);
+            p.Name = UiKit.Text(t, "", 12, Color.white, TextAnchor.MiddleCenter);
+            p.Name.raycastTarget = false;
+            // centred on the glyphs' ink, not their advances, and with a halo that is the same on both sides: UiKit's
+            // drop shadow (1,-1) under the outline made the dark rim heavier on the right, so the white name read left of centre
+            p.Name.alignByGeometry = true;
+            // no outline or shadow: the 0.70 client prints head names plain white on a half-black box of the text's extent
+            // (arena captures 53/56: box = text width + 1 px a side, 12 px tall, the scene at ~50 % under it)
+            Object.Destroy(t.GetComponent<Shadow>());
+            p.NameBack = UiKit.Image(p.Root, "nameBack", 0, 0, 10, 12, null, NameBoxColor);
+            p.NameBack.raycastTarget = false;
+            p.NameBack.transform.SetSiblingIndex(t.transform.GetSiblingIndex());
+            // the selected object's marker (control.ini [Other_00000402_Other_00000453]: top.tga frames 0,17-32,46 and
+            // 0,11-32,50), each drawn at its own size with the texture rows lined up, so the art keeps its size
+            p.Marker = UiKit.Image(p.Root, "marker", 0, 0, 32, 29, null, Color.white);
+            p.Marker.raycastTarget = false;
+            // an open stall's title over the owner (the 0.70 client: cyan text on a dark band above the name)
+            p.StallBack = UiKit.Image(p.Root, "stallBack", 0, 0, 200, 15, null, new Color(0.02f, 0.04f, 0.1f, 0.7f));
+            p.StallBack.raycastTarget = false;
+            var st = new GameObject("stall", typeof(RectTransform));
+            st.transform.SetParent(p.Root, false);
+            p.Stall = UiKit.Text(st, "", 12, new Color(0.35f, 0.95f, 1f), TextAnchor.MiddleLeft);
+            p.Stall.raycastTarget = false;
+            return p;
+        }
+
+        static void Place(Graphic g, float x, float y, float w, float h)
+        {
+            var rt = g.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        static bool IsPickup(Entity e)
+        {
+            int sel = e.Int("SelectState", 1);
+            return sel == 8 || sel == 9 || sel == 10 || sel == 12;
+        }
+
+        static void Layout(Plate p, PlateKind kind, Entity e, string name, bool marked, bool hovered)
+        {
+            p.Root.gameObject.SetActive(true);
+            p.Root.SetAsFirstSibling(); // under speech bubbles and combat text
+            p.Name.font = UiStyle.Font;
+            p.Name.color = Color.white;
+            bool bars = kind == PlateKind.Hover || kind == PlateKind.NpcShip; // no bar on a Pickup plate
+            // a hovered or selected player: the red HP bar under the ribbon as well (0.70 arena 53/56, stall hover 103-d08)
+            bool ribbonBar = kind == PlateKind.Ribbon && (marked || hovered);
+            p.BarBack.enabled = false;
+            p.Back2.enabled = kind == PlateKind.Ribbon && Ribbon != null;
+            if (p.Back2.enabled) { p.Back2.sprite = Ribbon; Place(p.Back2, 0, 0, 250, 40); }
+            p.Bar1Back.enabled = bars || ribbonBar;
+            p.Bar1.enabled = bars || ribbonBar;
+            p.Bar2.enabled = kind == PlateKind.NpcShip;
+            // a stall owner (SelectState 21 + StallInfo, ClientSession.StartStall) carries the stall's title above the ribbon
+            string stall = kind == PlateKind.Ribbon && e.Int("SelectState") == 21 ? e.Text("StallInfo") : "";
+            p.StallBack.enabled = p.Stall.enabled = stall.Length > 0;
+            if (stall.Length > 0)
+            {
+                p.Stall.text = stall;
+                float width = Mathf.Clamp(p.Stall.preferredWidth + 10, 60, 260);
+                Place(p.StallBack, 0, 46, width, 15);
+                Place(p.Stall, 0, 46, width - 8, 15);
+            }
+            float top; // upper edge of the plate's art, for the selection marker
+            float nameBoxY = -1;
+            switch (kind)
+            {
+                case PlateKind.Ribbon:
+                {
+                    p.Back.enabled = true;
+                    p.Back.sprite = Ribbon;
+                    p.Back.color = p.Back.sprite != null ? Color.white : new Color(0.08f, 0.12f, 0.35f, 0.75f);
+                    Place(p.Back, 0, 0, 250, 40);
+                    string title = e.Text("Title");
+                    p.Name.fontSize = 12;
+                    p.Name.text = (title.Length > 0 ? "<color=#ffff00>" + UiText.Get(title) + "</color> " : "") + name;
+                    // on the middle of the scroll's band: part003 rows 4..27 of the 47 (the bows hang below it), i.e. 26.8 of the
+                    // 40 px from the bottom; the old y 12 put the name 7 px low, its baseline on the band's lower edge between the
+                    // bow knots. The band is symmetric about the sprite's centre (columns 26..212 of 240), so x stays 0.
+                    Place(p.Name, 0, RibbonNameY, 200, 16);
+                    nameBoxY = RibbonNameY + 2;
+                    if (ribbonBar)
+                    {
+                        // 106 x 10 under the bows, in the gap the ribbon keeps above the head (56: bar 3 px under the bow tips;
+                        // the bows end 5 px above the sprite's lower edge here)
+                        float hp = Mathf.Clamp01(e.Int("RatioHP", 100) / 100f);
+                        Bar(p.Bar1Back, DarkBar, 1f, 0, -8, 106, 10, new Color(0.15f, 0.02f, 0.02f, 0.9f));
+                        Bar(p.Bar1, RedBar, hp, 0, -8, 106, 10, new Color(0.65f, 0.1f, 0.08f));
+                    }
+                    top = stall.Length > 0 ? 61 : 40;
+                    break;
+                }
+                case PlateKind.Pickup:
+                    // a gathering object or a planted crop: the white name on the name box, no HP bar (Planting video
+                    // reference: "[Nederland]'s foliage" over the hovered plant, "Ore stack" over ore)
+                    p.Back.enabled = false;
+                    p.Name.fontSize = 12;
+                    p.Name.text = name;
+                    Place(p.Name, 0, 0, 200, 18);
+                    nameBoxY = 3;
+                    top = 18;
+                    break;
+                case PlateKind.PlayerShip:
+                    p.Back.enabled = true;
+                    p.Back.sprite = Band;
+                    p.Back.color = p.Back.sprite != null ? Color.white : new Color(0, 0, 0, 0.5f);
+                    Place(p.Back, 0, 0, 160, 18);
+                    p.Name.fontSize = 12;
+                    p.Name.text = name;
+                    Place(p.Name, 0, 1, 200, 16);
+                    top = 18;
+                    break;
+                case PlateKind.Hover:
+                {
+                    p.Back.enabled = false;
+                    p.Name.fontSize = 12;
+                    p.Name.text = name;
+                    // name 14 px above the bar (69-nameplates/08: text bottom 85, bar top 99)
+                    Place(p.Name, 0, 19, 200, 18);
+                    nameBoxY = 22;
+                    float hp = Mathf.Clamp01(e.Int("RatioHP", 100) / 100f);
+                    Bar(p.Bar1Back, DarkBar, 1f, 0, 0, 106, 10, new Color(0.15f, 0.02f, 0.02f, 0.9f));
+                    Bar(p.Bar1, RedBar, hp, 0, 0, 106, 10, new Color(0.65f, 0.1f, 0.08f));
+                    top = 37;
+                    break;
+                }
+                default: // NPC ship
+                {
+                    p.Back.enabled = true;
+                    p.Back.sprite = null;
+                    p.Back.color = new Color(0.02f, 0.03f, 0.08f, 0.72f);
+                    Place(p.Back, 0, 0, 130, 42);
+                    p.Name.fontSize = 12;
+                    p.Name.text = name;
+                    Place(p.Name, 0, 22, 126, 16);
+                    float hull = Mathf.Clamp01(e.Int("RatioShipHP", e.Int("RatioHP", 100)) / 100f);
+                    float sail = Mathf.Clamp01(e.Int("RatioSailHP", 100) / 100f);
+                    Bar(p.Bar1Back, DarkBar, 1f, 0, 13, 110, 7, new Color(0.15f, 0.02f, 0.02f, 0.9f));
+                    Bar(p.Bar1, RedBar, hull, 0, 13, 110, 7, new Color(0.65f, 0.1f, 0.08f));
+                    Bar(p.Bar2, WhiteBar, sail, 0, 4, 110, 7, new Color(0.9f, 0.9f, 0.9f));
+                    top = 42;
+                    break;
+                }
+            }
+            p.NameBack.enabled = nameBoxY >= 0;
+            if (nameBoxY >= 0) Place(p.NameBack, 0, nameBoxY, Mathf.Ceil(p.Name.preferredWidth) + 2, 12);
+            // the marker swaps its two crops every 3 frame steps of the animation table (~0.1 s at the 30 Hz UI tick)
+            p.Marker.enabled = marked;
+            if (marked)
+            {
+                int fi = (int)(Time.unscaledTime / 0.1f) % 2;
+                var frame = MarkerFrame(fi);
+                p.Marker.sprite = frame;
+                p.Marker.color = frame != null ? Color.white : new Color(1f, 0.85f, 0.2f, 0.9f);
+                // frame 1 (rows 11-50) is 6 rows taller above and 4 below frame 0 (rows 17-46): draw it 39 high and
+                // 4 px lower so texture row 46 sits on the same line in both frames (squeezing it made the arrow pulse)
+                if (fi == 0) Place(p.Marker, 0, top + 5, 32, 29);
+                else Place(p.Marker, 0, top + 1, 32, 39);
+            }
+        }
+
+        static void Bar(Image img, Sprite s, float fill, float x, float y, float w, float h, Color fallback)
+        {
+            img.sprite = s;
+            img.color = s != null ? Color.white : fallback;
+            img.type = s != null ? Image.Type.Filled : Image.Type.Simple;
+            img.fillMethod = Image.FillMethod.Horizontal;
+            img.fillAmount = fill;
+            Place(img, x, y, w, h);
+            if (s == null) { var rt = img.rectTransform; rt.pivot = new Vector2(0f, 0f); rt.anchoredPosition = new Vector2(x - w / 2f, y); rt.sizeDelta = new Vector2(w * fill, h); }
+        }
+
+        void LateUpdate()
+        {
+            var cam = Camera.main;
+            var wc = WorldController.Instance;
+            var ui = GameUi.Instance;
+            bool show = cam != null && wc != null && ui != null && ui.Screen is HudScreen && !GameFlow.DevGui;
+            _canvas.enabled = show;
+            int used = 0;
+            float scale = _root.rect.height > 0 ? _root.rect.height / Screen.height : 1f;
+            bool names = ClientConfig.Current.ShowPlayerNames;
+            if (show)
+            {
+                var hovered = WorldController.Hovered;
+                int target = ui.TargetId;
+                foreach (var view in wc.Views.Values)
+                {
+                    // no plate while the model is still loading (nothing is drawn there yet)
+                    if (view == null || view.Entity == null || !view.Loaded) continue;
+                    var e = view.Entity;
+                    bool player = e.Category == EntityCategory.Player || e.Category == EntityCategory.Self;
+                    bool hover = hovered == view;
+                    PlateKind kind;
+                    if (view.IsShip)
+                    {
+                        if (player) { if (!names && !hover) continue; kind = PlateKind.PlayerShip; }
+                        else if (hover || e.Id == target) kind = PlateKind.NpcShip;
+                        else continue;
+                        if (e.Int("Dead") != 0) continue;
+                    }
+                    // with the names option off a player still gets the ribbon while hovered or targeted (the 0.70 client: hover
+                    // over a stall owner shows the name ribbon and the stall's title, AUDIT 104)
+                    else if (player) { if (!names && !hover && e.Id != target) continue; kind = PlateKind.Ribbon; }
+                    // gathering objects and crops (MouseShape.ini SelectState 8 ore, 9 timber, 10 field, 12 pick-up): the name
+                    // on a dark box while hovered, no HP bar
+                    else if (hover && e.Category == EntityCategory.Npc && IsPickup(e)) kind = PlateKind.Pickup;
+                    // NPCs and monsters: name and HP bar while hovered or selected
+                    else if ((hover || e.Id == target) && (e.Category == EntityCategory.Npc || e.Category == EntityCategory.Monster)) kind = PlateKind.Hover;
+                    else continue;
+                    string name = kind == PlateKind.PlayerShip ? ShipName(e) : e.Name;
+                    if (string.IsNullOrEmpty(name)) continue;
+                    var sp = cam.WorldToScreenPoint(view.transform.position + Vector3.up * view.LabelHeight);
+                    if (sp.z < 0 || sp.z > (view.IsShip ? 600 : 70)) continue;
+                    if (used >= _plates.Count) _plates.Add(MakePlate());
+                    var p = _plates[used++];
+                    Layout(p, kind, e, name, e.Id == target && target != 0, hover);
+                    p.Root.anchoredPosition = new Vector2(Mathf.Round(sp.x * scale), Mathf.Round(sp.y * scale) + 4);
+                }
+            }
+            for (int i = used; i < _plates.Count; i++) if (_plates[i].Root.gameObject.activeSelf) _plates[i].Root.gameObject.SetActive(false);
+            // speech bubbles
+            for (int i = _bubbles.Count - 1; i >= 0; i--)
+            {
+                var b = _bubbles[i];
+                if (!show || Time.time > b.Until) { b.Box.gameObject.SetActive(false); if (Time.time > b.Until) { Object.Destroy(b.Box.gameObject); _bubbles.RemoveAt(i); } continue; }
+                EntityView view = b.Speaker != 0 ? wc.ViewOf(b.Speaker) : null;
+                if (view == null) foreach (var v in wc.Views.Values) if (v != null && v.Entity != null && v.Entity.Name == b.Name) { view = v; break; }
+                if (view == null) { b.Box.gameObject.SetActive(false); continue; }
+                var sp = cam.WorldToScreenPoint(view.transform.position + Vector3.up * (view.LabelHeight + 0.15f));
+                bool on = sp.z > 0 && sp.z < (view.IsShip ? 400 : 60);
+                b.Box.gameObject.SetActive(on);
+                b.Box.anchoredPosition = new Vector2(sp.x * scale, sp.y * scale + 10);
+            }
+            for (int i = _floaters.Count - 1; i >= 0; i--)
+                if (Time.time - _floaters[i].Born > FloatSeconds || !show) Retire(_floaters[i]);
+            // new texts in arrival order, each placed against the ones already up
+            for (int i = 0; i < _floaters.Count; i++)
+                if (!_floaters[i].Fixed) { var before = _floaters[i]; PlaceFloater(before, cam, scale); i = _floaters.IndexOf(before); }
+            for (int i = _floaters.Count - 1; i >= 0; i--)
+            {
+                var f = _floaters[i];
+                var sp = f.Screen;
+                // as the name plates: nothing for fights beyond 70 m
+                bool visible = sp.z > 0 && sp.z < 70f;
+                int step = FloaterStep(f);
+                var c = f.Color;
+                c.a = Mathf.Clamp01(1f - step * FloatAlphaStep);
+                var at = new Vector2(sp.x * scale, sp.y * scale + f.Lift + step * FloatRiseStep);
+                if (f.Bitmap != null)
+                {
+                    f.Bitmap.gameObject.SetActive(visible);
+                    f.Bitmap.Color = c;
+                    // left edge on the point (wn_3dwnd FUN_10179c60), glyph tops 26 px above it
+                    ((RectTransform)f.Bitmap.transform).anchoredPosition = new Vector2(Mathf.Round(at.x), Mathf.Round(at.y + 26f));
+                }
+                else
+                {
+                    f.Text.enabled = visible;
+                    f.Text.color = c;
+                    f.Text.rectTransform.anchoredPosition = at;
+                }
+            }
+        }
+    }
+
+    /// <summary>Entry point for speech bubbles (see <see cref="WorldLabels"/>).</summary>
+    public static class ChatBubbles
+    {
+        public static void Say(int speakerId, string speaker, string text) => WorldLabels.Say(speakerId, speaker, text);
+    }
+}

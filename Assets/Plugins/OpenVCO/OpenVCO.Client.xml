@@ -1,0 +1,310 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>OpenVCO.Client</name>
+    </assembly>
+    <members>
+        <member name="T:OpenVCO.Client.ClientCommands">
+            <summary>
+            The beta client's UI commands as typed calls (all sent as 0x10 text commands, see docs/protocol.md section 9).
+            Shared by the Unity front-end and bots; nothing here keeps state.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.ClickItem(OpenVCO.Client.GameClient,System.Int32,System.Int32)">
+            <summary>Left-click a slot ("Select view 0 index"): shop slot -> BuyInfo prompt, trade/warehouse pick.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.UseItem(OpenVCO.Client.GameClient,System.Int32,System.Int32)">
+            <summary>Right-click a slot ("Select view 2 index"): use a consumable, equip gear, load ammunition.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.Unequip(OpenVCO.Client.GameClient,System.Int32)">
+            <summary>Take off the item worn in an equipment slot (view 4 index).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.AddShortcut(OpenVCO.Client.GameClient,System.Int32,System.Int32,System.String)">
+            <summary>Put an entry on the shortcut bar; kind is the source view (1-3 bags) or a skill kind chosen by the UI.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.RemoveShortcut(OpenVCO.Client.GameClient,System.Int32)">
+            <summary>Remove the n-th shortcut (row of the Shortcut table, in slot order).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.TutorSkill(OpenVCO.Client.GameClient,System.Int32,System.String)">
+            <summary>Skill tutor: kind 1 learn, 2 promote, 3 learn special, 4 title, 5 demote, 6 forget special.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.SendLetter(OpenVCO.Client.GameClient,System.Int32,System.Int32,System.String,System.String)">
+            <summary>Send a letter written on a paper item (view/index of the paper; 0 0 when none is needed).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.WatchQuest(OpenVCO.Client.GameClient,System.Int32)">
+            <summary>Mark an accepted quest as the watched one (property SeeRw_ListNum).</summary>
+        </member>
+        <member name="T:OpenVCO.Client.GameClient">
+            <summary>
+            Headless Voyage Century Online client.
+            <para>Thread model: the socket is read on a background task, which only queues messages (and completes the awaited
+            login-phase steps). <see cref="M:OpenVCO.Client.GameClient.Pump(System.Int32)"/> applies queued messages to <see cref="P:OpenVCO.Client.GameClient.World"/> and raises the events, on the
+            calling thread - call it every frame from Unity's main thread, or from a bot loop.</para>
+            <para>Typical flow: ConnectAsync, LoginAsync, (CreateCharacterAsync), EnterWorldAsync(slot), then Pump + actions.</para>
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClient.Schema">
+            <summary>Property dictionary announced by the server (0x09).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClient.Now">
+            <summary>Monotonic seconds used for entity extrapolation (<see cref="M:OpenVCO.Client.World.Entity.PositionAt(System.Double)"/>).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClient.Received">
+            <summary>Messages applied by <see cref="M:OpenVCO.Client.GameClient.Pump(System.Int32)"/> so far, by id.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClient.Problems">
+            <summary>Messages this client could not parse or does not model (id, reason).</summary>
+        </member>
+        <member name="E:OpenVCO.Client.GameClient.StatsChanged">
+            <summary>The player's own properties changed (HP, SP, Money, Level...); argument holds only the changed values.</summary>
+        </member>
+        <member name="E:OpenVCO.Client.GameClient.TextTableChanged">
+            <summary>A wn_3dwnd text table changed (table id, owner object id; ut/dt/ct, docs/protocol.md section 14).</summary>
+        </member>
+        <member name="E:OpenVCO.Client.GameClient.MessageReceived">
+            <summary>Every message, before it is applied (id, body including id).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.GetServerListAsync(System.String,System.Int32,System.TimeSpan,System.Threading.CancellationToken)">
+            <summary>Asks a list server for its game servers (connect, handshake, read 0x28, disconnect).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.ConnectAsync(System.Threading.CancellationToken)">
+            <summary>Connects to the game server and completes the handshake (until the verification picture arrives).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.LoginAsync(System.Threading.CancellationToken)">
+            <summary>Sends the account and password; returns the character list or throws <see cref="T:OpenVCO.Client.LoginFailedException"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.EnterWorldAsync(System.Int32,System.Threading.CancellationToken)">
+            <summary>Enters the world with a character slot; completes when the server sent the scene (then reports it loaded).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.JoinAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Convenience: connect, log in, create a character if the account has none, enter the world in slot 0.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.MoveTo(System.Single,System.Single)">
+            <summary>Walk/run (or sail) to a ground position.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Stop">
+            <summary>Stop where the player is now ("3DST x z").</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Say(System.String)">
+            <summary>Local ("say") chat.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Interact(System.Int32)">
+            <summary>Click an object: talks to an NPC, attacks a monster, uses a door/scene link.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Attack(System.Int32)">
+            <summary>Attack a monster (the beta attacks by clicking; the server decides what a click means).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.UseSkill(System.Int32)">
+            <summary>Use an active ("unique") skill by its row in the UniqueSkill table.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.RequestBuffTable(System.Int32)">
+            <summary>0.70: asks for the buff rows of the selected object (the server answers with ct/ut lines on that object).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.DoAction(System.String)">
+            <summary>Play an emote/action by code (e.g. "103").</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Command(System.String,System.Int32)">
+            <summary>Send any text command via 0x10 (always treated as a command), with an optional target object.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Pump(System.Int32)">
+            <summary>Applies queued server messages to <see cref="P:OpenVCO.Client.GameClient.World"/> and raises events. Returns the number applied.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.PumpUntilAsync(System.Func{System.Boolean},System.TimeSpan,System.Threading.CancellationToken)">
+            <summary>Pumps until the condition holds (true) or the timeout passes (false). For bots, tests and tools.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Expect(System.Threading.CancellationToken,OpenVCO.Protocol.ServerMsg[])">
+            <summary>Registers interest in the next message with one of the ids (before sending the request).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.ListPort">
+            <summary>List server port (3000 in the original deployment).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.GamePort">
+            <summary>Game server port; 0 = ask the list server.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.Account">
+            <summary>Account name (1-31 of A-Z a-z 0-9 _ . -).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.Password">
+            <summary>Password; the client sends its MD5 inside the beta's encrypted password field.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.IdentityTail">
+            <summary>
+            Bytes written after the account name's NUL in the encrypted identity field (null = zeros). The original clients
+            leave stack bytes there; set it to imitate them (tests of the server's account keying, docs/protocol.md section 4).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.ResponseTimeout">
+            <summary>How long request/response steps (handshake, login, create, enter world) may take.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.BetaHandshakeReply">
+            <summary>Send the beta-accurate 54-byte 0x07 handshake reply instead of the 52-byte one older tools send.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.ClientVersion">
+            <summary>
+            Which original client to imitate on the wire. <see cref="F:OpenVCO.Protocol.ProtocolVersion.V070"/> logs in right after the 0x32 handshake,
+            answers 0x07 afterwards and expects no verification picture (docs/protocol.md "0.70 differences").
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.ServerPath">
+            <summary>Path of VoyageCentury.Server.exe (the self-contained publish output) or of VoyageCentury.Server.dll (run with dotnet).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.Root">
+            <summary>Folder with config/ and data/ (default: the server's own folder).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.ClientPath">
+            <summary>The original client install (the folder holding resource/).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.ListPort">
+            <summary>0 = ephemeral (the bound ports are read back from the server's "Ready" line).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.Bots">
+            <summary>Server-side bots; null keeps the config value.</summary>
+        </member>
+        <member name="T:OpenVCO.Client.Hosting.ServerProcess">
+            <summary>
+            Runs the emulator as a child process (the offline-play path for hosts that cannot load the net9 server in-process,
+            such as Unity's Mono runtime). Reads the "Ready list=N game=M" line to learn the bound ports.
+            </summary>
+        </member>
+        <member name="E:OpenVCO.Client.Hosting.ServerProcess.Output">
+            <summary>Server console output lines (raised on a thread-pool thread).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.Hosting.ServerProcess.Stop">
+            <summary>Stops the server gracefully ("quit" on its console, which saves accounts); kills it after 5 s.</summary>
+        </member>
+        <member name="T:OpenVCO.Client.Net.VcoConnection">
+            <summary>
+            One framed TCP connection. Reading runs on a background task and hands every complete message body to
+            <see cref="E:OpenVCO.Client.Net.VcoConnection.MessageReceived"/> on that task; sending is thread-safe.
+            </summary>
+        </member>
+        <member name="E:OpenVCO.Client.Net.VcoConnection.MessageReceived">
+            <summary>Raised on the network task for every message body (id included).</summary>
+        </member>
+        <member name="E:OpenVCO.Client.Net.VcoConnection.Closed">
+            <summary>Raised once when the connection ends (null = closed by us or by an orderly remote close).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.Net.VcoConnection.StartReading">
+            <summary>Starts the background read loop (call after subscribing to <see cref="E:OpenVCO.Client.Net.VcoConnection.MessageReceived"/>).</summary>
+        </member>
+        <member name="T:OpenVCO.Client.ScriptCommand">
+            <summary>
+            A 0x1b UI script line split for dispatch: the verb, its space-separated words (tokens decoded: 0x03 -> space,
+            "-" -> empty) and, for verbs that use it, the 0x08-separated fields after the verb (docs/protocol.md section 10).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Client.ScriptCommand.Verb">
+            <summary>First word ("MBox", "BuyInfo", "UniqueSkillReload", "3DA" ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.ScriptCommand.Words">
+            <summary>Words after the verb, tokens decoded.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.ScriptCommand.Fields">
+            <summary>The text after the verb split on 0x08 (ShowQBox, ut, ConsDetail ...), tokens decoded.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.ScriptCommand.Rest">
+            <summary>Text after the verb, unchanged except that LF/0x08 become spaces (for MBox lines).</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.EntityCategory.Npc">
+            <summary>Land NPC (people you talk to).</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.EntityCategory.Monster">
+            <summary>
+            Land creature you fight. The protocol sends monsters with the same object kind as NPCs; the client tells them apart by
+            model family (33xxxxx creature models vs 32xxxxx people), see <see cref="M:OpenVCO.Client.World.Entity.IsMonsterModel(System.Int32)"/>.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.Entity">
+            <summary>A scene object as the client knows it. Positions are on the ground plane (x, z) with height y.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.Entity.IsMonsterModel(System.Int32)">
+            <summary>Heuristic: creature models are numbered 33xxxxx (people 32xxxxx, player roles 30xxxxx).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.X">
+            <summary>Position at <see cref="P:OpenVCO.Client.World.Entity.MoveStartTime"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Speed">
+            <summary>Units per second (the wire carries speed * 100).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Heading">
+            <summary>Heading in the client's u16 units.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Orient">
+            <summary>Heading at &lt;see cref="MoveStartTime"/&gt; (the 0x2a's first heading; tenths of a degree).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Turn">
+            <summary>Signed TURN of the last placement: tenths of a degree per second, negative when the bow swings to port;
+            0 on a straight leg (the original client then keeps its last rate and rights the ship).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.TurnRate">
+            <summary>The last non-zero |TURN| (the original client's rate of turn, kept over straight legs).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Action">
+            <summary>Animation/action id sent with the last placement (14 run, 12 walk, 0 idle/sail).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.MoveCount">
+            <summary>Number of placement updates received (spawn included).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.Entity.PositionAt(System.Double)">
+            <summary>Extrapolated (x, z) at clock time now, assuming a straight line at constant speed.</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.TextRow">
+            <summary>One row of a wn_3dwnd text table (docs/protocol.md section 14): cells after the table id, column 0 = key.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.TextRow.Count">
+            <summary>How many times the row was added without a removal in between (the original draws it as a stack counter).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.TextRow.ReceivedAt">
+            <summary>&lt;see cref="GameClient.Now"/&gt; when the row was last added or updated.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.TextRow.SecondsLeft(System.Double,System.Int32)">
+            <summary>For tables whose column 2 is a countdown in seconds (table 10, buffs): seconds left at &lt;paramref name="now"/&gt;.</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.TextTables">
+            <summary>
+            The client-side text tables of wn_3dwnd, filled by the 0x1b script verbs "ut &lt;table&gt;\b&lt;cells&gt;" (add/update),
+            "dt &lt;table&gt;\b&lt;key&gt;" (remove) and "ct &lt;table&gt;" (clear); the message's object id owns the rows (1 = the player).
+            Table 10 holds buffs: key = Buffs.ini section, column 1 stack count, column 2 seconds left.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.TextTables.Rows(System.Int32,System.Int32)">
+            <summary>Rows of one owner in one table (empty when none), in arrival order.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.TextTables.Owners(System.Int32)">
+            <summary>Owners that have rows in a table.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.TextTables.Apply(System.Int32,OpenVCO.Client.ScriptCommand,System.Double)">
+            <summary>Applies an ut/dt/ct line; returns the table id, or -1 when the line is not a table verb.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.TextTables.ClearOthers">
+            <summary>Drops rows of every owner except the player (scene change: other objects are gone).</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.ItemView">
+            <summary>An item container ("view"): bags, equipment, shop, cargo, trade windows...</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.ClientTable">
+            <summary>A client table (skills, shortcuts, friends, quests, mail...) announced by 0x22 and filled by 0x23/0x25.</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.WorldState">
+            <summary>
+            Client-side model of the world, updated only from <see cref="M:OpenVCO.Client.GameClient.Pump(System.Int32)"/> (single-threaded; read it from the same
+            thread that pumps).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.SceneProperties">
+            <summary>Scene properties from 0x0c (Hour, WeatherType, WindLevel, Year, Month, Day, CityName...).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.Self">
+            <summary>The player (object id 1). Exists from the first own-properties message, kept across scenes.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.TextTables">
+            <summary>wn_3dwnd text tables (ut/dt/ct script verbs), per owner object; table 10 = buffs.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.Chat">
+            <summary>Recent chat (newest last, bounded by <see cref="P:OpenVCO.Client.World.WorldState.ChatHistoryLimit"/>).</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.WorldState.Nearest(OpenVCO.Client.World.EntityCategory,System.Double)">
+            <summary>Nearest entity of a category to the player's current position.</summary>
+        </member>
+    </members>
+</doc>

@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using OpenVCO.Formats.Ini;
+using UnityEngine;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// Text lookups for the UI: the install's text tables (control captions, IDName item/NPC/place names), the English data
+    /// INIs (city.ini, task.ini ... whose English build lost its spaces: "TaskofGuildCommercialization"), item tooltips and
+    /// typed reads of server property dictionaries.
+    /// </summary>
+    public static class UiText
+    {
+        static readonly Dictionary<string, IniFile> Inis = new Dictionary<string, IniFile>(StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> Small = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "of", "the", "and", "to", "in", "on", "a", "for", "with", "at", "by" };
+
+        /// <summary>Text for a key of the install's tables (IDName..., CtrlT..., Other_...), or the argument itself.</summary>
+        public static string Get(string keyOrText)
+        {
+            if (string.IsNullOrEmpty(keyOrText)) return "";
+            try { return VcoUi.Library.Text.Resolve(keyOrText); }
+            catch (Exception) { return keyOrText; }
+        }
+
+        /// <summary>A MIRes material token: the server sends the display name with 0x03 for its spaces ("\u0003Cold\u0003Iron",
+        /// formatstring.ini compose_condition1 shows it verbatim); an older server sent the item key.</summary>
+        public static string Material(string token)
+        {
+            if (string.IsNullOrEmpty(token)) return "";
+            if (token.IndexOf('\u0003') >= 0) return token.Replace('\u0003', ' ').Trim();
+            return Get(token);
+        }
+
+        /// <summary>Puts back the spaces the English data INIs lost at word boundaries visible in the casing.</summary>
+        public static string Spaced(string s) => Spaced(s, true);
+
+        /// <param name="smallWords">also split a trailing "of"/"the"/"on"... before a capital (off for <see cref="Readable"/>,
+        /// whose word segmentation handles them without cutting "Navigation Skill" into "Navigati on").</param>
+        static string Spaced(string s, bool smallWords)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf(' ') >= 0) return s ?? "";
+            var sb = new StringBuilder(s.Length + 8);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (i > 0)
+                {
+                    char p = s[i - 1];
+                    bool boundary = (char.IsUpper(c) && char.IsLower(p)) || (char.IsDigit(c) && char.IsLetter(p)) || (char.IsLetter(c) && char.IsDigit(p))
+                                    || (p == ',' || p == '.' || p == ';' || p == ':' || p == '!' || p == '?') && char.IsLetterOrDigit(c);
+                    if (boundary) sb.Append(' ');
+                }
+                sb.Append(c);
+            }
+            // "TaskofGuild" -> "Task of Guild": split a lower-case run that ends with a known small word before a capital
+            string text = sb.ToString();
+            if (!smallWords) return text;
+            var words = text.Split(' ');
+            for (int w = 0; w < words.Length; w++)
+            {
+                string word = words[w];
+                foreach (string small in Small)
+                {
+                    if (word.Length > small.Length + 2 && word.EndsWith(small, StringComparison.Ordinal) && w + 1 < words.Length
+                        && words[w + 1].Length > 0 && char.IsUpper(words[w + 1][0]))
+                    {
+                        words[w] = word.Substring(0, word.Length - small.Length) + " " + small;
+                        break;
+                    }
+                }
+            }
+            return string.Join(" ", words);
+        }
+
+        /// <summary>Value of a key in an ini/window data file (global section unless a section is named), spaces restored.</summary>
+        public static string Ini(string file, string key, string section = null)
+        {
+            var ini = IniOf(file);
+            if (ini == null) return null;
+            string v = section != null ? ini.Get(section, key) : ini.Global.Get(key);
+            if (v == null)
+            {
+                foreach (var s in ini.Sections)
+                {
+                    v = s.Get(key);
+                    if (v != null) break;
+                }
+            }
+            return v == null ? null : Readable(v.Replace('\u0003', ' ').Trim());
+        }
+
+        /// <summary>English data text with its lost spaces restored: case/digit boundaries (<see cref="Spaced"/>), then the
+        /// lower-case runs split into words (<see cref="TextSegmenter"/>; "Inthe17Century" -> "In the 17 Century").</summary>
+        public static string Readable(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            // 0x03 is the English build's own word separator ("1.\u0003Getting\u0003Started")
+            s = s.Replace('\u0003', ' ');
+            var sb = new StringBuilder(s.Length + 16);
+            foreach (string line in s.Replace("\\n", "\n").Split('\n'))
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                int spaces = 0;
+                foreach (char ch in line) if (ch == ' ') spaces++;
+                // a line that kept its spaces only needs the case boundaries; segmentation is for the space-less ones
+                string spaced = SpacedLong(line.Trim());
+                sb.Append(spaces * 14 >= line.Length ? spaced : TextSegmenter.Split(spaced));
+            }
+            return sb.ToString();
+        }
+
+        /// <summary><see cref="Spaced"/> for long texts that may already hold a few spaces (split each space-free piece).</summary>
+        static string SpacedLong(string s)
+        {
+            if (s.IndexOf(' ') < 0) return Spaced(s, false);
+            var parts = s.Split(' ');
+            for (int i = 0; i < parts.Length; i++) parts[i] = Spaced(parts[i], false);
+            return string.Join(" ", parts);
+        }
+
+        public static IniFile IniOf(string file)
+        {
+            if (Inis.TryGetValue(file, out var cached)) return cached;
+            IniFile ini = null;
+            try
+            {
+                string path = Rendering.VcoAssets.Instance.Locator.Find("ini/window/" + file);
+                if (path != null) ini = IniFile.Load(path);
+            }
+            catch (Exception e) { Debug.LogWarning("[OpenVCO.UI] " + file + ": " + e.Message); }
+            Inis[file] = ini;
+            return ini;
+        }
+
+        /// <summary>"SKILL_NAVIGATE" -> the text table entry, else "Navigate".</summary>
+        public static string Skill(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return "";
+            string t = Get(key);
+            if (t != key) return t;
+            string k = key;
+            foreach (string prefix in new[] { "SKILL_", "US_", "USKILL_" })
+                if (k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { k = k.Substring(prefix.Length); break; }
+            k = k.Replace('_', ' ').ToLowerInvariant();
+            return k.Length > 0 ? char.ToUpperInvariant(k[0]) + k.Substring(1) : key;
+        }
+
+        // ---- property dictionaries ---------------------------------------------------------------------------------
+
+        public static int Int(IDictionary<string, object> d, string key, int fallback = 0)
+        {
+            if (d == null || !d.TryGetValue(key, out object v) || v == null) return fallback;
+            try { return Convert.ToInt32(v, CultureInfo.InvariantCulture); }
+            catch (Exception) { return fallback; }
+        }
+
+        public static float Float(IDictionary<string, object> d, string key, float fallback = 0)
+        {
+            if (d == null || !d.TryGetValue(key, out object v) || v == null) return fallback;
+            try { return Convert.ToSingle(v, CultureInfo.InvariantCulture); }
+            catch (Exception) { return fallback; }
+        }
+
+        public static string Str(IDictionary<string, object> d, string key, string fallback = "")
+            => d != null && d.TryGetValue(key, out object v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : fallback;
+
+        public static string ItemName(IDictionary<string, object> item) => Get(Str(item, "Name"));
+
+        public static string Money(long amount) => amount.ToString("#,0", CultureInfo.InvariantCulture);
+
+        /// <summary>Tooltip for an item slot: name, type, level, stats, durability, weight, price, requirement.</summary>
+        /// <summary>Gear the character can wear (equipment item type 10, or a wear slot).</summary>
+        public static bool Wearable(IDictionary<string, object> item)
+            => item != null && (Int(item, "ItemType") == 10 || Str(item, "WearProp").Length > 0);
+
+        /// <summary>Right-click hint of a bag article: equip for gear, use for consumables, none for materials, quest
+        /// articles, trade goods and logbooks (item types 11, 13, 14, 15: the server keeps them on a right-click).</summary>
+        public static string RightClickHint(IDictionary<string, object> item)
+        {
+            if (item == null) return "";
+            if (Wearable(item)) return "\n<color=#8a8070>Right-click: equip</color>";
+            int type = Int(item, "ItemType");
+            return type == 11 || type == 13 || type == 14 || type == 15 ? "" : "\n<color=#8a8070>Right-click: use</color>";
+        }
+
+        public static string ItemTooltip(IDictionary<string, object> item, bool showPrice = false)
+        {
+            if (item == null) return null;
+            // the 0.70 layout from suspend_goods.ini (ItemTips); the code below is the fallback without that file
+            string original = ItemTips.Render(item, showPrice);
+            if (original != null) return original;
+            var sb = new StringBuilder();
+            sb.Append("<color=#ffd66e><b>").Append(ItemName(item)).Append("</b></color>");
+            string type = Str(item, "GoodsType");
+            int amount = Int(item, "Amount", 1);
+            if (type.Length > 0) sb.Append("\n<color=#b2ad8a>").Append(Spaced(type)).Append("</color>");
+            if (Int(item, "Level") > 0) sb.Append("   Lv ").Append(Int(item, "Level"));
+            void Stat(string key, string label)
+            {
+                if (!item.ContainsKey(key)) return;
+                float v = Float(item, key);
+                if (Math.Abs(v) < 1e-4) return;
+                sb.Append("\n").Append(label).Append(' ').Append(v.ToString(v == Math.Floor(v) ? "0" : "0.##", CultureInfo.InvariantCulture));
+            }
+            Stat("AT", "Attack");
+            Stat("AddAT", "Attack +");
+            Stat("DF", "Defence");
+            Stat("AddDF", "Defence +");
+            Stat("Flight", "Range");
+            Stat("DamageShip", "Hull damage");
+            Stat("DamageSail", "Sail damage");
+            Stat("DamageSailor", "Crew damage");
+            if (item.ContainsKey("DFGMax")) sb.Append("\nDurability ").Append(Int(item, "DFG")).Append('/').Append(Int(item, "DFGMax"));
+            if (item.ContainsKey("S/MaxHP")) sb.Append("\nHull ").Append(Int(item, "S/HP")).Append('/').Append(Int(item, "S/MaxHP"))
+                .Append("\nSail ").Append(Int(item, "S/SailHP")).Append('/').Append(Int(item, "S/MaxSailHP"))
+                .Append("\nSailors ").Append(Int(item, "NumSailor")).Append('/').Append(Int(item, "NumSailorMax"))
+                .Append("\nCargo ").Append(Int(item, "S/Load")).Append('/').Append(Int(item, "S/LoadMax"));
+            if (amount > 1) sb.Append("\nAmount ").Append(amount);
+            if (Float(item, "Weight") > 0) sb.Append("\nWeight ").Append(Float(item, "Weight").ToString("0.00", CultureInfo.InvariantCulture));
+            string need = Str(item, "NeedSkill");
+            if (need.Length > 0) sb.Append("\n<color=#c8a060>Needs ").Append(Skill(need)).Append(' ').Append(Int(item, "NeedSkillLevel")).Append("</color>");
+            if (Int(item, "NeedShipLevel") > 0) sb.Append("\n<color=#c8a060>Needs ship level ").Append(Int(item, "NeedShipLevel")).Append("</color>");
+            int price = Int(item, "ShowPrice", Int(item, "Cost"));
+            if (showPrice && price > 0) sb.Append("\n<color=#ffe08a>Price ").Append(Money(price)).Append("</color>");
+            return sb.ToString();
+        }
+    }
+}

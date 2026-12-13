@@ -1,0 +1,451 @@
+using System.Collections.Generic;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// The Compose window (dlgCompose.xml, left column 2..345 x 185..605 as the second audit saw it): product icon and name,
+    /// the product's details (left box) and the skill it needs (right box), the skill and article pickers, the material
+    /// requirements ("Need n X (lack n)") from the server's MIRes answer to QMI, and "compound" (MakingItem). Opened from the
+    /// Command Window's On Land compose icons, one per learned production skill.
+    /// </summary>
+    public sealed class ComposePanel : UiPanel, IUiInit
+    {
+        public const int RecipeView = 27;
+        string _skill, _recipe;
+        Text _skillCaption, _articleCaption;
+        // dlgCompose cbxAuto (UITEXT208 "Compound Automatically") and cbxRecover (UITEXT2081 "replace with high level materials"):
+        // UILogic_Main sends "MakingItem %s 1" with the second ticked [RE]; the first composes again while the materials last.
+        bool _auto, _recover, _autoNext;
+        GameObject _autoMark, _recoverMark;
+        RectTransform _popup;
+        ItemSlot _icon;
+
+        public void Init()
+        {
+            Ui.Script += (cmd, m) =>
+            {
+                if (!IsOpen || Window == null) return;
+                switch (cmd.Verb)
+                {
+                    case "MIRes":
+                    {
+                        var sb = new System.Text.StringBuilder();
+                        for (int i = 0; i + 3 < cmd.Words.Length; i += 4)
+                        {
+                            string lack = cmd.Words[i + 3];
+                            // formatstring.ini compose_condition1 "Need${2}Level${0}${1}(lack${3})": the level tells the
+                            // family's rung apart (Timber, Cloth, metal)
+                            string level = cmd.Words[i];
+                            sb.Append("Need ").Append(cmd.Words[i + 1]).Append(level != "0" ? " Level " + level : "").Append(' ').Append(UiText.Material(cmd.Words[i + 2]))
+                              .Append(lack != "0" ? " <color=#ff8060>(lack" + lack + ")</color>" : "").Append('\n');
+                        }
+                        Window.SetText("mlboxMakeIntro", sb.ToString());
+                        // Compound Automatically: the next one when nothing is lacking (and stop when something is)
+                        if (_autoNext)
+                        {
+                            _autoNext = false;
+                            bool lacking = false;
+                            for (int i = 0; i + 3 < cmd.Words.Length; i += 4) lacking |= cmd.Words[i + 3] != "0";
+                            if (_auto && !lacking && _recipe != null) Compose();
+                        }
+                        break;
+                    }
+                    case "MakingItemTimer":
+                        if (cmd.Int(0) > 0) Window.SetText("mlboxMakeIntro", "Composing " + UiText.Get(_recipe) + "... " + (cmd.Int(0) / 1000f).ToString("0.0") + " s");
+                        // the skill's work sound while the timer runs (VcoAudio.CraftSoundOf)
+                        if (cmd.Int(0) > 0) Audio.VcoAudio.Ensure().BeginCraft(_skill, cmd.Int(0));
+                        else Audio.VcoAudio.Ensure().EndCraft();
+                        break;
+                    case "MakingItemOK":
+                    case "MakingItemFailed":
+                        Audio.VcoAudio.Ensure().EndCraft();
+                        _autoNext = _auto;
+                        if (_recipe != null) Client?.Command("QMI " + _recipe);
+                        break;
+                }
+            };
+            Ui.Items += v => { if (IsOpen && v.Id == RecipeView) ShowProduct(); };
+            // learning a production skill re-announces the MakingItem table (clear + create + rows): refresh the pickers
+            Ui.Table += t => { if (IsOpen && (t.Name == "MakingItem" || t.Name == "Skill")) Refresh(); };
+        }
+
+        protected override VcoWindow Build()
+        {
+            var w = OpenXml("dlgCompose", 2, 185);
+            if (w == null) w = UiKit.Panel("dlgCompose", "", 346, 421, 2, 185);
+            // the XML combo boxes are replaced by two simple pickers at the same places
+            var skillBox = w.Find("cboxGoodsType");
+            var goodsBox = w.Find("MakeGoods");
+            Rect R(RectTransform rt, Rect fallback)
+            {
+                if (rt == null || rt.parent != w.transform) return fallback;
+                return new Rect(rt.anchoredPosition.x, -rt.anchoredPosition.y, rt.rect.width, 20); // the combo's rect includes its drop list
+            }
+            // MakeGoods is the skill combo (left), cboxGoodsType the article combo (right)
+            var rs = R(goodsBox, new Rect(30, 238, 84, 20));
+            var rg = R(skillBox, new Rect(123, 238, 123, 20));
+            if (skillBox != null) skillBox.gameObject.SetActive(false);
+            if (goodsBox != null) goodsBox.gameObject.SetActive(false);
+            _skillCaption = Picker(w, "pickSkill", rs, () => OpenPopup(w, rs, Skills(), k => { _skill = k; _recipe = null; Refresh(); }));
+            _articleCaption = Picker(w, "pickArticle", rg, () => OpenPopup(w, rg, Recipes(_skill), k => Pick(k)));
+            var icon = w.Find("GoodsIcon");
+            _icon = UiKit.Slot(icon != null ? icon : (RectTransform)w.transform, 1, 1, 32, false, "productIcon");
+            _icon.Draggable = false;
+            w.On("btnOK", Compose);
+            _autoMark = Tick(w, "cbxAuto", () => { _auto = !_auto; _autoMark.SetActive(_auto); });
+            _recoverMark = Tick(w, "cbxRecover", () => { _recover = !_recover; _recoverMark.SetActive(_recover); });
+            w.On("btnClose", Hide);
+            w.On("btnQuit", Hide);
+            TidyTextBoxes(w);
+            return w;
+        }
+
+        /// <summary>
+        /// The three text boxes write inside their XML viewrect (mlboxIntroL / R 8,8,128,120, mlboxMakeIntro 4,4,282,80), not
+        /// under their scroll bars; the scroll bars' 40-pixel track art (Other_00000266) is drawn as a stray line beside the
+        /// boxes by the generic builder, so only their arrow buttons stay. The two check box captions are cut to "Compou.."
+        /// and "Do you want to replace.." at the original widths (50 / 120): short English captions, placed left of their
+        /// boxes.
+        /// </summary>
+        static void TidyTextBoxes(VcoWindow w)
+        {
+            foreach (var (name, view) in new[] { ("mlboxIntroL", new Rect(8, 8, 120, 120)), ("mlboxIntroR", new Rect(8, 8, 120, 120)), ("mlboxMakeIntro", new Rect(4, 4, 266, 80)) })
+            {
+                var box = w.Find(name);
+                if (box == null) continue;
+                foreach (Transform child in box)
+                    if (child.name == "scrollbar" && child.GetComponent<Image>() is Image track) track.enabled = false;
+                if (box.GetComponentInChildren<Text>(true) != null) continue;
+                var label = UiKit.Label(box, view.x, view.y, view.width, view.height, "", 12, UiStyle.Text, TextAnchor.UpperLeft, "text");
+                label.horizontalOverflow = HorizontalWrapMode.Wrap;
+                label.verticalOverflow = VerticalWrapMode.Truncate;
+                label.supportRichText = true;
+                label.raycastTarget = false;
+                label.transform.SetAsFirstSibling();
+            }
+            foreach (var t in w.GetComponentsInChildren<Text>(true))
+            {
+                if (t.transform.parent == null || t.transform.parent.parent != w.transform) continue;
+                var fit = t.GetComponent<FitText>();
+                string full = fit != null ? fit.Full : t.text;
+                if (string.IsNullOrEmpty(full)) continue;
+                var rt = (RectTransform)t.transform.parent;
+                bool auto = full.StartsWith("Compou", System.StringComparison.OrdinalIgnoreCase);
+                bool recover = full.StartsWith("Do you want", System.StringComparison.OrdinalIgnoreCase);
+                if ((!auto && !recover) || rt.GetComponent<Button>() != null) continue; // not the "compound" OK button
+                if (fit != null) Object.Destroy(fit);
+                t.text = auto ? "Auto-compound" : "Use better materials";
+                t.alignment = TextAnchor.UpperRight;
+                rt.anchoredPosition = new Vector2(auto ? 14 : 140, rt.anchoredPosition.y);
+                rt.sizeDelta = new Vector2(auto ? 94 : 145, rt.sizeDelta.y);
+            }
+        }
+
+        void Compose()
+        {
+            if (_recipe != null) Client?.Command("MakingItem " + _recipe + (_recover ? " 1" : ""));
+        }
+
+        /// <summary>The XML check button is built as a plain button: a mark inside it shows the state.</summary>
+        static GameObject Tick(VcoWindow w, string name, System.Action click)
+        {
+            var box = w.Find(name);
+            var mark = UiKit.Image(box != null ? box : (RectTransform)w.transform, name + "Mark", 3, 3, 8, 8, UiStyle.White, new Color(1f, 0.85f, 0.3f));
+            mark.raycastTarget = false;
+            mark.gameObject.SetActive(false);
+            w.On(name, click);
+            return mark.gameObject;
+        }
+
+        static Text Picker(VcoWindow w, string name, Rect r, System.Action click)
+        {
+            var b = UiKit.Button(w.transform, r.x, r.y, r.width, r.height, "", click, name);
+            var t = b.GetComponentInChildren<Text>();
+            t.alignment = TextAnchor.MiddleLeft;
+            t.fontSize = 11;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            FitText.Apply(t, r.width - 8); // "Select the article to be produced" ran past the picker
+            return t;
+        }
+
+        void OpenPopup(VcoWindow w, Rect r, List<(string Key, string Label)> items, System.Action<string> pick)
+        {
+            if (_popup != null) { Object.Destroy(_popup.gameObject); _popup = null; return; }
+            float h = Mathf.Min(160f, 4 + items.Count * 17f);
+            _popup = UiKit.Node(w.transform, "popup", r.x, r.y + r.height, Mathf.Max(r.width, 150), h);
+            UiKit.Paint(_popup.gameObject, UiStyle.White, new Color(0.05f, 0.05f, 0.1f, 0.95f), true);
+            var list = UiKit.ScrollList(_popup, 2, 2, Mathf.Max(r.width, 150) - 4, h - 4, out _, "items");
+            foreach (var (key, label) in items)
+            {
+                string k = key;
+                UiKit.Row(list, label, () => { Object.Destroy(_popup.gameObject); _popup = null; pick(k); }, UiStyle.Text, 11, 16);
+            }
+        }
+
+        public void Open(string skill)
+        {
+            _skill = skill;
+            _recipe = null;
+            Show();
+        }
+
+        static List<(string, string)> Skills()
+        {
+            var list = new List<(string, string)>();
+            var t = UiData.Table("Skill");
+            if (t != null)
+                foreach (var row in t.Rows)
+                {
+                    string k = UiData.Cell(row, t, "Name");
+                    // the six compose icons of fun.ini (commandtype 1): fun6-9 the four crafts, fun10 SKILL_MINING (smelting),
+                    // fun11 SKILL_LUMBER (timber)
+                    if (k == "SKILL_SEWING" || k == "SKILL_FOUNDRY" || k == "SKILL_ALCHEMY" || k == "SKILL_SHIPBUILDING" || k == "SKILL_MINING" || k == "SKILL_LUMBER")
+                        list.Add((k, UiText.Skill(k)));
+                }
+            return list;
+        }
+
+        static List<(string, string)> Recipes(string skill)
+        {
+            var list = new List<(string, string)>();
+            var t = UiData.Table("MakingItem");
+            if (t == null) return list;
+            foreach (var row in t.Rows)
+            {
+                string kind = UiData.Cell(row, t, "Kind");
+                if (skill != null && kind != skill) continue;
+                string name = UiData.Cell(row, t, "Name");
+                list.Add((name, UiText.Get(name)));
+            }
+            return list;
+        }
+
+        void Pick(string recipe)
+        {
+            _recipe = recipe;
+            // the skill shown follows the article (its MakingItem row's Kind)
+            var t = UiData.Table("MakingItem");
+            if (t != null)
+                foreach (var row in t.Rows)
+                    if (UiData.Cell(row, t, "Name") == recipe) { _skill = UiData.Cell(row, t, "Kind"); break; }
+            Client?.Command("QMI " + recipe);
+            Refresh();
+        }
+
+        void ShowProduct()
+        {
+            if (Window == null) return;
+            var items = UiData.Items(RecipeView);
+            if (items.Count == 0 || _recipe == null) { _icon.Clear(); Window.SetText("mlboxIntroL", ""); Window.SetText("mlboxGoodsIntro", ""); return; }
+            var item = items[0].Value;
+            _icon.Set(UiData.ItemIcon(item), 0, item, UiText.ItemTooltip(item));
+            Window.SetText("mlboxIntroL", UiText.ItemTooltip(item));
+            Window.SetText("mlboxGoodsIntro", UiText.ItemName(item));
+        }
+
+        protected override void OnHide()
+        {
+            if (_popup != null) { Object.Destroy(_popup.gameObject); _popup = null; }
+        }
+
+        public override void Refresh()
+        {
+            if (Window == null) return;
+            _skillCaption.text = " " + (_skill != null ? UiText.Skill(_skill) : "skill");
+            _articleCaption.text = " " + (_recipe != null ? UiText.Get(_recipe) : "Select the article to be produced");
+            Window.SetText("title", _recipe != null ? UiText.Get(_recipe) : "");
+            Window.SetText("mlboxIntroR", _skill == null ? "" : "Composition requires " + UiText.Skill(_skill) + " skill");
+            if (_recipe == null) { Window.SetText("mlboxMakeIntro", ""); Window.SetText("mlboxIntroL", ""); _icon.Clear(); }
+            else ShowProduct();
+        }
+    }
+
+    /// <summary>
+    /// Another player's stall (DlgBoothOther.xml "Stall", the left column at 0,185): the server's booth view 16 opens it when
+    /// a stall owner is clicked (ClientSession.OpenBooth) and closes it when the view goes. 6 x 3 articles with "n sold" over
+    /// each (AmountStall; a red "Sold" when none is left, as the 0.70 client), the amount and the article tooltip with the
+    /// unit price; Buy (default) / Sell / Repair modes as its radio buttons. Buy: a click on an article buys one (Select 16 0
+    /// slot, as the original sends: live 0.70 check, AUDIT 104). Sell: a click on a bag article sells one to the stall's
+    /// purchase list (Sell 16 view index 1). The repair label shows the owner's repair fee or "No repair function available".
+    /// </summary>
+    public sealed class BoothOtherPanel : UiPanel, IUiInit
+    {
+        readonly List<ItemSlot> _cells = new List<ItemSlot>();
+        readonly List<Text> _sold = new List<Text>();
+        int _mode;
+
+        /// <summary>Sell mode: a bag click sells to this stall (InventoryPanel).</summary>
+        public bool SellMode => IsOpen && _mode == 1;
+
+        public void Init() => Ui.Items += v =>
+        {
+            if (v.Id != OpenVCO.Protocol.ViewId.Booth) return;
+            var c = Client;
+            if (c == null || !c.World.Views.ContainsKey(OpenVCO.Protocol.ViewId.Booth)) { if (IsOpen) Hide(); return; }
+            if (!IsOpen) { _mode = 0; Show(); }
+            else Refresh();
+        };
+
+        protected override VcoWindow Build()
+        {
+            var w = OpenXml("dlgBoothOther", 0, 185);
+            if (w == null) w = UiKit.Panel("dlgBoothOther", "Stall", 347, 269, 0, 185);
+            var grid = w.Find("gridItems");
+            var bar = grid != null ? grid.Find("scrollbar") : null;
+            if (bar != null) bar.gameObject.SetActive(false);
+            Transform parent = grid != null ? (Transform)grid : w.transform;
+            // viewrect 6,30 + offset 6,3 inside the grid; 6 x 3 cells 44.5 x 41 apart (the original's capture)
+            float x0 = grid != null ? 12 : 47, y0 = grid != null ? 33 : 70;
+            for (int i = 0; i < 18; i++)
+            {
+                var cell = UiKit.Slot(parent, x0 + (i % 6) * 44.5f, y0 + (i / 6) * 41f, 36, false, "stall" + i);
+                cell.Index = i + 1;
+                cell.View = OpenVCO.Protocol.ViewId.Booth;
+                cell.Draggable = false;
+                cell.LeftClick = Click;
+                var sold = UiKit.Label(cell.transform, 1, -1, 40, 12, "", 10, new Color(0.45f, 0.95f, 0.45f), TextAnchor.UpperLeft, "sold");
+                _cells.Add(cell);
+                _sold.Add(sold);
+            }
+            w.On("btn0", () => SetMode(0));
+            w.On("btn1", () => { SetMode(1); GameUi.ShowCharacter(Ui); });
+            w.On("btn2", () => SetMode(2));
+            return w;
+        }
+
+        void SetMode(int mode)
+        {
+            _mode = mode;
+            Refresh();
+        }
+
+        void Click(ItemSlot cell)
+        {
+            if (!cell.HasItem || _mode != 0) return;
+            Client?.Command(OpenVCO.Protocol.TextCommands.Select(OpenVCO.Protocol.ViewId.Booth, 0, cell.Index));
+        }
+
+        /// <summary>Sell mode: one of the clicked bag article to the stall (its purchase list decides; the server answers).</summary>
+        public void SellFrom(ItemSlot cell)
+        {
+            if (!cell.HasItem) return;
+            Client?.Command("Sell " + OpenVCO.Protocol.ViewId.Booth + " " + cell.View + " " + cell.Index + " 1");
+        }
+
+        public override void Refresh()
+        {
+            if (Window == null) return;
+            var view = UiData.View(OpenVCO.Protocol.ViewId.Booth);
+            for (int i = 0; i < _cells.Count; i++)
+            {
+                var cell = _cells[i];
+                if (view != null && view.Items.TryGetValue(cell.Index, out var item))
+                {
+                    int amount = UiText.Int(item, "Amount", 1), sold = UiText.Int(item, "AmountStall", 0);
+                    cell.Set(UiData.ItemIcon(item), amount, item, UiText.ItemTooltip(item, true));
+                    _sold[i].text = sold >= amount ? "Sold" : sold + " sold";
+                    _sold[i].color = sold >= amount ? new Color(0.95f, 0.25f, 0.2f) : new Color(0.45f, 0.95f, 0.45f);
+                }
+                else
+                {
+                    cell.Clear();
+                    _sold[i].text = "";
+                }
+            }
+            int fee = 0;
+            if (view != null && view.Properties.TryGetValue("RepairPrice", out object p)) int.TryParse(System.Convert.ToString(p, System.Globalization.CultureInfo.InvariantCulture), out fee);
+            Window.SetText("lblRepairCost", fee > 0 ? "Repair fee: " + fee + " per point" : "No repair function available");
+            for (int b = 0; b < 3; b++)
+            {
+                var toggle = Window.Get<Toggle>("btn" + b);
+                if (toggle != null) toggle.SetIsOnWithoutNotify(b == _mode);
+            }
+        }
+    }
+
+    /// <summary>
+    /// "Set up the Booth" (dlgBooth.xml in the right-hand column, the bag docked below it): Sell/Buy List of 2 x 6 slots
+    /// (the server's stall view 14), store message, repair fee, Start / End a Booth. Left-click a bag item to put it on sale
+    /// (amount and price asked), right-click a listed slot to take it off (CancelStallItem).
+    /// </summary>
+    public sealed class BoothPanel : UiPanel, IUiInit
+    {
+        public const int StallView = 14;
+        readonly List<ItemSlot> _cells = new List<ItemSlot>();
+
+        public override bool RightSlot => true;
+        protected override bool SharesSlotWith(UiPanel other) => other is InventoryPanel;
+
+        public void Init() => Ui.Items += v => { if (IsOpen && v.Id == StallView) Refresh(); };
+
+        protected override VcoWindow Build()
+        {
+            var w = OpenXml("dlgBooth");
+            if (w == null) w = UiKit.Panel("dlgBooth", "Set up the Booth", 349, 511, 675, 115);
+            w.SetVisible("wnd_BoothInfo", false);
+            var grid = w.Find("grid_Booth");
+            Transform parent = grid != null ? (Transform)grid : w.transform;
+            float x0 = grid != null ? 3 : 42, y0 = grid != null ? 3 : 52;
+            for (int i = 0; i < 12; i++)
+            {
+                var cell = UiKit.Slot(parent, x0 + (i % 6) * 45, y0 + (i / 6) * 42, 36, false, "booth" + i);
+                cell.Index = i + 1;
+                cell.View = StallView;
+                cell.Draggable = false;
+                cell.RightClick = s => { if (s.HasItem) Client?.Command("CancelStallItem " + s.Index); };
+                cell.LeftClick = s => { if (!s.HasItem) (Ui.Screen as HudScreen)?.ShowPrompt(ItemSlot.Sticky ? "Pick up an article in the Item column and click here to put it on sale." : "Left-click an article in the Item column to put it on sale."); };
+                // a picked-up (or dragged) bag article clicked onto the booth goes on sale, as the bag click does
+                cell.Accepts = (target, source) => source.HasItem && source.View >= OpenVCO.Protocol.ViewId.BagEquip && source.View <= OpenVCO.Protocol.ViewId.BagItems;
+                cell.Dropped = (target, source) => { if (target.Accepts(target, source)) Offer(source); };
+                _cells.Add(cell);
+            }
+            w.On("btnStart", () =>
+            {
+                int.TryParse(w.GetText("inputRepair"), out int fee);
+                string msg = (w.GetText("editBuyInfo") ?? "").Trim().Replace('\n', ' ');
+                Client?.Command("StartStall " + Mathf.Max(0, fee) + (msg.Length > 0 ? " " + msg : ""));
+            });
+            w.On("btnEnd", () => Client?.Command("StopStall"));
+            w.On("btnRole", () => Ui.Panel<InventoryPanel>().Show());
+            w.On("btnShip", () => Ui.Panel<FleetPanel>().Show());
+            return w;
+        }
+
+        protected override void OnShow() => Ui.Panel<InventoryPanel>().Show();
+
+        /// <summary>Bag click while the booth is open: put the article on sale.</summary>
+        public void Offer(ItemSlot cell)
+        {
+            if (!cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
+            int view = cell.View, index = cell.Index, amount = UiText.Int(item, "Amount", 1);
+            void Price(int n) => Ui.Panel<MessageBoxPanel>().Prompt("Selling price of " + UiText.ItemName(item) + " (each):", UiText.Int(item, "Price", 1).ToString(),
+                p => { if (int.TryParse(p.Trim(), out int price) && price >= 0) Client?.Command("StallSell " + view + " " + index + " " + n + " " + price); });
+            if (amount <= 1) Price(1);
+            else Ui.Panel<QuantityPanel>().Ask("How many do you sell?", UiText.ItemName(item), 1, amount, 0, Price);
+        }
+
+        public override void Refresh()
+        {
+            if (Window == null) return;
+            var view = UiData.View(StallView);
+            foreach (var cell in _cells)
+            {
+                if (view != null && view.Items.TryGetValue(cell.Index, out var item))
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + "\n<color=#8a8070>Right-click Trading Column to cancel the Articles Setup</color>");
+                else cell.Clear();
+            }
+            bool open = UiData.Self != null && UiData.Self.Text("StallInfo").Length > 0;
+            // column headers as the original fills them ("Sell: 0/4   Purchase: 0/4"); the XML captions ran off the window
+            int selling = 0;
+            foreach (var cell in _cells) if (cell.HasItem) selling++;
+            Window.SetText("lblSellType", "Sell: " + selling + "/4");
+            Window.SetText("lblBuyType", "Purchase: 0/4");
+            Window.SetVisible("btnStart", !open);
+            Window.SetVisible("btnEnd", open);
+        }
+    }
+}

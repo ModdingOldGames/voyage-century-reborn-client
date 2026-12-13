@@ -1,0 +1,755 @@
+using System.Collections.Generic;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Formats.Ini;
+using OpenVCO.Protocol;
+using OpenVCO.Rendering;
+using OpenVCO.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// Ship Property (Ctrl+Z). 0.70 layout (interface_main.ini [Ship], the legacy INI window UILogic_Main builds; dlgShip.xml is
+    /// not in dlgload.xml): the ship.tga sheet (draw Other_00000251_Other_00001263, 348 x 324) above the ship's bag
+    /// dlgShipGoods.xml (349 x 188, tabs Equip / Article / Goods / Ammunition / Ship). Upper half: the flagship's 3D model
+    /// (riding a gentle swell; left-drag turns it) between the sailor / sail / hull pictures (SAF0-2 with counts) and the equipment cells at the
+    /// SHIP_ARMPOS_* places (armour, two cannons, grappling-only, hook, fishnet; ram, figurehead, mine on the right; view 10).
+    /// Lower half: Maneuverability / Military Equipment / Structure levels with experience bars (ShipAttribT0-2) and the two
+    /// columns of ShipAttrib0-11. Without the 0.70 art (1.21 install) the older code-framed sheet is used.
+    /// Right-click a fitted ram / hook to take it off; drop a ram / hook / salvaged cannon from the bag onto the cells (or
+    /// right-click it in the bag tabs) to fit it; left-click ammunition to load it; left-click another owned ship to make it
+    /// the flagship.
+    /// </summary>
+    public sealed class FleetPanel : UiPanel, IUiInit
+    {
+        public override bool RightSlot => true;
+        const string FrameDraw = "Other_00000251_Other_00001263";
+        // the goods page art (roleshipcommon 160,3..509,211) is 208 tall: 188 of window + the money footer below it
+        const float SheetH = 324, GoodsH = 188, GoodsArtH = 208;
+
+        public void Init()
+        {
+            Ui.Items += v => { if (IsOpen && (v.Id == 1 || v.Id == 2 || (v.Id >= 8 && v.Id <= 11))) Refresh(); };
+            Ui.Stats += s => { if (IsOpen && _v070 && (s.ContainsKey("Money") || s.ContainsKey("NumSailor"))) Refresh(); };
+        }
+
+        bool _v070;
+
+        protected override VcoWindow Build()
+        {
+            var frame = VcoUi.Sprites.Draw(FrameDraw);
+            _v070 = frame != null;
+            return _v070 ? Build070(frame) : BuildLegacy();
+        }
+
+        public override void Refresh()
+        {
+            if (Window == null) return;
+            if (_v070) Refresh070();
+            else RefreshLegacy();
+        }
+
+        protected override void OnShow()
+        {
+            if (!_v070) return;
+            if (_dollRig == null) _dollRig = ShipDoll.Create(_model.rectTransform.rect.width, _model.rectTransform.rect.height);
+            _dollRig.Active = true;
+            _dollRig.ResetView();
+            _model.texture = _dollRig.Texture;
+            _model.color = Color.white;
+        }
+
+        protected override void OnHide()
+        {
+            if (_dollRig != null) _dollRig.Active = false;
+        }
+
+        // ==== 0.70 Ship Property =========================================================================================
+
+        /// <summary>One SHIP_ARMPOS cell: ini key, view-10 slot, empty picture (draw.ini, else a ship.tga cell).</summary>
+        static readonly (string Key, int Slot, string Draw, string Tip)[] Arms =
+        {
+            // view 10 slots the server fills: 2 ram, 4 / 5 port / starboard cannons, 6 grappling hook (ClientSession.SeaPvp,
+            // SeaPackets.LeftCannonSlot / RightCannonSlot); the others follow the ini order (armour 1, figurehead 3, hooks 7,
+            // fishnet 8, mine 9) and stay empty until the server fits them
+            ("ARMOR", 1, "Other_00000277_S/ArmArmor", "Ship armour"),
+            ("EMBOLON", 2, "Other_00000277_S/ArmEmbolon", "Ram"),
+            ("STATUARY", 3, "Other_00000277_S/ArmStatuary", "Figurehead"),
+            ("CANNON", 4, "Other_00000277_Other_00000457", "Port cannons"),
+            ("CANNONR", 5, "Other_00000277_Other_00000457", "Starboard cannons"),
+            ("OTHER3", 6, "adminicleOnly", "Grappling hook (one only)"),
+            ("OTHER2", 7, "Other_00000277_S/Hook", "Hook"),
+            ("OTHER1", 8, "Other_00000277_S/Fishnet", "Fishnet"),
+            ("TORPEDO", 9, "Other_00000277_Other_00000458", "Mine"),
+        };
+
+        /// <summary>[Ship] SAF0-2: sailors, sail, hull pictures with their count and a fill bar.</summary>
+        static readonly (string Draw, string Now, string Max, string Tip)[] Saf =
+        {
+            ("Other_00000277_IDName00011046", "NumSailor", "NumSailorMax", "Sailors"),
+            ("Other_00000277_Other_00000459", "S/SailHP", "S/MaxSailHP", "Sail durability"),
+            ("Other_00000277_Other_00000021", "S/HP", "S/MaxHP", "Hull durability"),
+        };
+
+        static readonly string[] LevelExp = { "ExpMove", "ExpFight", "ExpLoad" };
+        static readonly string[] LevelExpMax = { "ExpMaxMove", "ExpMaxFight", "ExpMaxLoad" };
+        static readonly string[] TabNames = { "option0", "option1", "option2", "option3", "option4" };
+        static readonly int[] TabViews = { ViewId.BagEquip, ViewId.BagArticle, ViewId.Cargo, 9, ViewId.Ship };
+
+        readonly List<ItemSlot> _arms = new List<ItemSlot>();
+        readonly List<(ItemSlot Cell, Image Fill)> _armBars = new List<(ItemSlot, Image)>();
+        readonly List<(ItemSlot Cell, Image Fill, int Index)> _saf = new List<(ItemSlot, Image, int)>();
+        readonly List<(Text Value, Image Fill, Text Exp)> _levels = new List<(Text, Image, Text)>();
+        readonly List<(string Expr, Text Value)> _attribs = new List<(string, Text)>();
+        readonly List<ItemSlot> _bagCells = new List<ItemSlot>(), _sixCells = new List<ItemSlot>();
+        readonly List<GameObject> _bagLocks = new List<GameObject>();
+        Text _type, _name;
+        RawImage _model;
+        ShipDoll _dollRig;
+        VcoWindow _goods;
+        RectTransform _bagHolder, _sixHolder;
+        int _tab;
+
+        static IniSection ShipIni => UiText.IniOf("interface_main.ini")?.GetSection("Ship");
+
+        /// <summary>Leading number of an ini value ("210;237" -> 210).</summary>
+        static float Num(IniSection s, string key, float fallback)
+        {
+            string v = s?.Get(key);
+            if (string.IsNullOrEmpty(v)) return fallback;
+            int i = 0;
+            v = v.Trim();
+            while (i < v.Length && (char.IsDigit(v[i]) || v[i] == '-' || v[i] == '.')) i++;
+            return i > 0 && float.TryParse(v.Substring(0, i), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) ? f : fallback;
+        }
+
+        static Sprite Ship(int l, int t, int r, int b) => VcoUi.Sprites.Sub("ship", l, t, r, b);
+
+        VcoWindow Build070(Sprite frame)
+        {
+            var w = UiKit.Panel("fleetSheet", null, 349, SheetH + GoodsArtH, 675, 105, false);
+            var own = w.GetComponent<Image>();
+            if (own != null) own.color = new Color(0, 0, 0, 0.001f); // the art is the frame; keep the window hit area
+            UiKit.Image(w.transform, "sheet", 0, 0, 348, SheetH, frame, Color.white);
+            var title = UiKit.Label(w.transform, 0, 27, 348, 18, "Ship Property", 13, UiStyle.Gold, TextAnchor.UpperCenter, "lblTitle");
+            title.fontStyle = FontStyle.Bold;
+            var close = UiKit.IconButton(w.transform, 322, 25, 22, 21, VcoUi.Sprites.Draw("BTN_OUT_CLOSEWINDOW") ?? UiStyle.Close, () => w.RequestClose(), "btnClose");
+            w.Add("btnClose", (RectTransform)close.transform);
+
+            var ini = ShipIni;
+            // the model box: the purple area under the title band (frame y 48..204); [Ship] equipment coordinates are
+            // relative to it (SAF0 y 24 + 24 = its top edge, the bottom row y 116 + 24 + 36 + bar ends above the rule at 205)
+            const float box = 24;
+            _model = new GameObject("model", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            var mrt = (RectTransform)_model.transform;
+            mrt.SetParent(w.transform, false);
+            mrt.anchorMin = mrt.anchorMax = new Vector2(0, 1);
+            mrt.pivot = new Vector2(0, 1);
+            mrt.anchoredPosition = new Vector2(48, -48);
+            mrt.sizeDelta = new Vector2(240, 92);
+            // left-drag turns the ship (it does not turn by itself); each opening shows it at the three-quarter view again
+            _model.raycastTarget = true;
+            _model.color = new Color(1, 1, 1, 0);
+            PreviewDrag.Attach(_model.gameObject, deg => { if (_dollRig != null) _dollRig.Turn(deg); });
+            _type = UiKit.Label(w.transform, 52, 50, 232, 14, "", 11, UiStyle.Value, TextAnchor.UpperCenter, "lblShipType");
+            _name = UiKit.Label(w.transform, 52, 63, 232, 14, "", 11, UiStyle.Text, TextAnchor.UpperCenter, "lblShipName");
+
+            for (int i = 0; i < Saf.Length; i++)
+            {
+                float x = Num(ini, "SAF" + i + ".x", 10), y = Num(ini, "SAF" + i + ".y", 24 + i * 46) + box;
+                string draw = ini?.Get("SAF" + i)?.Trim();
+                var cell = Cell(w.transform, x, y, "SAF" + i, VcoUi.Sprites.Draw(string.IsNullOrEmpty(draw) ? Saf[i].Draw : draw));
+                cell.Draggable = false;
+                cell.Count.gameObject.AddComponent<Outline>().effectColor = Color.black;
+                _saf.Add((cell, Bar(w.transform, x, y + 38), i));
+            }
+
+            foreach (var a in Arms)
+            {
+                float x = Num(ini, "SHIP_ARMPOS_" + a.Key + "_X", 50), y = Num(ini, "SHIP_ARMPOS_" + a.Key + "_Y", 116) + box;
+                var cell = Cell(w.transform, x, y, "arm" + a.Slot, VcoUi.Sprites.Draw(a.Draw));
+                cell.View = 10;
+                cell.Index = a.Slot;
+                cell.Draggable = false;
+                cell.Tag = a.Slot;
+                bool cannon = a.Slot == 4 || a.Slot == 5;
+                if (!cannon)
+                {
+                    cell.RightClick = s => { if (s.HasItem) Client?.UseItem(10, s.Index); };
+                    cell.DoubleClick = cell.RightClick;
+                    cell.DroppedOutside = cell.RightClick;
+                }
+                // a ram / hook / salvaged cannon from the bag is fitted by the server's right-click rule (FitShipArm)
+                cell.Accepts = (target, source) => source.HasItem && source.View >= 1 && source.View <= 3 && IsShipGear(source.Payload as IDictionary<string, object>);
+                cell.Dropped = (target, source) => { if (source.HasItem && source.View >= 1 && source.View <= 3) Client?.UseItem(source.View, source.Index); };
+                _arms.Add(cell);
+                _armBars.Add((cell, Bar(w.transform, x, y + 38)));
+            }
+
+            BuildLevels(w.transform, ini);
+            BuildAttribs(w.transform, ini);
+            BuildGoods(w);
+            return w;
+        }
+
+        static ItemSlot Cell(Transform parent, float x, float y, string name, Sprite empty)
+        {
+            var cell = UiKit.Slot(parent, x, y, 36, true, name);
+            if (empty != null) { cell.Frame.sprite = empty; cell.Frame.type = Image.Type.Simple; cell.Frame.color = Color.white; }
+            return cell;
+        }
+
+        /// <summary>The bar strip under a ship.tga cell (4,42..41,48) with a fill.</summary>
+        static Image Bar(Transform parent, float x, float y)
+        {
+            var bg = UiKit.Image(parent, "bar", x, y, 37, 6, Ship(4, 42, 41, 48) ?? UiStyle.White, Ship(4, 42, 41, 48) != null ? Color.white : new Color(0.1f, 0.1f, 0.1f));
+            var fill = UiKit.Image(bg.transform, "fill", 2, 2, 33, 2, UiStyle.White, new Color(0.25f, 0.75f, 0.25f));
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillAmount = 0;
+            bg.gameObject.SetActive(false);
+            return fill;
+        }
+
+        static void SetBar(Image fill, int now, int max)
+        {
+            bool show = max > 0;
+            fill.transform.parent.gameObject.SetActive(show);
+            if (!show) return;
+            float r = Mathf.Clamp01((float)now / max);
+            fill.fillAmount = r;
+            fill.color = r > 0.5f ? new Color(0.25f, 0.75f, 0.25f) : r > 0.2f ? new Color(0.9f, 0.7f, 0.15f) : new Color(0.85f, 0.15f, 0.1f);
+        }
+
+        static bool IsShipGear(IDictionary<string, object> item)
+        {
+            if (item == null) return false;
+            if (UiText.Int(item, "ItemType") == 13) return true;
+            string type = UiText.Str(item, "GoodsType");
+            return type == "Ram" || type == "Hook" || UiText.Int(item, "ShipArmType") > 0;
+        }
+
+        string SafTip(int i)
+        {
+            var ship = UiData.Item(ViewId.Ship, 1);
+            if (ship == null) return Saf[i].Tip;
+            string extra = i == 0 && UiText.Int(ship, "NumSailorBad") > 0 ? "\n" + UiText.Int(ship, "NumSailorBad") + " wounded" : "";
+            return "<color=" + UiTooltip.Yellow + ">" + Saf[i].Tip + "</color>\n" + UiText.Int(ship, Saf[i].Now) + " / " + UiText.Int(ship, Saf[i].Max) + extra;
+        }
+
+        /// <summary>ShipAttribT0-2: icon (Photo x 16), box (Wnd x 52) every ShipAttribT_Height from y 214: "Maneuverability LV: n"
+        /// and the experience to the next level on the ship.tga bar.</summary>
+        void BuildLevels(Transform w, IniSection ini)
+        {
+            float px = Num(ini, "ShipAttribT_Photo.x", 16), py = Num(ini, "ShipAttribT_Photo.y", 214);
+            float bx = Num(ini, "ShipAttribT_Wnd.x", 52), by = Num(ini, "ShipAttribT_Wnd.y", 214), step = Num(ini, "ShipAttribT_Height", 35);
+            var capColor = IniColor(ini?.Get("ShipAttribT_DefaultCaptionColor"), UiStyle.Caption);
+            var valColor = IniColor(ini?.Get("ShipAttribT_DefaultValueColor"), UiStyle.Value);
+            string[] fallback = { "Maneuverability LV:", "Military Equipment LV:", "Structure LV:" };
+            int[][] icons = { new[] { 4, 101, 37, 134 }, new[] { 4, 137, 37, 170 }, new[] { 4, 173, 37, 206 } };
+            for (int i = 0; i < 3; i++)
+            {
+                string caption = Caption(ini?.Get("ShipAttribT" + i + ".Caption") ?? fallback[i]);
+                Sprite icon = null;
+                string tex = ini?.Get("ShipAttribT" + i + ".Image")?.Trim();
+                string rect = ini?.Get("ShipAttribT" + i + ".image.Rect");
+                if (!string.IsNullOrEmpty(tex) && !string.IsNullOrEmpty(rect))
+                {
+                    var p = rect.Split(',');
+                    string name = System.IO.Path.GetFileNameWithoutExtension(tex.Replace('\\', '/'));
+                    if (p.Length >= 4 && int.TryParse(p[0].Trim(), out int l) && int.TryParse(p[1].Trim(), out int t) && int.TryParse(p[2].Trim(), out int r) && int.TryParse(p[3].Trim(), out int b))
+                        icon = VcoUi.Sprites.Sub(name, l, t, r, b);
+                }
+                icon = icon ?? Ship(icons[i][0], icons[i][1], icons[i][2], icons[i][3]);
+                float y = py + i * step;
+                if (icon != null) UiKit.Image(w, "levelIcon" + i, px, y, 32, 32, icon, Color.white);
+                float yy = by + i * step;
+                // caption cut to the box ("Maneuvera.." as the 1.21 capture), the level in the value colour after it
+                var cap = UiKit.Label(w, bx + 2, yy + 2, 70, 13, caption, 10, capColor, TextAnchor.UpperLeft, "level" + i);
+                FitText.Apply(cap, 68);
+                var level = UiKit.Label(w, bx + 70, yy + 2, 16, 13, "", 10, valColor, TextAnchor.UpperRight, "levelValue" + i);
+                var barBg = UiKit.Image(w, "levelBar" + i, bx + 4, yy + 17, 78, 11, UiStyle.White, new Color(0, 0, 0, 0.6f));
+                var fill = UiKit.Image(barBg.transform, "fill", 1, 1, 76, 9, Ship(45, 101, 121, 107) ?? UiStyle.White, Ship(45, 101, 121, 107) != null ? Color.white : new Color(0.1f, 0.35f, 0.75f));
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Horizontal;
+                var exp = UiKit.Label(barBg.transform, 0, -1, 78, 12, "", 9, Color.white, TextAnchor.MiddleCenter, "exp");
+                exp.gameObject.AddComponent<Outline>().effectColor = Color.black;
+                UiTooltip.Attach(cap, () => caption);
+                _levels.Add((level, fill, exp));
+            }
+        }
+
+        /// <summary>ShipAttrib0-n at ShipAttrib.x/y, ShipAttribWidth wide: as many columns as fit the sheet (0.70: two of 100 on
+        /// the 2 x 6 table painted at 144..341 x 212..317; 1.21: three of 64), row-major in ini order.</summary>
+        void BuildAttribs(Transform w, IniSection ini)
+        {
+            float x0 = Num(ini, "ShipAttrib.x", 147), y0 = Num(ini, "ShipAttrib.y", 214);
+            float cw = Num(ini, "ShipAttribWidth", 100), ch = Num(ini, "ShipAttribHeight", 16);
+            var capColor = IniColor(ini?.Get("ShipAttrib_DefaultCaptionColor"), UiStyle.Caption);
+            var valColor = IniColor(ini?.Get("ShipAttrib_DefaultValueColor"), UiStyle.Value);
+            int n = 0;
+            while (n < 24 && !string.IsNullOrEmpty(ini?.Get("ShipAttrib" + n + ".Value"))) n++;
+            if (n == 0) return;
+            int cols = Mathf.Max(1, Mathf.RoundToInt((344 - x0) / cw));
+            int rows = (n + cols - 1) / cols;
+            // the 0.70 table rows are 17.5 apart (212..317); keep the ini height when the rows would not fit
+            float pitch = Mathf.Max(ch, (317 - (y0 - 2)) / rows);
+            for (int i = 0; i < n; i++)
+            {
+                string caption = Caption(ini.Get("ShipAttrib" + i + ".Caption") ?? "").TrimEnd(':', ' ');
+                string expr = ini.Get("ShipAttrib" + i + ".Value").Trim();
+                float x = x0 + (i % cols) * cw, y = y0 - 2 + (i / cols) * pitch + (pitch - 14) / 2;
+                var cap = UiKit.Label(w, x, y, cw - 30, 14, caption, 10, capColor, TextAnchor.MiddleLeft, "attrib" + i);
+                FitText.Apply(cap, cw - 32);
+                UiTooltip.Attach(cap, () => caption);
+                var v = UiKit.Label(w, x + cw - 32, y, 28, 14, "", 11, valColor, TextAnchor.MiddleRight, "value" + i);
+                _attribs.Add((expr, v));
+            }
+        }
+
+        /// <summary>An ini caption: the English build separates words with 0x03 ("Maneuverability\u0003LV:"); captions
+        /// without it (1.21 "MaximumCannonAmount:") get their spaces back from UiText.Readable.</summary>
+        static string Caption(string raw)
+        {
+            raw = (raw ?? "").Trim();
+            return raw.IndexOf('\u0003') >= 0 ? raw.Replace('\u0003', ' ') : UiText.Readable(raw);
+        }
+
+        static Color IniColor(string argb, Color fallback)
+        {
+            if (string.IsNullOrEmpty(argb)) return fallback;
+            var p = argb.Split(',');
+            if (p.Length < 4) return fallback;
+            if (!byte.TryParse(p[0].Trim(), out byte a) || !byte.TryParse(p[1].Trim(), out byte r) || !byte.TryParse(p[2].Trim(), out byte g) || !byte.TryParse(p[3].Trim(), out byte b)) return fallback;
+            return new Color32(r, g, b, a);
+        }
+
+        /// <summary>The ship's bag, dlgShipGoods.xml (left 675 top 429 = right under the sheet), as part of this window.</summary>
+        void BuildGoods(VcoWindow w)
+        {
+            _goods = VcoUi.Open("dlgShipGoods");
+            Transform host;
+            if (_goods != null)
+            {
+                _goods.Draggable = false;
+                var rt = (RectTransform)_goods.transform;
+                rt.SetParent(w.transform, false);
+                rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+                rt.pivot = new Vector2(0, 1);
+                rt.anchoredPosition = new Vector2(0, -SheetH);
+                for (int i = 0; i < TabNames.Length; i++)
+                {
+                    int tab = i;
+                    _goods.On(TabNames[i], () => { _tab = tab; Refresh(); });
+                    // five 44-wide tabs: captions cut to the tab ("Equip..", "Ammu.." as the 1.21 capture)
+                    var b = _goods.Find(TabNames[i]);
+                    if (b != null)
+                        foreach (var t in b.GetComponentsInChildren<Text>(true)) FitText.Apply(t, 40);
+                }
+                host = rt;
+            }
+            else
+            {
+                var node = UiKit.Node(w.transform, "goods", 0, SheetH, 349, GoodsH);
+                var bg = VcoUi.Sprites.Draw("Other_00000259_Other_00001262");
+                UiKit.Image(node, "bg", 0, 0, 349, GoodsH, bg ?? UiStyle.Frame, Color.white);
+                string[] caps = { "Equip", "Article", "Goods", "Ammunition", "Ship" };
+                for (int i = 0; i < caps.Length; i++)
+                {
+                    int tab = i;
+                    var b = UiKit.Button(node, 105 + i * 44, 2, 44, 17, caps[i], () => { _tab = tab; Refresh(); }, TabNames[i]);
+                    var t = b.GetComponentInChildren<Text>();
+                    if (t != null) { t.fontSize = 10; FitText.Apply(t, 40); }
+                }
+                host = node;
+            }
+
+            // Equip / Article: the 9 x 4 page grid (viewrect 15,25,344,186), cells as the 0.70 bag (InventoryPanel)
+            _bagHolder = UiKit.Node(host, "bagCells", 0, 0, 349, GoodsH);
+            for (int r = 0; r < 4; r++)
+                for (int c = 0; c < 9; c++)
+                {
+                    var cell = UiKit.Slot(_bagHolder, Mathf.Round(19 + c * 325f / 9), Mathf.Round(31 + r * 150f / 4), 34, false, "cell" + (r * 9 + c));
+                    cell.Index = r * 9 + c + 1;
+                    cell.RightClick = s => { if (s.HasItem) Client?.UseItem(s.View, s.Index); };
+                    // a fitted ram / hook dragged back onto the bag is taken off
+                    cell.Accepts = (target, source) => source.HasItem && source.View == 10;
+                    cell.Dropped = (target, source) => { if (source.HasItem && source.View == 10) Client?.UseItem(10, source.Index); };
+                    _bagCells.Add(cell);
+                    var lockMark = UiKit.Image(cell.transform, "locked", 0, 0, 34, 34, UiStyle.White, new Color(0, 0, 0, 0.5f));
+                    lockMark.gameObject.SetActive(false);
+                    _bagLocks.Add(lockMark.gameObject);
+                }
+            // Goods / Ammunition / Ship: the six boxes of grid_6 (roleshipcommon 160,218: boxes at 45 + 46 i, 83)
+            _sixHolder = UiKit.Node(host, "sixCells", 0, 0, 349, GoodsH);
+            for (int i = 0; i < 6; i++)
+            {
+                var cell = UiKit.Slot(_sixHolder, 46 + i * 46, 84, 34, false, "six" + i);
+                cell.Draggable = false;
+                cell.LeftClick = SixClick;
+                _sixCells.Add(cell);
+            }
+
+            // shipyard services the sheet kept (the shipyard NPC offers them too)
+            var c2 = (System.Func<GameClient>)(() => Client);
+            string[] labels = { "Repair", "Hire", "Dismiss", "Rename" };
+            System.Action[] acts =
+            {
+                () => c2()?.RepairShip(),
+                () => Ui.Panel<QuantityPanel>().Ask("How many sailors do you hire?", "Sailors are hired at a shipyard.", 1, 99, 0, n => c2()?.HireSailors(n), "dlgSailorConscribe"),
+                () => Ui.Panel<QuantityPanel>().AskDismiss(UiData.Item(ViewId.Ship, 1) is { } s ? UiText.Int(s, "NumSailor", 1) : 1, n => c2()?.DismissSailors(n)),
+                () => Ui.Panel<MessageBoxPanel>().Prompt("Please name the ship:", "", n => { if (n.Trim().Length > 0) c2()?.RenameShip(n.Trim()); }),
+            };
+            string[] names = { "btnRepair", "btnHire", "btnDismiss", "btnRename" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                // the footer strip (188..206) left of the silver
+                var b = UiKit.Button(host, 12 + i * 54, 189, 52, 16, labels[i], acts[i], names[i]);
+                var t = b.GetComponentInChildren<Text>();
+                if (t != null) { t.fontSize = 10; FitText.Apply(t, 46); }
+            }
+        }
+
+        void SixClick(ItemSlot cell)
+        {
+            if (!cell.HasItem) return;
+            int view = TabViews[_tab];
+            if (view == 9) Client?.ClickItem(9, cell.Index); // load this ammunition
+            else if (view == ViewId.Ship && cell.Index != 1)
+            {
+                int index = cell.Index;
+                string name = UiText.Str(cell.Payload as IDictionary<string, object>, "S/Name", UiText.ItemName(cell.Payload as IDictionary<string, object>));
+                Ui.Panel<MessageBoxPanel>().Ask("Make " + name + " your flagship?", () => Client?.ChangeShip(index));
+            }
+        }
+
+        void Refresh070()
+        {
+            var ship = UiData.Item(ViewId.Ship, 1);
+            if (ship != null)
+            {
+                _type.text = "Ship Type: " + UiText.Get(UiText.Str(ship, "ShipType"));
+                _name.text = "Ship Name: " + UiText.Str(ship, "S/Name", UiText.ItemName(ship));
+            }
+            else
+            {
+                _type.text = "You have no ship.";
+                _name.text = "Buy one at a shipyard.";
+            }
+            foreach (var s in _saf)
+            {
+                int now = ship != null ? UiText.Int(ship, Saf[s.Index].Now) : 0, max = ship != null ? UiText.Int(ship, Saf[s.Index].Max) : 0;
+                s.Cell.Count.text = ship != null ? now.ToString() : "";
+                s.Cell.Tooltip = SafTip(s.Index);
+                SetBar(s.Fill, now, max);
+            }
+            var view = UiData.View(10);
+            for (int i = 0; i < _arms.Count; i++)
+            {
+                var cell = _arms[i];
+                if (view != null && view.Items.TryGetValue(cell.Index, out var item))
+                {
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + (cell.Index == 4 || cell.Index == 5 ? "" : "\n<color=" + UiTooltip.Yellow + ">Right-click: take it off (in port)</color>"));
+                    SetBar(_armBars[i].Fill, UiText.Int(item, "DFG"), UiText.Int(item, "DFGMax"));
+                }
+                else
+                {
+                    cell.Clear();
+                    cell.Tooltip = "<color=" + UiTooltip.Yellow + ">" + Arms[i].Tip + "</color>";
+                    SetBar(_armBars[i].Fill, 0, 0);
+                }
+            }
+            for (int i = 0; i < _levels.Count; i++)
+            {
+                var l = _levels[i];
+                string[] lv = { "LevelMove", "LevelFight", "LevelLoad" };
+                int level = ship != null ? UiText.Int(ship, lv[i]) : 0;
+                l.Value.text = ship != null ? level.ToString() : "";
+                int exp = ship != null ? UiText.Int(ship, LevelExp[i]) : 0, max = ship != null ? UiText.Int(ship, LevelExpMax[i]) : 0;
+                l.Fill.fillAmount = max > 0 ? Mathf.Clamp01((float)exp / max) : 0;
+                l.Exp.text = ship != null ? exp + "/" + max : "";
+            }
+            foreach (var a in _attribs) a.Value.text = ship != null ? AttribValue(ship, a.Expr) : "";
+
+            // the bag part
+            bool bag = _tab < 2;
+            if (_goods != null)
+                for (int i = 0; i < 5; i++)
+                {
+                    _goods.SetVisible("page" + i, i == _tab);
+                    var b = _goods.Find(TabNames[i]);
+                    var img = b != null ? b.GetComponent<Image>() : null;
+                    if (img != null) img.color = i == _tab ? Color.white : new Color(0.6f, 0.6f, 0.6f);
+                    if (b != null && i == _tab) b.SetAsLastSibling();
+                }
+            _bagHolder.gameObject.SetActive(bag);
+            _sixHolder.gameObject.SetActive(!bag);
+            _bagHolder.SetAsLastSibling();
+            _sixHolder.SetAsLastSibling();
+            int tabView = TabViews[_tab];
+            if (bag)
+            {
+                var v = UiData.View(tabView);
+                int capacity = v != null && v.Capacity > 0 ? v.Capacity : ViewId.BagSlots;
+                for (int k = 0; k < _bagCells.Count; k++)
+                {
+                    var cell = _bagCells[k];
+                    cell.View = tabView;
+                    bool locked = cell.Index > capacity;
+                    _bagLocks[k].SetActive(locked);
+                    cell.enabled = !locked;
+                    if (!locked && v != null && v.Items.TryGetValue(cell.Index, out var item))
+                        cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + UiText.RightClickHint(item));
+                    else cell.Clear();
+                }
+            }
+            else
+            {
+                var items = UiData.Items(tabView);
+                for (int i = 0; i < _sixCells.Count; i++)
+                {
+                    var cell = _sixCells[i];
+                    cell.View = tabView;
+                    if (i < items.Count)
+                    {
+                        var it = items[i].Value;
+                        cell.Index = items[i].Key;
+                        string tip = UiText.ItemTooltip(it);
+                        if (tabView == ViewId.Ship) tip = (cell.Index == 1 ? "<color=" + UiTooltip.Yellow + ">Flagship</color>\n" : "") + "<b>" + UiText.Str(it, "S/Name", UiText.ItemName(it)) + "</b>\n" + UiText.Get(UiText.Str(it, "ShipType"))
+                            + "\nHull " + UiText.Int(it, "S/HP") + "/" + UiText.Int(it, "S/MaxHP") + (cell.Index == 1 ? "" : "\n<color=" + UiTooltip.Yellow + ">Click: make it the flagship</color>");
+                        else if (tabView == 9) tip += "\n<color=" + UiTooltip.Yellow + ">Click: load this ammunition</color>";
+                        cell.Set(UiData.ItemIcon(it), UiText.Int(it, "Amount", 1), it, tip);
+                    }
+                    else cell.Clear();
+                }
+            }
+            var self = UiData.Self;
+            if (self != null && _goods != null) _goods.SetText("lblMoney", UiText.Money(self.Int("Money")));
+        }
+
+        /// <summary>A [Ship] ShipAttribN.Value: property names joined by '/' ("S/LoadMax" is one name; values the server
+        /// does not send read 0). ShipRotate falls back to S/RotSpeed.</summary>
+        static string AttribValue(IDictionary<string, object> ship, string expr)
+        {
+            if (ship.ContainsKey(expr)) return UiText.Int(ship, expr).ToString();
+            if (expr == "ShipRotate") return UiText.Int(ship, "S/RotSpeed").ToString();
+            return "0";
+        }
+
+        // ==== legacy (1.21 install without ship.tga): the code-framed sheet ===============================================
+
+        Text _stats;
+        readonly List<ItemSlot> _cargo = new List<ItemSlot>(), _guns = new List<ItemSlot>(), _ammo = new List<ItemSlot>();
+        RectTransform _ships;
+        ItemSlot _flag;
+
+        VcoWindow BuildLegacy()
+        {
+            var w = UiKit.Panel("fleetSheet", null, 349, 511, 675, 115, false, VcoUi.Sprites.Draw("Other_00000251_Other_00000269"));
+            CharacterPanel.BigWindowChrome(w, "Ship");
+            _flag = UiKit.Slot(w.transform, 18, 54, 40, true, "flagship");
+            _flag.Draggable = false;
+            _stats = UiKit.Label(w.transform, 66, 52, 270, 120, "", 12, UiStyle.Text, TextAnchor.UpperLeft, "stats", true);
+            UiKit.Label(w.transform, 18, 176, 100, 14, "Cargo", 12, UiStyle.Gold);
+            for (int i = 0; i < ViewId.CargoSlots; i++) _cargo.Add(LegacyCell(w, 18 + i * 42, 192, ViewId.Cargo));
+            UiKit.Label(w.transform, 18, 236, 100, 14, "Cannons", 12, UiStyle.Gold);
+            for (int i = 0; i < 6; i++) _guns.Add(LegacyCell(w, 18 + i * 42, 252, 10));
+            UiKit.Label(w.transform, 18, 296, 100, 14, "Ammunition", 12, UiStyle.Gold);
+            for (int i = 0; i < 6; i++) _ammo.Add(LegacyCell(w, 18 + i * 42, 312, 9));
+            UiKit.Label(w.transform, 18, 356, 200, 14, "Your ships", 12, UiStyle.Gold);
+            _ships = UiKit.ScrollList(w.transform, 14, 372, 322, 90, out _, "ships");
+            var c = (System.Func<GameClient>)(() => Client);
+            UiKit.Button(w.transform, 16, 470, 75, 22, "Repair", () => c()?.RepairShip(), "btnRepair");
+            UiKit.Button(w.transform, 96, 470, 75, 22, "Hire crew", () => Ui.Panel<QuantityPanel>().Ask("How many sailors do you hire?", "Sailors are hired at a shipyard.", 1, 99, 0, n => c()?.HireSailors(n), "dlgSailorConscribe"), "btnHire");
+            UiKit.Button(w.transform, 176, 470, 75, 22, "Dismiss", () => Ui.Panel<QuantityPanel>().AskDismiss(UiData.Self?.Int("NumSailor") ?? 1, n => c()?.DismissSailors(n)), "btnDismiss");
+            UiKit.Button(w.transform, 256, 470, 75, 22, "Rename", () => Ui.Panel<MessageBoxPanel>().Prompt("Please name the ship:", "", n => { if (n.Trim().Length > 0) c()?.RenameShip(n.Trim()); }), "btnRename");
+            return w;
+        }
+
+        static ItemSlot LegacyCell(VcoWindow w, float x, float y, int view)
+        {
+            var s = UiKit.Slot(w.transform, x, y, 36, true, "v" + view);
+            s.View = view;
+            s.Draggable = false;
+            return s;
+        }
+
+        void RefreshLegacy()
+        {
+            var ship = UiData.Item(ViewId.Ship, 1);
+            if (ship != null)
+            {
+                _flag.Set(UiData.ItemIcon(ship), 0, ship, UiText.ItemTooltip(ship));
+                _stats.text = "<b><color=#ffd66e>" + UiText.Str(ship, "S/Name", UiText.ItemName(ship)) + "</color></b>  <color=#b2ad8a>" + UiText.Get(UiText.Str(ship, "ShipType")) + "</color>"
+                    + "\nHull " + UiText.Int(ship, "S/HP") + "/" + UiText.Int(ship, "S/MaxHP") + "    Sail " + UiText.Int(ship, "S/SailHP") + "/" + UiText.Int(ship, "S/MaxSailHP")
+                    + "\nSailors " + UiText.Int(ship, "NumSailor") + "/" + UiText.Int(ship, "NumSailorMax") + (UiText.Int(ship, "NumSailorBad") > 0 ? "  (" + UiText.Int(ship, "NumSailorBad") + " wounded)" : "")
+                    + "\nGuns " + UiText.Int(ship, "S/NumCannonL") + " port / " + UiText.Int(ship, "S/NumCannonR") + " starboard"
+                    + "\nCargo " + UiText.Int(ship, "S/Load") + "/" + UiText.Int(ship, "S/LoadMax") + "    Turn " + UiText.Int(ship, "S/RotSpeed")
+                    + "\nLevels: sailing " + UiText.Int(ship, "LevelMove") + ", battle " + UiText.Int(ship, "LevelFight") + ", load " + UiText.Int(ship, "LevelLoad")
+                    + "\nProvisions " + (UiData.Self?.Int("SupplySum") ?? 0) + "  (" + (UiData.Self?.Int("SupplyDay") ?? 0) + " days)";
+            }
+            else { _flag.Clear(); _stats.text = "You have no ship. Buy one at a shipyard."; }
+            Fill(_cargo, ViewId.Cargo);
+            Fill(_guns, 10);
+            Fill(_ammo, 9);
+            UiKit.Clear(_ships);
+            foreach (var pair in UiData.Items(ViewId.Ship))
+            {
+                int index = pair.Key;
+                var s = pair.Value;
+                bool flagship = index == 1;
+                UiKit.Row(_ships, (flagship ? "<color=#ffd66e>[Flagship]</color> " : "<color=#b2ad8a>[Make flagship]</color> ") + UiText.Str(s, "S/Name", UiText.ItemName(s))
+                    + "   <color=#b2ad8a>" + UiText.Get(UiText.Str(s, "ShipType")) + "  hull " + UiText.Int(s, "S/HP") + "/" + UiText.Int(s, "S/MaxHP") + "</color>",
+                    flagship ? (System.Action)null : () => Client?.ChangeShip(index), UiStyle.Text, 12, 18);
+            }
+        }
+
+        static void Fill(List<ItemSlot> cells, int view)
+        {
+            var items = UiData.Items(view);
+            for (int i = 0; i < cells.Count; i++)
+            {
+                if (i < items.Count) { cells[i].Index = items[i].Key; cells[i].Set(UiData.ItemIcon(items[i].Value), UiText.Int(items[i].Value, "Amount", 1), items[i].Value, UiText.ItemTooltip(items[i].Value)); }
+                else cells[i].Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The flagship rendered into a texture for Ship Property (like the character's <see cref="PaperDoll"/>): a ShipFactory
+    /// copy far below the world on its own layer and camera, scaled to a fixed size, riding a gentle swell. It shows the
+    /// three-quarter view and turns only by <see cref="Turn"/> (left-drag on the picture).
+    /// </summary>
+    public sealed class ShipDoll : MonoBehaviour
+    {
+        const int Layer = 30;
+        // apart from the paper doll (0, -2000, 0) so neither camera sees the other's model
+        static readonly Vector3 Origin = new Vector3(3000, -2000, 0);
+        /// <summary>Shows this hull model instead of the flagship (the rebuild window's preview); 0 = the flagship.</summary>
+        public int ModelOverride;
+        const float Size = 4f;
+        public RenderTexture Texture { get; private set; }
+        Camera _cam;
+        Transform _pivot;
+        GameObject _model;
+        string _key;
+        const float View = 215f;
+        float _yaw = View, _layerCheck;
+        Vector3 _half = Vector3.one;
+        public bool Active { get => gameObject.activeSelf; set => gameObject.SetActive(value); }
+
+        public static ShipDoll Create(float width, float height) => Create(width, height, Origin);
+
+        /// <summary>A doll at its own place (two dolls must stand apart: each camera sees the whole layer).</summary>
+        public static ShipDoll Create(float width, float height, Vector3 origin)
+        {
+            var go = new GameObject("[ShipDoll]");
+            DontDestroyOnLoad(go);
+            go.transform.position = origin;
+            var d = go.AddComponent<ShipDoll>();
+            int w = Mathf.Max(64, Mathf.RoundToInt(width * 2)), h = Mathf.Max(32, Mathf.RoundToInt(height * 2));
+            d.Texture = new RenderTexture(w, h, 16, RenderTextureFormat.ARGB32) { name = "shipdoll" };
+            d._pivot = new GameObject("pivot").transform;
+            d._pivot.SetParent(go.transform, false);
+            var camGo = new GameObject("shipDollCamera");
+            camGo.transform.SetParent(go.transform, false);
+            d._cam = camGo.AddComponent<Camera>();
+            d._cam.targetTexture = d.Texture;
+            d._cam.clearFlags = CameraClearFlags.SolidColor;
+            d._cam.backgroundColor = new Color(0, 0, 0, 0);
+            d._cam.cullingMask = 1 << Layer;
+            d._cam.fieldOfView = 22f;
+            d._cam.nearClipPlane = 0.1f;
+            d._cam.farClipPlane = 60f;
+            d._cam.aspect = (float)w / h;
+            if (Camera.main != null) Camera.main.cullingMask &= ~(1 << Layer);
+            return d;
+        }
+
+        void Update()
+        {
+            var ship = ModelOverride != 0 ? null : UiData.Item(ViewId.Ship, 1);
+            int model = ModelOverride != 0 ? ModelOverride : ship != null ? UiText.Int(ship, "ShipModel", UiText.Int(ship, "Model")) : 0;
+            if (model == 0 && UiData.Self != null && ShipFactory.IsShipModel(EntityView.ModelOf(UiData.Self))) model = EntityView.ModelOf(UiData.Self);
+            System.Func<string, int?> prop = n => ship != null && ship.ContainsKey(n) ? UiText.Int(ship, n) : (int?)null;
+            string key = model != 0 && ShipFactory.IsShipModel(model) ? ShipFactory.Key(model, prop) : "";
+            if (key != _key) Build(model, prop, key);
+            if (_model != null)
+            {
+                float t = Time.unscaledTime;
+                // a gentle swell: rise and fall, a little roll and pitch
+                _pivot.localPosition = new Vector3(0, Mathf.Sin(t * 1.1f) * 0.06f, 0);
+                _pivot.localRotation = Quaternion.Euler(Mathf.Sin(t * 0.8f) * 1.5f, _yaw, Mathf.Sin(t * 0.95f + 1f) * 2.5f);
+                if (t > _layerCheck) { _layerCheck = t + 1f; SetLayer(); }
+            }
+            if (Camera.main != null && (Camera.main.cullingMask & (1 << Layer)) != 0) Camera.main.cullingMask &= ~(1 << Layer);
+        }
+
+        /// <summary>Turns the ship by degrees (left-drag on the picture).</summary>
+        public void Turn(float degrees) => _yaw = Mathf.Repeat(_yaw + degrees, 360f);
+
+        /// <summary>Back to the three-quarter view.</summary>
+        public void ResetView() => _yaw = View;
+
+        void Build(int model, System.Func<string, int?> prop, string key)
+        {
+            _key = key;
+            if (_model != null) Destroy(_model);
+            _model = null;
+            if (key.Length == 0) return;
+            _pivot.localPosition = Vector3.zero;
+            _pivot.localRotation = Quaternion.identity;
+            _pivot.localScale = Vector3.one;
+            GameObject go;
+            try { go = ShipFactory.Instantiate(model, prop, _pivot); }
+            catch (System.Exception e) { Debug.LogWarning("[OpenVCO.UI] ship doll: " + e.Message); return; }
+            if (go == null) return;
+            _model = go;
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            var info = go.GetComponent<ShipModel>();
+            if (info != null && info.Seafoam != null) info.Seafoam.enabled = false; // no water band without a sea
+            foreach (var trail in go.GetComponentsInChildren<TrailRenderer>(true)) trail.enabled = false;
+            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true)) ps.gameObject.SetActive(false);
+            SetLayer();
+
+            // centre the hull at the pivot and scale its length to Size
+            Bounds b = default;
+            bool any = false;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || r is TrailRenderer || r is ParticleSystemRenderer) continue;
+                if (!any) { b = r.bounds; any = true; }
+                else b.Encapsulate(r.bounds);
+            }
+            if (!any) return;
+            go.transform.position -= b.center - _pivot.position;
+            float length = Mathf.Max(b.size.x, b.size.z, 0.01f);
+            float s = Size / length;
+            _pivot.localScale = Vector3.one * s;
+            _half = b.extents * s;
+
+            // frame it: the whole ship from a little above, whichever way it faces while turning
+            float vHalf = Mathf.Max(_half.y, 0.3f) * 1.04f, hHalf = Mathf.Max(_half.x, _half.z) * 0.98f;
+            float vFov = _cam.fieldOfView * Mathf.Deg2Rad * 0.5f;
+            float hFov = Mathf.Atan(Mathf.Tan(vFov) * _cam.aspect);
+            float dist = Mathf.Max(vHalf / Mathf.Tan(vFov), hHalf / Mathf.Tan(hFov)) + hHalf * 0.3f;
+            var rot = Quaternion.Euler(10f, 0, 0);
+            _cam.transform.localRotation = rot;
+            _cam.transform.localPosition = rot * new Vector3(0, 0, -dist);
+        }
+
+        void SetLayer()
+        {
+            if (_model == null) return;
+            foreach (var t in _model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+        }
+
+        void OnDestroy()
+        {
+            if (Texture != null) Texture.Release();
+        }
+    }
+}

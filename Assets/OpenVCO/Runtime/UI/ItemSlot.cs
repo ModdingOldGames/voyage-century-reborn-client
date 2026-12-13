@@ -1,0 +1,370 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// One item / skill / shortcut cell: icon, amount, cooldown sweep, hover highlight and tooltip, left / right / double
+    /// click. Moving items: by default the original's sticky pick-up (<see cref="ItemPickup"/>: a left click picks the item
+    /// up, its icon is the cursor and the cell greys; the next left click on a cell that takes it drops it there, a click
+    /// in its own container puts it back, a click on anything else keeps it held, a left click on the 3D world is
+    /// <see cref="DroppedOutside"/>, a right click or Escape cancels); with ClientConfig.DragAndDropItems drag to another
+    /// cell (drop callback on the target) or out of the UI (<see cref="DroppedOutside"/>). Both modes send the same requests.
+    /// </summary>
+    public sealed class ItemSlot : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler,
+        IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
+    {
+        public int View, Index;
+        /// <summary>Owner-defined key that identifies the content beyond View / Index (the shortcut bar: the absolute
+        /// shortcut slot of the page shown); copied with a held item.</summary>
+        public int Tag;
+        public object Payload;
+        public string Tooltip;
+        public bool Draggable = true;
+        /// <summary>The left click acts on the cell (shortcut bar: use it); in sticky mode a drag gesture picks it up.</summary>
+        public bool ClickUses;
+        public Image Frame, Icon, Cooldown, Highlight;
+        public Text Count, Key;
+        public Action<ItemSlot> LeftClick, RightClick, DoubleClick, DroppedOutside;
+        /// <summary>(target, source): an item dragged from source was dropped on this cell.</summary>
+        public Action<ItemSlot, ItemSlot> Dropped;
+        /// <summary>(target, source): whether <see cref="Dropped"/> acts for that source (sticky mode keeps the item held
+        /// over cells that do not take it); null = whenever Dropped is set.</summary>
+        public Func<ItemSlot, ItemSlot, bool> Accepts;
+        /// <summary>Sticky mode: a window mode that takes the left click before a pick-up (shop Sell, mail); true = handled.</summary>
+        public Func<ItemSlot, bool> ClickFirst;
+        /// <summary>A held item's snapshot: the cell it was picked up from.</summary>
+        public ItemSlot Origin { get; private set; }
+
+        static ItemSlot _dragging;
+        static Image _ghost;
+        static ItemSlot _held;
+        static bool _swallowRight;
+
+        public bool HasItem => Payload != null;
+        /// <summary>The item carried by the cursor: dragged (drag-and-drop) or picked up (sticky).</summary>
+        public static ItemSlot Dragging => _dragging != null ? _dragging : Held;
+        /// <summary>Sticky mode: the picked-up item (a snapshot: View / Index / Tag / Payload as picked, <see cref="Origin"/>
+        /// the cell), null when nothing is held.</summary>
+        public static ItemSlot Held => _held != null && _held.HasItem ? _held : null;
+        /// <summary>True for the original's sticky pick-up (default), false for drag-and-drop (option).</summary>
+        public static bool Sticky => !Core.ClientConfig.Current.DragAndDropItems;
+        /// <summary>The cell under the pointer (window modes show their cursor only over the cells they act on).</summary>
+        public static ItemSlot Hovered { get; private set; }
+
+        public static ItemSlot Create(RectTransform rt, bool frame)
+        {
+            var slot = rt.gameObject.AddComponent<ItemSlot>();
+            var bg = UiKit.Paint(rt.gameObject, frame ? UiStyle.Slot : UiStyle.White, frame ? Color.white : new Color(0, 0, 0, 0.001f), true);
+            slot.Frame = bg;
+            var icon = UiKit.Stretch(rt, "icon", 2, 2, 2, 2);
+            slot.Icon = UiKit.Paint(icon.gameObject, null, Color.white);
+            slot.Icon.preserveAspect = true;
+            slot.Icon.enabled = false;
+            var cd = UiKit.Stretch(rt, "cooldown", 2, 2, 2, 2);
+            slot.Cooldown = UiKit.Paint(cd.gameObject, UiStyle.White, new Color(0, 0, 0, 0.62f));
+            slot.Cooldown.type = Image.Type.Filled;
+            slot.Cooldown.fillMethod = Image.FillMethod.Radial360;
+            slot.Cooldown.fillOrigin = (int)Image.Origin360.Top;
+            slot.Cooldown.fillClockwise = false;
+            slot.Cooldown.fillAmount = 0;
+            var hl = UiKit.Stretch(rt, "highlight", 1, 1, 1, 1);
+            slot.Highlight = UiKit.Paint(hl.gameObject, UiStyle.White, UiStyle.RowHover);
+            slot.Highlight.enabled = false;
+            var count = UiKit.Stretch(rt, "count", 2, 2, 3, 1);
+            slot.Count = UiKit.Text(count.gameObject, "", 11, Color.white, TextAnchor.LowerRight);
+            var key = UiKit.Stretch(rt, "key", 2, 1, 2, 2);
+            slot.Key = UiKit.Text(key.gameObject, "", 10, UiStyle.Gold, TextAnchor.UpperLeft);
+            return slot;
+        }
+
+        public void Set(Sprite icon, int count, object payload, string tooltip)
+        {
+            if (_hovered && tooltip != Tooltip)
+            {
+                if (string.IsNullOrEmpty(tooltip)) UiTooltip.Hide();
+                else UiTooltip.Show(MarketQuotes.Decorate(tooltip, payload), (RectTransform)transform, true);
+            }
+            Payload = payload;
+            Tooltip = tooltip;
+            Icon.sprite = icon;
+            Icon.enabled = icon != null;
+            if (icon == null && payload != null)
+            {
+                // no picture in this install: a small gold token so the cell still reads as occupied
+                Icon.sprite = UiStyle.Circle;
+                Icon.color = new Color(0.85f, 0.7f, 0.35f, 0.8f);
+                Icon.enabled = true;
+            }
+            else Icon.color = Color.white;
+            Count.text = count > 1 ? count.ToString() : "";
+            if (IsHeldOrigin())
+            {
+                // the held item changed under the cursor (used up elsewhere, replaced by the server): drop the hold
+                if (NameOf(payload) != NameOf(_held.Payload)) CancelHeld();
+                else { _held.Payload = payload; Icon.color = Taken; }
+            }
+        }
+
+        public void Clear()
+        {
+            // the item left this slot under the pointer (equipped, sold, moved): its tooltip goes with it
+            if (_hovered && !string.IsNullOrEmpty(Tooltip)) UiTooltip.Hide();
+            Payload = null;
+            Tooltip = null;
+            Icon.enabled = false;
+            Count.text = "";
+            Cooldown.fillAmount = 0;
+            if (IsHeldOrigin()) CancelHeld();
+        }
+
+        public void SetCooldown(float fraction) => Cooldown.fillAmount = Mathf.Clamp01(fraction);
+
+        // ---- sticky pick-up -------------------------------------------------------------------------------------------
+
+        static readonly Color Taken = new Color(0.45f, 0.45f, 0.45f, 0.55f);
+
+        /// <summary>This cell shows the content the held item was picked from (same container, index and tag).</summary>
+        bool IsHeldOrigin() => _held != null && _held.Origin == this && View == _held.View && Index == _held.Index && Tag == _held.Tag;
+
+        static string NameOf(object payload) =>
+            payload is System.Collections.Generic.IDictionary<string, object> d ? (d.TryGetValue("Name", out var n) ? Convert.ToString(n) : "") : payload as string ?? payload?.ToString();
+
+        bool AcceptsDrop(ItemSlot source) => Dropped != null && (Accepts == null || Accepts(this, source));
+
+        void PickUp()
+        {
+            CancelHeld();
+            if (_held == null)
+            {
+                var rt = UiKit.Node(VcoUi.Canvas.transform, "held-item", 0, 0, 34, 34);
+                _held = Create(rt, false);
+                rt.gameObject.SetActive(false);
+            }
+            _held.Set(Icon.sprite, 0, Payload, null);
+            _held.View = View;
+            _held.Index = Index;
+            _held.Tag = Tag;
+            _held.Origin = this;
+            Icon.color = Taken;
+            UiTooltip.Hide();
+            Audio.ItemSounds.Play(Payload);
+            if (!VcoCursor.CarriesIcon(Icon.sprite)) MakeGhost(Icon.sprite);
+        }
+
+        /// <summary>Puts a held item back where it was (right click, Escape, a window closing, a scene change, the item
+        /// changing under it). True when something was held.</summary>
+        public static bool CancelHeld()
+        {
+            if (_held == null || _held.Payload == null) return false;
+            var origin = _held.Origin;
+            _held.Payload = null;
+            _held.Origin = null;
+            if (origin != null && origin.Icon != null && origin.Icon.enabled && origin.Icon.sprite != UiStyle.Circle) origin.Icon.color = Color.white;
+            DestroyGhost();
+            return true;
+        }
+
+        void DropHeldHere()
+        {
+            var source = _held;
+            Audio.ItemSounds.Play(source.Payload);
+            try { Dropped?.Invoke(this, source); }
+            finally { CancelHeld(); }
+        }
+
+        /// <summary>A left press on the 3D world while an item is held: the source's "dropped outside" action (discard asked
+        /// first, unequip, remove the shortcut); without one the item goes back.</summary>
+        public static void DropHeldOutside()
+        {
+            var source = Held;
+            if (source == null) return;
+            var origin = source.Origin;
+            try { if (origin != null) origin.DroppedOutside?.Invoke(source); }
+            finally { CancelHeld(); }
+        }
+
+        /// <summary>Per frame (VcoCursor.LateUpdate): right button cancels anywhere, the fallback ghost follows the pointer,
+        /// a destroyed / hidden origin ends the hold.</summary>
+        public static void TickHeld()
+        {
+            var mouse = Core.VcoInput.MouseDevice;
+            // drag-and-drop: the source went away mid-drag (its window closed, the scene changed) or the button is up
+            // without an end-drag event: end the drag so the icon cursor does not stay
+            if (_dragging != null && (!_dragging || !_dragging.isActiveAndEnabled || mouse == null || !mouse.leftButton.isPressed))
+            {
+                _dragging = null;
+                DestroyGhost();
+            }
+            if (Held == null)
+            {
+                if (mouse == null || !mouse.rightButton.isPressed) _swallowRight = false;
+                return;
+            }
+            var origin = _held.Origin;
+            if (origin == null || !origin.isActiveAndEnabled || !Sticky) { CancelHeld(); return; }
+            if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+            {
+                _swallowRight = true;
+                CancelHeld();
+                return;
+            }
+            if (_ghost != null && mouse != null)
+            {
+                var parent = (RectTransform)_ghost.transform.parent;
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, mouse.position.ReadValue(), null, out var local))
+                {
+                    var rt = (RectTransform)_ghost.transform;
+                    rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.pivot = new Vector2(0f, 1f);
+                    rt.anchoredPosition = local;
+                    rt.SetAsLastSibling();
+                }
+            }
+        }
+
+        static void MakeGhost(Sprite sprite)
+        {
+            DestroyGhost();
+            var canvas = VcoUi.Canvas.transform;
+            var rt = UiKit.Node(canvas, "drag-ghost", 0, 0, 32, 32);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            _ghost = UiKit.Paint(rt.gameObject, sprite, new Color(1, 1, 1, 0.85f));
+            _ghost.preserveAspect = true;
+            rt.SetAsLastSibling();
+        }
+
+        static void DestroyGhost()
+        {
+            if (_ghost != null) Destroy(_ghost.gameObject);
+            _ghost = null;
+        }
+
+        // ---- pointer --------------------------------------------------------------------------------------------------
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (!Sticky)
+            {
+                if (e.dragging) return;
+                if (e.button == PointerEventData.InputButton.Right) RightClick?.Invoke(this);
+                else if (e.button == PointerEventData.InputButton.Left)
+                {
+                    if (e.clickCount >= 2 && (DoubleClick != null || RightClick != null)) (DoubleClick ?? RightClick)(this);
+                    else LeftClick?.Invoke(this);
+                }
+                return;
+            }
+            if (e.button == PointerEventData.InputButton.Right)
+            {
+                // the press already cancelled a held item (TickHeld); the release must not use the cell under it
+                if (_swallowRight) { _swallowRight = false; return; }
+                if (ItemPickup.RightClick(Held != null) == PickupAction.RightClick && !e.dragging) RightClick?.Invoke(this);
+                else CancelHeld();
+                return;
+            }
+            if (e.button != PointerEventData.InputButton.Left || e.dragging) return;
+            var held = Held;
+            bool wasOrigin = held != null && IsHeldOrigin();
+            if (held == null && ClickFirst != null && ClickFirst(this)) return;
+            var action = ItemPickup.LeftClick(held != null, wasOrigin, held != null && AcceptsDrop(held),
+                held != null && held.View == View, HasItem, Draggable, ClickUses);
+            switch (action)
+            {
+                case PickupAction.PickUp: PickUp(); break;
+                case PickupAction.Drop: DropHeldHere(); break;
+                case PickupAction.PutBack:
+                    CancelHeld();
+                    // a double click on an item still uses / equips it (first click picked it up, the second puts it back)
+                    if (wasOrigin && e.clickCount >= 2 && (DoubleClick != null || RightClick != null)) (DoubleClick ?? RightClick)(this);
+                    break;
+                case PickupAction.LeftClick:
+                    if (e.clickCount >= 2 && (DoubleClick != null || RightClick != null)) (DoubleClick ?? RightClick)(this);
+                    else LeftClick?.Invoke(this);
+                    break;
+            }
+        }
+
+        bool _hovered;
+
+        public void OnPointerEnter(PointerEventData e)
+        {
+            _hovered = true;
+            Hovered = this;
+            Highlight.enabled = true;
+            if (!string.IsNullOrEmpty(Tooltip) && Held == null) UiTooltip.Show(MarketQuotes.Decorate(Tooltip, Payload), (RectTransform)transform, true);
+        }
+
+        public void OnPointerExit(PointerEventData e)
+        {
+            _hovered = false;
+            if (Hovered == this) Hovered = null;
+            Highlight.enabled = false;
+            UiTooltip.Hide();
+        }
+
+        public void OnBeginDrag(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left) return;
+            if (Sticky)
+            {
+                // the original has no drag: a drag gesture picks the item up like a click (the shortcut bar's only way, as
+                // its click uses the shortcut); the release does not drop it, the next click does
+                if (ItemPickup.DragStart(Held != null, HasItem, Draggable) == PickupAction.PickUp) PickUp();
+                return;
+            }
+            if (!HasItem || !Draggable) return;
+            _dragging = this;
+            UiTooltip.Hide();
+            Audio.ItemSounds.Play(Payload);
+            // the original carries the item's icon as the cursor itself (top-left at the pointer, audit 101)
+            if (VcoCursor.CarriesIcon(Icon.sprite)) return;
+            MakeGhost(Icon.sprite);
+            MoveGhost(e);
+        }
+
+        public void OnDrag(PointerEventData e)
+        {
+            if (_dragging == this) MoveGhost(e);
+        }
+
+        public void OnEndDrag(PointerEventData e)
+        {
+            if (_dragging != this) return;
+            DestroyGhost();
+            bool overUi = e.pointerCurrentRaycast.gameObject != null;
+            _dragging = null;
+            if (!overUi) DroppedOutside?.Invoke(this);
+        }
+
+        public void OnDrop(PointerEventData e)
+        {
+            var source = _dragging;
+            if (source != null && source != this) { Audio.ItemSounds.Play(source.Payload); Dropped?.Invoke(this, source); }
+        }
+
+        static void MoveGhost(PointerEventData e)
+        {
+            if (_ghost == null) return;
+            var parent = (RectTransform)_ghost.transform.parent;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, e.position, e.pressEventCamera, out var local))
+            {
+                var rt = (RectTransform)_ghost.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = local;
+            }
+        }
+
+        void OnDisable()
+        {
+            if (Hovered == this) Hovered = null;
+            _hovered = false;
+            if (Highlight != null) Highlight.enabled = false;
+            // the window holding the picked-up item closed: it stays where it was
+            if (_held != null && _held.Origin == this) CancelHeld();
+            if (_dragging == this) { _dragging = null; DestroyGhost(); }
+        }
+    }
+}

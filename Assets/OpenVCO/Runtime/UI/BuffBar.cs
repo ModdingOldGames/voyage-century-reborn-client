@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Formats.Ini;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// Buffs.ini (0.70: 856 sections, 1.21: 103): IsDebuff, IsShowTime and the icon (Image = interface\state\&lt;key&gt;.tga;
+    /// a missing Image line falls back to that path, as wn_3dwnd does). Hover texts are Buffs_suspend.ini sections of the same key.
+    /// </summary>
+    public static class BuffInfo
+    {
+        static readonly Dictionary<string, Sprite> Icons = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
+
+        public static IniSection Section(string key) => string.IsNullOrEmpty(key) ? null : UiText.IniOf("Buffs.ini")?.GetSection(key);
+
+        public static bool IsDebuff(string key) => (Section(key)?.Get("IsDebuff") ?? "0").Trim() == "1";
+
+        public static bool ShowsTime(string key) => (Section(key)?.Get("IsShowTime") ?? "1").Trim() != "0";
+
+        public static Sprite Icon(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            if (Icons.TryGetValue(key, out var s)) return s;
+            string image = Section(key)?.Get("Image")?.Trim();
+            if (string.IsNullOrEmpty(image)) image = "interface\\state\\" + key + ".tga";
+            s = VcoUi.Sprites.File("TEXTURES/" + image.Replace('\\', '/'));
+            Icons[key] = s;
+            return s;
+        }
+
+        /// <summary>Hover text: Buffs_suspend.ini, else the key.</summary>
+        public static string Tip(string key, TextRow row, double now)
+        {
+            string text = SuspendTips.Render(key, SuspendTips.SelfProp) ?? "<color=" + UiTooltip.Yellow + ">" + key + "</color>";
+            if (row != null && ShowsTime(key)) text += "\n" + Clock(row.SecondsLeft(now), true);
+            if (row != null && row.Count > 1) text += "\nx" + row.Count;
+            return text;
+        }
+
+        /// <summary>Initials of the buff's Buffs_suspend.ini title (first line), for buffs without a picture.</summary>
+        public static string Initials(string key)
+        {
+            string tip = SuspendTips.Render(key) ?? key;
+            string first = System.Text.RegularExpressions.Regex.Replace(tip.Split('\n')[0], "<[^>]+>", "").Trim().TrimStart(UiTooltip.Center[0], UiTooltip.Left[0]);
+            var sb = new System.Text.StringBuilder();
+            foreach (string w in first.Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries))
+                if (char.IsLetterOrDigit(w[0]) && sb.Length < 2) sb.Append(char.ToUpperInvariant(w[0]));
+            if (sb.Length == 1 && first.Length > 1) sb.Append(char.ToLowerInvariant(first[1]));
+            return sb.ToString();
+        }
+
+        /// <summary>The countdown under an icon: seconds below a minute, minutes below an hour, else hours (s / m / h).</summary>
+        public static string Clock(double seconds, bool longForm = false)
+        {
+            int s = (int)Math.Ceiling(Math.Max(0, seconds));
+            if (longForm)
+            {
+                if (s >= 3600) return (s / 3600) + " h " + (s / 60 % 60) + " m left";
+                if (s >= 60) return (s / 60) + " m " + (s % 60) + " s left";
+                return s + " s left";
+            }
+            if (s >= 3600) return (s / 3600).ToString(CultureInfo.InvariantCulture) + "h";
+            if (s >= 60) return (s / 60).ToString(CultureInfo.InvariantCulture) + "m";
+            return s.ToString(CultureInfo.InvariantCulture) + "s";
+        }
+    }
+
+    /// <summary>
+    /// A state view's buff icons (wn_3dwnd StateMan, docs/buffs.md in the server repo): the rows of text table 10 owned by one
+    /// object, laid out per ini/window/objstate/&lt;RoleState|SelectObjState|TeamObjState&gt;.ini [define]: position, newlinetype
+    /// (0 left to right, 1 right to left), lineitem per row, itemwidth / itemheight steps, imageDestRect size, flash (seconds
+    /// left at which the icon starts blinking), fontsize; buffs first, debuffs from the next row (bufferheight). Each icon
+    /// counts its own seconds down and disappears at 0, as the original does between server updates.
+    /// </summary>
+    public sealed class BuffBar
+    {
+        readonly RectTransform _root;
+        readonly float _stepX, _stepY, _size, _font;
+        readonly int _perRow, _flash;
+        readonly bool _rightToLeft;
+        readonly List<(Image Icon, Text Time, Text Stack, Text Abbr)> _slots = new List<(Image, Text, Text, Text)>();
+        readonly List<TextRow> _shown = new List<TextRow>();
+        string _signature = "";
+
+        public int Owner { get; set; }
+
+        public BuffBar(Transform parent, string layout, float originX, float originY, string name)
+        {
+            IniSection d = UiText.IniOf("objstate/" + layout + ".ini")?.GetSection("define");
+            float[] pos = Floats(d?.Get("position"), 0, 0);
+            _rightToLeft = Int(d, "newlinetype", 0) == 1;
+            _perRow = Math.Max(1, Int(d, "lineitem", 8));
+            _stepX = Math.Abs(Int(d, "itemwidth", 40));
+            _stepY = Int(d, "itemheight", 52);
+            float[] dest = Floats(d?.Get("imageDestRect"), 0, 0, 32, 32);
+            _size = dest.Length >= 4 ? Mathf.Max(8, dest[2] - dest[0]) : 32;
+            _flash = Int(d, "flash", 20);
+            float fs = 0.7f;
+            float.TryParse((d?.Get("fontsize") ?? "0.7").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out fs);
+            _font = Mathf.Clamp(Mathf.RoundToInt(fs * 15f), 7, 13);
+            _root = UiKit.Node(parent, name, originX + pos[0], originY + pos[1], 1, 1);
+        }
+
+        public RectTransform Root => _root;
+
+        static int Int(IniSection s, string key, int fallback)
+            => s != null && int.TryParse((s.Get(key) ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : fallback;
+
+        static float[] Floats(string text, params float[] fallback)
+        {
+            if (string.IsNullOrEmpty(text)) return fallback;
+            var parts = text.Split(',');
+            var r = new float[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+                if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out r[i])) return fallback;
+            return r;
+        }
+
+        public void Tick(GameClient c)
+        {
+            if (c == null || Owner == 0) { Show(Array.Empty<TextRow>(), 0); return; }
+            double now = GameClient.Now;
+            var rows = new List<TextRow>();
+            foreach (var row in c.World.TextTables.Rows(TextTables.Buffs, Owner))
+                if (!BuffInfo.ShowsTime(row.Key) || row.IntCell(2) <= 0 || row.SecondsLeft(now) > 0) rows.Add(row);
+            Show(rows, now);
+        }
+
+        void Show(IReadOnlyList<TextRow> rows, double now)
+        {
+            var buffs = new List<TextRow>();
+            var debuffs = new List<TextRow>();
+            foreach (var r in rows) (BuffInfo.IsDebuff(r.Key) ? debuffs : buffs).Add(r);
+            string sig = "";
+            foreach (var r in buffs) sig += r.Key + ";";
+            sig += "|";
+            foreach (var r in debuffs) sig += r.Key + ";";
+            if (sig != _signature)
+            {
+                _signature = sig;
+                _shown.Clear();
+                _shown.AddRange(buffs);
+                int debuffStart = _shown.Count;
+                _shown.AddRange(debuffs);
+                while (_slots.Count < _shown.Count) _slots.Add(NewSlot(_slots.Count));
+                int buffRows = buffs.Count == 0 ? 0 : (buffs.Count - 1) / _perRow + 1;
+                for (int i = 0; i < _slots.Count; i++)
+                {
+                    bool on = i < _shown.Count;
+                    _slots[i].Icon.gameObject.SetActive(on);
+                    if (!on) continue;
+                    int k = i < debuffStart ? i : i - debuffStart;
+                    int line = (i < debuffStart ? 0 : buffRows) + k / _perRow;
+                    int col = k % _perRow;
+                    var rt = _slots[i].Icon.rectTransform;
+                    rt.anchoredPosition = new Vector2(_rightToLeft ? -col * _stepX : col * _stepX, -line * _stepY);
+                    _slots[i].Icon.sprite = BuffInfo.Icon(_shown[i].Key);
+                    // 140 of the 0.70 Buffs.ini pictures (HuiChunShu1, YeXing1, ZhongDu1 ...) are not in the English install:
+                    // the original then draws only the countdown in the slot (audit 72), so the icon stays transparent
+                    _slots[i].Icon.color = _slots[i].Icon.sprite != null ? Color.white : new Color(1f, 1f, 1f, 0f);
+                    _slots[i].Abbr.text = "";
+                    _slots[i].Icon.name = "buff-" + _shown[i].Key;
+                }
+            }
+            for (int i = 0; i < _shown.Count && i < _slots.Count; i++)
+            {
+                var row = _shown[i];
+                bool timed = BuffInfo.ShowsTime(row.Key) && row.IntCell(2) > 0;
+                double left = timed ? row.SecondsLeft(now) : 0;
+                _slots[i].Time.text = timed ? BuffInfo.Clock(left) : "";
+                _slots[i].Stack.text = row.Count > 1 ? row.Count.ToString(CultureInfo.InvariantCulture) : "";
+                {
+                    float a = timed && left <= _flash ? 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f;
+                    var col = _slots[i].Icon.color;
+                    col.a = _slots[i].Icon.sprite != null ? a : 0f;
+                    _slots[i].Icon.color = col;
+                }
+            }
+        }
+
+        (Image, Text, Text, Text) NewSlot(int index)
+        {
+            var img = UiKit.Image(_root, "buff" + index, 0, 0, _size, _size, null, Color.white, true);
+            img.type = Image.Type.Simple;
+            var time = UiKit.Label(img.transform, -8, _size, _size + 16, 14, "", (int)_font, new Color32(255, 255, 255, 255), TextAnchor.UpperCenter, "time");
+            var stack = UiKit.Label(img.transform, 0, _size - 13, _size - 1, 13, "", (int)_font, new Color32(255, 240, 120, 255), TextAnchor.UpperRight, "stack");
+            foreach (var t in new[] { time, stack })
+            {
+                var o = t.gameObject.AddComponent<Outline>();
+                o.effectColor = new Color(0, 0, 0, 0.9f);
+                o.effectDistance = new Vector2(1, -1);
+                t.raycastTarget = false;
+            }
+            var abbr = UiKit.Label(img.transform, 0, 0, _size, _size, "", Mathf.Max(8, (int)(_size * 0.38f)), Color.white, TextAnchor.MiddleCenter, "abbr");
+            abbr.raycastTarget = false;
+            abbr.fontStyle = FontStyle.Bold;
+            int slot = index;
+            UiTooltip.Attach(img, () => slot < _shown.Count ? BuffInfo.Tip(_shown[slot].Key, _shown[slot], GameClient.Now) : null);
+            return (img, time, stack, abbr);
+        }
+    }
+
+    /// <summary>
+    /// On-entity effects for buff rows. Buffs.ini names no effect, so rows are mapped by meaning onto the looping state effects
+    /// of ini/SpecialEffect.ini [toxic] (poison: zhongdu particles at the chest, sound 139, repeated while the debuff lasts),
+    /// [heal] (recovery / rejuvenation buffs: buxue3 + sound 132 when applied) and [excite] (attack / speed buffs: buxue3 +
+    /// sound 132 when applied). Owners are any object with table-10 rows (the player, team mates, the selected player).
+    /// </summary>
+    public static class BuffFx
+    {
+        static readonly HashSet<string> Seen = new HashSet<string>();
+        static float _nextLoop;
+
+        enum Kind { None, Toxic, Heal, Excite }
+
+        static Kind Of(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return Kind.None;
+            if (key.StartsWith("ZhongDu", StringComparison.OrdinalIgnoreCase)) return Kind.Toxic;
+            string tip = SuspendTips.Render(key) ?? "";
+            if (BuffInfo.IsDebuff(key)) return tip.IndexOf("oison", StringComparison.OrdinalIgnoreCase) >= 0 ? Kind.Toxic : Kind.None;
+            if (key.StartsWith("HuiChunShu", StringComparison.OrdinalIgnoreCase) || tip.IndexOf("recover", StringComparison.OrdinalIgnoreCase) >= 0) return Kind.Heal;
+            if (key.StartsWith("AT", StringComparison.Ordinal) || tip.IndexOf("ttack", StringComparison.Ordinal) >= 0 || tip.IndexOf("peed", StringComparison.Ordinal) >= 0) return Kind.Excite;
+            return Kind.None;
+        }
+
+        public static void Tick(GameClient c)
+        {
+            var wc = Game.WorldController.Instance;
+            if (c == null || wc == null) return;
+            bool loop = Time.unscaledTime >= _nextLoop;
+            if (loop) _nextLoop = Time.unscaledTime + 1.5f;
+            var alive = new HashSet<string>();
+            foreach (int owner in new List<int>(c.World.TextTables.Owners(TextTables.Buffs)))
+            {
+                if (!wc.Views.TryGetValue(owner, out var view) || view == null) continue;
+                Vector3 chest = view.transform.position + Vector3.up * Mathf.Max(0.8f, view.LabelHeight * 0.55f);
+                foreach (var row in c.World.TextTables.Rows(TextTables.Buffs, owner))
+                {
+                    string id = owner + "/" + row.Key;
+                    alive.Add(id);
+                    Kind kind = Of(row.Key);
+                    bool fresh = Seen.Add(id);
+                    switch (kind)
+                    {
+                        case Kind.Toxic:
+                            if (fresh) Audio.VcoAudio.Effect(139, chest);
+                            if (fresh || loop) OpenVCO.World.ParticleFx.Spawn("zhongdu", chest, Quaternion.identity, 0.5f, view.transform);
+                            break;
+                        case Kind.Heal:
+                        case Kind.Excite:
+                            if (fresh)
+                            {
+                                Audio.VcoAudio.Effect(132, chest);
+                                OpenVCO.World.ParticleFx.Spawn("buxue3", view.transform.position + Vector3.up * 0.2f, Quaternion.identity, 0.5f, view.transform);
+                            }
+                            break;
+                    }
+                }
+            }
+            Seen.IntersectWith(alive);
+        }
+    }
+}

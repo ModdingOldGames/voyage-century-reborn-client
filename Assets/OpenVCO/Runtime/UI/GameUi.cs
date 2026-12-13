@@ -1,0 +1,434 @@
+using System;
+using System.Collections.Generic;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Core;
+using OpenVCO.Game;
+using OpenVCO.Net;
+using OpenVCO.Protocol;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// The original 2007 front-end: picks the screen for the flow state (login, server select, character select/create,
+    /// loading picture, in-game HUD), owns the game windows, routes the headless client's events (scripts, dialogue, item
+    /// views, tables, chat) to them on the main thread, and handles the window hotkeys.
+    /// </summary>
+    public sealed class GameUi : MonoBehaviour
+    {
+        public static GameUi Instance { get; private set; }
+        public GameFlow Flow { get; private set; }
+
+        UiScreen _screen;
+        readonly Dictionary<Type, UiPanel> _panels = new Dictionary<Type, UiPanel>();
+        readonly List<UiPanel> _order = new List<UiPanel>();
+        GameClient _hooked;
+        bool _available, _checked;
+
+        // ---- client events, re-raised on the main thread for the windows --------------------------------------------
+        public event Action<ScriptCommand, ScriptMessage> Script;
+        public event Action<NpcDialogueMessage> Dialogue;
+        public event Action<ItemView> Items;
+        public event Action<ClientTable> Table;
+        /// <summary>A wn_3dwnd text table changed (table id, owner object id).</summary>
+        public event Action<int, int> TextTable;
+        public event Action<IReadOnlyDictionary<string, object>> Stats;
+        public event Action<SystemTextMessage> SystemMessage;
+        public event Action<ChatLine> Chat;
+        public event Action<int> SceneEntered;
+        public event Action<Entity> EntityGone;
+
+        /// <summary>Entity selected by the last click (target frame), 0 = none.</summary>
+        public int TargetId { get; set; }
+        /// <summary>The scene state's Name when the current scene was entered (stale until the new scene sends its own).</summary>
+        public string StaleSceneName { get; set; } = "";
+        public UiScreen Screen => _screen;
+        public GameClient Client => NetSession.Instance != null ? NetSession.Instance.Client : null;
+
+        public static GameUi Ensure(GameFlow flow)
+        {
+            if (Instance != null) return Instance;
+            var ui = flow.gameObject.AddComponent<GameUi>();
+            ui.Flow = flow;
+            return ui;
+        }
+
+        void Awake()
+        {
+            Instance = this;
+            if (Flow == null) Flow = GetComponent<GameFlow>();
+        }
+
+        /// <summary>The window of a type (created on first use; windows build lazily on first Show).</summary>
+        public T Panel<T>() where T : UiPanel, new()
+        {
+            if (_panels.TryGetValue(typeof(T), out var p)) return (T)p;
+            var panel = new T { Ui = this };
+            _panels[typeof(T)] = panel;
+            _order.Add(panel);
+            if (panel is IUiInit init) init.Init();
+            return panel;
+        }
+
+        public IEnumerable<UiPanel> Panels => _order;
+
+        /// <summary>Closes the most recently raised open window; false when none was open.</summary>
+        public bool CloseTopmost()
+        {
+            UiPanel top = null;
+            int best = -1;
+            foreach (var p in _order)
+            {
+                if (!p.IsOpen || p is HudPart || p is WorldMapPanel || p is SceneMapPanel || p is ShopPanel || p is InformationPopup) continue;
+                int index = p.Window.transform.GetSiblingIndex();
+                if (index > best) { best = index; top = p; }
+            }
+            if (top == null) return false;
+            top.Hide();
+            return true;
+        }
+
+        public void HideWorldPanels()
+        {
+            foreach (var p in _order) if (!(p is MessageBoxPanel)) p.Hide();
+        }
+
+        void Update()
+        {
+            if (!_checked)
+            {
+                _checked = true;
+                _available = VcoUi.Available;
+                if (!_available)
+                {
+                    // first run (or a moved install): ask for the client folder, then load the original UI from it
+                    Debug.LogWarning("[OpenVCO.UI] the configured client install has no UI definitions; showing the first-run setup");
+                    FirstRunSetup.Completed -= OnSetupDone;
+                    FirstRunSetup.Completed += OnSetupDone;
+                    FirstRunSetup.Show(gameObject);
+                }
+                else GameWindows.Register(this);
+            }
+            if (!_available) return;
+            Hook();
+            UpdateScreen();
+            try { _screen?.Tick(); }
+            catch (Exception e) { Debug.LogException(e); }
+            foreach (var p in _order)
+            {
+                if (!p.IsOpen) continue;
+                try { p.Tick(); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+            Hotkeys();
+            AutoLogin();
+        }
+
+        void OnSetupDone()
+        {
+            FirstRunSetup.Completed -= OnSetupDone;
+            OpenVCO.Rendering.VcoAssets.Reset();
+            OpenVCO.Audio.SoundBank.Reset();
+            _checked = false;
+        }
+
+        // ---- automation: "-autologin" on the command line presses the same buttons a player would ------------------
+        static readonly bool AutoLoginArg = Array.IndexOf(Environment.GetCommandLineArgs(), "-autologin") >= 0 || Array.IndexOf(Environment.GetCommandLineArgs(), "-autologin-select") >= 0;
+        /// <summary>"-autologin" or a Quick Start preset drives the login screens (they create a missing character themselves).</summary>
+        public static bool Automating => AutoLoginArg || Game.QuickStart.Active != null;
+        /// <summary>"-autologin-select": stop at character select (QA of the select and creation screens).</summary>
+        static readonly bool StopAtSelect = Array.IndexOf(Environment.GetCommandLineArgs(), "-autologin-select") >= 0;
+        FlowState _autoDone = FlowState.Busy;
+        float _autoAt;
+
+        void AutoLogin()
+        {
+            if (!(AutoLoginArg || Game.QuickStart.Active != null) || Flow.State == FlowState.Busy || Flow.State == _autoDone || Time.unscaledTime < _autoAt) return;
+            _autoAt = Time.unscaledTime + 2f;
+            switch (Flow.State)
+            {
+                // 0.70: the server list is the first screen, the account box follows
+                case FlowState.Setup: _autoDone = FlowState.Setup; if (Flow.ServerFirst) Flow.ChooseConfiguredServer(0); else Flow.Login(); break;
+                case FlowState.Account: _autoDone = FlowState.Account; Flow.Login(); break;
+                case FlowState.ServerSelect: _autoDone = FlowState.ServerSelect; Flow.ChooseServer(0); break;
+                case FlowState.CharacterSelect:
+                {
+                    _autoDone = FlowState.CharacterSelect;
+                    if (StopAtSelect) break;
+                    var slots = Flow.Characters?.Slots;
+                    int slot = -1;
+                    for (int i = 0; slots != null && i < slots.Count && slot < 0; i++) if (slots[i] != null) slot = i;
+                    if (slot >= 0) Flow.Enter(slot);
+                    else Flow.AutoPlay();
+                    break;
+                }
+            }
+        }
+
+        // ---- screens ----------------------------------------------------------------------------------------------
+
+        Type WantedScreen()
+        {
+            var state = Flow.State;
+            if (state == FlowState.Busy || state == FlowState.Error)
+            {
+                if (state == FlowState.Busy && Flow.BusyText.StartsWith("Entering", StringComparison.Ordinal)) return typeof(LoadingScreen);
+                state = Flow.Previous;
+            }
+            switch (state)
+            {
+                // 0.70: the first screen is the server list (Setup), the account box comes after it (Account)
+                case FlowState.Setup when Flow.ServerFirst: return typeof(ServerSelectScreen);
+                case FlowState.Account: return typeof(LoginScreen);
+                case FlowState.ServerSelect: return typeof(ServerSelectScreen);
+                case FlowState.CharacterSelect: return typeof(CharSelectScreen);
+                case FlowState.CharacterCreate: return typeof(CharCreateScreen);
+                case FlowState.InWorld:
+                {
+                    var c = Client;
+                    var wc = WorldController.Instance;
+                    bool loading = c == null || c.World.SceneId == 0 || wc == null || wc.Loading || wc.LoadedScene != c.World.SceneId;
+                    return loading ? typeof(LoadingScreen) : typeof(HudScreen);
+                }
+                default: return typeof(LoginScreen);
+            }
+        }
+
+        void UpdateScreen()
+        {
+            var want = WantedScreen();
+            if (_screen == null || _screen.GetType() != want)
+            {
+                bool leavingWorld = _screen is HudScreen && want != typeof(LoadingScreen);
+                if (_screen != null)
+                {
+                    try { _screen.Exit(); }
+                    catch (Exception e) { Debug.LogException(e); }
+                }
+                if (leavingWorld || want == typeof(LoginScreen) || want == typeof(CharSelectScreen)) HideWorldPanels();
+                if (want == typeof(LoadingScreen) || want == typeof(HudScreen)) World.LoginStage.Hide();
+                _screen = (UiScreen)Activator.CreateInstance(want);
+                _screen.Ui = this;
+                try { _screen.Enter(); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+            var box = Panel<MessageBoxPanel>();
+            if (Flow.State == FlowState.Busy && !(_screen is LoadingScreen)) box.ShowBusy(Flow.BusyText, Flow.Status);
+            else box.EndBusy();
+            if (Flow.State == FlowState.Error)
+            {
+                var retry = Flow.RetryStep;
+                if (retry != null) box.ShowError(Flow.LastError, Flow.AcknowledgeError, retry);
+                else box.ShowError(Flow.LastError, Flow.AcknowledgeError);
+            }
+        }
+
+        // ---- client events ------------------------------------------------------------------------------------------
+
+        void Hook()
+        {
+            var c = Client;
+            if (c == _hooked) return;
+            _hooked = c;
+            TargetId = 0;
+            if (c == null) return;
+            c.ScriptReceived += m =>
+            {
+                var cmd = ScriptCommand.Parse(m.Text);
+                // CloseMenu: the server closes the NPC menu and every window opened from it (shop, warehouse, bank, tutor)
+                if (cmd.Verb == "CloseMenu")
+                {
+                    Panel<NpcDialogPanel>().Hide();
+                    Panel<ShopPanel>().Hide();
+                    Panel<WarehousePanel>().Hide();
+                    Panel<BankPanel>().Hide();
+                    Panel<SkillTutorPanel>().Hide();
+                }
+                try { Script?.Invoke(cmd, m); }
+                catch (Exception e) { Debug.LogException(e); }
+            };
+            c.DialogueOpened += m => Raise(Dialogue, m);
+            c.ItemsChanged += v => Raise(Items, v);
+            c.TableChanged += t => Raise(Table, t);
+            c.TextTableChanged += (t, o) =>
+            {
+                if (TextTable == null) return;
+                try { TextTable(t, o); }
+                catch (Exception e) { Debug.LogException(e); }
+            };
+            Panel<Feeds070Hub>();
+            c.StatsChanged += s => Raise(Stats, s);
+            c.SystemMessageReceived += m => Raise(SystemMessage, m);
+            c.ChatReceived += l => Raise(Chat, l);
+            c.SceneEntered += id =>
+            {
+                TargetId = 0;
+                ItemSlot.CancelHeld();
+                // the scene state outlives the scene: remember the old Name (the open ocean sends none, minimap ribbon)
+                StaleSceneName = c.World.SceneProperties.TryGetValue("Name", out object old) && old != null ? old.ToString().Trim() : "";
+                Raise(SceneEntered, id);
+            };
+            c.EntityDespawned += e =>
+            {
+                if (e.Id == TargetId) TargetId = 0;
+                Raise(EntityGone, e);
+            };
+        }
+
+        static void Raise<T>(Action<T> handler, T value)
+        {
+            if (handler == null) return;
+            try { handler(value); }
+            catch (Exception e) { Debug.LogException(e); }
+        }
+
+        // ---- hotkeys ------------------------------------------------------------------------------------------------
+
+        /// <summary>The original keys (hotkey.ini: Ctrl+X/C/Z/F/A/Q/G, M with Ctrl as the tooltips say, Alt+X exit, Enter
+        /// chat, Esc; F1..F12 shortcut bar, PageUp/PageDown pages, Ctrl+2..5 chat modes, F12 / PrintScreen screenshot).
+        /// Only while the game window has focus (the original polled the keyboard globally).</summary>
+        void Hotkeys()
+        {
+            var kb = VcoInput.Keys;
+            if (kb == null || !(_screen is HudScreen hud)) return;
+            if (kb.f12Key.wasPressedThisFrame && VcoInput.Ctrl(kb) && VcoInput.Shift(kb)) { GameFlow.DevGui = !GameFlow.DevGui; return; }
+            if (kb.printScreenKey.wasPressedThisFrame || (kb.f12Key.wasPressedThisFrame && !VcoInput.Ctrl(kb))) StartCoroutine(Screenshot());
+            if (kb.escapeKey.wasPressedThisFrame)
+            {
+                if (VcoUi.Typing) return;
+                // Escape first puts a picked-up item back (sticky item move), then closes windows
+                if (ItemSlot.CancelHeld()) return;
+                CloseTopmost();
+                return;
+            }
+            if (VcoUi.Typing) return;
+            bool ctrl = VcoInput.Ctrl(kb), alt = VcoInput.Alt(kb);
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) { hud.FocusChat(); return; }
+            if (alt && kb.xKey.wasPressedThisFrame) { Panel<ExitPanel>().Show(); return; }
+            if (ctrl)
+            {
+                if (kb.cKey.wasPressedThisFrame) ToggleCharacter(this);
+                if (kb.aKey.wasPressedThisFrame) Panel<CommandPanel>().Toggle();
+                if (kb.qKey.wasPressedThisFrame) Panel<ControlPanel>().Toggle();
+                if (kb.mKey.wasPressedThisFrame) SceneMapPanel.Toggle(this);
+                if (kb.xKey.wasPressedThisFrame) Panel<PartyPanel>().Toggle();
+                if (kb.fKey.wasPressedThisFrame) Panel<QuestLogPanel>().Toggle();
+                if (kb.gKey.wasPressedThisFrame) Panel<HelpPanel>().Toggle();
+                if (kb.zKey.wasPressedThisFrame) Panel<FleetPanel>().Toggle();
+                // 0.70 hotkey.ini: HOTKEY_EBOOK Ctrl+E, HOTKEY_TASKNAVIGATION Ctrl+T, HOTKEY_SKILL Ctrl+S
+                if (Client070Dialogs.Available)
+                {
+                    if (kb.eKey.wasPressedThisFrame) Panel<EbookPanel>().Toggle();
+                    if (kb.tKey.wasPressedThisFrame) Panel<TaskNavigationPanel>().Toggle();
+                    if (kb.sKey.wasPressedThisFrame) ToggleProfession();
+                }
+                // OpenVCO: Auto Navigate (N is free in hotkey.ini): picker on the high seas, cancel while sailing, resume after a stop
+                if (kb.nKey.wasPressedThisFrame) AutoNavigator.Instance.Primary();
+                // OpenVCO: Find NPC (J is free in hotkey.ini): picker on land, cancel while walking, resume after a stop
+                if (kb.jKey.wasPressedThisFrame) NpcFinderController.Instance.Primary();
+                // OpenVCO: Autopilot settings (P) and trade routes (R), both free in hotkey.ini
+                if (kb.pKey.wasPressedThisFrame) Panel<AutopilotPanel>().Toggle();
+                if (kb.rKey.wasPressedThisFrame) Panel<TradeRoutesPanel>().Toggle();
+                if (kb.digit2Key.wasPressedThisFrame) hud.ChatMode(2);
+                if (kb.digit3Key.wasPressedThisFrame) hud.ChatMode(3);
+                if (kb.digit4Key.wasPressedThisFrame) hud.ChatMode(4);
+                if (kb.digit5Key.wasPressedThisFrame) hud.ChatMode(5);
+                return;
+            }
+            if (alt) return;
+            if (kb.pageUpKey.wasPressedThisFrame) hud.PageKey(-1);
+            if (kb.pageDownKey.wasPressedThisFrame) hud.PageKey(+1);
+            hud.HotbarKeys(kb);
+        }
+
+        /// <summary>
+        /// 0.70 HOTKEY_SKILL (Ctrl+S) opens the profession interface (dlgSkillInterfaceMan RE: "PopSelectWorkWnd"): the
+        /// profession choice (dlgSelectWork) while none is chosen, else that profession's route window. The server answers
+        /// "SelectWork" with PopSelectWorkWnd after refreshing WorkType and the free points; a second Ctrl+S closes it.
+        /// The quest "The Birth of New Hero" asks for exactly this. The skill book stays on the wheel's Skills button.
+        /// </summary>
+        public void ToggleProfession()
+        {
+            UiPanel[] windows = { Panel<SelectWorkPanel>(), Panel<RegiusRoutePanel>(), Panel<CrossRoutePanel>(), Panel<SeaRoverRoutePanel>(),
+                Panel<HunterRoutePanel>(), Panel<WeaponDealerRoutePanel>() };
+            bool closed = false;
+            foreach (var p in windows) if (p.IsOpen) { p.Hide(); closed = true; }
+            if (!closed) Feeds.Send("SelectWork");
+        }
+
+        /// <summary>Runs a window hotkey by name ("ctrl+c", "ctrl+m", "alt+x"...) for automation without keyboard focus.</summary>
+        public bool Hotkey(string key)
+        {
+            if (!(_screen is HudScreen hud)) return false;
+            switch (key.ToLowerInvariant())
+            {
+                case "ctrl+c": ToggleCharacter(this); return true;
+                case "ctrl+a": Panel<CommandPanel>().Toggle(); return true;
+                case "ctrl+q": Panel<ControlPanel>().Toggle(); return true;
+                case "ctrl+m": SceneMapPanel.Toggle(this); return true;
+                case "ctrl+x": Panel<PartyPanel>().Toggle(); return true;
+                case "ctrl+f": Panel<QuestLogPanel>().Toggle(); return true;
+                case "ctrl+g": Panel<HelpPanel>().Toggle(); return true;
+                case "ctrl+z": Panel<FleetPanel>().Toggle(); return true;
+                case "ctrl+e": Panel<EbookPanel>().Toggle(); return true;
+                case "ctrl+t": Panel<TaskNavigationPanel>().Toggle(); return true;
+                case "ctrl+n": AutoNavigator.Instance.Primary(); return true;
+                case "ctrl+j": NpcFinderController.Instance.Primary(); return true;
+                case "ctrl+p": Panel<AutopilotPanel>().Toggle(); return true;
+                case "ctrl+r": Panel<TradeRoutesPanel>().Toggle(); return true;
+                case "ctrl+s": if (Client070Dialogs.Available) ToggleProfession(); else Panel<SkillPanel>().Toggle(); return true;
+                case "alt+x": Panel<ExitPanel>().Show(); return true;
+                case "esc": CloseTopmost(); return true;
+                case "enter": hud.FocusChat(); return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>Character Property: the sheet with the bag below it (the original's one window).</summary>
+        public static void ToggleCharacter(GameUi ui)
+        {
+            var c = ui.Panel<CharacterPanel>();
+            var b = ui.Panel<InventoryPanel>();
+            if (c.IsOpen) { c.Hide(); b.Hide(); }
+            else { b.Show(); c.Show(); }
+        }
+
+        public static void ShowCharacter(GameUi ui)
+        {
+            ui.Panel<InventoryPanel>().Show();
+            ui.Panel<CharacterPanel>().Show();
+        }
+
+        int _shotIndex = -1;
+
+        /// <summary>F12 / PrintScreen: ScreenShot_NNNN.jpg like the original (MakeScreenShotDir ..\ScreenShot\), kept
+        /// next to the client's settings rather than in the original install.</summary>
+        System.Collections.IEnumerator Screenshot()
+        {
+            yield return new WaitForEndOfFrame();
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            try
+            {
+                string dir = System.IO.Path.Combine(Application.persistentDataPath, "ScreenShot");
+                System.IO.Directory.CreateDirectory(dir);
+                if (_shotIndex < 0) _shotIndex = System.IO.Directory.GetFiles(dir, "ScreenShot_*.jpg").Length;
+                string path;
+                do path = System.IO.Path.Combine(dir, "ScreenShot_" + (_shotIndex++).ToString("0000") + ".jpg"); while (System.IO.File.Exists(path));
+                System.IO.File.WriteAllBytes(path, tex.EncodeToJPG(90));
+                (_screen as HudScreen)?.AddLine("<color=#ffff00>[System]Screenshot saved: " + System.IO.Path.GetFileName(path) + "</color>");
+            }
+            finally { Destroy(tex); }
+        }
+    }
+
+    /// <summary>Windows that subscribe to <see cref="GameUi"/> events when created (before their window is built).</summary>
+    public interface IUiInit
+    {
+        void Init();
+    }
+
+    /// <summary>Marker for HUD pieces managed as panels (not closed by Esc).</summary>
+    public abstract class HudPart : UiPanel { }
+}

@@ -1,0 +1,2178 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>OpenVCO.Formats</name>
+    </assembly>
+    <members>
+        <member name="T:OpenVCO.Formats.Actors.ActorPartKind">
+            <summary>How a resolved model part is drawn.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.ActorPartKind.Skinned">
+            <summary>MODELTYPE 7: a skinned GM deformed by the actor's skeleton (bone indices refer to the skeleton).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.ActorPartKind.Rigid">
+            <summary>MODELTYPE 8: a rigid GM that follows one bone, attached at a label named by POINT.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.ActorPart">
+            <summary>One GM of an assembled actor.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorPart.Source">
+            <summary>The ini file the part came from (resource-relative).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorPart.ModelPath">
+            <summary>Absolute GM path.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorPart.ModelFolder">
+            <summary>MODELS-relative folder of the GM (texture fallback).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorPart.TextureFolders">
+            <summary>TEXTURES-relative folders, in search order, with %d already substituted.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorPart.Point">
+            <summary>POINT: label name for rigid parts (a "RigidBone" label of another part, or a socket like s_cap / s_weapon).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorPart.Visible">
+            <summary>MODVISIBLE = 0: the part only carries the skeleton/labels and is not drawn.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorPart.Technique">
+            <summary>TECHNIC (render technique number).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.ActorRecipe">
+            <summary>The result of resolving an object id: skeleton files plus the GMs to draw.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorRecipe.AniPath">
+            <summary>Absolute .ani path (clip list), or null for unanimated objects.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorRecipe.AnPath">
+            <summary>Absolute .an path named by the .ani's "animation =" line.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorRecipe.BonPath">
+            <summary>Absolute .BON path, or null (then the .an must carry start positions).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorRecipe.Notes">
+            <summary>Why parts or includes were skipped (missing files, missing property values).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.ActorResolver">
+            <summary>
+            Resolves a server model id (the entity "Model" property) to the GM parts, textures and skeleton the original client
+            assembles from resource/ini/objects. See docs/models.md in the server repository.
+            <para>Rules: the object ini's global section and every section with MODEL= is a part. MDADJUST / TPnADJUST name an
+            entity property whose value replaces %d in MODEL / TEXn. Sections with INCLUDE= pull in another object ini whose path
+            is formatted with the values of the comma-separated INCLUDEADJ properties (Face, BodyType, Hat, LeftHand ...); the
+            include's POINT is inherited by included rigid parts that have none. The first part with ANIMATION (not GLOBAL) and
+            BONE defines the skeleton; ANIMATION=GLOBAL parts share it.</para>
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.ActorResolver.SkipEffects">
+            <summary>Includes of these kinds are status effects / stall signs, not body geometry, and are skipped.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.ActorResolver.Resolve(System.Int32,System.Func{System.String,System.Nullable{System.Int32}})">
+            <summary>Resolves an object id. Returns null when ini/objects/&lt;id&gt;.ini does not exist.</summary>
+            <param name="objectId">The entity model id (ini/objects/&lt;id&gt;.ini).</param>
+            <param name="property">Entity property lookup by name (null = not set).</param>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.ActorResolver.Resolve(System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32})">
+            <summary>Convenience overload taking a name/value dictionary.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.ActorResolver.Format(System.String,System.Int32[])">
+            <summary>printf-style %d substitution, values in order (missing values become 0).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Animation.AnFile">
+            <summary>
+            Skeletal animation (.an / .AN): bone hierarchy + per-frame root translation + per-frame, per-bone local rotation.
+            <code>
+            int   frameCount
+            int   boneCount
+            float framesPerSecond        (15 or 30)
+            int   parent[boneCount]      (-1 for bone 0)
+            [vec3 startPosition[boneCount]]   only in files without a .BON (detected by size)
+            vec3  rootPosition[frameCount]
+            quat  rotation[boneCount][frameCount]   (x,y,z,w; bone-major)
+            </code>
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnFile.StartPositions">
+            <summary>Embedded bone offsets (parent space); null when the skeleton comes from a .BON.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnFile.RootPositions">
+            <summary>Root (bone 0) translation per frame. Multiply component-wise by <see cref="P:OpenVCO.Formats.Animation.BonFile.RootScale"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnFile.Rotations">
+            <summary>[bone][frame] local rotation (D3DX quaternion, row-vector convention).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Animation.BonFile">
+            <summary>
+            Skeleton bind data (.BON): per-bone offset from the parent joint (parent space), then one vec3 that scales the
+            animated root translation component-wise. Bone count comes from the matching .AN (file = count*12 + 12).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.BonFile.Read(System.Byte[])">
+            <summary>Reads a .BON; the bone count is implied by the size ((size - 12) / 12).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Animation.AnimationPlayback">
+            <summary>How an action plays its frame range (.ani <c>type</c>).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationPlayback.Normal">
+            <summary>start -&gt; end (the default).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationPlayback.Reverse">
+            <summary>end -&gt; start.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationPlayback.PingPong">
+            <summary>start -&gt; end -&gt; start.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationPlayback.ReversePingPong">
+            <summary>end -&gt; start -&gt; end.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Animation.AnimationEventMode">
+            <summary>When an event fires (.ani event mode).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationEventMode.Normal">
+            <summary>While the action plays forward (the default, and what an unknown word means).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationEventMode.Always">
+            <summary>In both directions.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationEventMode.Reverse">
+            <summary>While the action plays backward.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Animation.AnimationClip">
+            <summary>A named frame range of an .an file, from an .ani text file.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Animation.AnimationClip.MaxEvents">
+            <summary>Most events one action keeps (the engine ignores the rest).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.StartFrame">
+            <summary>First frame (inclusive).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.EndFrame">
+            <summary>Last frame (inclusive).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.Speed">
+            <summary><c>speed</c>: playback rate multiplier (default 1).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.Playback">
+            <summary><c>type</c>: normal, reverse, pingpong or rpingpong (default normal; an unknown word is normal).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.Loop">
+            <summary><c>loop</c>: true/false. A missing key loops (the engine's reading: only an explicit "false" stops at the
+            end); an unrecognised value is false.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.LoopSpecified">
+            <summary>The <c>loop</c> key was present.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.BlendWeight">
+            <summary>VCO-only keys (<c>blendweight</c>, <c>fadein</c>, <c>fadeout</c>), 0 in every shipped file.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.Events">
+            <summary><c>event = "name", frame | N%, mode</c> lines, in file order.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.Data">
+            <summary><c>data = "key", "value"</c> user data.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationClip.Section">
+            <summary>Every key of the section (some clips carry extra keys).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.AnimationClip.RatePerMillisecond(System.Single)">
+            <summary>Playback position advance per millisecond as a share of the range (0..1 covers start..end):
+            0.001 * fps / (end - start) * speed. 0 for an empty range.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.AnimationClip.PassSeconds(System.Single)">
+            <summary>Seconds one pass of the range takes at the given fps (a ping-pong takes two passes).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.AnimationClip.FrameAt(System.Single,System.Single)">
+            <summary>
+            The frame shown after <paramref name="seconds"/> of play (fractional), following the playback type and loop flag:
+            normal runs start-&gt;end, reverse end-&gt;start, the ping-pongs go there and back; a non-looping action holds its
+            last frame (start for pingpong/reverse, end for normal/rpingpong).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.AnimationClip.IsReversedAt(System.Single,System.Single)">
+            <summary>True when the playback direction at this moment is backwards (for event mode filtering).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationEvent.Frame">
+            <summary>Frame as written (for a percentage, the resolved absolute frame).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationEvent.IsPercent">
+            <summary>The time was written as a percentage of the range (<c>N%</c>).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationEvent.Percent">
+            <summary>The percentage when <see cref="P:OpenVCO.Formats.Animation.AnimationEvent.IsPercent"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationEvent.Mode">
+            <summary>The mode word as written (e.g. "normal").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Animation.AnimationEvent.EventMode">
+            <summary>Typed mode: always / normal / reverse (anything else, e.g. the typo "mormal", reads as normal).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.AnimationEvent.ClampedFrame(OpenVCO.Formats.Animation.AnimationClip)">
+            <summary>The event frame clamped into the action's range (the engine clamps event times).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.AnimationEvent.FiresWhen(System.Boolean)">
+            <summary>Fires for the given playback direction.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Animation.AniFile">
+            <summary>
+            .ani: INI text. Global <c>animation = file.an</c>, then one <c>[clip]</c> section per action with
+            <c>start_time</c>/<c>end_time</c> frame numbers, optional <c>speed</c>, <c>type</c>, <c>loop</c>, <c>data</c> and
+            <c>event = "sound or effect", frame, normal</c> lines (docs/formats.md ".ani", "Storm behaviour").
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Animation.Skeleton">
+            <summary>
+            Evaluates the client's skeletal animation (all matrices in Direct3D row-vector convention, as System.Numerics uses:
+            <c>v' = v * M</c>, translation in M41..M43).
+            <para>local(bone) = R(rotation[bone][frame]) with translation = bone offset (BON, else AN start position);
+            the root's translation is rootPosition[frame] * BON.RootScale (component-wise).
+            world(bone) = local(bone) * world(parent).</para>
+            <para>Bind pose = the same evaluation at frame 0 of the animation, with the root at its BON offset; skin matrix =
+            inverse(bindWorld) * world. Vertices of skinned GMs are stored in that bind pose (verified: zero distortion at frame 0,
+            small distortion in other frames; identity bind rotations do not fit).</para>
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.Skeleton.Local(System.Int32,System.Int32,System.Boolean)">
+            <summary>Local transform of a bone at an integer frame (frames are clamped).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.Skeleton.Evaluate(System.Single,System.Boolean)">
+            <summary>World (model-space) transforms of all bones at a fractional frame (slerp / lerp between frames).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.Skeleton.Compose(System.Numerics.Matrix4x4[],System.Int32[])">
+            <summary>world[b] = local[b] * world[parent[b]], in any bone order (cycles are cut).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Animation.Skeleton.SkinMatrices(System.Single)">
+            <summary>Skinning matrices (inverse bind * world) at a frame.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.ClientVersion">
+            <summary>
+            The original client builds OpenVCO supports. 0.70 (Sept 2009, the last full client) is the primary target;
+            beta 1.21 (2007) is kept working. The install itself carries no version string, so the build is recognised by
+            files only 0.70 ships (resource/animation_new, DLL/VoyCli.dll, DLL/ADClient.dll, DLL/UIEdit.dll).
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.ClientVersion.Default">
+            <summary>The version used when nothing is configured and no install can be inspected.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ClientVersion.Detect(System.String)">
+            <summary>"0.70" or "1.21" for an install folder (the one holding resource/, or resource/ itself); null when it is no client install.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ClientVersion.Parse(System.String)">
+            <summary>Normalises a configured value ("0.70", "070", "0.7", "1.21", "121", "beta"); null/empty/"auto" = null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ClientVersion.GeneratedFolderName(System.String)">
+            <summary>Folder name under data/game for ContentGen output of a version: generated (0.70) or generated-121.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.BladeStyle">
+            <summary>
+            One weapon-trail style of <c>resource/ini/blade.ini</c> (SaberArc.dll), section <c>[bladeN_M]</c>: N the style and M
+            0..9 (an alpha ramp, probably the refine level). <c>alpha1/red1/green1/blue1</c> are the head colour,
+            <c>alpha2/red2/green2/blue2</c> the tail colour (0..255), <c>life time</c> (note the space; the engine keeps inner
+            spaces of INI keys) the trail life, <c>texture</c> a TEXTURES-relative image. The engine's own default life is
+            0.15 s (docs/formats.md "blade.ini").
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.BladeStyle.DefaultLifeSeconds">
+            <summary>The engine default trail life when the section has none (seconds).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.BladeStyle.Samples">
+            <summary>Trail samples kept per blade.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.BladeStyle.Style">
+            <summary>N of <c>bladeN_M</c> (0 when the name has another form, e.g. <c>seafoam_0</c>).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.BladeStyle.Level">
+            <summary>M of <c>bladeN_M</c>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.BladeStyle.HeadColor">
+            <summary>Head colour as 0xAARRGGBB.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.BladeStyle.TailColor">
+            <summary>Tail colour as 0xAARRGGBB.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.BladeStyle.LifeTime">
+            <summary><c>life time</c> as written (null when absent; 10000 in blade1_0, unit probably milliseconds).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.BladeStyle.ColorAt(System.Single)">
+            <summary>Colour at a trail age share 0 (head) .. 1 (tail), each channel interpolated.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.BladeIni">
+            <summary><c>resource/ini/blade.ini</c>.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.LampType">
+            <summary>
+            One light type of <c>resource/ini/lights.ini</c> (0.70: <c>[lamp]</c>), with the engine's defaults and normalisation
+            (docs/formats.md "lights.ini", Storm behaviour): colour r/g/b (1), <c>range</c> (10), <c>att0</c> (0), <c>att1</c>
+            (0), <c>att2</c> (1), <c>flicker</c>/<c>freq</c> (fast random flicker), <c>flickerSlow</c>/<c>freqSlow</c> (smooth
+            flicker), <c>corona</c> texture, <c>coronaRange</c> (20), <c>coronaSize</c> (1). Flicker amplitudes are clamped to 1;
+            an amplitude &lt;= 0 switches its frequency off and a frequency &lt;= 0 switches its amplitude off.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.LampType.CoronaFadePerMillisecond">
+            <summary>Corona fade-in/out speed: alpha share per millisecond.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.LampType.Color">
+            <summary>Colour (may exceed 1: 0.70's lamp is (3, 1.5, 1)).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.LampType.Attenuation">
+            <summary>Direct3D attenuation (constant, linear, quadratic).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.LampType.HasCorona">
+            <summary>A corona is drawn (a texture and a positive range and size).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.LampType.AttenuationAt(System.Single)">
+            <summary>Direct3D point-light attenuation at a distance (0 beyond the range).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.LampType.CoronaAlpha(System.Single,System.Single,System.Single)">
+            <summary>
+            Corona opacity 0..255 at a camera distance, for a fade state 0..1 and a current flicker offset: the distance as a
+            share of the corona range d (capped at 1) ramps the alpha up from 0.2 to 1 over d 0..0.3, holds it to 0.4, then
+            falls off as ((1 - (d - 0.4) / 0.6))^2; the flicker scales it by 1 + clamp(0.4 x offset, -0.1, 0.1).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.LampType.CoronaHalfSize(System.Single)">
+            <summary>Corona half size (metres) for a flicker offset: CoronaSize x (1 + clamp(0.4 x offset, -0.1, 0.1)).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.LampFlicker">
+            <summary>
+            Flicker of one lamp: a fast offset re-drawn uniformly in [-flicker, +flicker] every 1/freq seconds, plus a slow offset
+            that moves linearly from its last random target (in [-flickerSlow, +flickerSlow]) to a new one over 1/freqSlow seconds.
+            The lamp colour is the type colour x max(0, 1 + fast + slow).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.LampFlicker.Offset">
+            <summary>Current intensity offset (fast + slow).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.LampFlicker.Brightness">
+            <summary>Brightness multiplier max(0, 1 + offset).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.LightsIni">
+            <summary><c>resource/ini/lights.ini</c>: the lamp types by name (a repeated section is ignored, as in the engine).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.ParticleCurve">
+            <summary>
+            A particle curve (<c>key_alpha</c>, <c>key_psize</c>, <c>key_pspeed</c>, <c>key_spin</c>, <c>key_angle</c>,
+            <c>key_windeffect</c>): up to 16 keys <c>value, time_ms</c> in file order. Evaluation follows the engine's ini
+            particle class (docs/formats.md "particles.ini", Storm behaviour): before the first key the value runs linearly from an
+            implicit (time 0, value 0); a key's own time returns its value; past the last key the last value holds; a curve with no
+            keys is 0 everywhere; negative times are 0.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.ParticleSystemDefinition">
+            <summary>
+            One <c>particles.ini</c> section, typed with the engine's units (docs/formats.md "particles.ini"):
+            times in milliseconds; <c>speed</c> in metres per millisecond, multiplied each step by <c>key_pspeed(t)</c> (so a
+            particle stands still until its first curve update); <c>weight</c> x <c>gravity</c> is a constant sinking speed in
+            metres per millisecond (not an acceleration); spin in radians per millisecond x <c>key_spin(t)</c>; <c>key_psize</c> is
+            the full quad edge in metres; <c>key_alpha</c> x 255 is the vertex alpha. VCO's extra keys are kept in
+            <see cref="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Section"/>.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Textures">
+            <summary>Every <c>texture</c> line (the engine keeps up to 4).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.ParticleCount">
+            <summary><c>particles_num</c> (default 32): the pool size.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.EmissionTimeMs">
+            <summary><c>emissiontime</c> (ms between emissions, default 0).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.EmissionTimeRandomMs">
+            <summary><c>emissiontime_rand</c> (ms, default 0): a random 0..this is added per emission.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.LifetimeMs">
+            <summary><c>lifetime</c> (ms, default 1000).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Speed">
+            <summary><c>speed</c>: initial speed scale in metres per millisecond.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.SpeedDeviation">
+            <summary><c>speed_deviation</c>: uniform +- half of it.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.DirectionDeviation">
+            <summary><c>ddeviation</c>: each axis of the emit direction is jittered by +- half of it before normalising.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Gravity">
+            <summary><c>gravity</c> (default 0).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Weight">
+            <summary><c>weight</c> (default 0).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Spin">
+            <summary><c>spin</c>: radians per millisecond.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.WindEffect">
+            <summary><c>windeffect</c>: metres per millisecond per unit wind power, times <c>key_windeffect(t)</c>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.EmitRadius">
+            <summary><c>emit_radius</c>: particles start within a cube of this edge around the emitter (+- half).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.SurfaceOffset">
+            <summary><c>surfaceoffset</c>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Color">
+            <summary><c>color</c> (0xFFFFFFFF default; another value randomises the RGB per particle).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.NonStopEmit">
+            <summary><c>nonstopemit</c>: keeps emitting (otherwise each slot is used once).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.RandomDirection">
+            <summary><c>randomdirection</c>: uniform random directions instead of the emitter direction.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Angle">
+            <summary><c>key_angle</c>: when present it sets the angle outright (<see cref="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.HasAngleCurve"/>).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Section">
+            <summary>The whole section (VCO extensions: frames_u/v, tailtime, emit_radiusX/Y/Z, psize_min/max, ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.SinkPerMillisecond">
+            <summary>Constant sinking speed in metres per millisecond (weight x gravity), before deviation.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.ParticleSystemDefinition.SpeedAt(System.Single,System.Single)">
+            <summary>Speed of a particle of the given age (ms) along its direction, metres per millisecond, for a particle whose
+            own speed value is <paramref name="speedValue"/> (<see cref="P:OpenVCO.Formats.Effects.ParticleSystemDefinition.Speed"/> +- deviation).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.ParticleSystemDefinition.AlphaAt(System.Single)">
+            <summary>Vertex alpha 0..255 at an age (ms).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.ParticleState">
+            <summary>The motion state of one particle (engine units: metres, milliseconds, radians).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.ParticleState.Direction">
+            <summary>Unit emit direction.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.ParticleState.SpeedValue">
+            <summary>The particle's own speed value (speed +- deviation), metres per millisecond.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.ParticleState.Weight">
+            <summary>The particle's own weight (weight +- deviation).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.ParticleState.SpinValue">
+            <summary>The particle's own spin value (spin +- deviation), radians per millisecond.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.ParticleState.Damping">
+            <summary>Per-step damping 0.9..1.0 drawn once per particle.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Effects.ParticleState.Speed">
+            <summary>Current speed (metres per millisecond): 0 at birth, then SpeedValue x key_pspeed(age) after each step.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.ParticleMotion">
+            <summary>
+            The engine's per-step particle update, written from the behaviour description (docs/formats.md): integrate with the raw
+            millisecond delta (position += dt x direction x speed; angle += dt x spin; y -= weight x gravity x dt; speed x=
+            damping), then sample the curves at the new age (alpha, size, speed = value x key_pspeed, spin = value x key_spin,
+            angle from key_angle when present) and drift with the wind (dt x key_windeffect x windeffect x windPower along the
+            wind direction).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.ParticleMotion.Step(OpenVCO.Formats.Effects.ParticleState@,OpenVCO.Formats.Effects.ParticleSystemDefinition,System.Single,System.Numerics.Vector3,System.Single)">
+            <summary>Advances one particle by <paramref name="deltaMs"/>; false once it outlives the system's lifetime.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Effects.ParticleMotion.Born(OpenVCO.Formats.Effects.ParticleSystemDefinition,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>A particle born at <paramref name="emitter"/> with the centre of every deviation (no randomness).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Effects.ParticlesIni">
+            <summary><c>resource/ini/particles.ini</c>: every section as a typed particle system.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ini.IniEntry">
+            <summary>One line of an INI section: <c>key = value</c>, or a bare word (flag) where <see cref="P:OpenVCO.Formats.Ini.IniEntry.Value"/> is null.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ini.IniEntry.Value">
+            <summary>Trimmed value, or null for a bare flag line such as <c>Visible</c>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ini.IniEntry.Line">
+            <summary>1-based source line.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ini.IniSection">
+            <summary>A section; the unnamed section before the first <c>[header]</c> has <see cref="P:OpenVCO.Formats.Ini.IniSection.Name"/> "".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ini.IniSection.Entries">
+            <summary>All entries in file order, duplicates preserved.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ini.IniSection.Item(System.String)">
+            <summary>First value for <paramref name="key"/> (case-insensitive), or null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ini.IniSection.GetAll(System.String)">
+            <summary>Every value for <paramref name="key"/>, in order (duplicate keys are legal in the client's INIs).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ini.IniSection.HasFlag(System.String)">
+            <summary>True when a bare flag line (no '=') equal to <paramref name="flag"/> exists.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ini.IniFile">
+            <summary>
+            Tolerant reader for the client's INI files.
+            <list type="bullet">
+            <item>Lines whose first non-blank characters are <c>;</c> or <c>//</c> are comments.
+            A <c>;</c> later in a line is data (the client uses it as a list separator: <c>LayerAdd=sun_trace:12;shadow:12</c>).</item>
+            <item>Lines without '=' are flags (e.g. <c>Visible</c>, <c>CITY</c>).</item>
+            <item>Duplicate sections and keys are preserved in order.</item>
+            <item>Bytes are scanned GBK-aware (a lead byte 0x81-0xFE swallows its trail byte) so a trail byte that
+            happens to equal '[' ']' '=' cannot split a token; text is decoded as Latin-1 (lossless) unless an encoding is given.</item>
+            </list>
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ini.IniFile.Sections">
+            <summary>All sections in file order; index 0 is the unnamed global section.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ini.IniFile.Item(System.String)">
+            <summary>First section with this name (case-insensitive), or null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ini.IniFile.Get(System.String,System.String)">
+            <summary>Value of <paramref name="key"/> in section <paramref name="section"/> (use "" for the global section).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ini.IniFile.Unquote(System.String)">
+            <summary>Strips one pair of surrounding double quotes.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.IO.BinaryCursor">
+            <summary>Little-endian forward reader over a byte array. Throws <see cref="T:System.FormatException"/> on truncation.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.IO.BinaryCursor.ReadCount(System.String,System.Int32)">
+            <summary>Reads a non-negative count, rejecting absurd values.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.IO.Latin1">
+            <summary>
+            Lossless byte&lt;-&gt;char mapping (ISO-8859-1). The client's text files are GBK/Big5 or Latin-1;
+            decoding as Latin-1 keeps every byte so callers can re-decode with the right code page later
+            (see <see cref="M:OpenVCO.Formats.IO.Latin1.Reencode(System.String,System.Text.Encoding)"/>). netstandard2.1 has no Encoding.Latin1.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.IO.Latin1.CString(System.Byte[],System.Int32)">
+            <summary>Reads a NUL-terminated string at <paramref name="offset"/> of <paramref name="blob"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.IO.Latin1.Reencode(System.String,System.Text.Encoding)">
+            <summary>Re-decodes a string that was decoded as Latin-1 using another encoding (e.g. GBK, code page 936).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Misc.FolderInfoEntry">
+            <summary>One file listed in a folderinfo.dat.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Misc.FolderInfoEntry.Version">
+            <summary>Per-file revision used by the patcher (1 for most files, up to 14).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Misc.FolderInfo">
+            <summary>
+            folderinfo.dat: the patcher's per-directory manifest (one in every directory of the client).
+            6 reserved bytes (always 0), uint32 count, then count x { uint16 nameLength, name bytes, uint32 size, uint32 version }.
+            Only files of that directory are listed (sub-folders have their own manifest). Not needed for rendering.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmCollisionNode">
+            <summary>
+            One 24-byte node of the GM collision tree (a BSP over the collision faces). +0x00 plane normal (3 floats),
+            +0x0C plane distance, +0x10 a packed u32, +0x14 the first face id. Packed bits, low to high: 22 bits child base index,
+            1 sign bit, 1 "has left child" bit, 4 bits face count (0..15), 2 bits right-child offset (0 = none), 2 bits type.
+            The left child (negative side of the plane, dot(n, p) - d &lt; 0) is node <see cref="P:OpenVCO.Formats.Models.GmCollisionNode.ChildBase"/>; the right child
+            (non-negative side) is node ChildBase + RightOffset. The face ids are 24-bit little-endian values stored back to back
+            from +0x14; more than one id runs on into the bytes of the following node records (docs/formats.md, "Storm behaviour").
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmCollisionNode.Left">
+            <summary>Index of the child on the negative side of the plane, or -1.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmCollisionNode.Right">
+            <summary>Index of the child on the non-negative side of the plane, or -1.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollisionNode.SignedDistance(System.Numerics.Vector3)">
+            <summary>Signed distance of a point from the node plane.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmCollision">
+            <summary>
+            Optional block after the vertex buffers (header flag 2, scene geometry): the collision mesh and its BSP tree.
+            Layout: int nodeCount, int vertexCount, int faceCount, then nodeCount*24 (<see cref="T:OpenVCO.Formats.Models.GmCollisionNode"/>),
+            vertexCount*12 (welded positions) and faceCount*9 (three 24-bit little-endian vertex indices). The faces are the
+            triangles of the objects with flag 0x10 in file order (<see cref="P:OpenVCO.Formats.Models.GmObject.ATriangles"/> maps a face back).
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmCollision.Miss">
+            <summary>The fraction <see cref="M:OpenVCO.Formats.Models.GmCollision.Trace(System.Numerics.Vector3,System.Numerics.Vector3,System.Int32@)"/> returns for a miss (as the engine does).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmCollision.Nodes">
+            <summary>24-byte tree node records as stored (see <see cref="T:OpenVCO.Formats.Models.GmCollisionNode"/>).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmCollision.Vectors">
+            <summary>Collision vertex positions.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmCollision.Faces">
+            <summary>Raw 9-byte face records.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmCollision.FaceIndices">
+            <summary>Face i uses Vectors[FaceIndices[3i..3i+2]] (decoded 24-bit indices).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmCollision.DecodedNodes">
+            <summary>All nodes decoded (node 0 is the root).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.NodeFaces(System.Int32)">
+            <summary>The face ids stored at a node (read from +0x14 on, running into the following node records).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.Face(System.Int32)">
+            <summary>The three corners of a collision face.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.Trace(System.Numerics.Vector3,System.Numerics.Vector3,System.Int32@)">
+            <summary>
+            Traces the segment from -&gt; to through the tree. Returns the fraction (0..1) of the segment at the first face
+            it crosses, or <see cref="F:OpenVCO.Formats.Models.GmCollision.Miss"/> (2) when it crosses none; <paramref name="face"/> is the face id or -1.
+            Faces are hit from either side.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.HeightAt(System.Single,System.Single,System.Single,System.Single)">
+            <summary>Highest collision surface under (x, z) between two heights, or null (a vertical trace down).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.LineOfSight(System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>True when nothing of the collision mesh lies on the segment.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.FacesInSphere(System.Numerics.Vector3,System.Single)">
+            <summary>Every collision face within a sphere (a tree walk keeping the sides of each plane the sphere reaches,
+            then an exact closest-point test per face). Each face is reported once.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.TraceAllFaces(System.Numerics.Vector3,System.Numerics.Vector3,System.Int32@)">
+            <summary>Brute-force trace over every face (reference for tests and tiny meshes).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmCollision.SegmentTriangle(System.Numerics.Vector3,System.Numerics.Vector3,System.Int32)">
+            <summary>Segment parameter of the crossing with a face (double-sided Moller-Trumbore), or -1.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmModel">
+            <summary>
+            A .GM model ("50.1" container: scene geometry, objects, ships, actors). Coordinates are kept exactly as
+            stored: Direct3D left-handed, +Y up (the same handedness as Unity). See docs/formats.md for the byte layout.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmModel.Magic">
+            <summary>"50.1" read as a little-endian uint32.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmModel.CollisionFlag">
+            <summary>Header flag: an extra collision block follows the vertex buffers.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.BoundsSize">
+            <summary>Axis-aligned bounding box size (max - min) over all vertices.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.BoundsCenter">
+            <summary>Bounding box centre.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.BoundsRadius">
+            <summary>Bounding sphere radius around <see cref="P:OpenVCO.Formats.Models.GmModel.BoundsCenter"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.StringTable">
+            <summary>Raw string table (NUL-separated names). All name fields are byte offsets into it.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.NameOffsets">
+            <summary>The name table: offsets of every distinct string in <see cref="P:OpenVCO.Formats.Models.GmModel.StringTable"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.Textures">
+            <summary>Texture file names (e.g. "KA004t.tga"; the file on disk is name + ".tx").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.Indices">
+            <summary>Shared 16-bit index list; triangles are consecutive triples. Indices are relative to each object's <see cref="P:OpenVCO.Formats.Models.GmObject.FirstVertex"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.Collision">
+            <summary>Present when <see cref="P:OpenVCO.Formats.Models.GmModel.Flags"/> has bit 1 (scene geometry): a coarse collision structure.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmModel.ApplyVertexColors(System.UInt32[])">
+            <summary>
+            Replaces every vertex colour with the per-vertex colours from a .col file (D3DCOLOR, one uint per vertex,
+            all buffers concatenated in order) - this is how the client applies baked scene lighting.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmModel.TryApplyVertexColors(System.UInt32[])">
+            <summary>
+            The engine's COL rule (docs/formats.md, "Storm behaviour"): a .col file is applied only when its colour count
+            equals the model's total vertex count; otherwise the whole file is ignored and the model keeps its own vertex
+            colours. Returns false (model untouched) for a stale or damaged file.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.CollisionObjects">
+            <summary>The objects whose triangles form the collision faces (flag 0x10), in file order.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmModel.CollisionTriangleCount">
+            <summary>Sum of the triangles of the collision objects (equals the collision block's face count).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmModel.CollisionFaceOwner(System.Int32)">
+            <summary>Maps a collision face id back to its object and the triangle within it, using the running totals at
+            object +0x64 (<see cref="P:OpenVCO.Formats.Models.GmObject.ATriangles"/>). Null when out of range.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmModel.ObjectTriangles(OpenVCO.Formats.Models.GmObject)">
+            <summary>Global triangle list of one object as absolute vertex indices into its buffer.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmMaterial">
+            <summary>56-byte material record (the same record as the Storm engine's geometry material, "Storm behaviour" in
+            docs/formats.md).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.ParentName">
+            <summary>Parent (multi-)material name from the exporter.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.Name">
+            <summary>Sub-material name.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.Parameters">
+            <summary>The four floats at +8 as stored: (diffuse, specular, specular power, self-illumination).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.Diffuse">
+            <summary>+0x08: diffuse factor (grey; scenes 0.4/0.5, actors 0.5).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.Specular">
+            <summary>+0x0C: specular factor (grey).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.Power">
+            <summary>+0x10: specular power (gloss; 10 or 316 on scenes, 0 on actors).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.SelfIllumination">
+            <summary>+0x14: self-illumination (0 in every shipped file; the engine does not use it).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.LayerKinds">
+            <summary>Per-layer kind at +0x18 (0 = unused, 1 = base/diffuse map, 2 = second map: detail/bump/lightmap, 3 = a
+            VCO-only kind, drawn like 1 by the material setup).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.LayerTextures">
+            <summary>Per-layer index into <see cref="P:OpenVCO.Formats.Models.GmModel.Textures"/> at +0x28; -1 when unused.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmMaterial.DiffuseTexture">
+            <summary>Texture index of the first used layer, or -1.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmLightType">
+            <summary>GM light type (+0x04 of the light record).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmLight">
+            <summary>80-byte light record (only a handful of scene GMs have them, all "firelight" point lights). Field order as in
+            the Storm engine's geometry light record (docs/formats.md, "Storm behaviour").</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmLight.ShadowFlag">
+            <summary><see cref="P:OpenVCO.Formats.Models.GmLight.Flags"/> bit: the light casts shadows.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Flags">
+            <summary>+0x00: flags (bit 0 = casts shadows).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Type">
+            <summary>+0x04: light type (0 point, 1 spot, 2 directional).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Unknown04">
+            <summary>Raw +0x04 (same as <see cref="P:OpenVCO.Formats.Models.GmLight.Type"/>); kept for older callers.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.NodeName">
+            <summary>+0x08: group name (string offset; the loader replaces it with a handle).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Group">
+            <summary>Alias of <see cref="P:OpenVCO.Formats.Models.GmLight.NodeName"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Name">
+            <summary>+0x0C: light name (e.g. "firelight").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Color">
+            <summary>+0x10: RGB colour 0..1.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Range">
+            <summary>+0x1C: range (4..18 seen).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Position">
+            <summary>+0x20: position (model space).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Attenuation">
+            <summary>+0x2C,+0x30,+0x34: constant, linear and quadratic attenuation, Direct3D style:
+            intensity = 1 / (X + Y d + Z d^2) within <see cref="P:OpenVCO.Formats.Models.GmLight.Range"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Inner">
+            <summary>+0x38: inner cone angle (radians, spot lights).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Outer">
+            <summary>+0x3C: outer cone angle (radians, spot lights).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Falloff">
+            <summary>+0x40: falloff between the cones (spot lights).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Direction">
+            <summary>+0x44: direction (spot and directional lights).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLight.Tail">
+            <summary>+0x38..+0x4F as stored (the spot/direction fields; exporter garbage on the shipped point lights).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.GmLight.AttenuationAt(System.Single)">
+            <summary>Direct3D point-light attenuation at a distance: 0 beyond the range.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmLabel">
+            <summary>
+            108-byte label (attachment point / locator): a named 4x4 matrix optionally bound to skeleton bones.
+            Actor models use them for weapon/head/foot attachment ("s_weapon" on "Bip01 R Hand"); scene "locator" GMs use them for
+            points of interest (group "locator": start, out; "npc"; "particles"; "sound").
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.NodeName">
+            <summary>+0: owner/bone node name (e.g. "Bip01 R Hand") or the label's group name.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Group">
+            <summary>Alias of <see cref="P:OpenVCO.Formats.Models.GmLabel.NodeName"/>: the label group ("locator", "npc", "particles", "geometry", ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Name">
+            <summary>+4: label name (e.g. "s_weapon").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Unknown08">
+            <summary>+8: int, 0 in all shipped files.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Matrix">
+            <summary>+0xC: 4x4 row-major D3D matrix (row-vector convention: translation in M41..M43). Relative to the bone for actor labels.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.BoneIndex">
+            <summary>+0x4C: skeleton bone index the label follows (actors), 0 otherwise. Same as <c>Bones[0]</c>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Bones">
+            <summary>+0x4C..+0x5B: four bone slots (slot 0 = <see cref="P:OpenVCO.Formats.Models.GmLabel.BoneIndex"/>; the others are zero or exporter garbage,
+            small ints on RigidBone labels).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Weights">
+            <summary>+0x5C..+0x6B: four bone weights (floats; the RigidBone ints land here too, read as raw bits).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Tail">
+            <summary>+0x50..+0x6B as stored (bones 1..3 and the weights).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Forward">
+            <summary>The label's forward axis (matrix row 3, the local +Z axis), not normalised.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.Yaw">
+            <summary>Facing of a locator about +Y in radians, 0 = +Z, clockwise seen from above (+X = pi/2):
+            atan2 of the forward axis' X and Z (the locator rule of the engine, docs/formats.md).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmLabel.YawTenths">
+            <summary><see cref="P:OpenVCO.Formats.Models.GmLabel.Yaw"/> in tenths of a degree, 0..3599 (the server's heading unit).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmObjectFlags">
+            <summary>Object (mesh part) flags at +0x08. Bits 0x1..0x80 are the Storm engine's geometry object flags; 0x400 and
+            0x800 are VCO additions whose meaning is unknown (kept raw).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.Visible">
+            <summary>Drawn. Objects without it are invisible (collision walls).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.StaticLight">
+            <summary>Lit by static lights.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.DynamicLight">
+            <summary>Lit by dynamic lights.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.CastShadow">
+            <summary>Casts shadows.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.Collision">
+            <summary>Part of the collision tree (its triangles are BSP faces).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.VertexWeight">
+            <summary>Vertex weights present.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.Merge">
+            <summary>Merged by the exporter.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.SingleSided">
+            <summary>Single-sided.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.Vco400">
+            <summary>VCO-only, meaning unknown (scene parts 0x41F/0xC1F).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.GmObjectFlags.Vco800">
+            <summary>VCO-only, meaning unknown (actors 0x801, scene parts 0xC1F).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmObject">
+            <summary>104-byte object (mesh part) record. Vertices are already in model space; there is no per-object transform.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.ParentName">
+            <summary>+0: usually empty (parent name).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.Name">
+            <summary>+4: node name from the exporter (e.g. "Object1048", "3201001").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.Flags">
+            <summary>+8: flags (<see cref="T:OpenVCO.Formats.Models.GmObjectFlags"/>): 0x1 drawn, 0x10 collision; 0x400/0x800 VCO-only.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.BoundsCenter">
+            <summary>+0xC: bounding sphere centre (= bbox centre of the object's vertices).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.BoundsRadius">
+            <summary>+0x18: bounding sphere radius.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.BufferIndex">
+            <summary>+0x1C: vertex buffer index.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.TriangleCount">
+            <summary>+0x20: triangle count.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.FirstTriangle">
+            <summary>+0x24: first triangle in <see cref="P:OpenVCO.Formats.Models.GmModel.Indices"/> (in triangles, not indices).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.VertexCount">
+            <summary>+0x28: number of vertices used.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.FirstVertex">
+            <summary>+0x2C: first vertex in the buffer; triangle indices are relative to it.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.MaterialIndex">
+            <summary>+0x30: material index.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.Unused">
+            <summary>+0x34..+0x63: 8 light slots and 4 bone slots the loader never reads (exporter memory).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.Extra">
+            <summary>+0x64: running total of collision triangles (see <see cref="P:OpenVCO.Formats.Models.GmObject.ATriangles"/>).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.ATriangles">
+            <summary>+0x64 "atriangles": on collision objects (0x10) the inclusive running total of BSP faces over the collision
+            objects in file order, so BSP face f belongs to the first collision object with f &lt; ATriangles, triangle
+            f - (ATriangles - TriangleCount). Garbage on other objects.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.LightSlots">
+            <summary>The 8 light slots at +0x34 (never read; exporter memory).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmObject.BoneSlots">
+            <summary>The 4 bone slots at +0x54 (never read; exporter memory).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.GmVertexBuffer">
+            <summary>
+            One vertex buffer. The type word selects the layout: bit 2 = skinned (one blend weight + packed bone indices
+            after the position), bits 0-1 = number of extra UV sets. Stride = 36 + 8*(type&amp;3) + 8*(type&gt;&gt;2):
+            <code>
+            type 0: pos(12) normal(12) color(4) uv0(8)                        = 36  (D3DFVF_XYZ|NORMAL|DIFFUSE|TEX1)
+            type 1: ... uv0 uv1                                                = 44  (TEX2)
+            type 3: ... uv0..uv3                                               = 60  (TEX4)
+            type 4: pos(12) weight(4) boneIdx(4 x u8) normal(12) color(4) uv0  = 44  (XYZB2|LASTBETA_UBYTE4)
+            type 5: skinned + uv1                                              = 52
+            </code>
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.Colors">
+            <summary>D3DCOLOR (0xAARRGGBB). Overwritten by a .col file when the client applies baked lighting.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.UVs">
+            <summary>UV sets (D3D convention: v=0 at the top of the image).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.BlendWeights">
+            <summary>Skinned only: weight of <see cref="P:OpenVCO.Formats.Models.GmVertexBuffer.BoneIndices"/>[i*4+0]; the second bone gets 1 - weight.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.BoneIndices">
+            <summary>Skinned only: 4 bytes per vertex; bytes 0 and 1 are skeleton bone indices (2-bone skinning).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.Raw">
+            <summary>The untouched vertex bytes.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.NavGrid">
+            <summary>
+            Walkability of one scene on a regular XZ grid, built from the client's own data: the scene's walk_patch GM
+            (the surface the original client lets the player walk on; steep faces are dropped). In sea scenes the walk patch is
+            the sailable water itself (a flat mesh at y = 0 with the islands and coasts cut out), so the same grid is the sea mask
+            (see <see cref="P:OpenVCO.Formats.Navigation.NavGrid.IsWaterLevel"/> and <see cref="T:OpenVCO.Formats.Navigation.SceneNavigation"/>). Scenes without a walk patch
+            fall back to the coarse resource/PATH/&lt;scene&gt;.path grid (framed by ini/window/map/&lt;scene&gt;.ini [Path]).
+            Intersecting both is optional (usePathGrid): in Athens Port the PATH grid walls off the docker from the rest of the
+            quay along straight bands that cross open walk patch, so it is not trusted by default. A* (8-neighbour, no corner cutting) plus line-of-sight smoothing gives waypoints.
+            Immutable after building, so one instance is shared by all bots (see <see cref="T:OpenVCO.Formats.Navigation.NavGridCache"/>).
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.NavGrid._nearLand">
+            <summary>Open cells within SeaClearance of land (sea grids; null elsewhere): avoided by route planning.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.LineOfSightClear(System.Single,System.Single,System.Single,System.Single)">
+            <summary><see cref="M:OpenVCO.Formats.Navigation.NavGrid.LineOfSight(System.Single,System.Single,System.Single,System.Single)"/> that also keeps <see cref="F:OpenVCO.Formats.Navigation.NavGrid.SeaClearance"/> off land, except within that distance of
+            either end (a goal or start on the coast stays reachable). The same as LineOfSight on grids without clearance.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.NavGrid.Source">
+            <summary>"walk_patch+path", "walk_patch", "walk_patch+terrain" (sea) or "path".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.NavGrid.MinHeight">
+            <summary>Lowest and highest walk patch vertex (0 for a PATH-only grid).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.NavGrid.IsWaterLevel">
+            <summary>True when the grid comes from a walk patch that lies flat at sea level: the water of a sea scene.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.NearestWalkable(System.Single,System.Single,System.Int32)">
+            <summary>Nearest open cell centre within maxCells rings (or null).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.LineOfSight(System.Single,System.Single,System.Single,System.Single)">
+            <summary>True when the straight segment stays on open cells: every cell it passes through, however briefly, is
+            open (a supercover walk of the grid, so no corner of a closed cell is cut, as sampling would).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.ClipToOpen(System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            The furthest point of the straight segment a -&gt; b that is reached without entering a closed cell: b itself
+            when the whole segment is open, a when a is already blocked.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.Traverse(System.Single,System.Single,System.Single,System.Single,System.Func{System.Int32,System.Int32,System.Single,System.Single,System.Boolean})">
+            <summary>
+            Walks every cell the segment a -&gt; b touches, in order, with the segment parameters (0..1) where it enters
+            and leaves the cell; stops when the visitor returns false. Where the segment passes exactly through a cell corner
+            both cells beside the corner are visited as well (conservative).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.FindPath(System.Single,System.Single,System.Single,System.Single,System.Int32,System.Int32)">
+            <summary>
+            Waypoints from start to target (start excluded, target included, possibly snapped to the nearest open cell within
+            goalSnapCells rings), or null when no path exists within the search budget.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.Build(OpenVCO.Formats.ResourceLocator,System.Int32,System.Single,System.Boolean,System.Single)">
+            <summary>Builds the grid of a scene, or null when the install has neither a walk patch nor a PATH grid for it.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.NavGrid.LandAboveWater">
+            <summary>Height above which visible scene geometry counts as land at sea (the water is at y = 0).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.NavGrid.SeaClearance">
+            <summary>Metres sea routes keep off land and rocks (half the beam of the common hulls).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.Dilate(System.Boolean[],System.Int32,System.Int32,System.Int32)">
+            <summary>Closes every open cell within &lt;paramref name="cells"/&gt; cells of a closed one (square neighbourhood).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.TerrainCells(OpenVCO.Formats.ResourceLocator,OpenVCO.Formats.Navigation.NavGrid)">
+            <summary>The cells of a sea grid that lie under scene geometry above the waterline (rocks, piers, coast), on the
+            grid's own frame: true = land. For checks of the clearance kept by the routes.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.LandTriangles(OpenVCO.Formats.ResourceLocator,System.Int32)">
+            <summary>The triangles of the visible scene geometry that rise above <see cref="F:OpenVCO.Formats.Navigation.NavGrid.LandAboveWater"/> (terrain, trees,
+            rocks, piers; helper, camera-patch and water models skipped), world frame. At sea this is the land.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.CutTerrain(OpenVCO.Formats.ResourceLocator,System.Int32,System.Boolean[],System.Int32,System.Int32,System.Single,System.Single,System.Single)">
+            <summary>Closes every open cell whose centre lies under visible scene geometry higher than
+            <see cref="F:OpenVCO.Formats.Navigation.NavGrid.LandAboveWater"/> (see <see cref="M:OpenVCO.Formats.Navigation.NavGrid.LandTriangles(OpenVCO.Formats.ResourceLocator,System.Int32)"/>). Returns the cells closed.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.CloseUnder(System.Boolean[],System.Int32,System.Int32,System.Single,System.Single,System.Single,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>Closes every open cell that any part of the triangle above &lt;see cref="LandAboveWater"/&gt; overlaps, however
+            little (an open cell then holds no land at all: testing the cell centres only left cells open that were half beach,
+            and ships were drawn over the beach of Athens Offshore). Returns the cells closed.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.AboveWater(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>The part of the triangle higher than &lt;see cref="LandAboveWater"/&gt;, projected on XZ (a convex polygon of
+            0, 3 or 4 corners).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.Overlaps(System.Collections.Generic.List{System.Numerics.Vector2},System.Single,System.Single,System.Single,System.Single)">
+            <summary>True when the convex polygon and the rectangle overlap or touch (separating axis test).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.BridgeGaps(System.Boolean[],System.Int32,System.Int32,System.Single,System.Single,System.Single,System.Collections.Generic.List{System.ValueTuple{System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2}})">
+            <summary>Opens the cells of thin strips and triangle corners (<see cref="M:OpenVCO.Formats.Navigation.NavGrid.OpenThinStrip(System.Boolean[],System.Int32,System.Int32,System.Single,System.Single,System.Single,System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2)"/>, <see cref="M:OpenVCO.Formats.Navigation.NavGrid.OpenCorners(System.Boolean[],System.Int32,System.Int32,System.Single,System.Single,System.Single,System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2)"/>)
+            that join parts of the open grid which were not connected (8 neighbours, no corner cutting).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.Parts(System.Boolean[],System.Int32,System.Int32)">
+            <summary>Labels of the connected parts of an open mask (8 neighbours, no corner cutting; 0 = closed).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.OpenThinStrip(System.Boolean[],System.Int32,System.Int32,System.Single,System.Single,System.Single,System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2)">
+            <summary>Opens the cells along the longest edge of a triangle narrower than a cell (its height over that edge).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.OpenCorners(System.Boolean[],System.Int32,System.Int32,System.Single,System.Single,System.Single,System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2)">
+            <summary>Opens the cells on the way from each corner of a triangle toward its centroid, up to 1.5 cells in (inside
+            the triangle), so triangles that meet at a corner share an open cell.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.NavGridCache">
+            <summary>Process-wide cache of built grids, keyed by client install and scene (built once, lazily, thread-safe).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.OpenGroundMap">
+            <summary>
+            Arrival points on open ground with headroom. A scene entered without a link arrival (colonies, GM /go) used the walk
+            patch's middle vertex, which in the colony scenes lies under a hut roof: the follow camera behind and above the player
+            then sits inside the roof (Unity) or a wall (the original 0.70 client, audit 107/108). This map samples, on a 1 m grid,
+            the walk surface (walk_patch) and the highest visible geometry (every drawn model and the camera patches, water and
+            helper models left out). A good arrival is a walkable cell whose neighbourhood within <c>openRadius</c> is walkable at
+            about the same height and where nothing within <c>clearRadius</c> (the camera's reach) rises more than
+            <c>headroom</c> above the feet: no roof, wall, trunk or cliff for the camera to sit in.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.OpenGroundMap.Ground(System.Int32,System.Int32)">
+            <summary>Walk surface height of the cell (NaN: not walkable).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.OpenGroundMap.Top(System.Int32,System.Int32)">
+            <summary>Height of the highest visible geometry over the cell (NaN: none).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.OpenGroundMap.Overhead(System.Int32,System.Int32,System.Single)">
+            <summary>How far geometry rises above the feet within <paramref name="radius"/> of a cell (negative or 0: open sky).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.OpenGroundMap.OpenAround(System.Int32,System.Int32,System.Single,System.Single)">
+            <summary>Whether every cell within <paramref name="radius"/> is walkable within <paramref name="step"/> of the
+            cell's own height (a flat, open patch of ground).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.OpenGroundMap.Find(System.Single,System.Single,System.Single,System.Single,System.Single,System.Single,System.Func{System.Single,System.Single,System.Boolean})">
+            <summary>
+            The walkable point nearest (x, z) (within <paramref name="maxSearch"/>) with open ground around and headroom:
+            tries the camera reach <paramref name="clearRadius"/> first, then smaller reaches down to 3 m. Null when no cell
+            qualifies. <paramref name="walkable"/> may add a check of its own (the server's movement grid).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.OpenGroundMap.Build(OpenVCO.Formats.ResourceLocator,System.Int32,System.Single)">
+            <summary>Builds the map of a scene (null without a walk patch).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.OpenGroundMap.Sample(System.Single[],System.Int32,System.Int32,System.Single,System.Single,System.Single,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Boolean)">
+            <summary>Writes the triangle's height at every cell centre it covers (keeping the highest), and its vertices into
+            their own cells when <paramref name="vertices"/> (thin trunks and posts cover no centre).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.OpenGroundCache">
+            <summary>Process-wide cache of <see cref="T:OpenVCO.Formats.Navigation.OpenGroundMap"/>s by client resource path and scene.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SceneNavigation">
+            <summary>
+            Which grid constrains movement in a scene, shared by the server (validating every move) and the playerbots (planning
+            around land) so both agree on what is open:
+            <list type="bullet">
+            <item>at sea: the scene's walk patch when it lies flat at sea level (the sailable water; 54 of the 55 sea scenes,
+            including the open ocean 1000001-1000003), minus the cells under visible scene geometry above the waterline. Sea scenes without one (1000004) or whose walk patch is a raised deck
+            (prologue 1900002 / 1900124) are not constrained.</item>
+            <item>on land: the scene's walk patch. A sea-level walk patch (an island scene walked after coming ashore) and the
+            coarse PATH-only grids are not used, so nothing is blocked there.</item>
+            </list>
+            The PATH grids are not used at sea: in sea scenes their [Path] frame does not line up with the water mesh (best
+            agreement 75 % in 1024003, about 50 % on the open ocean, in every orientation).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean)">
+            <summary>The grid that bounds movement in the scene, or null when movement is not constrained there.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SceneNavigation.ForLand(System.String,System.Int32)">
+            <summary>
+            The walk grid that bounds land monsters in a scene: the movement grid on land, else (an island scene walked at sea
+            level, whose walk patch <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean)"/> leaves unconstrained for players) the walk patch grid itself; null
+            without a walk patch.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SpawnAudit">
+            <summary>
+            Audit of the land monster spawns of one scene against its <see cref="T:OpenVCO.Formats.Navigation.SpawnGround"/>: each spot's
+            <see cref="T:OpenVCO.Formats.Navigation.SpawnGround.Fault"/>, monsters stacked on one another, and pack members cut off from their pack (a wall, a
+            cliff or a fence between them: the walking distance is much longer than the straight one, or there is no way round
+            within <see cref="F:OpenVCO.Formats.Navigation.SpawnAudit.PackReach"/>). Shared by the content generator (before / after its placement pass) and the tests.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SpawnAudit.Spawn">
+            <summary>One spawn: a monster's spot, its room (<see cref="M:OpenVCO.Formats.Navigation.SpawnGround.Clearance(System.Single)"/>) and, for dormant ones (boss adds,
+            treasure guardians), the key that wakes it.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnAudit.Stacked">
+            <summary>Problem kinds beside the <see cref="T:OpenVCO.Formats.Navigation.SpawnGround.Fault"/>s.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnAudit.CutOff">
+            <summary>Problem kinds beside the <see cref="T:OpenVCO.Formats.Navigation.SpawnGround.Fault"/>s.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnAudit.PackLink">
+            <summary>Monsters of one name standing this close (chained) form one pack (as the server's ContentFixes.Packs).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnAudit.PackReach">
+            <summary>Walking distance searched between pack members.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnAudit.Packs(System.Collections.Generic.IEnumerable{OpenVCO.Formats.Navigation.SpawnAudit.Spawn})">
+            <summary>Monsters of one name (and wake key) standing within <see cref="F:OpenVCO.Formats.Navigation.SpawnAudit.PackLink"/> of each other, chained; each pack
+            ordered by id.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SpawnGround">
+            <summary>
+            Where a land monster can stand, shared by the content generator (placement), the server (load-time check, monster
+            movement) and the tests, from the same 0.70 client data the server moves players on:
+            <list type="bullet">
+            <item>the walk grid of the scene (<see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForLand(System.String,System.Int32)"/>: the walk patch; off it means inside a rock, a
+            cliff, a wall or a building), with room for the creature's size (<see cref="M:OpenVCO.Formats.Navigation.SpawnGround.Clearance(System.Single)"/>: every point of two rings
+            around it open);</item>
+            <item>no visible scene geometry (tree trunks, rocks, posts, walls the walk patch does not cut out) through the body
+            (<see cref="T:OpenVCO.Formats.Navigation.StandingGround"/>'s body cylinder, 0.5-1.5 m above the feet);</item>
+            <item>feet on the walk surface: the spawn height within <see cref="F:OpenVCO.Formats.Navigation.SpawnGround.HeightSlack"/> of the walk patch below it (higher:
+            floating, lower: under the ground);</item>
+            <item>reachable on foot: on the part of the walk grid that the scene's entry points (link arrivals, the spawn point)
+            stand on (a ledge, a roof or a pocket of walk patch with no way in cannot be reached).</item>
+            </list>
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnGround.HeightSlack">
+            <summary>Metres the spawn height may differ from the walk surface below it.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SpawnGround.Fault">
+            <summary>What is wrong with a monster's spot, worst first.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnGround.Fault.NoRoom">
+            <summary>On the walk grid, but the creature's clearance reaches off it (pressed into a wall or a cliff).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnGround.Fault.InsideGeometry">
+            <summary>Visible scene geometry (a trunk, a rock, a post) crosses the body.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnGround.Fault.Floating">
+            <summary>Spawn height above the walk surface.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnGround.Fault.Buried">
+            <summary>Spawn height under the walk surface.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnGround.Fault.Unreachable">
+            <summary>On a part of the walk grid that no entry point of the scene reaches.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SpawnGround.Fault.OffGrid">
+            <summary>Not on the walk grid (inside a rock, a wall, a building, on water).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SpawnGround.ReachableCells">
+            <summary>Open cells reachable from the entry points.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.Build(System.String,System.Int32,System.Collections.Generic.IEnumerable{System.ValueTuple{System.Single,System.Single}})">
+            <summary>The spawn ground of a land scene, or null without a walk patch. <paramref name="entries"/>: where players
+            come into the scene (link arrivals, the scene's spawn point).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.Clearance(System.Single)">
+            <summary>Room a creature needs around its spot (m), by the model's height: 1 m, 2 m over 3 m, 3 m over 6 m.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.HasRoom(System.Single,System.Single,System.Single)">
+            <summary>The spot and every point on two rings (half and full clearance, 8 directions) lie on open ground.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.Reachable(System.Single,System.Single)">
+            <summary>True when the cell of the point is open and on the part of the grid the entry points reach.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.FloorAt(System.Single,System.Single)">
+            <summary>Walk surface height at the point (the highest walk patch layer; null off the patch).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.Check(System.Single,System.Single,System.Single,System.Single)">
+            <summary>The worst fault of a spot (<paramref name="y"/>: the spawn height, NaN = not checked).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.Nearest(System.Single,System.Single,System.Single,System.Func{System.Single,System.Single,System.Boolean},System.Single)">
+            <summary>
+            The nearest spot (rings 0.5 m apart, up to <paramref name="maxDistance"/>) with no fault for the clearance (the
+            height taken from the walk surface there) that <paramref name="accept"/> takes, with its floor height; the clearance
+            is halved down to 0.5 m when no spot has the full room. Null when there is none.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.WalkDistance(System.Single,System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            Walking distance (m) between two points over the grid (8 neighbours, no corner cutting), searched up to
+            <paramref name="max"/>; null when b is not reached within it (behind a wall, across a cliff).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.Label(OpenVCO.Formats.Navigation.NavGrid,System.Int32[]@)">
+            <summary>Connected parts of the open grid (8 neighbours, no corner cutting, as the path search moves): label per
+            cell (0 = closed) and the size of each label.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.StandingGround">
+            <summary>
+            Whether a person (an NPC) can stand at a point of a land scene, and the nearest point where one can. Three checks, from
+            the same client data the server moves players on:
+            <list type="bullet">
+            <item>the cell is open on the scene's movement grid (<see cref="T:OpenVCO.Formats.Navigation.SceneNavigation"/>: the walk patch; off it means
+            inside a building, a rock or a wall);</item>
+            <item>no visible scene geometry (walls, posts, stall counters, awning poles, steps; sky models left out) crosses the
+            body: a cylinder of <see cref="F:OpenVCO.Formats.Navigation.StandingGround.BodyRadius"/> between 0.5 and 1.5 m above the feet (the 0.70 town meshes put stalls and
+            awnings in models the walk patch does not cut out; Athens, Pamafes stood in a stall wall, user report 2026-12-12);</item>
+            <item>room: the grid is open <see cref="F:OpenVCO.Formats.Navigation.StandingGround.Room"/> around the point (not pressed against the edge of the walk patch).</item>
+            </list>
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.BodyRadius">
+            <summary>Radius (m) of the body cylinder that no scene geometry may cross.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.Room">
+            <summary>Open ground (m) kept around the feet on the movement grid.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.BodyHeights">
+            <summary>Heights above the feet at which the body is tested against scene geometry.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.MaxSolidExtent">
+            <summary>Triangles wider than this are sky domes and cloud planes, not walls.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.StandingGround.Fault">
+            <summary>What is wrong with a standing point.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.Fault.Tight">
+            <summary>Open, but closer than <see cref="F:OpenVCO.Formats.Navigation.StandingGround.Room"/> to the edge of the walk patch.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.Fault.InsideGeometry">
+            <summary>Scene geometry crosses the body.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.Fault.OffGrid">
+            <summary>Not on open ground of the movement grid.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.Build(System.String,System.Int32)">
+            <summary>The standing ground of a land scene, or null where the server does not bound movement on land (no walk
+            patch, or a sea-level one). <paramref name="resourcePath"/> is the client's resource folder, as the server's
+            <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean)"/> takes it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.ForGrid(System.String,System.Int32,OpenVCO.Formats.Navigation.NavGrid)">
+            <summary>The standing ground on a given walk grid (a land monster's: <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForLand(System.String,System.Int32)"/>, which also
+            takes the sea-level walk patch of an island scene).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.BodyBlocked(System.Single,System.Single,System.Single)">
+            <summary>True when visible scene geometry crosses the body cylinder standing at the point with its feet at
+            <paramref name="feet"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.Get(System.String,System.Int32)">
+            <summary><see cref="M:OpenVCO.Formats.Navigation.StandingGround.Build(System.String,System.Int32)"/>, built once per resource folder and scene (thread-safe).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.FloorAt(System.Single,System.Single)">
+            <summary>Walk surface height at the point (null off the walk patch).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.Check(System.Single,System.Single,System.Single)">
+            <summary>The worst fault of the point (<paramref name="feetY"/>: the height used where the walk patch gives none).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.Nearest(System.Single,System.Single,System.Func{System.Single,System.Single,System.Boolean},System.Single)">
+            <summary>
+            The nearest point (rings 0.5 m apart, up to <paramref name="maxDistance"/>) with no fault that
+            <paramref name="accept"/> takes (the caller's own rule: away from other NPCs, say). Null when there is none.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.FacingClear">
+            <summary>Clear distance (m) an NPC needs in front of its face: no wall closer along its facing.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.StandingGround.FaceHeights">
+            <summary>Heights above the feet a face ray is tested at: chest and head, above stall counters (about 1 m), so a
+            keeper behind a counter may face over it, but not into a wall, a post or a closed shutter.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.ClearAhead(System.Single,System.Single,System.Int32,System.Single,System.Single)">
+            <summary>Distance (m, at most <paramref name="max"/>) from the point along the heading (tenths of a degree, 0 = +Z,
+            clockwise: atan2(dx, dz), the protocol's orient) to the first closed cell of the walk grid (a building, a wall, a
+            counter: the walk patch leaves them out) or scene geometry at chest or head height, whichever is nearer.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.OpenFacing(System.Single,System.Single,System.Single)">
+            <summary>
+            The heading (tenths of a degree) that looks into the most open space: 32 directions, each scored by the clear
+            distance ahead summed with its neighbours (a street, not a slit between two posts); only directions with
+            <see cref="F:OpenVCO.Formats.Navigation.StandingGround.FacingClear"/> ahead are taken when there are any.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.Cross(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2)">
+            <summary>Where segment p0-p1 crosses segment q0-q1: the parameter along p (0..1), or null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.StandingGround.Slice(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Single)">
+            <summary>The segment where the triangle crosses the horizontal plane y (XZ), or null.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.ResourceLocator">
+            <summary>
+            Resolves client resource paths case-insensitively (the data mixes ".GM"/".gm", "SCENE"/"scene" etc., which matters
+            on case-sensitive file systems) relative to the install's <c>resource</c> folder.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.#ctor(System.String)">
+            <param name="clientRoot">The install folder that contains <c>resource</c> (e.g. ".../Voyage Century Online/voyage"),
+            or the resource folder itself.</param>
+        </member>
+        <member name="P:OpenVCO.Formats.ResourceLocator.NewActions">
+            <summary>
+            0.70 (2009) ships a second, smaller action set for the main characters in resource/animation_new
+            (man.an, woman.an, mainman.ani, mainwoman.ani; no .BON - the skeletons stay in animation/). Animation.dll picks
+            it when system_set.ini [game] OldAction = 0; the shipped default is OldAction = 1 (old set). When true,
+            <see cref="M:OpenVCO.Formats.ResourceLocator.FindAnimation(System.String)"/> prefers animation_new. Beta 1.21 has no animation_new, so this is a no-op there.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.ResourceLocator.HasNewActionSet">
+            <summary>True when the install has resource/animation_new (0.70 and later).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.ReadNewActionsSetting">
+            <summary>Reads system_set.ini [game] OldAction (missing = old set) the way Animation.dll does.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.FindAnimation(System.String)">
+            <summary>A file of resource/animation (or resource/animation_new first when <see cref="P:OpenVCO.Formats.ResourceLocator.NewActions"/>).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.Find(System.String)">
+            <summary>Absolute path of a resource-relative path (any separators, any case), or null when missing.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.FindModel(System.String)">
+            <summary>Model file under resource/MODELS.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.FindTexture(System.String,System.Collections.Generic.IEnumerable{System.String},System.String)">
+            <summary>
+            Finds a texture (GM texture name such as "KA004t.tga") as &lt;name&gt;.tx in the given TEXTURES sub-folders,
+            then in TEXTURES itself, then in the model's own folder.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.FindSceneModel(OpenVCO.Formats.Scenes.SceneModelEntry,System.String)">
+            <summary>
+            Resolves a scene model. Most live at MODELPATH/FILENAME.GM; time-of-day variants (light, sound1, night,
+            *_particles ...) exist only in MODELPATH/day/&lt;n&gt;/ and MODELPATH/night/&lt;n&gt;/ (n = weather/phase folder,
+            e.g. 3 or 4). Returns the GM path and the resource-relative folder it was found in (for .col lookup).
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.ColFile">
+            <summary>
+            .col baked vertex lighting: one D3DCOLOR (uint 0xAARRGGBB, bytes B,G,R,A) per vertex of the matching GM,
+            all vertex buffers concatenated in order; no header. Files are named &lt;model&gt;_&lt;n&gt;.COL with n = 0..4
+            (lighting variants, selected by time of day; LIGHT_0..2 in day/night sub-folders).
+            0.70 ships five damaged files whose size is not a multiple of 4 (e.g. scene/011/001/SENG_3.COL, two bytes lost
+            mid-file); they are read leniently: the trailing partial colour is dropped (see &lt;see cref="IsWholeSize"/&gt;).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.ColFile.IsWholeSize(System.Int64)">
+            <summary>False for a damaged file whose byte size is not a whole number of colours.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.GrassFile">
+            <summary>
+            resource/MODELS/grass/&lt;FILENAME&gt;.grs: grass tufts baked for one hidden scene model (<c>grass=&lt;type&gt;</c>,
+            <c>Technic=Grass</c>). Layout (0.70 EffectAction.dll, class AncGrass in MyGrass.cpp):
+            28-byte header ("Grss1.00", int columns, int rows, float originX, float originZ, int tuftCount), then
+            columns*rows 28-byte <see cref="T:OpenVCO.Formats.Scenes.GrassCell"/> records (row-major, X fastest), then tuftCount 10-byte
+            <see cref="T:OpenVCO.Formats.Scenes.GrassTuft"/> records. The file size is exactly tuftCount*10 + (columns*rows + 1)*28.
+            The cell size is not stored: it is <c>BlockDist</c> of the grass type in ini/grass.ini (<see cref="T:OpenVCO.Formats.Scenes.GrassIni"/>).
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassFile.SubCellSteps">
+            <summary>A tuft offset inside its cell is a 6-bit value: offset = byte * BlockDist / 64.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassFile.OriginX">
+            <summary>World X of the cell grid's corner (column 0 starts here).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassFile.OriginZ">
+            <summary>World Z of the cell grid's corner (row 0 starts here).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassFile.Count">
+            <summary>Number of tufts (header field; equals <see cref="P:OpenVCO.Formats.Scenes.GrassFile.Tufts"/>.Length).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassFile.Body">
+            <summary>Everything after the header (cells then tufts), kept for compatibility.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassFile.Cells">
+            <summary>columns*rows cells, index = row*Columns + column.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassFile.Tufts">
+            <summary>All tufts, grouped by cell (cell i owns Tufts[FirstTuft .. FirstTuft+Count)).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassFile.CellCenter(System.Int32,System.Int32,System.Single)">
+            <summary>World-space centre of a cell's ground square (Y not included).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassFile.TuftPosition(OpenVCO.Formats.Scenes.GrassTuft@,System.Single)">
+            <summary>World position of a tuft's root (bottom centre of its quad): X/Z from its cell and 1/64 sub-cell offset, Y stored.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassFile.Positions(System.Single)">
+            <summary>Enumerates every tuft with its world root position.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassFile.CellExtent(OpenVCO.Formats.Scenes.GrassCell@,OpenVCO.Formats.Scenes.GrassType)">
+            <summary>The path the client loads for a scene model: "MODELS/grass/&lt;FILENAME&gt;.grs" (FILENAME= of the MODEL section).</summary>
+            <summary>
+            The real vertical extent of a cell's tufts: lowest root Y and highest card top (root Y + full card height of the
+            grass type). The file's own +24 field was meant to hold the top (the engine's grass format calls it the cell's
+            max height) but VCO's baker wrote a tuft height step there, so cull with this instead (docs/formats.md "Grass").
+            Null for an empty cell.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.GrassCell">
+            <summary>One 28-byte cell record.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassCell.FirstTuft">
+            <summary>+0: index of the cell's first tuft (running sum of the counts before it).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassCell.Count">
+            <summary>+4: tufts drawn at LOD 0 (all of the cell's tufts, 0..18).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassCell.Lod1Count">
+            <summary>+8, +12, +16: tufts drawn at LOD 1..3; always Count&gt;&gt;1, Count&gt;&gt;2, Count&gt;&gt;3 (the first n tufts of the cell).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassCell.MinY">
+            <summary>+20: lowest tuft Y in the cell. Empty cells hold the ray-cast top (model bbox top + 10) here.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassCell.BoundsTop">
+            <summary>
+            +24: meant as the top of the cell's culling box, but the generator stores the height step (0..15) of a tuft,
+            not a world Y (original bug; values are whole numbers). Empty cells hold the ray-cast bottom (bbox bottom - 10).
+            Do not use it as a bound; use MinY + GrassMaxHigh.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassCell.CountAtLod(System.Int32)">
+            <summary>Tufts drawn at LOD level 0..3 (Count, Lod1Count, Lod2Count, Lod3Count) and 0 for level 4 (beyond LOD 3).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.GrassTuft">
+            <summary>One 10-byte tuft record (one textured quad).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.IndexInCell">
+            <summary>Position in its cell's run; LOD keeps the first <see cref="M:OpenVCO.Formats.Scenes.GrassCell.CountAtLod(System.Int32)"/> tufts.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.OffsetX">
+            <summary>+0: X offset inside the cell in 1/64 of BlockDist (0..63).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.OffsetZ">
+            <summary>+1: Z offset inside the cell in 1/64 of BlockDist (0..63).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.Size">
+            <summary>+2: low nibble = width step, high nibble = height step (0..15 each).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.Frame">
+            <summary>+3: atlas frame selector (column = Frame &amp; (cols-1), row = (Frame / rows) &amp; (rows-1)).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.Y">
+            <summary>+4: world Y of the ground under the tuft (ray hit on the grass model).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.Rotation">
+            <summary>+8: yaw in 1/255 turns (yaw = Rotation / 255 * 2pi radians).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.Reserved">
+            <summary>+9: always 0.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassTuft.HalfWidth(OpenVCO.Formats.Scenes.GrassType)">
+            <summary>Half the quad width: (0.8 + WidthStep * 0.2/15) * GrassMaxWidth, i.e. 0.8..1.0 x GrassMaxWidth.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassTuft.Height(OpenVCO.Formats.Scenes.GrassType)">
+            <summary>Quad height before the LOD shrink: (0.7 + HeightStep * 0.02) * GrassMaxHigh, i.e. 0.7..1.0 x GrassMaxHigh.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassTuft.YawRadians">
+            <summary>Stored yaw in radians (the client adds asin(lean ratio) at draw time, see docs).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassTuft.FrameCell(OpenVCO.Formats.Scenes.GrassType)">
+            <summary>Atlas cell (column, row) of this tuft for a type's frame grid.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassTuft.FrameUV(OpenVCO.Formats.Scenes.GrassType)">
+            <summary>
+            D3D texture rectangle (u0, v0 = top-left; v grows downwards). Bottom vertices use v0 + 1/rows, top vertices v0.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.GrassType">
+            <summary>One <c>[n]</c> section of ini/grass.ini; n is the <c>grass=</c> value of a scene MODEL section.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.Texture">
+            <summary>texture= (TEXTURES-relative, e.g. "grass\\grass.tga"; the doubled backslash is literal in the file).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.Technique">
+            <summary>technique= (absent in every shipped section; the draw call always uses the "Grass" block).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.BlockDist">
+            <summary>BlockDist: cell size in world units (client default 1.0).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.FrameColumns">
+            <summary>GrassFrameWidth: atlas columns (client default 4; must be a power of two).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.FrameRows">
+            <summary>GrassFrameHigh: atlas rows (client default 4; must be a power of two).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.MaxWidth">
+            <summary>GrassMaxWidth: the largest HALF width of a quad (client default 0.4).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.MaxHeight">
+            <summary>GrassMaxHigh: the largest quad height (client default 0.7).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.TexturePath">
+            <summary>Texture with the doubled backslashes collapsed and '/' separators ("grass/grass.tga").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.GrassType.ViewRadiusCells">
+            <summary>Radius in cells of the square the client walks around the camera: trunc(100 / BlockDist + 0.5) + 1.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.GrassIni">
+            <summary>resource/ini/grass.ini: grass types by section number (read by EffectAction.dll with the defaults above).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassIni.Get(System.Int32)">
+            <summary>The type for a <c>grass=</c> value, or a type with the client defaults when the section is missing.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.GrassRendering">
+            <summary>
+            The original client's grass draw constants (0.70 EffectAction.dll, AncGrass). See docs/formats.md
+            "Grass rendering (original)" for the full vertex recipe.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.ViewDistance">
+            <summary>Cells whose centre is this far (XZ) from the camera or further are skipped.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.FullDetailDistance">
+            <summary>Below this distance every tuft is drawn at full size.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.LodDistanceScale">
+            <summary>LOD parameter t = (distance - 20) * 0.0125, so t reaches 1 at the view distance.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.AlphaReference">
+            <summary>D3D alpha reference of the Grass technique (alpha test + srcalpha/invsrcalpha blending, no culling).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.CharacterPushRadius">
+            <summary>Characters push grass away within this XZ distance (engine grass behaviour; VCO's AncGrass uses one lean
+            point, see docs/formats.md).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.CharacterPushMaxHeight">
+            <summary>... and only when the tuft root is within this height of the character.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.CullPaddingWidths">
+            <summary>The cell box is padded by this many MaxWidth on each side in XZ before the frustum test.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.WindPhaseSpeeds">
+            <summary>Per-phase angular speeds of the six wind phases (radians per second per unit wind, times 3).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.GrassRendering.WindPhaseStart">
+            <summary>Initial values of the six wind phases.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.GrassRendering.Lod(System.Single)">
+            <summary>
+            LOD level (0..3) and the shrink factor for a cell at an XZ distance from the camera, or null when culled.
+            Tufts with IndexInCell &lt; CountAtLod(level+1) keep full height; the rest of CountAtLod(level) are drawn
+            with height * Shrink; tufts past CountAtLod(level) are not drawn.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.ObjectPart">
+            <summary>One model part of an object definition (the global section or a sub-part section such as [HeadT]).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.ObjectPart.Model">
+            <summary>MODEL= path under resource/MODELS without extension ("object\3201001").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.ObjectPart.TexturePaths">
+            <summary>TEX1..TEX3 folders under resource/TEXTURES.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.ObjectPart.Animation">
+            <summary>ANIMATION= base name of resource/animation/&lt;name&gt;.ani (e.g. "man").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.ObjectPart.Bone">
+            <summary>BONE= base name of resource/animation/&lt;name&gt;.BON.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.ObjectDefinition">
+            <summary>
+            resource/ini/objects/&lt;id&gt;.ini: how the client builds an object/character/NPC/ship model: MODEL, TEX1..3,
+            ANIMATION (.ani name), BONE (.BON name), RADIUS, HEIGHT, MODELTYPE, SHIP, SubModel=, plus named sub-part sections.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.PathGrid">
+            <summary>
+            resource/PATH/&lt;scene&gt;.path: coarse walkability grid. int columns, int rows, then signed int32 run lengths:
+            a positive run of n = n open cells, a negative run = |n| blocked cells, row-major from row 0. The world frame is not
+            stored; the server takes it from ini/window/map/&lt;scene&gt;.ini [Path] centerx/centerz/width/height
+            (row 0 is the max-Z edge).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.PathGrid.Blocked">
+            <summary>Row-major, true = blocked.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.SceneCollision">
+            <summary>
+            The collision trees (GM collision blocks, flag 0x10 objects) of a scene's models, for line-of-sight and ground traces:
+            the engine's trace over every entity's tree, written from its description (docs/formats.md "Collision block").
+            Every model with a collision block counts, drawn or not: in sea scenes the drawn island (objects 0xC0F) has none and
+            its collision is the hidden camera-patch model "small" (0xC1F, a simplified hull). Left out: the walk patch (the
+            walkable floor, the water plane at sea), helper models (locator, sound) and water/sea techniques.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneCollision.Models">
+            <summary>Model files that contributed a tree.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.SceneCollision.Trace(System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>Fraction (0..1) of the segment at the first collision face it crosses, or <see cref="F:OpenVCO.Formats.Models.GmCollision.Miss"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.SceneCollision.PathClear(System.Collections.Generic.IReadOnlyList{System.Numerics.Vector3})">
+            <summary>True when no segment of the polyline crosses the collision mesh.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.SceneCollision.HeightAt(System.Single,System.Single,System.Single,System.Single)">
+            <summary>Highest collision surface under (x, z) between two heights, or null.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.SceneCollisionCache">
+            <summary>One <see cref="T:OpenVCO.Formats.Scenes.SceneCollision"/> per (client install, scene), built on first use.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.SceneCollisionCache.GetIfReady(System.String,System.Int32)">
+            <summary>The scene's collision when it is built; otherwise starts building it on a worker thread and returns null at
+            once (for callers that must not wait, e.g. a game loop holding a lock: the first calls simply see no collision).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.SceneModelEntry">
+            <summary>One <c>[MODELn]</c> section of a scene INI.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.FileName">
+            <summary>Base file name without extension (FILENAME=), e.g. "1001001", "walk_patch", "locator".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.ModelPath">
+            <summary>Folder under resource/MODELS (MODELPATH=), backslash separated, e.g. "SCENE\001\001\".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.TexturePaths">
+            <summary>Folders under resource/TEXTURES searched for this model's textures (TEXPATH1..n=).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.LightPath">
+            <summary>Folder under resource/MODELS holding the baked-light .col files (LIGHTPATH=), or null.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.Technique">
+            <summary>Shader/technique name (Technic=): island, alpha5, grass, water, ...</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.Visible">
+            <summary>False for helper geometry (walk_patch, locator, sound) marked <c>Unvisible</c>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.UVSlide">
+            <summary>UV scrolling (<c>UVSlide</c> flag with U0/V0 speeds).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.LayerAdd">
+            <summary>LayerAdd= list (e.g. "sun_trace:12;shadow:12").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.Section">
+            <summary>All keys of the section, for anything not mapped above (grass, MOTIVE, AREA, MAST#, ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneModelEntry.ModelFile">
+            <summary>Relative model file path under resource/MODELS ("SCENE/001/001/1001001.GM").</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.SceneDefinition">
+            <summary>
+            Scene definition from resource/ini/scenes/&lt;sceneId&gt;.ini: header flags (CITY, SEA, ISLAND, LOCATION, WEATHER),
+            header keys (VIDICON, FOGTYPE, WEATHERINI, SCENEPIC, SOUNDPEACE, AMBIENT, premodelN...) and the list of models.
+            Scene models carry no transform: their vertices are already in scene (world) coordinates.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneDefinition.PreloadModels">
+            <summary>premodelN = "object\4002031;object\" pairs (model, texture folder) the client preloads.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.SceneDefinition.WalkPatch">
+            <summary>The walkable surface model ("walk_patch", "walkpatch" or "walk"), if any.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.ScenePaths.Combine(System.String[])">
+            <summary>Joins client-style (backslash) path pieces with '/' separators.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.LocatorPoint">
+            <summary>One label of a scene's locator model: a named point with a facing.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.LocatorPoint.Group">
+            <summary>Label group ("locator", "npc", "particles", "sound", "Animals", ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.LocatorPoint.Name">
+            <summary>Label name ("start", "out1", "npc3", "SE4008", "fire_medium", ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.LocatorPoint.Position">
+            <summary>World position (matrix row 4).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.LocatorPoint.Yaw">
+            <summary>Facing in radians about +Y, 0 = +Z, clockwise from above: atan2(m31, m33).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.LocatorPoint.YawTenths">
+            <summary>Facing in tenths of a degree, 0..3599 (the server's heading unit).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.SceneLocators">
+            <summary>
+            The labels of a scene's <c>locator</c> model(s) (the engine's locator rule: each label group is a point set; position =
+            matrix row 4, facing = atan2 of the forward row's X and Z; docs/formats.md "Locators").
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.SceneLocators.Find(System.String,System.String)">
+            <summary>The first point of a group whose name starts with the prefix (e.g. "locator", "start"), or null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.SceneLocators.Load(OpenVCO.Formats.ResourceLocator,OpenVCO.Formats.Scenes.SceneDefinition)">
+            <summary>Every label of the scene's models named "locator" (MODELPATH/FILENAME, any time-of-day folder); empty
+            when the scene has none.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Shaders.ShaStatementKind.State">
+            <summary><c>Name = value</c> or <c>Name[stage] = value</c>.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Shaders.ShaStatementKind.Draw">
+            <summary><c>Render.Draw</c>: the pass hands over to the caller to draw.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Shaders.ShaStatementKind.Restore">
+            <summary><c>Restore.States</c>: the saved states are put back.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Shaders.ShaStatementKind.Other">
+            <summary>Any other line inside a pass (kept as written).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Shaders.ShaStatement">
+            <summary>One line of a pass.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaStatement.Name">
+            <summary>State name as written (e.g. "ColorOp", "AlphaBlendEnable", "texture").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaStatement.Index">
+            <summary>Stage or sampler index of <c>Name[n]</c>, or null.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaStatement.Value">
+            <summary>Value as written, defines substituted, quotes removed.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaStatement.NoRestore">
+            <summary>A leading <c>!</c>: the state is set without being saved for <c>Restore.States</c>.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaPass.States">
+            <summary>The render states this pass sets before it draws (the statements before the first Render.Draw).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Shaders.ShaBlock">
+            <summary><c>block Name(params) { technique { pass { ... } } }</c>. The engine only ever runs technique 0; the block is
+            chosen by name (a scene model's <c>Technic=</c>, an object's TECHNIC, or a module's fixed name).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaBlock.Parameters">
+            <summary>The text between the parentheses (usually empty).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaBlock.FirstPass">
+            <summary>Technique 0, pass 0 (what the engine draws with), or null for an empty block.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Shaders.ShaProgram">
+            <summary>A <c>VertexShader Name { decl { } asm { } }</c> or <c>PixelShader Name { asm { } }</c> program, kept as text.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Shaders.ShaFile">
+            <summary>
+            A .sha technique file (<c>voyage/DLL/Techniques/**</c>), parsed with the engine's technique grammar (docs/formats.md
+            ".sha techniques", Storm behaviour): <c>//</c> and <c>;</c> start comments; <c>#include</c> / <c>#define</c> lines;
+            <c>block</c>s of techniques of passes; pass lines are render/stage states by Direct3D name, <c>Render.Draw</c> and
+            <c>Restore.States</c>; vertex/pixel shader programs are kept as text.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Shaders.ShaRenderStates">
+            <summary>
+            The render and stage states one pass sets (in order, the last assignment of a state winning), with typed accessors
+            for what a material needs: blending, alpha test, depth, cull, fog, lighting, texture factor and the texture-stage ops.
+            Names and values are compared case-insensitively; values are kept lower case.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaRenderStates.Stages">
+            <summary>Stage index -&gt; stage/sampler states (ColorOp, ColorArg1, AlphaOp, AddressU, texture, ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaRenderStates.Draws">
+            <summary>The pass has a Render.Draw.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaRenderStates.Restores">
+            <summary>The pass ends with Restore.States.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Shaders.ShaLibrary">
+            <summary>Every .sha under a techniques folder, blocks found by name (case-insensitive; the first file in path
+            order wins when two files define the same block).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Shaders.ShaLibrary.Duplicates">
+            <summary>Block names defined by more than one file.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Shaders.ShaLibrary.Load(System.String)">
+            <summary>Loads <c>voyage/DLL/Techniques</c> (pass that folder, or the install root).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Textures.TextureDecoder">
+            <summary>CPU decoders from the .tx pixel formats to RGBA32 (byte order R,G,B,A; rows top-to-bottom).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Textures.TextureDecoder.DecodeToRgba32(OpenVCO.Formats.Textures.TxFormat,System.Int32,System.Int32,System.ReadOnlySpan{System.Byte},System.Byte[])">
+            <summary>As above; <paramref name="palette"/> (256 x R,G,B,flags bytes) is needed for P8. Palette entries carry no
+            alpha (the fourth byte is a Windows PALETTEENTRY flag), so P8 decodes opaque.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Textures.TxFormat">
+            <summary>Pixel format field of a .tx file. Values are Direct3D 8 D3DFORMAT codes (FourCC for DXTn).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.A8R8G8B8">
+            <summary>D3DFMT_A8R8G8B8 (21): 32 bpp, bytes B,G,R,A.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.X8R8G8B8">
+            <summary>D3DFMT_X8R8G8B8 (22): 32 bpp, bytes B,G,R,X.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.R5G6B5">
+            <summary>D3DFMT_R5G6B5 (23): 16 bpp.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.A1R5G5B5">
+            <summary>D3DFMT_A1R5G5B5 (25): 16 bpp.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.A4R4G4B4">
+            <summary>D3DFMT_A4R4G4B4 (26): 16 bpp.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.P8">
+            <summary>D3DFMT_P8 (41): 8-bit palette index; the 256-entry palette follows the header (flag 0x1).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.L8">
+            <summary>D3DFMT_L8 (50): 8-bit luminance.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.V8U8">
+            <summary>D3DFMT_V8U8 (60): signed 8:8 bump (du, dv).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxFormat.L6V5U5">
+            <summary>D3DFMT_L6V5U5 (61): signed 5:5 bump + 6-bit luminance.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Textures.TxFormatInfo.UnitSize(OpenVCO.Formats.Textures.TxFormat)">
+            <summary>Bytes per 4x4 block (DXTn) or per pixel (uncompressed); 0 when unknown.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Textures.TxFormatInfo.LevelSize(OpenVCO.Formats.Textures.TxFormat,System.Int32,System.Int32)">
+            <summary>Byte size of one mip level of the given dimensions.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Textures.TxCubeFace">
+            <summary>
+            A decoded .tx texture (the client's resource/TEXTURES/**/*.tga.tx / *.bmp.tx, also next to models).
+            Raw level data is exactly what Direct3D 8 would get from LockRect: DXTn blocks or packed
+            little-endian pixels, rows top-to-bottom, no row padding. See docs/formats.md.
+            </summary>
+            <summary>A cube-map face (Direct3D D3DCUBEMAP_FACES order).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxTexture.PaletteFlag">
+            <summary>Flag bit 0: a 256-entry palette (4 bytes each: R, G, B, flags) follows the 24-byte header (Storm .tx rule;
+            no shipped file uses it).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxTexture.CubeMapFlag">
+            <summary>Flag bit 1: cube map. With face bits (10..15, DDSCAPS2-like, VCO's variant) the stored faces are the selected
+            ones in the order +X,-X,+Y,-Y,+Z,-Z; without face bits all six faces are stored in the engine's own order
+            +Z, +X, -Z, -X, +Y, -Y (front, right, back, left, top, bottom).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxTexture.PaletteSize">
+            <summary>Bytes of the palette block.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Textures.TxTexture.StormCubeOrder">
+            <summary>Face order of a Storm-layout cube map (flag 0x2 without face bits).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Textures.TxTexture.Flags">
+            <summary>Header word 0. 0 for ordinary 2D textures; bit 1 = cube map.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Textures.TxTexture.MipCountField">
+            <summary>Header word 3 as stored (mip level count for 2D textures).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Textures.TxTexture.FirstLevelSize">
+            <summary>The int32 that follows the 20-byte header: byte size of the top level (D3D "linear size").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Textures.TxTexture.Faces">
+            <summary>[face][level] raw level bytes. 2D textures have one face.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Textures.TxTexture.Palette">
+            <summary>The palette (256 x R, G, B, flags) when <see cref="P:OpenVCO.Formats.Textures.TxTexture.HasPalette"/>, else null.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Textures.TxTexture.IsStormCubeLayout">
+            <summary>A cube map without face bits: six faces in the engine's order (<see cref="F:OpenVCO.Formats.Textures.TxTexture.StormCubeOrder"/>).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Textures.TxTexture.CubeFaces">
+            <summary>The cube face each stored face is (empty for 2D textures).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Textures.TxTexture.FaceIndex(OpenVCO.Formats.Textures.TxCubeFace)">
+            <summary>Index of the stored face that is the given cube face, or -1.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Textures.TxTexture.DecodeRgba32(System.Int32,System.Int32)">
+            <summary>CPU-decodes one level to RGBA32 (R,G,B,A bytes, top row first).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiIniTemplate">
+            <summary>One section of control.ini / interface_main.ini: a control template or a window layout.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiIniTemplate.Entries">
+            <summary>Entries in order; a null value is a bare flag line (CenterX, ShowSelectBar, or a child declared only by its "Child.prop" lines).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiIniTemplate.Children">
+            <summary>
+            Child controls: a key K whose section also has "K.x"/"K.y" lines (value = template section or draw name),
+            or a bare K with "K.*" property lines (an inline control). Order follows the file.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiIniTemplate.ChildProperties(System.String)">
+            <summary>Properties written in this section for child <paramref name="child"/> ("child.prop = v"), keyed by prop.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiControlIni">
+            <summary>
+            The INI control system (wn_3dwnd.dll): resource/ini/window/control.ini (+ control_En1-8.ow patches) holds control
+            templates and some window layouts; resource/ini/window/interface_main.ini holds the in-game HUD layouts and colours.
+            Later files patch earlier sections key by key.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiRect">
+            <summary>Integer rectangle in left/top/right/bottom form (right/bottom exclusive), as written in draw.ini.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiRect.TryParse(System.String,OpenVCO.Formats.Ui.UiRect@)">
+            <summary>Parses "l,t,r,b" (spaces allowed). Missing trailing values are 0.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiColor">
+            <summary>Colour helpers: the client writes colours as "A,R,G,B" decimal or "0xAARRGGBB".</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiColor.TryParse(System.String,System.UInt32@)">
+            <summary>Parses "A,R,G,B" or "0xAARRGGBB" into 0xAARRGGBB.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiColor.TryParseInts(System.String,System.Int32[]@)">
+            <summary>Splits a comma list of integers, ignoring blanks and trailing junk such as "1,2,3,4 ;comment".</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.UiDrawKind.Texture">
+            <summary>A sub-rectangle of an interface texture.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.UiDrawKind.Rect">
+            <summary>A filled rectangle (color) with an optional 1-pixel border (linecolor); rect gives the size.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.UiDrawKind.Ifl">
+            <summary>Animated texture sequence (declared by the format comment, unused in 1.21 data).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.UiDrawKind.Model">
+            <summary>3D model primitive (declared by the format comment, unused in 1.21 data).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiDraw">
+            <summary>One "draw" primitive (图元): what a control paints for one of its states.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiDraw.Texture">
+            <summary>Texture path relative to resource/TEXTURES without ".tx", e.g. "interface\part2.tga".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiDraw.Rect">
+            <summary>Source rectangle (texture) or size (rect: 0,0,w,h).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiDraw.Color">
+            <summary>Blend colour for textures (default white) / fill colour for rects, 0xAARRGGBB.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiDraw.LineColor">
+            <summary>Border colour for rect primitives; 0 = none.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiDraw.Source">
+            <summary>File that defined (or last overrode) this primitive.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiDrawTable">
+            <summary>
+            All draw primitives. Sources, in load order (later files override earlier sections key by key):
+            resource/ini/window/draw.ini, resource/ini/window/draw_En1-8.ow (English-build rect patches),
+            resource/UI/draw/*.ini (primitives added for the XML dialogs).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiDrawTable.Load(System.String,System.String)">
+            <summary>Adds or patches primitives from one INI file. Returns the number of sections applied.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiControlKind">
+            <summary>Engine-neutral control kinds shared by both of the client's UI systems.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiSource">
+            <summary>Which definition system an element came from.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.UiSource.Xml">
+            <summary>resource/UI/**/*.xml (C3D* controls, loaded by UILogic_Main.dll via dlgload.xml).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.UiSource.Ini">
+            <summary>resource/ini/window/control.ini (+ interface_main.ini) templates, instantiated by code in Login.dll / wn_3dwnd.dll.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.UiSource.Screen">
+            <summary>A screen composed by OpenVCO from several windows (see UiScreens).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiElement">
+            <summary>
+            One resolved control: template inheritance applied, position relative to its parent, size known.
+            This is the shape consumed by ui2png and the Unity UI builder.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.Name">
+            <summary>Control name (unique within its window in practice; used for event binding). May be empty.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.ClassName">
+            <summary>XML element (C3DButton ...) or INI template section name.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.Origin">
+            <summary>"file:line" or "control.ini [section]" for diagnostics.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.X">
+            <summary>Position in pixels relative to the parent's top-left (1024x768 reference space for top-level windows).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.AlignMode">
+            <summary>Raw tamode: bit 0 centre horizontally in parent, bit 1 centre vertically; higher bits screen-anchor hints (see docs/ui-formats.md).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.DrawDefault">
+            <summary>Draw primitive names per state (see <see cref="T:OpenVCO.Formats.Ui.UiDrawTable"/>). Null = nothing painted.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.CaptionKey">
+            <summary>Caption as written (text id or literal) and resolved display text.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.Help">
+            <summary>Tooltip text id / resolved text ("help").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.Font">
+            <summary>Font section in fonts.ini (ST12, ST16, DIALOG ...).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.Logic">
+            <summary>Comma list of logic handlers (XML "logic"), e.g. "dlgRole,dlgRoleDatum,LogicTAB".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.TextLeft">
+            <summary>Text inset for input boxes / labels (char_left, char_top).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.Properties">
+            <summary>All attributes after template merge (XML) / all keys (INI), for anything not modelled above.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiElement.AbsolutePosition">
+            <summary>Absolute position (sum of parents).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiFont">
+            <summary>
+            A font from resource/ini/fonts.ini. Two kinds exist: system fonts rasterised by the client into a texture
+            (window_fontname = SimSun "宋体", Height = pixel size; sections DIALOG, ST12, ST16 ...) and bitmap fonts with a
+            glyph atlas (Texture = fonts\*.tga, char_X = x,y,w,h; sections INTERFACE, SUBHP).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiFont.SystemFace">
+            <summary>System font face (GBK bytes decoded as Latin-1 unless an encoding was given), null for bitmap fonts.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiFont.Glyphs">
+            <summary>Bitmap glyphs: character -> (x, y, w, h) in the font texture.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiFontTable.HeightOf(System.String)">
+            <summary>Pixel height of a font name, defaulting to 12 (ST12) for unknown names.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiDialogEntry">
+            <summary>A dialog listed in a dlgload.xml group.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiDialogEntry.File">
+            <summary>Path as written (e.g. "resource/ui/main/dlg/dlgChat.xml").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiDialogEntry.ResolvedPath">
+            <summary>Resource-relative path ("UI/main/dlg/dlgChat.xml") or null when the file is missing.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiLibrary">
+            <summary>
+            Everything needed to build the original UI: draw primitives, INI templates, XML control templates
+            (UI/type/*.xml), dialog lists (dlgload.xml), fonts and display text; plus resolution of a window name into a
+            <see cref="T:OpenVCO.Formats.Ui.UiElement"/> tree.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiLibrary.XmlWindows">
+            <summary>XML window name (root element "name") -> resource-relative file.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiLibrary.Warnings">
+            <summary>Unresolved references met while building (missing draws, types, textures are checked by callers).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.Load(OpenVCO.Formats.ResourceLocator,System.Text.Encoding,System.Boolean)">
+            <param name="locator">Client install.</param>
+            <param name="gbk">Optional GB2312/GBK encoding (code page 936) for Chinese text; Latin-1 is used otherwise.</param>
+            <param name="chineseText">Load the original Chinese strings (ui_template) instead of the English ones.</param>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.Document(System.String)">
+            <summary>Parsed XML by resource-relative path (cached).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.TexturePath(OpenVCO.Formats.Ui.UiDraw)">
+            <summary>Absolute path of a draw's texture (resource/TEXTURES/&lt;texture&gt;.tx), or null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.WindowNames">
+            <summary>Every name <see cref="M:OpenVCO.Formats.Ui.UiLibrary.Open(System.String)"/> accepts: screens, XML windows/files, INI window sections.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.Open(System.String)">
+            <summary>
+            Builds a window by name: a screen (UiScreens), an XML window name ("dlgRoleGoods") or file stem
+            ("DlgRoleGoods"), an XML path, or a control.ini / interface_main.ini section ("Login", "ControlPanel").
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.BuildXmlFile(System.String)">
+            <summary>Builds the top-level controls of an XML file; a file with several becomes a 1024x768 screen holding them.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.FindType(System.String,System.String)">
+            <summary>Resolves a template reference: "type" attribute, matched by element then by name.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.BuildXml(OpenVCO.Formats.Ui.UiXmlNode,System.String)">
+            <summary>Builds one XML control (and its subtree) with template inheritance and layout applied.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.ApplyScreenAnchors(OpenVCO.Formats.Ui.UiElement)">
+            <summary>
+            Top-level screen anchoring from tamode (hypothesis, see docs/ui-formats.md): 8/64 = keep distance to the right
+            edge, 32/128 = keep distance to the bottom edge; 1/2 at top level = centre on screen.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiLibrary.BuildIni(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.String})">
+            <summary>Builds a control.ini / interface_main.ini section as a control tree.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiScreens">
+            <summary>
+            Screens assembled from several windows. The XML dialogs carry their own screen positions; the screens below are the
+            ones the client builds in code (Login.dll, the HUD in UILogic_Main/wn_3dwnd), so their composition and placement
+            is a table of facts taken from the data files (see docs/ui-formats.md for which parts are confirmed).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiScreens.Login(OpenVCO.Formats.Ui.UiLibrary)">
+            <summary>
+            Login (Login.dll FUN_1001ab50, positions read from its disassembly): 3D scene resource/ini/scenes/login.ini behind;
+            title art Other_00000538 at (9,64); account window Other_00000506 at x=0, vertically centred, holding the
+            [Login] inputs (Input_account/Input_password/Input_verify, image_verify, btn_softkey; x/y from control.ini +
+            control_En1-8.ow) and the buttons Other_00000254_Other_00000638 (39,240) and Other_00000254_Other_00000643 (134,240).
+            (dlgAccount.xml is an unused XML version of the same box.)
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiScreens.CharSelect(OpenVCO.Formats.Ui.UiLibrary)">
+            <summary>
+            Character select (Login.dll): an 800x125 holder (Other_00000934) bottom-centre with the select bar
+            Other_00000289 (DLJM03.tga, 776x38) along its top (vertical placement inside the holder not confirmed); bar buttons Other_00000254_Other_00000611 at x=64/535 and
+            Other_00000254_Other_00000616 at x=169/639 (y=7); Other_00000254_Other_00000497 at (124,58)/(602,58) in the holder;
+            the big arrow buttons Other_00000598/Other_00000602 at (0.448 W, 0.728 H) and (0.918 W, 0.728 H) of the screen.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiScreens.CharCreate(OpenVCO.Formats.Ui.UiLibrary)">
+            <summary>
+            Character creation (Login.dll): new-character window Other_00000520 (383x512) right, vertically centred, with
+            buttons Other_00000254_Other_00000634 (22,9) / Other_00000254_Other_00000625 (136,9), the name input
+            Other_00000323_Other_00000511 and skill list Other_00000532 (own x/y), the role text list (54,62) and the [Login]
+            head/hair arrows; birthplace window Other_00000521 left with its buttons at (73,432) / (237,432).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiScreens.Hud(OpenVCO.Formats.Ui.UiLibrary)">
+            <summary>In-game HUD: minimap (dlgMap.xml, top-left), chat (dlgChat.xml, bottom-left) and the control panel
+            (Other_00000864, part001.tga 726x142, bottom-right) with the round menu buttons of interface_main.ini [ControlPanel].</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiTextTable">
+            <summary>
+            Display strings used by the UI. The client keeps them in INI-shaped ".idres" files
+            (<c>[KEY]</c> then <c>name=Text</c>): resource/UI/lang/china/mapped/{TextList,ui,namelist}.idres hold the English
+            text of the 1.21 build (despite the folder name), resource/ui_template/lang/china/mapped/{TextList,ui}.idres hold
+            the original Chinese. In the English files byte 0x03 stands for a space ("Selling\x03Column").
+            Install-root Language.ini ([LanguageText] TEXT_*=...) carries the launcher/patcher strings.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiTextTable.LoadIdres(System.String,System.Text.Encoding)">
+            <summary>Loads an .idres file; later loads override earlier keys. Returns the number of keys read.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiTextTable.LoadFlat(System.String,System.String,System.Text.Encoding)">
+            <summary>Loads a flat <c>KEY=Text</c> section (Language.ini [LanguageText]).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiTextTable.Resolve(System.String)">
+            <summary>
+            Resolves a caption attribute: a text id (CtrlT*, UITEXT*, IDName*, Other_*, combo_* ...) becomes its string;
+            anything else is returned as literal text. Empty stays empty.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiTextTable.Clean(System.String)">
+            <summary>Replaces the 0x03 space marker and trims.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.UiTextTable.LoadDefault(OpenVCO.Formats.ResourceLocator,System.Boolean,System.Text.Encoding)">
+            <summary>
+            Loads the standard tables of an install: English idres (TextList, ui, namelist), then Language.ini.
+            Pass <paramref name="chinese"/> to load the ui_template originals instead of the English text.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiXmlNode">
+            <summary>One element of a UI XML file with its attributes in file order (names compared case-insensitively).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiXmlDocument">
+            <summary>
+            Tolerant reader for the client's UI XML (XMLSpy-authored, declared GB2312 or UTF-8). Only the structure matters:
+            elements and attributes are ASCII, Chinese appears in comments. Text is decoded per the declaration when an
+            encoding for GB2312 is supplied, otherwise Latin-1 (lossless bytes). Mismatched end tags are recovered and
+            reported in <see cref="P:OpenVCO.Formats.Ui.UiXmlDocument.Warnings"/> rather than failing.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Ui.UiXmlDocument.Root">
+            <summary>Synthetic root (element "#document") whose children are the top-level elements.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.UiXmlDocument.Latin1Encoding">
+            <summary>Minimal Latin-1 Encoding (netstandard2.1 has Encoding.Latin1 only from .NET 5).</summary>
+        </member>
+    </members>
+</doc>

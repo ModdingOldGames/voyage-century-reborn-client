@@ -1,0 +1,295 @@
+using System.Collections.Generic;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Protocol;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// The bag (DlgRoleGoods.xml, docked bottom-right above the wheel): Equipment / Article / Item tabs = views 1-3 of 18
+    /// cells, the load gauge and silver. Right-click (or double-click) uses or equips. Moving (sticky pick-up as
+    /// the original, or drag-and-drop by option; ItemSlot / ItemPickup): onto the character sheet equips, onto the shortcut bar
+    /// makes a shortcut, onto warehouse / trade / booth / shop cells stores / offers / sells, out of the windows discards
+    /// (asked first). In shop Sell mode and with the mail window open a left click sells / posts at once; in drag-and-drop
+    /// mode also with trading, a booth or a warehouse open (offers / stores).
+    /// </summary>
+    public sealed class InventoryPanel : UiPanel, IUiInit
+    {
+        public override bool RightSlot => true;
+        protected override bool SharesSlotWith(UiPanel other) => other is CharacterPanel || other is BoothPanel;
+        static readonly string[] Tabs = { "option0", "option1", "option2" };
+        readonly List<ItemSlot> _cells = new List<ItemSlot>();
+        readonly List<GameObject> _locks = new List<GameObject>();
+        int _tab = 2;
+        bool _v070;
+        /// <summary>0.70 tab lefts: wn_3dwnd's DlgRole builder creates the bag tabs (Other_00000254_Other_00000393, part3 61 x 19,
+        /// CommonUse 2 / 11 / 4) at x 16 / 60 / 104, y 2 of the bag page, overlapping, the selected one on top; the XML's
+        /// 108 / 173 / 238 are not used (live capture 91-v070-visual/11-outfits).</summary>
+        static readonly float[] TabX070 = { 16, 60, 104 };
+        const float TabW070 = 61;
+        Image _loadFill;
+
+        public void Init()
+        {
+            Ui.Items += v => { if (IsOpen && (v.Id == View || v.Id == ViewId.Equipped)) Refresh(); };
+            Ui.Stats += s => { if (IsOpen && (s.ContainsKey("Money") || s.ContainsKey("Load"))) Refresh(); };
+        }
+
+        int View => _tab + 1;
+
+        protected override VcoWindow Build()
+        {
+            var w = OpenXml("dlgRoleGoods");
+            if (w == null) w = UiKit.Panel("dlgRoleGoods", "Bag", 349, 188);
+            for (int i = 0; i < 3; i++)
+            {
+                int tab = i;
+                w.On(Tabs[i], () => { _tab = tab; Refresh(); });
+            }
+            // 2007: 6 x 3 cells as painted on part3 (110,33) pitch 39 x 42. 0.70: the 9 x 4 grid of the page art
+            // (window_template control.ini RectGrid 19,31,344,181; live capture: 34 px cells, 36 x 37.5 apart); cells past
+            // the bag's size (the server's 18 per tab) are drawn locked, as the 0.70 client draws them.
+            _v070 = Client070Dialogs.Available;
+            int cols = _v070 ? 9 : 6, rows = _v070 ? 4 : 3;
+            float x0 = _v070 ? 19 : 110, y0 = _v070 ? 31 : 33, pitchX = _v070 ? 325f / 9 : 39, pitchY = _v070 ? 150f / 4 : 42, size = _v070 ? 34 : 36;
+            var holder = UiKit.Node(w.transform, "cells", 0, 0, 349, 188);
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++)
+                {
+                    var cell = UiKit.Slot(holder, Mathf.Round(x0 + c * pitchX), Mathf.Round(y0 + r * pitchY), size, false, "cell" + (r * cols + c));
+                    cell.Index = r * cols + c + 1;
+                    cell.LeftClick = Click;
+                    cell.RightClick = Use;
+                    cell.DroppedOutside = Discard;
+                    // equipment -> bag unequips, warehouse -> bag takes out (both modes); another bag cell puts it back
+                    cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || WarehousePanel.IsStore(source.View));
+                    cell.Dropped = (target, source) =>
+                    {
+                        if (!source.HasItem) return;
+                        if (source.View == ViewId.Equipped) Client?.Unequip(source.Index);
+                        else if (WarehousePanel.IsStore(source.View)) Ui.Panel<WarehousePanel>().Take(source);
+                    };
+                    // sticky mode: Sell mode and the mail window still act on the click (no cell to drop on there)
+                    cell.ClickFirst = ClickActs;
+                    _cells.Add(cell);
+                    _locks.Add(LockedMark((RectTransform)cell.transform, size));
+                }
+            if (_v070) { PlaceTabs070(w); Footer070(w); }
+            var load = w.Find("pb_Load");
+            if (load != null)
+            {
+                var img = load.GetComponent<Image>();
+                if (img != null)
+                {
+                    _loadFill = img;
+                    img.type = Image.Type.Filled;
+                    img.fillMethod = Image.FillMethod.Vertical;
+                    img.fillOrigin = 0;
+                }
+            }
+            // the 0.70 bag has no close button (it closes with the character window; the old one sat on a locked cell)
+            if (!_v070) UiKit.IconButton(w.transform, 323, 162, 22, 21, VcoUi.Sprites.Draw("BTN_OUT_CLOSEWINDOW") ?? UiStyle.Close, () => w.RequestClose(), "btnClose");
+            // 0.70: "1 Key Wardrobe" right of the bag tabs (control.ini [btnChangeArm], created by wn_3dwnd in code) opens the
+            // one-key outfit window dlgChangeArm (audit 72, 11-outfits)
+            if (Client070Dialogs.Available)
+            {
+                var wardrobe = VcoUi.Sprites.Draw("btnSetChangeArm_Normal");
+                Button wb;
+                if (wardrobe != null)
+                {
+                    // live 0.70 capture: x 265 on the tab row (right of the moved tabs, clear of the close button)
+                    wb = UiKit.IconButton(w.transform, _v070 ? 265 : 349 - 4 - wardrobe.rect.width, 2, wardrobe.rect.width, wardrobe.rect.height, wardrobe, () => Ui.Panel<ChangeArmPanel>().Toggle(), "btnChangeArm");
+                    var over = VcoUi.Sprites.Draw("btnSetChangeArm_MouseInto");
+                    if (over != null) { wb.transition = Selectable.Transition.SpriteSwap; wb.spriteState = new SpriteState { highlightedSprite = over, pressedSprite = over }; }
+                }
+                else
+                {
+                    wb = UiKit.Button(w.transform, 270, 2, 75, 17, "1 Key Wardrobe", () => Ui.Panel<ChangeArmPanel>().Toggle(), "btnChangeArm");
+                    var t = wb.GetComponentInChildren<Text>();
+                    if (t != null) t.fontSize = 10;
+                }
+                w.Add("btnChangeArm", (RectTransform)wb.transform);
+                UiTooltip.Attach(wb, "<color=" + UiTooltip.Yellow + ">1 Key Wardrobe</color>");
+            }
+            return w;
+        }
+
+        public override void Refresh()
+        {
+            if (Window == null) return;
+            for (int i = 0; i < 3; i++)
+            {
+                var b = Window.Find(Tabs[i]);
+                var img = b != null ? b.GetComponent<Image>() : null;
+                if (img != null) img.color = i == _tab ? Color.white : new Color(0.6f, 0.6f, 0.6f);
+            }
+            if (_v070) StackTabs070();
+            var view = UiData.View(View);
+            int capacity = view != null && view.Capacity > 0 ? view.Capacity : 18;
+            for (int k = 0; k < _cells.Count; k++)
+            {
+                var cell = _cells[k];
+                cell.View = View;
+                bool locked = cell.Index > capacity;
+                _locks[k].SetActive(locked);
+                // a locked cell takes no clicks, hover or drops (a disabled handler gets no pointer events)
+                cell.enabled = !locked;
+                if (locked) { cell.Clear(); continue; }
+                if (view != null && view.Items.TryGetValue(cell.Index, out var item))
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item, Ui.Panel<ShopPanel>().SellMode) + UiText.RightClickHint(item));
+                else cell.Clear();
+            }
+            var self = UiData.Self;
+            if (self != null)
+            {
+                Window.SetText("lblMoney", UiText.Money(self.Int("Money")));
+                if (_loadFill != null) _loadFill.fillAmount = self.Int("LoadMax") > 0 ? Mathf.Clamp01((float)self.Int("Load") / self.Int("LoadMax")) : 0;
+            }
+        }
+
+        /// <summary>0.70 bag footer, created by the DlgRole builder (bag page coordinates = DlgRole y - 324): the red
+        /// btnLock (Other_00000254_Other_00000442, part3 27 x 27, help CtrlT00000010) at (15, 177), the bag picture
+        /// Other_00000427_Other_00000428152X35 at (50, 182) and the load gauge track_manload2 (105 x 14, fill roleshipcommon
+        /// 9,48-106,56 at 3, 3) at (75, 185); lblMoney stays where the XML puts it (250, 181).</summary>
+        void Footer070(VcoWindow w)
+        {
+            var lockUp = VcoUi.Sprites.Draw("Other_00000443_Other_00000436");
+            if (lockUp != null)
+            {
+                var b = UiKit.IconButton(w.transform, 15, 177, lockUp.rect.width, lockUp.rect.height, lockUp, () => { }, "btnLock");
+                var lockIn = VcoUi.Sprites.Draw("Other_00000443_Other_00000437");
+                if (lockIn != null) { b.transition = Selectable.Transition.SpriteSwap; b.spriteState = new SpriteState { highlightedSprite = lockIn, pressedSprite = lockIn }; }
+                string help = UiText.Get("CtrlT00000010");
+                if (!string.IsNullOrEmpty(help) && help != "CtrlT00000010") UiTooltip.Attach(b, help);
+            }
+            var bagPic = VcoUi.Sprites.Draw("Other_00000427_Other_00000428152X35");
+            if (bagPic != null) UiKit.Image(w.transform, "bagPicture", 50, 182, bagPic.rect.width, bagPic.rect.height, bagPic, Color.white);
+            var track = VcoUi.Sprites.Draw("track_manload2");
+            if (track != null)
+            {
+                var t = UiKit.Image(w.transform, "track_manload2", 75, 185, track.rect.width, track.rect.height, track, Color.white, true);
+                var fillSprite = VcoUi.Sprites.Sub("roleshipcommon", 9, 48, 106, 56);
+                _loadFill = UiKit.Image(t.transform, "fill", 3, 3, 97, 8, fillSprite ?? UiStyle.White, fillSprite != null ? Color.white : new Color(0.8f, 0.1f, 0.1f));
+                _loadFill.type = Image.Type.Filled;
+                _loadFill.fillMethod = Image.FillMethod.Horizontal;
+                _loadFill.fillAmount = 0;
+                UiTooltip.Attach(t, () =>
+                {
+                    var self = UiData.Self;
+                    return self == null ? null : "<color=" + UiTooltip.Yellow + ">Load</color>\n" + self.Int("Load") + " / " + self.Int("LoadMax");
+                });
+            }
+        }
+
+        /// <summary>0.70: moves the three tabs to where the 0.70 client draws them and re-fits their captions ("Equip..").</summary>
+        static void PlaceTabs070(VcoWindow w)
+        {
+            for (int i = 0; i < Tabs.Length; i++)
+            {
+                var rt = w.Find(Tabs[i]);
+                if (rt == null) continue;
+                rt.anchoredPosition = new Vector2(TabX070[i], rt.anchoredPosition.y);
+                rt.sizeDelta = new Vector2(TabW070, rt.sizeDelta.y);
+                foreach (var t in rt.GetComponentsInChildren<Text>(true))
+                {
+                    var fit = t.GetComponent<FitText>();
+                    if (fit != null && !string.IsNullOrEmpty(fit.Full)) t.text = fit.Full;
+                    // the caption area left of the tab's slanted edge ("Equipment" -> "Equip.." as captured)
+                    FitText.Apply(t, TabW070 - 21);
+                }
+            }
+        }
+
+        /// <summary>0.70 overlapping tabs: the left one over the right one, the selected tab over both.</summary>
+        void StackTabs070()
+        {
+            for (int i = Tabs.Length - 1; i >= 0; i--) Window.Find(Tabs[i])?.SetAsLastSibling();
+            Window.Find(Tabs[_tab])?.SetAsLastSibling();
+        }
+
+        /// <summary>The locked-cell mark of the 0.70 bag: the cell darkened, a faint cross and a small padlock bottom-right.</summary>
+        static GameObject LockedMark(RectTransform cell, float size)
+        {
+            // 0.70: the "Lock" draw (roleshipcommon 70,62-105,97) over the cell
+            var lockArt = VcoUi.Sprites.Draw("Lock");
+            if (lockArt != null)
+            {
+                var img = UiKit.Image(cell, "locked", 0, 0, size, size, lockArt, Color.white);
+                img.gameObject.SetActive(false);
+                return img.gameObject;
+            }
+            var root = UiKit.Node(cell, "locked", 0, 0, size, size).gameObject;
+            Bar(root.transform, size / 2, size / 2, size, size, 0, new Color(0, 0, 0, 0.45f));
+            var line = new Color(0.42f, 0.36f, 0.24f, 0.45f);
+            float diag = size * 1.3f;
+            Bar(root.transform, size / 2, size / 2, diag, 1.5f, 45, line);
+            Bar(root.transform, size / 2, size / 2, diag, 1.5f, -45, line);
+            var gold = new Color(0.55f, 0.45f, 0.25f, 0.85f);
+            float bx = size - 8, by = size - 6;
+            Bar(root.transform, bx, by, 9, 7, 0, gold);                 // body
+            Bar(root.transform, bx - 3, by - 5.5f, 1.5f, 5, 0, gold);   // shackle
+            Bar(root.transform, bx + 3, by - 5.5f, 1.5f, 5, 0, gold);
+            Bar(root.transform, bx, by - 8, 7.5f, 1.5f, 0, gold);
+            root.SetActive(false);
+            return root;
+        }
+
+        static void Bar(Transform parent, float cx, float cy, float w, float h, float angle, Color color)
+        {
+            var go = new GameObject("bar", typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(cx, -cy);
+            rt.sizeDelta = new Vector2(w, h);
+            rt.localRotation = Quaternion.Euler(0, 0, angle);
+            var img = go.GetComponent<Image>();
+            img.sprite = UiStyle.White;
+            img.color = color;
+            img.raycastTarget = false;
+        }
+
+        void Click(ItemSlot cell)
+        {
+            if (!cell.HasItem) return;
+            var c = Client;
+            if (c == null) return;
+            if (Ui.Panel<ShopPanel>().SellMode) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return; }
+            if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return; }
+            if (Ui.Panel<TradePanel>().IsOpen) { Ui.Panel<TradePanel>().Offer(cell); return; }
+            if (Ui.Panel<BoothPanel>().IsOpen) { Ui.Panel<BoothPanel>().Offer(cell); return; }
+            if (Ui.Panel<WarehousePanel>().IsOpen) { c.ClickItem(cell.View, cell.Index); return; }
+            if (Ui.Panel<MailPanel>().IsOpen) { Ui.Panel<MailPanel>().Attach(cell); return; }
+        }
+
+        /// <summary>Sticky item move: window modes that take a bag click at once instead of a pick-up: shop Sell (the
+        /// mode cursor shows over own items, audit 101) and the mail parcel. Warehouse, trade and booth take a picked-up
+        /// item on their cells.</summary>
+        bool ClickActs(ItemSlot cell)
+        {
+            if (!cell.HasItem) return false;
+            if (Ui.Panel<ShopPanel>().SellMode) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return true; }
+            if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return true; }
+            if (Ui.Panel<MailPanel>().IsOpen) { Ui.Panel<MailPanel>().Attach(cell); return true; }
+            return false;
+        }
+
+        void Use(ItemSlot cell)
+        {
+            if (!cell.HasItem) return;
+            // letter paper: right-click opens the "Message" scroll (second audit section 20)
+            if (cell.Payload is IDictionary<string, object> item && MailPanel.IsPaper(item)) { Ui.Panel<MailPanel>().Compose(""); return; }
+            Client?.UseItem(cell.View, cell.Index);
+        }
+
+        void Discard(ItemSlot cell)
+        {
+            if (!cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
+            int view = cell.View, index = cell.Index;
+            Ui.Panel<MessageBoxPanel>().Ask("Throw away " + UiText.ItemName(item) + "?", () => Client?.DiscardItem(view, index));
+        }
+    }
+}

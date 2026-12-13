@@ -1,0 +1,303 @@
+using System;
+using System.Collections.Generic;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Formats.Ini;
+using OpenVCO.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// The original Command Window (Ctrl+A, DlgCommand.xml at 675,114): tabs Interaction / On Land / At Sea show their
+    /// page (CommPage 4 function rows, LandPage / SeaPage 2) with the action grid filled from the install's fun.ini with the original's enabled states (<see cref="CommandFunctions"/>), "Enable special Skills" lists the learned special skills, "Body Language"
+    /// holds the 18 emotes of resource/ini/window/Action.ini (icons TEXTURES/interface/Action). Right-click an icon to use
+    /// it (an emote sends "DoAction &lt;name&gt;" like the original client; the server's PlayAction animates it); drag a
+    /// special skill onto the shortcut bar.
+    /// </summary>
+    public sealed class CommandPanel : UiPanel
+    {
+        public override bool RightSlot => true;
+        const float Pitch = 37f;
+        VcoWindow _w;
+        /// <summary>DlgCommand.xml has one page per tab (CommPage / LandPage / SeaPage, all at 11,69) with its own grid rows:
+        /// Interaction 4 function rows + 4 skill rows, On Land / At Sea 2 + 6, each with 2 emote rows. A tab shows its page.</summary>
+        static readonly string[] PageNames = { "CommPage", "LandPage", "SeaPage" };
+        readonly RectTransform[] _pages = new RectTransform[3];
+        readonly List<ItemSlot>[] _pageActions = new List<ItemSlot>[3], _pageSkills = new List<ItemSlot>[3];
+        List<ItemSlot> _actions = new List<ItemSlot>(), _skills = new List<ItemSlot>();
+        int _tab = 1;
+
+        public sealed class Emote { public string Name, Caption; public Sprite Icon; }
+        static List<Emote> _emoteList;
+
+        /// <summary>Action.ini: "n = 1 wave_1 Other_00000179 interface\Action\wave_1.tga 0,0,32,32 n".</summary>
+        public static List<Emote> Emotes
+        {
+            get
+            {
+                if (_emoteList != null) return _emoteList;
+                _emoteList = new List<Emote>();
+                var ini = VcoIni.Load("ini/window/Action.ini");
+                if (ini == null) return _emoteList;
+                foreach (var s in ini.Sections)
+                foreach (var e in s.Entries)
+                {
+                    if (e.Value == null || !int.TryParse(e.Key.Trim(), out _)) continue;
+                    var parts = e.Value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length < 4) continue;
+                    string file = parts[3].Replace('\\', '/');
+                    while (file.Contains("//")) file = file.Replace("//", "/");
+                    _emoteList.Add(new Emote
+                    {
+                        Name = parts[1],
+                        Caption = UiText.Get(parts[2]),
+                        Icon = VcoUi.Sprites.File("TEXTURES/" + file),
+                    });
+                }
+                return _emoteList;
+            }
+        }
+
+        protected override VcoWindow Build()
+        {
+            _w = OpenXml("dlgCommand");
+            if (_w == null) return null;
+            _w.On("btRComm", () => SetTab(0));
+            _w.On("btRLand", () => SetTab(1));
+            _w.On("btRSea", () => SetTab(2));
+            // the section titles are ImageBoxes 150 wide holding a smaller picture (subtitile_gamefun 86x19, _skill 80x12,
+            // _act 80x14 in part002.tga): the original draws the picture at its own size from the box's top-left, so
+            // stretching it to the box squashed the art and pushed "Game Features" under the Interaction tab
+            NativeSize(_w.Find("gameFun"), _w.Definition, "gameFun");
+            var list = Emotes;
+            for (int p = 0; p < 3; p++)
+            {
+                var pageDef = Child(_w.Definition, PageNames[p]);
+                var page = _w.Find(PageNames[p]);
+                _pages[p] = page;
+                _pageActions[p] = new List<ItemSlot>();
+                _pageSkills[p] = new List<ItemSlot>();
+                if (page == null || pageDef == null) continue;
+                NativeSize(page.Find("gridSkill") as RectTransform, pageDef, "gridSkill");
+                NativeSize(page.Find("gridAct") as RectTransform, pageDef, "gridAct");
+                Grid(page, pageDef, "imggrid0", _pageActions[p]);
+                Grid(page, pageDef, "imggrid1", _pageSkills[p]);
+                var emotes = new List<ItemSlot>();
+                Grid(page, pageDef, "imggrid2", emotes);
+                // the 0.70 client fills the Body Language grid of the On Land page only; Interaction and At Sea show it empty
+                // (live 0.70 captures 2026-12-06, scratch-cmdwin070 o10-tab-int / o10-tab-sea)
+                if (p != 1) continue;
+                for (int i = 0; i < emotes.Count; i++)
+                {
+                    var slot = emotes[i];
+                    if (i >= list.Count) { slot.Clear(); continue; }
+                    var e = list[i];
+                    slot.View = UiData.EmoteKind; // draggable onto the shortcut bar
+                    slot.Set(e.Icon, 0, e.Name, e.Caption);
+                    slot.RightClick = s => PlayEmote(e.Name);
+                }
+            }
+            // the server's 3DCO function list (Force Attack) and a new pick change which icons are enabled
+            Game.WorldController.SelectionFunctionsChanged += RefreshFunctions;
+            Game.WorldController.Selected += _ => RefreshFunctions();
+            return _w;
+        }
+
+        static OpenVCO.Formats.Ui.UiElement Child(OpenVCO.Formats.Ui.UiElement parent, string name)
+        {
+            if (parent == null) return null;
+            foreach (var c in parent.Children)
+                if (string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)) return c;
+            return null;
+        }
+
+        /// <summary>An ImageBox at the size of its draw.ini picture (top-left kept).</summary>
+        static void NativeSize(RectTransform rt, OpenVCO.Formats.Ui.UiElement parentDef, string name)
+        {
+            var def = Child(parentDef, name);
+            var draw = def != null ? VcoUi.Library.Draws.Get(def.DrawDefault) : null;
+            if (rt == null || draw == null || draw.Width <= 0 || draw.Height <= 0) return;
+            rt.sizeDelta = new Vector2(draw.Width, draw.Height);
+        }
+
+        protected override void OnShow() => SetTab(UiData.AtSea ? 2 : 1);
+
+        void RefreshFunctions()
+        {
+            if (_w != null && _w.gameObject.activeInHierarchy) SetTab(_tab);
+        }
+
+        /// <summary>Disabled functions are drawn red like the original's (UILogic_Main function states).</summary>
+        static readonly Color DisabledTint = new Color(0.8f, 0.18f, 0.15f, 1f);
+
+        /// <summary>The cells of one ImageGrid of a page: viewrow x viewcol at stepx / stepy (9 x 37 px in every grid).</summary>
+        static void Grid(RectTransform page, OpenVCO.Formats.Ui.UiElement pageDef, string name, List<ItemSlot> into)
+        {
+            var g = page.Find(name);
+            var def = Child(pageDef, name);
+            if (g == null || def == null) return;
+            int rows = int.TryParse(def.Get("viewrow"), out int vr) ? vr : 2;
+            for (int r = 0; r < rows; r++)
+            for (int c = 0; c < 9; c++)
+            {
+                var slot = UiKit.Slot(g, c * Pitch, 2 + r * Pitch, 34, true, name + "_" + (r * 9 + c));
+                slot.Index = r * 9 + c;
+                into.Add(slot);
+            }
+        }
+
+        public static void PlayEmote(string name)
+        {
+            var c = UiData.Client;
+            if (c == null || string.IsNullOrEmpty(name)) return;
+            c.DoAction(name);
+            // play it at once on our own character; the server's PlayAction echo then finds it already running
+            Game.WorldController.Instance?.ViewOf(c.World.Self.Id)?.PlayEmote(name);
+        }
+
+        void SetTab(int tab)
+        {
+            _tab = tab;
+            for (int p = 0; p < 3; p++)
+                if (_pages[p] != null) _pages[p].gameObject.SetActive(p == tab);
+            if (_pageActions[tab] != null) { _actions = _pageActions[tab]; _skills = _pageSkills[tab]; }
+            string[] tabs = { "btRComm", "btRLand", "btRSea" };
+            for (int i = 0; i < 3; i++)
+            {
+                var img = _w.Find(tabs[i])?.GetComponent<Image>();
+                if (img != null) img.color = i == tab ? Color.white : new Color(0.6f, 0.6f, 0.6f);
+            }
+            var actions = new List<(Sprite, string, Action)>();
+            var disabled = new HashSet<int>();
+            // the rows, icons, tooltips and enabled states of the original (fun.ini + UILogic_Main FunctionState RE, live 0.70
+            // 2026-12-06, see CommandFunctions); a disabled icon is drawn red and does nothing
+            foreach (var f in CommandFunctions.All)
+            {
+                if (f.Row != tab) continue;
+                if (f.Compose && !CommandFunctions.ComposeLearned(f)) continue;
+                bool on = CommandFunctions.Enabled(f);
+                bool toggled = (f.Name == "AutoCannon" && Game.WorldController.AutoFire) || (f.Name == "AutoAim" && _autoAim);
+                var icon = toggled && f.Photo2 != null ? CommandFunctions.Icon(f.Photo2, f.Rect2) : CommandFunctions.Icon(f.Photo, f.Rect);
+                string tip = CommandFunctions.Tooltip(toggled && f.Suspend2 != null ? f.Suspend2 : f.Suspend, UiText.Get(f.Name));
+                if (!on) disabled.Add(actions.Count);
+                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => { }));
+            }
+            for (int i = 0; i < _actions.Count; i++)
+            {
+                var slot = _actions[i];
+                if (i >= actions.Count) { slot.Clear(); slot.RightClick = null; continue; }
+                var (icon, caption, act) = actions[i];
+                slot.View = -1;
+                // functions have no shortcut kind (the bar takes skills, emotes and items): nothing to pick up
+                slot.Draggable = false;
+                slot.Set(icon, 0, caption, caption);
+                if (disabled.Contains(i) && slot.Icon != null) slot.Icon.color = DisabledTint;
+                slot.RightClick = s => act();
+            }
+            _signature = Signature();
+            RefreshSkills();
+        }
+
+        bool _autoAim;
+
+        /// <summary>What a function icon does (funN.command; the client-side ones as the original handles them).</summary>
+        Action ActionOf(CommandFunctions.Function f, Sprite icon)
+        {
+            var c = UiData.Client;
+            var wc = Game.WorldController.Instance;
+            Entity Target() => c != null && Ui.TargetId != 0 ? c.World.Find(Ui.TargetId) : null;
+            void Prompt(string s) => (Ui.Screen as HudScreen)?.ShowPrompt(s);
+            void Info(string s) => (Ui.Screen as HudScreen)?.AddLine("<color=#ffff00>[Prompt]" + s + "</color>");
+            // the original sends the command word with the selected object at 0x16 (Team, Friend, Exchange ...)
+            void Send(string word) { var t = Target(); c?.Command(word, t != null ? t.Id : 0); }
+            if (f.Compose) return () => Ui.Panel<ComposePanel>().Open(f.Command);
+            switch (f.Name)
+            {
+                case "IDName00006821":
+                    return () =>
+                    {
+                        var t = Target();
+                        if (t == null || t.Category != EntityCategory.Player) Prompt("Select a player first.");
+                        else c?.RequestTrade(t.Id);
+                    };
+                case "IDName00006819": return () => c?.LeaveTeam();
+                case "IDName00006823": return () => Ui.Panel<BoothPanel>().Show();
+                case "IDName00006817":
+                    // fun.ini SetClickSwitch: the icon becomes the cursor, the next click on a target acts, a right click cancels
+                    return () => Game.WorldController.BeginClickSwitch(icon, e => { if (e == null) return false; wc?.ForceAttack(e.Id); return true; });
+                case "IDName00006825":
+                    return () => { var t = Target(); if (t == null) Prompt("Please select an object first."); else wc?.ForceAttack(t.Id); };
+                case "IDName00006828": return () => c?.Command("Explore");
+                case "scan": return () => Game.WorldController.BeginClickSwitch(icon, e => { c?.SearchHere(); return true; });
+                case "AutoCannon":
+                    return () =>
+                    {
+                        bool on = !Game.WorldController.AutoFire;
+                        var target = Target();
+                        if (on && target == null) { Prompt("Please select an object first."); return; }
+                        wc?.SetAutoFire(on, target != null ? target.Id : 0);
+                        if (on && target != null) wc?.ForceAttack(target.Id);
+                        Info(on ? "Open automatically fire" : "Close automatically fire");
+                        RefreshFunctions();
+                    };
+                case "AutoAim": return () => { _autoAim = !_autoAim; c?.Command("AutoAim"); RefreshFunctions(); };
+                case "AutoPath": return () => Ui.Panel<FindNpcPanel>().Show();
+                default:
+                    return () => Send(f.Command.Length > 0 ? f.Command : f.Name);
+            }
+        }
+
+        void RefreshSkills()
+        {
+            var t = UiData.Table("UniqueSkill");
+            int n = t != null ? t.Rows.Count : 0;
+            for (int i = 0; i < _skills.Count; i++)
+            {
+                var slot = _skills[i];
+                if (i >= n) { slot.Clear(); continue; }
+                int row = i;
+                string name = UiData.Cell(t.Rows[i], t, "Name");
+                slot.View = UiData.SkillKind;
+                slot.Set(UiData.SkillIcon(name), 0, name, "<color=#f0d060>" + UiText.Skill(name) + "</color>\nSpecial skill");
+                slot.RightClick = s => UiData.Client?.UseSkill(row);
+            }
+        }
+
+        public override void Refresh()
+        {
+            if (_w == null) return;
+            RefreshSkills();
+            RefreshFunctions();
+        }
+
+        float _nextFunctions;
+
+        /// <summary>The team table, AutoDrive, the scene (maptype) and skill levels change the function states as well:
+        /// re-read twice a second while the window is open.</summary>
+        public override void Tick()
+        {
+            if (_w == null || !_w.gameObject.activeInHierarchy || Time.unscaledTime < _nextFunctions) return;
+            _nextFunctions = Time.unscaledTime + 0.5f;
+            // rebuild only when a state changed (a rebuild drops the hover tooltip)
+            string sig = Signature();
+            if (sig != _signature) SetTab(_tab);
+        }
+
+        string _signature = "";
+
+        string Signature()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append(_tab).Append(Game.WorldController.AutoFire ? 'F' : 'f').Append(_autoAim ? 'A' : 'a');
+            foreach (var f in CommandFunctions.All)
+            {
+                if (f.Row != _tab) continue;
+                if (f.Compose && !CommandFunctions.ComposeLearned(f)) continue;
+                sb.Append(f.Index).Append(CommandFunctions.Enabled(f) ? '+' : '-');
+            }
+            return sb.ToString();
+        }
+    }
+}

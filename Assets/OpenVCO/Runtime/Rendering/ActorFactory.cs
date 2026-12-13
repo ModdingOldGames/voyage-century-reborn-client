@@ -1,0 +1,596 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using OpenVCO.Formats.Actors;
+using OpenVCO.Formats.Animation;
+using OpenVCO.Formats.Models;
+using OpenVCO.World;
+using UnityEngine;
+using UnityEngine.Rendering;
+using SN = System.Numerics;
+
+namespace OpenVCO.Rendering
+{
+    /// <summary>
+    /// Builds animated characters, NPCs and creatures from the original client's files at runtime:
+    /// ini/objects recipe (ActorResolver) -> skeleton (.an + .BON + .ani clips) -> one SkinnedMeshRenderer per GM part.
+    /// Skinned GM vertices are stored in the skeleton's bind pose (frame 0 of the .an, root at its BON offset), so each
+    /// bindpose is the inverse of that bone's bind world matrix. Rigid parts (MODELTYPE 8) are skinned 100% to the bone of
+    /// the label named by POINT, after moving them into model space with the label matrix.
+    /// Parsed files, skeletons and meshes are cached and shared between entities.
+    /// </summary>
+    public sealed class ActorFactory
+    {
+        public sealed class SkeletonData
+        {
+            public string Key = "";
+            public Skeleton Skeleton;
+            public AniFile Clips;
+            public Matrix4x4[] Bindposes;
+        }
+
+        public sealed class PartData
+        {
+            public ActorPart Part;
+            public Mesh Mesh;
+            public Material[] Materials;
+            public bool Skinned;
+            public bool UsesAttachmentSocket;
+        }
+
+        public sealed class ActorData
+        {
+            public ActorRecipe Recipe;
+            public SkeletonData Skeleton;
+            public readonly List<PartData> Parts = new List<PartData>();
+            /// <summary>Labels of the drawn parts in mesh space (see <see cref="ActorPoint"/>).</summary>
+            public readonly List<ActorPoint> Points = new List<ActorPoint>();
+            public bool Drawable => Parts.Count > 0;
+        }
+
+        /// <summary>A GM label of a drawn part where that part's vertices are: rigid parts moved by their mount matrix and
+        /// bound to the mount bone (Bone), skinned parts at the label's bone, static models in model space (Bone -1).
+        /// Weapons carry their SaberArc blade points here (group "paticles_equip", names blade&lt;n&gt;_b / blade&lt;n&gt;_e),
+        /// bodies their s_body / s_head points. World position: bone matrix x bindpose x Position (World/ActorPoints).</summary>
+        public sealed class ActorPoint
+        {
+            public string Group, Name, Section;
+            public int Bone = -1;
+            public Vector3 Position;
+        }
+
+        sealed class Loaded
+        {
+            public ActorRecipe Recipe;
+            public SkeletonData Skeleton;
+            public List<(ActorPart Part, GmModel Model)> Models = new List<(ActorPart, GmModel)>();
+            /// <summary>The wearer's ActionSet (0 when it has none): picks the hand of a carried weapon.</summary>
+            public int ActionSet;
+        }
+
+        /// <summary>ActionSets whose clips hold the weapon in the other hand, s_weapon2 (Bip01 L Hand): the axe (1, and 8,
+        /// the axe of MouseShape.ini) and the long gun (6). Their clips are posed for that grip: axe set 1 shares its clips
+        /// with the tool set 3, whose tools are LeftHand items on s_weapon2, and long-gun set 6 lays the barrel along the left
+        /// arm when aiming, the right hand on the stock. The short gun (set 5) is fired from the right hand: its shot clips
+        /// (attack5_1, skill5_1, Sniping skill5_3) put the muzzle flash on s_weapon ("t, 19, s_weapon") and stretch that arm at
+        /// the target while the left hand drops to the hip, so it stays on the slot's own point like the blades
+        /// (2 / 9 falchion, 4 / 10 / 11 sword and cutlass), see <see cref="CarriedTurn"/>.</summary>
+        static bool OffHandSet(int actionSet) => actionSet == 1 || actionSet == 6 || actionSet == 8;
+
+        /// <summary>The turn a carried weapon gets in its hand, applied in the model's own frame (Identity: none).
+        /// Half turn round its length (the model's Z), like the tools on s_weapon2:
+        /// - short gun (set 5) on s_weapon: the barrel runs along the model's +X, which the bare hand label points back up the
+        ///   forearm; turned, it leads from the fist: at the target in the shot frames (attack5_1 / skill5_1 frame 6425,
+        ///   skill5_3 frame 18034), at the ground in the idle hand (standing5), as BBO 1.9 shows it on its own clips;
+        /// - falchions (sets 2 / 9) on s_weapon: every falchion model (4000045, 4000048, 4000209, 4001320) curves its tip
+        ///   towards -X, so its edge (the convex side) is +X. On the bare label that edge faces up at rest (standing2,
+        ///   running2) and trails the cut in attack2_1 (the fist sweeps down to the actor's left at "asuba2_1"); turned, it
+        ///   is down at rest and leads the cut. Straight swords (sets 4 / 10 / 11) are symmetric in X and stay bare.
+        /// Mirror across X for the two-handed weapons on s_weapon2 (axe 1 / 8, long gun 6) whose bulk (axe blade, gun stock)
+        /// lies on +X: the left-hand label is the right-hand one mirrored (Bip01 L Hand's X axis flipped), and these models
+        /// are built for the right. Mirrored, the other fist sits on the haft or stock: 1 cm on average over stand / walk /
+        /// run / combat stance / attack / skill clips for the axes 4001220-4001290 (6-9 cm bare, up to 16 cm in standing1),
+        /// 2 cm for the long gun 4001350 (9 cm bare), whose stock then hangs below the barrel when aiming instead of lying on
+        /// its side. 4001310 (blade on -X) and the double axe 4001300 fit bare (1-3 cm).</summary>
+        static SN.Matrix4x4 CarriedTurn(int actionSet, GmModel model)
+        {
+            if (actionSet == 5 || actionSet == 2 || actionSet == 9) return SN.Matrix4x4.CreateRotationZ(MathF.PI);
+            if (actionSet != 1 && actionSet != 6 && actionSet != 8) return SN.Matrix4x4.Identity;
+            float minX = float.MaxValue, maxX = float.MinValue;
+            foreach (var obj in model.Objects)
+            {
+                if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
+                var b = model.Buffers[obj.BufferIndex];
+                for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++)
+                {
+                    float x = b.Positions[v].X;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                }
+            }
+            return maxX > -minX + 0.02f ? SN.Matrix4x4.CreateScale(-1f, 1f, 1f) : SN.Matrix4x4.Identity;
+        }
+
+        /// <summary>How far the visible body's fist lies from the skeleton's hand point, in the bind pose: the body model's
+        /// own "Bip01 R/L Finger0Nub" label against the skeleton model's (man.GM / woman.GM). The male bodies match their
+        /// skeleton within 1 cm; the female bodies (3403001 ...) have the fist 3 cm further in, 2 cm lower and 4 cm further
+        /// forward than woman.GM's labels, so a weapon on s_weapon hung below and behind the visible fist (the pistol's
+        /// barrel through the fingers). The hand-mounted model moves by that much.</summary>
+        static SN.Vector3 FistShift(Loaded loaded, int handBone)
+        {
+            SN.Vector3? skeleton = null, body = null;
+            foreach (var (part, model) in loaded.Models)
+            {
+                if (model.Labels == null) continue;
+                foreach (var l in model.Labels)
+                {
+                    if (l.BoneIndex != handBone + 1 || l.Name == null || !l.Name.EndsWith("Finger0Nub", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (part.Visible) body ??= l.Matrix.Translation; else skeleton ??= l.Matrix.Translation;
+                }
+            }
+            return skeleton.HasValue && body.HasValue ? body.Value - skeleton.Value : SN.Vector3.Zero;
+        }
+
+        static ActorFactory _instance;
+        public static ActorFactory Instance => _instance ??= new ActorFactory(VcoAssets.Instance);
+
+        readonly VcoAssets _assets;
+        readonly ActorResolver _resolver;
+        readonly object _lock = new object();
+        readonly Dictionary<string, GmModel> _models = new Dictionary<string, GmModel>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, SkeletonData> _skeletons = new Dictionary<string, SkeletonData>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, Task<ActorData>> _actors = new Dictionary<string, Task<ActorData>>();
+        readonly Dictionary<string, Mesh> _meshes = new Dictionary<string, Mesh>(StringComparer.OrdinalIgnoreCase);
+
+        public ActorFactory(VcoAssets assets, ActorResolver resolver = null)
+        {
+            _assets = assets;
+            _resolver = resolver ?? new ActorResolver(assets.Locator);
+        }
+
+        /// <summary>Resolves and loads a model (cached by id + appearance). Must be called on the main thread.
+        /// Completes with null when ini/objects/&lt;id&gt;.ini does not exist.</summary>
+        /// <summary>Extra turn of weapons mounted through a carrier, in the weapon's own space: 0 none, 1 about Y, 2 about Z,
+        /// 3 about X (QA: AgentBridge "weaponturn"; entity views rebuild when it changes).</summary>
+        public static int WeaponTurn = 0;
+
+        public Task<ActorData> GetAsync(int modelId, IReadOnlyDictionary<string, int> properties)
+        {
+            string key = modelId + "|" + AppearanceKey(properties) + "|w" + WeaponTurn;
+            if (_actors.TryGetValue(key, out var task)) return task;
+            task = LoadAsync(modelId, new Dictionary<string, int>(properties));
+            _actors[key] = task;
+            return task;
+        }
+
+        public static readonly string[] AppearanceProperties =
+            { "Face", "BodyType", "Hair", "HairColor", "TexColor", "Hat", "CapColor", "LeftHand", "RightHand", "ArmToxicLevel", "S/Flag", "S/SailTex", "ActionSet" };
+
+        public static string AppearanceKey(IReadOnlyDictionary<string, int> p)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (string n in AppearanceProperties) { sb.Append(p.TryGetValue(n, out int v) ? v.ToString() : "-"); sb.Append(','); }
+            return sb.ToString();
+        }
+
+        async Task<ActorData> LoadAsync(int modelId, Dictionary<string, int> properties)
+        {
+            var loaded = await Task.Run(() => LoadFiles(modelId, properties));
+            if (loaded == null) return null;
+            return Build(loaded);
+        }
+
+        Loaded LoadFiles(int modelId, Dictionary<string, int> properties)
+        {
+            ActorRecipe recipe;
+            lock (_lock) recipe = _resolver.Resolve(modelId, properties);
+            if (recipe == null) return null;
+            var loaded = new Loaded { Recipe = recipe };
+            if (properties.TryGetValue("ActionSet", out int actionSet)) loaded.ActionSet = actionSet;
+            if (recipe.HasSkeleton)
+            {
+                string key = recipe.AnPath + "|" + recipe.BonPath + "|" + recipe.AniPath;
+                lock (_lock) _skeletons.TryGetValue(key, out loaded.Skeleton);
+                if (loaded.Skeleton == null)
+                {
+                    try
+                    {
+                        var an = LoadAn(recipe.AnPath);
+                        var bon = recipe.BonPath != null ? BonFile.Load(recipe.BonPath) : null;
+                        if (bon != null && bon.BoneCount != an.BoneCount) bon = null;
+                        var sk = new Skeleton(an, bon);
+                        var data = new SkeletonData
+                        {
+                            Key = key,
+                            Skeleton = sk,
+                            Clips = recipe.AniPath != null ? AniFile.Load(recipe.AniPath) : new AniFile(),
+                            Bindposes = new Matrix4x4[sk.BoneCount],
+                        };
+                        for (int i = 0; i < sk.BoneCount; i++) data.Bindposes[i] = ToUnity(sk.InverseBind[i]);
+                        lock (_lock) _skeletons[key] = data;
+                        loaded.Skeleton = data;
+                    }
+                    catch (Exception e)
+                    {
+                        recipe.Notes.Add("skeleton: " + e.Message);
+                    }
+                }
+            }
+            foreach (var part in recipe.Parts)
+            {
+                GmModel gm;
+                lock (_lock) _models.TryGetValue(part.ModelPath, out gm);
+                if (gm == null)
+                {
+                    try { gm = GmModel.Load(part.ModelPath); }
+                    catch (Exception e) { recipe.Notes.Add(part.ModelPath + ": " + e.Message); continue; }
+                    lock (_lock) _models[part.ModelPath] = gm;
+                }
+                loaded.Models.Add((part, gm));
+            }
+            return loaded;
+        }
+
+        readonly Dictionary<string, AnFile> _anFiles = new Dictionary<string, AnFile>(StringComparer.OrdinalIgnoreCase);
+
+        AnFile LoadAn(string path)
+        {
+            lock (_lock) if (_anFiles.TryGetValue(path, out var a)) return a;
+            var an = AnFile.Load(path);
+            lock (_lock) _anFiles[path] = an;
+            return an;
+        }
+
+        ActorData Build(Loaded loaded)
+        {
+            var data = new ActorData { Recipe = loaded.Recipe, Skeleton = loaded.Skeleton };
+            var loc = _assets.Locator;
+            var sk = loaded.Skeleton?.Skeleton;
+            foreach (var (part, gm) in loaded.Models)
+            {
+                if (!part.Visible) continue;
+                int rigidBone = -1;
+                SN.Matrix4x4 rigidMatrix = SN.Matrix4x4.Identity;
+                bool skinned = sk != null;
+                string turned = "";
+                if (sk != null && (part.Kind == ActorPartKind.Rigid || !gm.IsSkinned))
+                {
+                    rigidBone = 0;
+                    var label = FindLabel(loaded, part.Point);
+                    if (label != null)
+                    {
+                        rigidBone = Mathf.Clamp(label.BoneIndex, 0, sk.BoneCount - 1);
+                        rigidMatrix = label.Matrix;
+                        bool carried = false;
+                        // A weapon recipe can mount its visible mesh on a hidden carrier's
+                        // local label ("02"). The carrier itself attaches at the hand socket.
+                        foreach (var (carrier, carrierMesh) in loaded.Models)
+                        {
+                            if (carrier.Visible || carrier.Source != part.Source ||
+                                Array.IndexOf(carrierMesh.Labels,label)<0) continue;
+                            // The carried weapon sits on the carrier's slot point ([RightWeapon] s_weapon for every weapon
+                            // item), except for the axe and long-gun ActionSets, whose clips hold it in the other hand, s_weapon2
+                            // (see OffHandSet). A model that mounts on a slot label directly (tools, weapon\0\4001070.ini)
+                            // stays on that label.
+                            var socket = (OffHandSet(loaded.ActionSet) ? FindLabel(loaded, "s_weapon2") : null) ?? FindLabel(loaded, carrier.Point);
+                            if (socket == null) continue;
+                            rigidBone = Mathf.Clamp(socket.BoneIndex, 0, sk.BoneCount - 1);
+                            rigidMatrix *= socket.Matrix;
+                            // That is the whole original mount: the carrier (object\4999999) has its label "02" at identity (0, 0,
+                            // -0.01), so the weapon sits on the hand label at the same angle as a tool that mounts there directly
+                            // (weapon\0\4001070.ini). The per-model turns of 930172c / 9d78c9f ("half turn round the length",
+                            // "gun grip turn") made up for the actor being drawn mirrored (Instantiate) and are gone.
+                            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-auditSocketTrace") >= 0)
+                            {
+                                foreach (var (owner, model) in loaded.Models)
+                                    if (Array.IndexOf(model.Labels,socket)>=0)
+                                        Debug.Log($"[SocketTrace] {part.ModelPath} -> {carrier.ModelPath}/{part.Point} -> {owner.ModelPath}/{carrier.Point}, bone {rigidBone}, child {label.Matrix}, socket {socket.Matrix}");
+                            }
+                            var carriedTurn = CarriedTurn(loaded.ActionSet, gm);
+                            if (!carriedTurn.IsIdentity) { rigidMatrix = carriedTurn * rigidMatrix; turned = carriedTurn.M11 < 0 && carriedTurn.M22 > 0 ? "|m" : "|t"; }
+                            carried = true;
+                            break;
+                        }
+                        // A tool that mounts on the left-hand label directly ([LeftWeapon] weapon\0\<id>.ini with POINT s_weapon2:
+                        // felling axes, picks, hoes) turns half round its length (the model's Z). The tool clips (stand/walk 1 and
+                        // 3, gather, plant3) hold it in both fists; on the bare label matrix the shaft of every such model
+                        // (4001040-4001210, 4000120) passes 14-15 cm from the other fist's centre, with the turn 1-4 cm
+                        // (male and female rigs), and in plant3 the hoe blade then strikes edge down into the soil.
+                        if (!carried && string.Equals(part.Point, "s_weapon2", StringComparison.OrdinalIgnoreCase))
+                            rigidMatrix = SN.Matrix4x4.CreateRotationZ(MathF.PI) * rigidMatrix;
+                        // a hand-mounted model follows the visible fist (see FistShift)
+                        var mount = FindLabel(loaded, "s_weapon2") is { } lh && lh.BoneIndex == rigidBone ? lh : FindLabel(loaded, "s_weapon") is { } rh && rh.BoneIndex == rigidBone ? rh : null;
+                        if (mount != null)
+                        {
+                            var shift = FistShift(loaded, rigidBone);
+                            if (shift.LengthSquared() > 1e-8f)
+                            {
+                                rigidMatrix.Translation += shift;
+                                turned += "|f" + Mathf.RoundToInt(shift.X * 1000) + "," + Mathf.RoundToInt(shift.Y * 1000) + "," + Mathf.RoundToInt(shift.Z * 1000);
+                            }
+                        }
+                        // QA only (AgentBridge "weaponturn N"): an extra half turn of every hand-mounted model, default none
+                        if (WeaponTurn == 1) rigidMatrix = SN.Matrix4x4.CreateRotationY(MathF.PI) * rigidMatrix;
+                        else if (WeaponTurn == 2) rigidMatrix = SN.Matrix4x4.CreateRotationZ(MathF.PI) * rigidMatrix;
+                        else if (WeaponTurn == 3) rigidMatrix = SN.Matrix4x4.CreateRotationX(MathF.PI) * rigidMatrix;
+                    }
+                    else if (part.Point != null) loaded.Recipe.Notes.Add($"{part.Section}: label {part.Point} not found, attached to the root");
+                }
+                string meshKey = part.ModelPath + "|" + (loaded.Skeleton?.Key ?? "static") + "|" + rigidBone + "|" + part.Point + turned + "|w" + WeaponTurn;
+                if (!_meshes.TryGetValue(meshKey, out var mesh))
+                {
+                    mesh = BuildMesh(gm, System.IO.Path.GetFileNameWithoutExtension(part.ModelPath), sk, rigidBone, rigidMatrix, out _);
+                    if (mesh == null) continue;
+                    if (skinned) mesh.bindposes = loaded.Skeleton.Bindposes;
+                    _meshes[meshKey] = mesh;
+                }
+                var objMats = ObjectMaterials(gm);
+                var mats = new Material[objMats.Count];
+                for (int i = 0; i < objMats.Count; i++)
+                {
+                    string texPath = null;
+                    int mi = objMats[i];
+                    if (mi >= 0 && mi < gm.Materials.Length)
+                    {
+                        int ti = gm.Materials[mi].DiffuseTexture;
+                        if (ti >= 0 && ti < gm.Textures.Length)
+                        {
+                            texPath = loc.FindTexture(gm.Textures[ti], part.TextureFolders, part.ModelFolder);
+                            if (texPath == null)
+                            {
+                                string near = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(part.ModelPath) ?? "", gm.Textures[ti] + ".tx");
+                                if (System.IO.File.Exists(near)) texPath = near;
+                            }
+                            if (texPath == null) texPath = DefaultFolderTexture(loc, gm.Textures[ti], part.TextureFolders);
+                        }
+                    }
+                    // world-map toy ships (60110nn, technicexp [2] island_obj): lit modulate2x look; the mirrored reflection
+                    // part (6011NNNa, object\sails\reflection\) faces away from the sun and only gets the ambient share
+                    float gamma = 0f;
+                    if (loaded.Recipe.ObjectId / 1000 == 6011)
+                        // reflection 1.35 (was 1.05): audit 3 183-ocean-sailing-62 shows it at ~1.5x the water's green, ours read ~1.15x
+                        gamma = part.TextureFolders.Exists(f => f.IndexOf("reflection", StringComparison.OrdinalIgnoreCase) >= 0) ? 1.35f : 1.1f;
+                    // the part's TECHNIC decides whether the texture alpha is coverage at all (see TechniqueAlpha)
+                    var alpha = TechniqueAlpha(part.Technique);
+                    mats[i] = _assets.ActorMaterial(texPath, gamma, alpha.Opaque, alpha.Cutoff);
+                }
+                data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, UsesAttachmentSocket = rigidBone >= 0 });
+                foreach (var l in gm.Labels)
+                {
+                    var lp = l.Position;
+                    int lb = -1;
+                    if (rigidBone >= 0) { lp = SN.Vector3.Transform(lp, rigidMatrix); lb = rigidBone; }
+                    else if (skinned) lb = Mathf.Clamp(l.BoneIndex, 0, sk.BoneCount - 1);
+                    data.Points.Add(new ActorPoint { Group = l.NodeName, Name = l.Name, Section = part.Section, Bone = lb, Position = new Vector3(lp.X, lp.Y, lp.Z) });
+                }
+            }
+            return data;
+        }
+
+        /// <summary>QA (MonsterAudit "before" pass): the rule before TechniqueAlpha, alpha-cut at 0.5 unless TECHNIC 4.</summary>
+        public static bool LegacyAlpha;
+
+        static readonly Dictionary<int, (bool Opaque, float Cutoff)> TechniqueAlphaCache = new Dictionary<int, (bool, float)>();
+
+        /// <summary>
+        /// How an actor part's TECHNIC treats the texture alpha, from the install's own data: resource\ini\technicexp.ini
+        /// [TECHNIC] names the technique block (SYTN: lit, not faded; every creature and NPC ini has SUNTRACE 1), and that
+        /// block's first pass in DLL\Techniques (ShaMaterials.Library) sets the alpha states the engine draws with:
+        /// - [0] Animation / AnimationNoLight: AlphaTestEnable = false, AlphaBlendEnable = false, AlphaOp disable. The
+        ///   texture alpha is ignored: opaque. 0.70 creatures with TECHNIC 0 keep a gloss mask there, near 0 over most of
+        ///   the skin (3324074 / 3324075 cannibal crocodiles: 99.6 % of 3324074b00.tga below 128, 53 such textures on
+        ///   TECHNIC 0 creature parts), so the old 0.5 cut-out left the crocodiles all but invisible (04-guns.mp4).
+        /// - [1] tgaAnimation: AlphaTestEnable = true (+ srcalpha blending): a real cut-out (fur fringes, wings).
+        /// - [3] etga: alpha test greater 0x10; [5] etga_colorkey: alpha test greater 0x40 (cut-out at that reference).
+        /// - [2] island_obj and [4] doubletex set no alpha state: the actor draw has no alpha test then. TECHNIC 4 parts
+        ///   (436 gloss-masked textures on 322 garments and creature bodies, next to an env.tga layer) are solid in 0.70.
+        /// Effect techniques (6..13: alpha7, motive*, particles) are skipped by ActorResolver.SkipEffects.
+        /// Without technicexp.ini or the .sha library: the earlier rule (opaque only for TECHNIC 4).
+        /// Cutoff -1 = the shader's default 0.5 (no AlphaRef in the block).
+        /// </summary>
+        public (bool Opaque, float Cutoff) TechniqueAlpha(int technic)
+        {
+            if (LegacyAlpha) return (technic == 4, -1f);
+            lock (TechniqueAlphaCache)
+                if (TechniqueAlphaCache.TryGetValue(technic, out var hit)) return hit;
+            (bool, float) result = (technic == 4, -1f);
+            try
+            {
+                string path = _assets.Locator.Find("ini/technicexp.ini");
+                var section = path != null ? OpenVCO.Formats.Ini.IniFile.Load(path).GetSection(technic.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null;
+                string block = section?.Get("SYTN")?.Trim();
+                var states = !string.IsNullOrEmpty(block) ? ShaMaterials.Library?.Find(block)?.FirstPass?.States : null;
+                if (states != null)
+                    result = states.AlphaTestEnable == true
+                        ? (false, states.AlphaRef.HasValue ? Mathf.Clamp01(states.AlphaRef.Value / 255f) : -1f)
+                        : (true, -1f);
+            }
+            catch (Exception e) { Debug.LogWarning("[OpenVCO] technicexp " + technic + ": " + e.Message); }
+            lock (TechniqueAlphaCache) TechniqueAlphaCache[technic] = result;
+            return result;
+        }
+
+        static GmLabel FindLabel(Loaded loaded, string point)
+        {
+            if (string.IsNullOrEmpty(point)) return null;
+            foreach (var (_, gm) in loaded.Models)
+                foreach (var l in gm.Labels)
+                    if (string.Equals(l.Name, point, StringComparison.OrdinalIgnoreCase)) return l;
+            return null;
+        }
+
+        static List<int> ObjectMaterials(GmModel model)
+        {
+            var mats = new List<int>();
+            foreach (var obj in model.Objects)
+                if (obj.TriangleCount > 0 && obj.VertexCount > 0) mats.Add(obj.MaterialIndex);
+            return mats;
+        }
+
+        /// <summary>
+        /// A texture the item folder lacks, from the folder's default "0" sibling (a %d folder filled by TPnADJUST, e.g.
+        /// object\sails\2900000\ -> object\sails\0\): the world-map junks (6011009, 6011024, 6011031, 6011040..44,
+        /// 6011046) name fan.tga, which the plain sail item 2900000 does not ship, and drew their sails white.
+        /// </summary>
+        static string DefaultFolderTexture(OpenVCO.Formats.ResourceLocator loc, string texture, List<string> folders)
+        {
+            foreach (string f in folders)
+            {
+                string t = f.TrimEnd('\\', '/');
+                int cut = t.Length;
+                while (cut > 0 && char.IsDigit(t[cut - 1])) cut--;
+                if (cut == t.Length || cut == 0 || (t[cut - 1] != '\\' && t[cut - 1] != '/') || t.Substring(cut) == "0") continue;
+                string hit = loc.FindTexture(texture, new[] { t.Substring(0, cut) + "0" });
+                if (hit != null) return hit;
+            }
+            return null;
+        }
+
+        /// <summary>D3D row-vector matrix -> Unity column-vector matrix (transpose; same handedness).</summary>
+        public static Matrix4x4 ToUnity(SN.Matrix4x4 m)
+        {
+            var u = new Matrix4x4();
+            u.m00 = m.M11; u.m01 = m.M21; u.m02 = m.M31; u.m03 = m.M41;
+            u.m10 = m.M12; u.m11 = m.M22; u.m12 = m.M32; u.m13 = m.M42;
+            u.m20 = m.M13; u.m21 = m.M23; u.m22 = m.M33; u.m23 = m.M43;
+            u.m30 = m.M14; u.m31 = m.M24; u.m32 = m.M34; u.m33 = m.M44;
+            return u;
+        }
+
+        /// <summary>One mesh per GM, one submesh per object. With a skeleton every vertex gets bone weights: skinned buffers use
+        /// their two bones (A with weight w, B with 1 - w); rigid parts are moved by rigidMatrix and bound to rigidBone.</summary>
+        static Mesh BuildMesh(GmModel model, string name, Skeleton sk, int rigidBone, SN.Matrix4x4 rigidMatrix, out int[] objectMaterials)
+        {
+            var pos = new List<Vector3>(model.VertexCount);
+            var nrm = new List<Vector3>(model.VertexCount);
+            var uv = new List<Vector2>(model.VertexCount);
+            var weights = sk != null ? new List<BoneWeight>(model.VertexCount) : null;
+            var subs = new List<int[]>();
+            var mats = new List<int>();
+            int boneCount = sk?.BoneCount ?? 0;
+            bool rigid = rigidBone >= 0;
+            foreach (var obj in model.Objects)
+            {
+                if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
+                var b = model.Buffers[obj.BufferIndex];
+                int baseIndex = pos.Count;
+                bool bufferSkinned = b.IsSkinned && b.BoneIndices != null && b.BlendWeights != null;
+                for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++)
+                {
+                    var p = b.Positions[v];
+                    var n = b.Normals.Length > v ? b.Normals[v] : SN.Vector3.UnitY;
+                    if (rigid)
+                    {
+                        p = SN.Vector3.Transform(p, rigidMatrix);
+                        n = SN.Vector3.TransformNormal(n, rigidMatrix);
+                    }
+                    pos.Add(new Vector3(p.X, p.Y, p.Z));
+                    nrm.Add(new Vector3(n.X, n.Y, n.Z));
+                    if (b.UVs.Length > 0 && b.UVs[0].Length > v) { var t = b.UVs[0][v]; uv.Add(float.IsFinite(t.X) && float.IsFinite(t.Y) ? new Vector2(t.X, 1f - t.Y) : Vector2.zero); } else uv.Add(Vector2.zero);
+                    if (weights == null) continue;
+                    var bw = new BoneWeight();
+                    if (!rigid && bufferSkinned)
+                    {
+                        int a = b.BoneIndices[v * 4], c = b.BoneIndices[v * 4 + 1];
+                        float w = Mathf.Clamp01(b.BlendWeights[v]);
+                        if (a >= boneCount) a = 0;
+                        if (c >= boneCount) c = 0;
+                        if (a == c) { bw.boneIndex0 = a; bw.weight0 = 1f; }
+                        else if (w >= 0.5f) { bw.boneIndex0 = a; bw.weight0 = w; bw.boneIndex1 = c; bw.weight1 = 1f - w; }
+                        else { bw.boneIndex0 = c; bw.weight0 = 1f - w; bw.boneIndex1 = a; bw.weight1 = w; }
+                    }
+                    else
+                    {
+                        bw.boneIndex0 = rigid ? rigidBone : 0;
+                        bw.weight0 = 1f;
+                    }
+                    weights.Add(bw);
+                }
+                var tris = new int[obj.TriangleCount * 3];
+                int i = 0;
+                // a mirrored rigid part (CarriedTurn) turns its triangles inside out: wind them the other way
+                bool flip = rigid && rigidMatrix.GetDeterminant() < 0f;
+                for (int t = 0; t < obj.TriangleCount; t++)
+                {
+                    int at = (obj.FirstTriangle + t) * 3;
+                    tris[i++] = baseIndex + model.Indices[at];
+                    tris[i++] = baseIndex + model.Indices[flip ? at + 2 : at + 1];
+                    tris[i++] = baseIndex + model.Indices[flip ? at + 1 : at + 2];
+                }
+                subs.Add(tris);
+                mats.Add(obj.MaterialIndex);
+            }
+            objectMaterials = mats.ToArray();
+            if (pos.Count == 0) return null;
+            var mesh = new Mesh { name = name, indexFormat = pos.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(pos);
+            mesh.SetNormals(nrm);
+            mesh.SetUVs(0, uv);
+            if (weights != null) mesh.boneWeights = weights.ToArray();
+            mesh.subMeshCount = subs.Count;
+            for (int s = 0; s < subs.Count; s++) mesh.SetTriangles(subs[s], s, false);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>Creates the visual hierarchy under parent: "Model" with the bone transforms and one renderer per part.
+        /// Returns the model root; its ActorAnimator (if the actor has a skeleton) plays the .ani clips.</summary>
+        public GameObject Instantiate(ActorData data, Transform parent)
+        {
+            var root = new GameObject("Model " + data.Recipe.ObjectId);
+            root.transform.SetParent(parent, false);
+            Transform[] bones = null;
+            var sk = data.Skeleton?.Skeleton;
+            if (sk != null)
+            {
+                // The engine draws a skinned actor mirrored left-right against the raw .GM / .ani data: the [RightWeapon]
+                // label s_weapon (Bip01 R Hand, bone 19) lies at -X, which is the actor's left when it faces +Z as here.
+                // Bounty Bay Online 1.9 (same engine, same data) next to this client on one server: the weapon and the
+                // wave (216) are in the actor's right hand there and were in its left here. Mirroring the root puts both
+                // in the right hand and the hand-mounted models at their original angle (forward from the fist).
+                root.transform.localScale = new Vector3(-1f, 1f, 1f);
+                bones = new Transform[sk.BoneCount];
+                for (int i = 0; i < bones.Length; i++) bones[i] = new GameObject("bone" + i).transform;
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    int p = sk.Parents[i];
+                    bones[i].SetParent(p >= 0 && p < bones.Length && p != i ? bones[p] : root.transform, false);
+                }
+                var animator = root.AddComponent<ActorAnimator>();
+                animator.Init(data.Skeleton, bones);
+            }
+            foreach (var part in data.Parts)
+                InstantiatePart(part, root.transform, bones);
+            return root;
+        }
+
+        public static GameObject InstantiatePart(PartData part, Transform root, Transform[] bones)
+        {
+            var go = new GameObject(part.Part.Section.Length > 0 ? part.Part.Section : System.IO.Path.GetFileNameWithoutExtension(part.Part.ModelPath));
+            go.transform.SetParent(root, false);
+            if (part.Skinned && bones != null)
+            {
+                var smr = go.AddComponent<SkinnedMeshRenderer>();
+                smr.sharedMesh = part.Mesh;
+                smr.bones = bones;
+                smr.rootBone = root;
+                var b = part.Mesh.bounds;
+                b.Expand(1.0f);
+                smr.localBounds = b;
+                smr.sharedMaterials = part.Materials;
+                smr.quality = SkinQuality.Bone2;
+                OpenVCO.World.LitShadows.Register(smr);
+            }
+            else
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = part.Mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterials = part.Materials;
+                OpenVCO.World.LitShadows.Register(mr);
+            }
+            return go;
+        }
+    }
+}
+
+

@@ -1,0 +1,16 @@
+{
+  "name": "OpenVCO.Editor",
+  "rootNamespace": "OpenVCO.EditorTools",
+  "references": [ "OpenVCO.Runtime" ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

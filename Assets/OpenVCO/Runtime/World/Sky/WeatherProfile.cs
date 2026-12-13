@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using OpenVCO.Formats.Ini;
+using OpenVCO.Formats.Scenes;
+using OpenVCO.Rendering;
+using UnityEngine;
+
+namespace OpenVCO.World
+{
+    /// <summary>One hour of a weather file (resource/ini/weather/&lt;region&gt;/0/&lt;sunny|cloudy|hcloudy&gt;.ini, section [HH:00]).</summary>
+    public sealed class WeatherHour
+    {
+        public int SkyNumber = 10815;
+        public Color SkyColor = new Color(0.82f, 0.9f, 0.98f), WaterColor = new Color(0.04f, 0.16f, 0.35f);
+        public Color SunColor = new Color(0.84f, 0.76f, 0.8f), FogColor = new Color(0.81f, 0.84f, 0.85f);
+        public Color PenaColor = new Color(0.69f, 0.69f, 0.61f), SceneSunColor = Color.white;
+        public float BumpTile = 0.05f, BumpAnimSpeed = 15f, WaterTransparency = 0.8f, Fresnel = 0.7f, WaterReflection = 0.7f;
+        public float SunAmbient = 0.5f, SunAzimuth = -1.8f, SunHeight = 0.65f, SceneAmbient = 0.4f;
+        /// <summary>Weather.dll sun glow of the hour (iSunGlowEnable, fSunGlowSize, SunGlowColor, sSunGlowTexName).</summary>
+        public bool SunGlowEnable;
+        public float SunGlowSize;
+        public Color SunGlowColor = Color.white;
+        public string SunGlowTexture;
+
+        public static WeatherHour Read(IniSection s)
+        {
+            var w = new WeatherHour();
+            if (s == null) return w;
+            w.SkyNumber = VcoIni.I(s, "iSkyNumber", w.SkyNumber);
+            w.SkyColor = VcoIni.Rgb(s, "SkyColor", w.SkyColor);
+            w.WaterColor = VcoIni.Rgb(s, "WaterColor", w.WaterColor);
+            w.SunColor = VcoIni.Rgb(s, "SunColor", w.SunColor);
+            w.FogColor = VcoIni.Rgb(s, "FogColor", w.FogColor);
+            w.PenaColor = VcoIni.Rgb(s, "PenaColor", w.PenaColor);
+            w.SceneSunColor = VcoIni.Rgb(s, "SceneSunColor", w.SceneSunColor);
+            w.BumpTile = VcoIni.F(s, "fBumpTile", w.BumpTile);
+            w.BumpAnimSpeed = VcoIni.F(s, "fBumpAnimSpeed", w.BumpAnimSpeed);
+            w.WaterTransparency = VcoIni.F(s, "fWaterTransparency", w.WaterTransparency);
+            w.Fresnel = VcoIni.F(s, "fFrenelCoefficient", w.Fresnel);
+            w.WaterReflection = VcoIni.F(s, "fWaterReflection", w.WaterReflection);
+            w.SunAmbient = VcoIni.F(s, "fSunAmbient", w.SunAmbient);
+            w.SunAzimuth = VcoIni.F(s, "fSunAzimuthAngle", w.SunAzimuth);
+            w.SunHeight = VcoIni.F(s, "fSunHeightAngle", w.SunHeight);
+            w.SceneAmbient = VcoIni.F(s, "fSceneAmbient", w.SceneAmbient);
+            w.SunGlowEnable = VcoIni.I(s, "iSunGlowEnable", 0) != 0;
+            w.SunGlowSize = VcoIni.F(s, "fSunGlowSize", 0f);
+            w.SunGlowColor = VcoIni.Rgb(s, "SunGlowColor", w.SunGlowColor);
+            w.SunGlowTexture = s.Get("sSunGlowTexName")?.Trim();
+            // the open-ocean weather files (weather/1000001.ini ...) use the Storm-engine keys with packed 0xRRGGBB colours
+            if (s.Get("SeaGF3WaterColor") != null)
+            {
+                w.WaterColor = VcoIni.Packed(s, "SeaGF3WaterColor", w.WaterColor);
+                w.SkyColor = VcoIni.Packed(s, "SeaGF3SkyColor", w.SkyColor);
+                w.BumpTile = VcoIni.F(s, "SeaGF3BumpTile", w.BumpTile);
+                w.BumpAnimSpeed = VcoIni.F(s, "SeaGF3BumpAnimSpeed", w.BumpAnimSpeed);
+                w.WaterTransparency = VcoIni.F(s, "SeaTransparency", w.WaterTransparency);
+                w.Fresnel = VcoIni.F(s, "SeaFrenelCoefficient", w.Fresnel);
+                w.WaterReflection = VcoIni.F(s, "SeaWaterReflection", w.WaterReflection);
+                w.PenaColor = VcoIni.Packed(s, "SeaPenaColor", w.PenaColor);
+                if ((s.Get("SunColor") ?? "").IndexOf(',') < 0) w.SunColor = VcoIni.Packed(s, "SunColor", w.SunColor);
+                if ((s.Get("FogColor") ?? "").IndexOf(',') < 0) w.FogColor = VcoIni.Packed(s, "FogColor", w.FogColor);
+            }
+            return w;
+        }
+
+        /// <summary>Blend of two hours (the client's gradual hour change); the sky picture switches half way.</summary>
+        public static WeatherHour Lerp(WeatherHour a, WeatherHour b, float t)
+        {
+            t = Mathf.Clamp01(t);
+            return new WeatherHour
+            {
+                SkyNumber = t < 0.5f ? a.SkyNumber : b.SkyNumber,
+                SkyColor = Color.Lerp(a.SkyColor, b.SkyColor, t), WaterColor = Color.Lerp(a.WaterColor, b.WaterColor, t),
+                SunColor = Color.Lerp(a.SunColor, b.SunColor, t), FogColor = Color.Lerp(a.FogColor, b.FogColor, t),
+                PenaColor = Color.Lerp(a.PenaColor, b.PenaColor, t), SceneSunColor = Color.Lerp(a.SceneSunColor, b.SceneSunColor, t),
+                BumpTile = Mathf.Lerp(a.BumpTile, b.BumpTile, t), BumpAnimSpeed = Mathf.Lerp(a.BumpAnimSpeed, b.BumpAnimSpeed, t),
+                WaterTransparency = Mathf.Lerp(a.WaterTransparency, b.WaterTransparency, t), Fresnel = Mathf.Lerp(a.Fresnel, b.Fresnel, t),
+                WaterReflection = Mathf.Lerp(a.WaterReflection, b.WaterReflection, t), SunAmbient = Mathf.Lerp(a.SunAmbient, b.SunAmbient, t),
+                SunAzimuth = Mathf.LerpAngle(a.SunAzimuth * Mathf.Rad2Deg, b.SunAzimuth * Mathf.Rad2Deg, t) * Mathf.Deg2Rad,
+                SunHeight = Mathf.Lerp(a.SunHeight, b.SunHeight, t), SceneAmbient = Mathf.Lerp(a.SceneAmbient, b.SceneAmbient, t),
+                SunGlowEnable = t < 0.5f ? a.SunGlowEnable : b.SunGlowEnable, SunGlowSize = Mathf.Lerp(a.SunGlowSize, b.SunGlowSize, t),
+                SunGlowColor = Color.Lerp(a.SunGlowColor, b.SunGlowColor, t), SunGlowTexture = t < 0.5f ? a.SunGlowTexture : b.SunGlowTexture,
+            };
+        }
+
+        /// <summary>Direction the sunlight travels (from the sun towards the ground), Unity world space.</summary>
+        public Vector3 SunDirection
+        {
+            get
+            {
+                // Azimuth/height in radians; azimuth measured in the ground plane from +X (guess, consistent with sunsets in the west).
+                float h = Mathf.Clamp(SunHeight, 0.02f, 1.5f);
+                var toSun = new Vector3(Mathf.Cos(SunAzimuth) * Mathf.Cos(h), Mathf.Sin(h), Mathf.Sin(SunAzimuth) * Mathf.Cos(h));
+                return -toSun.normalized;
+            }
+        }
+    }
+
+    /// <summary>A sea wave harmonic from weather.ini "hN = angle, length, amplitude, a, b".</summary>
+    public struct WaveHarmonic
+    {
+        public float Angle, Length, Amplitude;
+    }
+
+    /// <summary>
+    /// Everything the original client's Weather.dll / Sea.dll configuration says about one scene at one hour:
+    /// region weather file (hourly sky, colours, sun), fog distances (fog.ini by FOGTYPE), sea harmonics
+    /// (weather.ini or the scene's WEATHERINI, section [WeatherType]), and the baked-light COL index (Core.INI [colmap]).
+    /// </summary>
+    public sealed class WeatherProfile
+    {
+        public string Region = "city", WeatherFile = "sunny", FogType = "city";
+        public WeatherHour Hour = new WeatherHour();
+        public float FogStart = 300, FogEnd = 3000, ViewDistance = 4000;
+        /// <summary>Exponential fog of the scene's WEATHERINI section [0]: FogDensity (land) and FogSeaDensity (the sea surface).</summary>
+        public float FogDensity, SeaFogDensity;
+        /// <summary>The scene has its own weather file (weather/&lt;scene id&gt;.ini: Seward, Hurricane Island, ...): its sky picture,
+        /// fog colour and density and water colour replace the hourly set by day (the original shows these scenes overcast).</summary>
+        public bool FixedWeather;
+        /// <summary>Harbour water from the scene WEATHERINI's Storm-engine keys (ports).</summary>
+        public bool PortWater;
+        /// <summary>Fit of the harbour water against the 0.70 captures (AgentBridge "portfit gain reflection").</summary>
+        public static float PortGain = 1f, PortReflection = 1f, PortGreen = 1.3f, PortNight = 0.9f;
+        public readonly List<WaveHarmonic> Waves = new List<WaveHarmonic>();
+        public bool HasSea;
+        public int ColIndex;
+        /// <summary>Weather.dll rain (rain.cpp): RainEnable / RainNumDrops / RainDropLength / RainColor of the scene WEATHERINI
+        /// section [WeatherType]; Storm adds lightning and thunder (heavy rain, or the storm sea preset).</summary>
+        public bool Rain, Storm;
+        public int RainDrops;
+        public float RainLength = 0.5f;
+        public Color RainColor = new Color(0.25f, 0.25f, 0.25f);
+        public int WeatherType;
+        /// <summary>WeatherSound.ini [sea] RainLevel 1..12 (0 = dry).</summary>
+        public int RainLevel => !Rain ? 0 : RainDrops <= 500 ? 4 : RainDrops <= 2000 ? 8 : 12;
+
+        static readonly string[] WeatherFiles = { "sunny", "cloudy", "hcloudy" };
+
+        public static WeatherProfile For(SceneDefinition scene, int sceneId, int hour, int weatherType, bool stormCell = false)
+        {
+            var p = new WeatherProfile();
+            var h = scene.Header;
+            bool ocean = sceneId / 1000 == 1000;
+            p.HasSea = scene.IsSea || ocean;
+            p.FogType = (scene.FogType ?? (scene.IsCity ? "city" : p.HasSea ? "sea" : "land")).Trim().ToLowerInvariant();
+
+            // Region folder: explicit WEATHERDIR, else by scene kind (city ports, outer-sea islands, open ocean, sea, field).
+            string dir = h.Get("WEATHERDIR");
+            string ini = scene.WeatherIni ?? "";
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                // ports (SEA + CITY) take the sea set: the 0.70 Athens / Lisbon Port captures show the sunset sky at 18:00 and
+                // night at 22:00 (weather/sea: sunset 17-19), while weather/city keeps the day sky until 18:00
+                // (95-v070-final/port-*-h18); land towns keep weather/city
+                string region = scene.IsCity && !scene.IsSea ? "city"
+                    : ocean ? "ocean"
+                    : ini.IndexOf("cave", StringComparison.OrdinalIgnoreCase) >= 0 ? "cave"
+                    // SEA + ISLAND scenes (all 45 offshore seas) take weather/island: its hours run day -> night (audit 2
+                    // sea-w5-h22, Athens Offshore at 22:00 is night), while every hour of weather/waihai is the 12:00 set
+                    : scene.IsSea && scene.IsIsland ? "island"
+                    : scene.IsSea ? "sea" : "field";
+                dir = "ini/weather/" + region + "/";
+            }
+            p.Region = Path.GetFileName(dir.Replace('\\', '/').TrimEnd('/'));
+            // WeatherType 3/4/5 = sunny/cloudy/hcloudy (traced in Login.dll's scene weather loader); anything else -> sunny.
+            int kind = weatherType >= 3 && weatherType <= 5 ? weatherType - 3 : 0;
+            p.WeatherFile = WeatherFiles[kind];
+            string root = dir.TrimEnd('\\', '/');
+            var file = VcoIni.Load(root + "/0/" + p.WeatherFile + ".ini") ?? VcoIni.Load(root + "/" + p.WeatherFile + ".ini"); // weather/login has no 0/ folder
+            // some regions ship only one sky set (waihai/0 has cloudy.ini alone): use whichever exists
+            foreach (string alt in WeatherFiles)
+            {
+                if (file != null) break;
+                file = VcoIni.Load(root + "/0/" + alt + ".ini") ?? VcoIni.Load(root + "/" + alt + ".ini");
+                if (file != null) p.WeatherFile = alt;
+            }
+            int hh = ((hour % 24) + 24) % 24;
+            p.Hour = WeatherHour.Read(file?.GetSection($"{hh:00}:00"));
+
+            // Fog distances: fog.ini [sea]/[land]/[city]/[default], level 1 (clear) .. higher = thicker.
+            var fog = VcoIni.Load("ini/weather/fog.ini");
+            var fs = fog?.GetSection(p.FogType) ?? fog?.GetSection("default");
+            int level = 1 + kind * 2;
+            p.FogStart = VcoIni.F(fs, "FogStart" + level, p.FogStart);
+            p.FogEnd = VcoIni.F(fs, "FogEnd" + level, p.FogEnd);
+            p.ViewDistance = VcoIni.F(fs, "ViewDist" + level, p.ViewDistance);
+
+            // Sea harmonics.
+            var seaIni = (!string.IsNullOrWhiteSpace(scene.WeatherIni) ? VcoIni.Load(scene.WeatherIni) : null) ?? VcoIni.Load("ini/weather.ini");
+            // weather.ini keeps the Storm-engine presets [0]..[5] ([4] = storm); calm water unless heavily clouded.
+            // Original 1.21: WeatherType changes only the sky set and the water colour, never the waves (second audit
+            // section 19), so the storm preset is an "extended weather" option.
+            bool extended = Core.ClientConfig.Current.ExtendedWeather;
+            // a sea storm from the server (SceneEnvironment.StormCell) takes the storm preset whatever the option
+            var ss = seaIni?.GetSection((extended || stormCell) && kind == 2 ? "4" : "0") ?? seaIni?.GetSection("0");
+            int n = VcoIni.I(ss, "iNumHarmonics", 0);
+            for (int i = 1; i <= n; i++)
+            {
+                var v = VcoIni.Floats(ss?.Get("h" + i));
+                if (v.Length >= 3 && v[1] > 0.5f) p.Waves.Add(new WaveHarmonic { Angle = v[0], Length = v[1], Amplitude = v[2] });
+            }
+            // Fog of the scene's weather file: the sea surface fades into the fog colour with FogSeaDensity (offshore dusk seas
+            // turn the sky's mauve, audit 74.1); scene-specific files (weather/1603001.ini Seward ...) also fix sky and fog.
+            if (VcoIni.I(ss, "FogEnable", 1) != 0)
+            {
+                p.FogDensity = Mathf.Clamp(VcoIni.F(ss, "FogDensity", 0f), 0f, 0.05f);
+                p.SeaFogDensity = Mathf.Clamp(VcoIni.F(ss, "FogSeaDensity", 0f), 0f, 0.05f);
+            }
+            string wname = Path.GetFileNameWithoutExtension((scene.WeatherIni ?? "").Replace('\\', '/'));
+            // interiors (LOCATION: the Athens Church 1024006, whose file asks for FogDensity 0.008) show no fog in the 0.70
+            // captures; the outdoor scene files (Seward, Hurricane Island) do
+            p.FixedWeather = wname.Length > 0 && int.TryParse(wname, out _) && ss != null && hh >= 6 && hh < 20 && !scene.IsLocation;
+            if (scene.IsLocation) p.SeaFogDensity = 0f;
+            // Ports (CITY + SEA, WEATHERINI dockweather.ini / dockweatherQing.ini): Sea.dll draws the harbour water with the
+            // Storm-engine keys of the file's [WeatherType] section (SeaGF3WaterColor / SkyColor, SeaTransparency, Fresnel,
+            // Reflection) - [3] sunny 0x0C3B6B - not the region file's hourly WaterColor (10,40,90), which left the noon port
+            // water grey-blue (audit 83: (100,115,140) / by grazing angle (92,106,128) at 3 deg vs the original (91,134,158)).
+            // At night it darkens by PortNight (below).
+            if (scene.IsCity && p.HasSea && seaIni != null)
+            {
+                var port = seaIni.GetSection(weatherType.ToString()) ?? seaIni.GetSection("0");
+                if (port != null && port.Get("SeaGF3WaterColor") != null)
+                {
+                    // the harbour water darkens far less at night than the hourly WaterColor says (1,8,15 vs 10,40,90): the 0.70
+                    // night captures keep a navy (30,54,82) at 12 deg against the noon (52,95,118); fitted as a night factor
+                    float h24 = hh;
+                    float night = h24 >= 21f || h24 < 4f ? 1f : h24 >= 18f ? Mathf.SmoothStep(0f, 1f, (h24 - 18f) / 3f) : h24 < 6f ? Mathf.SmoothStep(1f, 0f, (h24 - 4f) / 2f) : 0f;
+                    float day = Mathf.Lerp(1f, PortNight, night);
+                    p.Hour.WaterColor = VcoIni.Packed(port, "SeaGF3WaterColor", p.Hour.WaterColor) * day;
+                    p.Hour.Fresnel = VcoIni.F(port, "SeaFrenelCoefficient", p.Hour.Fresnel);
+                    p.Hour.WaterReflection = VcoIni.F(port, "SeaWaterReflection", p.Hour.WaterReflection);
+                    p.PortWater = true;
+                    p.Hour.WaterColor = new Color(p.Hour.WaterColor.r * PortGain, p.Hour.WaterColor.g * PortGain * PortGreen, p.Hour.WaterColor.b * PortGain, 1f);
+                    p.Hour.WaterReflection *= PortReflection;
+                }
+            }
+            if (p.FixedWeather)
+            {
+                string skyDir = (ss.Get("SkyDir") ?? "").Replace('\\', '/').TrimEnd('/');
+                if (int.TryParse(Path.GetFileName(skyDir), out int skyNumber)) p.Hour.SkyNumber = skyNumber;
+                if (ss.Get("FogColor") != null) p.Hour.FogColor = VcoIni.Packed(ss, "FogColor", p.Hour.FogColor);
+                if (ss.Get("SeaGF3WaterColor") != null) p.Hour.WaterColor = VcoIni.Packed(ss, "SeaGF3WaterColor", p.Hour.WaterColor);
+                if ((ss.Get("SunColor") ?? "").IndexOf(',') < 0 && ss.Get("SunColor") != null) p.Hour.SunColor = VcoIni.Packed(ss, "SunColor", p.Hour.SunColor);
+            }
+
+            // Rain: the WEATHERINI section named by the server's WeatherType (dockweather/cityweather [4] and [5] rain with
+            // 200 drops, scene 1900003 with 5000). The generic sea file has no rain keys, but WeatherSound.ini only defines
+            // [sea] rain levels and weather.ini [4] is the storm sea, so the storm preset at sea rains heavily with thunder.
+            p.WeatherType = weatherType;
+            var ws = extended ? seaIni?.GetSection(weatherType.ToString()) : null;
+            if (ws != null && VcoIni.I(ws, "RainEnable", 0) != 0)
+            {
+                p.Rain = true;
+                p.RainDrops = Mathf.Max(50, VcoIni.I(ws, "RainNumDrops", 200));
+                p.RainLength = Mathf.Clamp(VcoIni.F(ws, "RainDropLength", 0.5f), 0.1f, 4f);
+                p.RainColor = VcoIni.Packed(ws, "RainColor", p.RainColor);
+                p.Storm = p.RainDrops > 2000;
+            }
+            // (the world map 1000xxx is flagged CITY in its scene ini, region weather/city: a storm cell there still rains)
+            else if ((extended || stormCell) && kind == 2 && p.HasSea && (!scene.IsCity || ocean))
+            {
+                p.Rain = true; p.Storm = true; p.RainDrops = 3000; p.RainLength = 1.6f;
+            }
+            if (p.Waves.Count == 0)
+            {
+                p.Waves.Add(new WaveHarmonic { Angle = 0f, Length = 30f, Amplitude = 0.08f });
+                p.Waves.Add(new WaveHarmonic { Angle = 1.57f, Length = 17f, Amplitude = 0.04f });
+            }
+            p.ColIndex = ColIndexForHour(hh);
+            return p;
+        }
+
+        static int[] _colmap;
+
+        /// <summary>
+        /// Baked vertex-light set for an hour. Core.INI [colmap] col0..col5 maps six day phases to COL files 0..4 (read by
+        /// GameProj.dll at start-up). The hour -> phase split is not traced in the binary: it follows the hourly weather files'
+        /// sky changes and the COL brightness (COL 1 brightest/noon, 2 red/dusk, 3 dark/night, 4 pre-dawn, 0 morning).
+        /// </summary>
+        public static int ColIndexForHour(int hour)
+        {
+            if (_colmap == null)
+            {
+                _colmap = new[] { 0, 1, 2, 3, 4, 3 };
+                try
+                {
+                    string core = Path.Combine(VcoAssets.Instance.Locator.ClientRoot, "Core.INI");
+                    if (File.Exists(core))
+                    {
+                        var s = IniFile.Load(core).GetSection("colmap");
+                        for (int i = 0; i < 6; i++) _colmap[i] = VcoIni.I(s, "col" + i, _colmap[i]);
+                    }
+                }
+                catch (Exception e) { Debug.LogWarning("[OpenVCO] Core.INI colmap: " + e.Message); }
+            }
+            int phase = hour >= 6 && hour < 9 ? 0
+                : hour >= 9 && hour < 17 ? 1
+                : hour >= 17 && hour < 21 ? 2
+                : hour >= 21 || hour < 1 ? 3
+                : hour >= 4 ? 4
+                : 5;
+            return _colmap[phase];
+        }
+    }
+
+    /// <summary>resource/ini/vidicon.ini: per-scene camera class ([little]/[big]/[huge]) and per-model ship cameras.</summary>
+    public static class Vidicon
+    {
+        public struct Settings { public float MinDistance, DefaultDistance, MaxDistance, MinPitch, MaxPitch, DefaultPitch, Height; }
+
+        static IniFile _ini;
+
+        /// <summary>Angles in the file are milliradians (500 = 28.6 deg, 1200 = 68.8 deg).</summary>
+        public static Settings For(string sceneClass, int model)
+        {
+            _ini ??= VcoIni.Load("ini/vidicon.ini");
+            if (model != 0 && string.IsNullOrEmpty(sceneClass)) sceneClass = "huge";
+            var cls = _ini?.GetSection(string.IsNullOrEmpty(sceneClass) ? "big" : sceneClass) ?? _ini?.GetSection("big");
+            var s = new Settings
+            {
+                MaxDistance = VcoIni.F(cls, "MaxDistance", 12),
+                MaxPitch = VcoIni.F(cls, "MaxAngle", 1200) / 1000f * Mathf.Rad2Deg,
+                MinPitch = VcoIni.F(cls, "MinAngle", 500) / 1000f * Mathf.Rad2Deg,
+                MinDistance = 3, DefaultDistance = 0, DefaultPitch = 0, Height = 1.6f,
+            };
+            // [main] is the walking character's camera (MinDistance 1, DefaultDistance 11.0141, DefaultAngle 681, CameraH 2)
+            var m = model != 0 ? _ini?.GetSection(model.ToString()) : _ini?.GetSection("main");
+            if (m != null)
+            {
+                s.MinDistance = VcoIni.F(m, "MinDistance", s.MinDistance);
+                s.DefaultDistance = VcoIni.F(m, "DefaultDistance", 0);
+                s.DefaultPitch = VcoIni.F(m, "DefaultAngle", 0) / 1000f * Mathf.Rad2Deg;
+                s.Height = VcoIni.F(m, "CameraH", s.Height);
+            }
+            return s;
+        }
+    }
+}

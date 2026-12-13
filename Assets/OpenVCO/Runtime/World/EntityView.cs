@@ -1,0 +1,708 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Protocol;
+using OpenVCO.Rendering;
+using UnityEngine;
+
+namespace OpenVCO.World
+{
+    /// <summary>Visual for a server entity: the original model (ini/objects recipe, skinned + animated) built by
+    /// ActorFactory, or an assembled ship (ShipFactory + ShipView) for sea objects. Nothing is drawn while the model
+    /// loads or when it cannot be resolved (the 0.70 client shows nothing until the model is ready); the pick collider is there
+    /// from the start. Position follows the client's extrapolated movement snapped to the walk surface (ships ride
+    /// the waves); facing follows motion (or the server heading when standing); standing / walking / running clips follow
+    /// the movement state, server actions (0x11/0x12, ActGroup.ini) play one-shot clips, wounds and deaths play theirs.</summary>
+    public sealed class EntityView : MonoBehaviour
+    {
+        public Entity Entity;
+        float _y;
+        GameObject _model;
+        ActorAnimator _anim;
+        /// <summary>The skinned model's clip player (null while loading / for ships); QA.</summary>
+        public ActorAnimator Animator => _anim;
+        bool _strikeToggle;
+        CapsuleCollider _collider;
+        BoxCollider _shipCollider;
+        ShipView _ship;
+        string _appearance;
+        int _buildVersion;
+        float _nextAppearanceCheck;
+        float _labelHeight = 2.2f;
+        float _yaw;
+        int _lastMoveCount = -1;
+        float _actionUntil;
+        bool _dying;
+        float _spawnedAt;
+        public string State { get; private set; } = "";
+        public string LastAction { get; private set; } = "";
+        public bool HasModel => _model != null;
+        /// <summary>The first appearance build has finished (model drawn, an invisible marker, or unresolved): name plates wait for it.</summary>
+        public bool Loaded { get; private set; }
+        public float LabelHeight => _labelHeight;
+        public float LastWound { get; private set; } = -100f;
+        public ShipView Ship => _ship;
+
+        static readonly HashSet<int> Warned = new HashSet<int>();
+        static readonly RaycastHit[] Hits = new RaycastHit[16];
+
+        /// <summary>Sea objects: own/other/NPC ships (object kinds 4-6, 0x68-0x6a) or a ship model id (20xxxxx).</summary>
+        public bool IsShip
+        {
+            get
+            {
+                var k = Entity.Kind;
+                if (k == ObjectKind.SeaSelf || k == ObjectKind.SeaPlayer || k == ObjectKind.SeaNpc
+                    || k == ObjectKind.OceanSelf || k == ObjectKind.OceanPlayer || k == ObjectKind.OceanNpc) return true;
+                return ShipFactory.IsShipModel(ModelOf(Entity));
+            }
+        }
+
+        public static EntityView Create(Entity e)
+        {
+            var go = new GameObject($"{e.Category} #{e.Id} {e.Name}");
+            var v = go.AddComponent<EntityView>();
+            v.Entity = e;
+            v._y = e.Y;
+            v._spawnedAt = Time.time;
+            v._collider = go.AddComponent<CapsuleCollider>();
+            v._collider.center = new Vector3(0, 0.9f, 0);
+            v._collider.height = 1.8f;
+            v._collider.radius = 0.4f;
+            v._yaw = HeadingToYaw(e.Heading);
+            v.transform.rotation = Quaternion.Euler(0, v._yaw, 0);
+            v.Place(true);
+            v.CheckAppearance(true);
+            return v;
+        }
+
+        static float HeadingToYaw(int heading) => ((heading % 3600) + 3600) % 3600 / 10f; // tenths of a degree, 0 = +Z, clockwise
+
+        public static int ModelOf(Entity e) => e.Model != 0 ? e.Model : e.Int("Model");
+
+        /// <summary>World-map ship for an entity on the open ocean (ObjectKind Ocean*): hull 20110nn -> object 60110nn
+        /// when the install has ini/objects/60110nn.ini; 0 elsewhere.</summary>
+        public static int OceanModel(Entity e)
+        {
+            if (e == null) return 0;
+            var k = e.Kind;
+            if (k != ObjectKind.OceanSelf && k != ObjectKind.OceanPlayer && k != ObjectKind.OceanNpc) return 0;
+            int model = ModelOf(e);
+            int ocean = model >= 2011000 && model < 2012000 ? 6011000 + (model - 2011000)
+                      : model >= 6011000 && model < 6012000 ? model : 0;
+            if (ocean == 0) return 0;
+            if (!OceanModels.TryGetValue(ocean, out bool exists))
+                OceanModels[ocean] = exists = Rendering.VcoAssets.Instance.Locator.Find("ini/objects/" + ocean + ".ini") != null;
+            return exists ? ocean : 0;
+        }
+
+        static readonly Dictionary<int, bool> OceanModels = new Dictionary<int, bool>();
+        static readonly string[] OceanShipProperties = { "S/Flag", "S/SailTex" };
+
+        void Update()
+        {
+            if (_dying) { FadeTick(); return; }
+            Place(false);
+            if (Time.unscaledTime >= _nextAppearanceCheck) { CheckAppearance(false); Cull(); }
+            if (_ship != null && Entity.Int("Dead") != 0) _ship.StartSinking();
+            CorpseTick(false);
+            Animate();
+        }
+
+        /// <summary>"Environment model display distance": other characters beyond it are not drawn (ships x4).</summary>
+        void Cull()
+        {
+            if (_model == null || IsSelf) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            float range = DisplayOptions.ActorRange * (_ship != null ? 4f : 1f);
+            bool visible = (cam.transform.position - transform.position).sqrMagnitude < range * range;
+            if (_model.activeSelf != visible) _model.SetActive(visible);
+        }
+
+        int? Prop(string name)
+        {
+            if (!Entity.Properties.TryGetValue(name, out object value) || value == null) return null;
+            try { return Convert.ToInt32(value, CultureInfo.InvariantCulture); } catch (Exception) { return null; }
+        }
+
+        void CheckAppearance(bool force)
+        {
+            _nextAppearanceCheck = Time.unscaledTime + 0.5f;
+            int model = ModelOf(Entity);
+            int ocean = IsShip ? OceanModel(Entity) : 0;
+            if (ocean != 0)
+            {
+                // the world map (open ocean 1000xxx) draws the small 60110nn ship actor, not the 20110nn hull (scene
+                // 1000001 premodels object\60110nn, vidicon [60110nn], ini/objects/60110nn.ini: skeleton 6011000)
+                // the hull part takes S/Flag and S/SailTex (TEX2 object\flags\%d\, TEX3 object\sails[\reflection]\%d\):
+                // without them the sails fall back to the plain white sails\0 texture
+                var oceanProps = new Dictionary<string, int>();
+                foreach (string n in OceanShipProperties) { int? v = Prop(n); if (v.HasValue) oceanProps[n] = v.Value; }
+                string oceanKey = "ocean|" + ocean + "|" + ActorFactory.AppearanceKey(oceanProps);
+                if (!force && oceanKey == _appearance) return;
+                _appearance = oceanKey;
+                if (_ship)
+                {
+                    if (_ship.Motion) Destroy(_ship.Motion.gameObject);
+                    var wake = _ship.GetComponentInChildren<TrailRenderer>();
+                    if (wake) Destroy(wake.gameObject);
+                    Destroy(_ship);
+                    _ship = null;
+                }
+                if (_shipCollider) _shipCollider.enabled = false;
+                if (_collider) _collider.enabled = true;
+                Rebuild(ocean, oceanProps);
+                return;
+            }
+            if (IsShip)
+            {
+                string shipKey = "ship|" + ShipFactory.Key(model, Prop);
+                if (!force && shipKey == _appearance) return;
+                _appearance = shipKey;
+                RebuildShip(model);
+                return;
+            }
+            var props = new Dictionary<string, int>();
+            foreach (string n in ActorFactory.AppearanceProperties)
+                if (Entity.Properties.TryGetValue(n, out object value))
+                {
+                    try { props[n] = Convert.ToInt32(value, CultureInfo.InvariantCulture); } catch (Exception) { }
+                }
+            // a character pack model (server property CharModel) when the pack is installed here, else the native look
+            string pack = PackAvatar.PackIdOf(Entity.Properties);
+            if (pack != null && CharacterPacks.Find(pack) == null) pack = null;
+            string key = model + "|" + ActorFactory.AppearanceKey(props) + "|" + pack + "|w" + ActorFactory.WeaponTurn;
+            if (!force && key == _appearance) return;
+            _appearance = key;
+            if (model == 0) { Loaded = true; return; }
+            Rebuild(model, props, pack);
+        }
+
+        void RebuildShip(int model)
+        {
+            ++_buildVersion;
+            bool sinking = _ship != null && _ship.Sinking;
+            var ship = model != 0 ? ShipFactory.Instantiate(model, Prop, null) : null;
+            if (ship == null)
+            {
+                if (Warned.Add(model)) Debug.Log($"[OpenVCO] ship model {model} ('{Entity.Name}') unresolved, drawing nothing");
+                Loaded = true;
+                return;
+            }
+            if (_model) Destroy(_model);
+            if (_ship)
+            {
+                if (_ship.Motion) Destroy(_ship.Motion.gameObject);
+                var oldWake = _ship.GetComponentInChildren<TrailRenderer>();
+                if (oldWake) Destroy(oldWake.gameObject);
+                Destroy(_ship);
+            }
+            _anim = null;
+            _ship = ShipView.Attach(transform, ship);
+            _model = _ship.Motion.gameObject;
+            Audio.ShipSounds.Attach(this);
+            if (sinking) _ship.StartSinking();
+            Loaded = true;
+            var info = _ship.Model;
+            if (_collider) _collider.enabled = false;
+            if (_shipCollider == null) _shipCollider = gameObject.AddComponent<BoxCollider>();
+            if (info != null)
+            {
+                _shipCollider.center = new Vector3(info.Bounds.center.x, info.Height * 0.4f, info.Bounds.center.z);
+                _shipCollider.size = new Vector3(info.Beam, info.Height * 0.8f, info.Length);
+                _labelHeight = info.Height + 1.5f;
+            }
+        }
+
+        async void Rebuild(int model, Dictionary<string, int> props, string packId = null)
+        {
+            int version = ++_buildVersion;
+            ActorFactory.ActorData data = null;
+            CharacterPack pack = null;
+            string error = null;
+            try
+            {
+                data = await ActorFactory.Instance.GetAsync(model, props);
+                if (packId != null) pack = await CharacterPacks.LoadAsync(packId);
+            }
+            catch (Exception ex) { error = ex.Message; }
+            if (this == null || version != _buildVersion) return;
+            if (_fx) Destroy(_fx);
+            _fx = null;
+            if (data != null && (data.Drawable || AllHidden(data.Recipe)))
+            {
+                // effect sections the recipe skips (instance doors 4000190: the blue anchor and light column)
+                var fx = new GameObject("effects");
+                fx.transform.SetParent(transform, false);
+                if (ObjectEffects.Attach(model, fx.transform) > 0) _fx = fx; else Destroy(fx);
+            }
+            if (data != null && !data.Drawable && AllHidden(data.Recipe))
+            {
+                // MODVISIBLE = 0 only (the gathering marker object 4000065): drawn by nothing, still picked by the cursor
+                if (_model) Destroy(_model);
+                _model = null; _anim = null;
+                Loaded = true;
+                float cr = 1f;
+                if (Entity.Properties.TryGetValue("CollideRadius", out object crv) && crv != null)
+                    try { cr = Mathf.Clamp(Convert.ToSingle(crv, CultureInfo.InvariantCulture), 0.4f, 3f); } catch (Exception) { }
+                _collider.radius = cr;
+                _collider.height = Mathf.Max(1.8f, 2 * cr);
+                // a timber-felling object (SelectState 9) stands at the foot of a scene tree: its pick volume runs up the
+                // trunk into the crown, so the axe cursor shows over the tree the player sees, not only at its foot
+                if (Entity.Int("SelectState") == 9) { _collider.radius = Mathf.Max(cr, 1.2f); _collider.height = 6f; }
+                _collider.center = new Vector3(0, _collider.height / 2, 0);
+                _labelHeight = 1.2f;
+                return;
+            }
+            if (data == null || !data.Drawable)
+            {
+                if (Warned.Add(model))
+                    Debug.Log($"[OpenVCO] model {model} ({Entity.Category} '{Entity.Name}') unresolved, drawing nothing: " +
+                              (error ?? (data == null ? "no ini/objects/" + model + ".ini" : "no drawable parts; " + string.Join("; ", data.Recipe.Notes))));
+                if (_model) Destroy(_model);
+                _model = null; _anim = null;
+                Loaded = true;
+                return;
+            }
+            if (_model) Destroy(_model);
+            _model = ActorFactory.Instance.Instantiate(data, transform);
+            _anim = _model.GetComponent<ActorAnimator>();
+            if (pack != null) PackAvatar.Attach(_model, data, pack, props);
+            // label positions (hit effects at s_body) and SaberArc weapon trails during attack clips (World/BladeTrails)
+            ActorPoints.Attach(_model, data);
+            BladeTrails.Attach(_model, data, () => Entity.Int("WeaponEffect"));
+            // a new model of a corpse (look change, late load) lies at once
+            if (_corpse) { _corpsePose = 0; _corpseFresh = false; }
+            Audio.ActorSounds.Attach(this, _anim);
+            BlobShadow.Attach(transform, data.Recipe.Radius > 0.1f ? data.Recipe.Radius : 0.45f, IsSelf);
+            State = "";
+            Loaded = true;
+            float h = data.Recipe.Height > 0.2f ? data.Recipe.Height : 1.8f;
+            float r = Mathf.Clamp(data.Recipe.Radius, 0.2f, 1.5f);
+            _collider.height = Mathf.Max(h * 0.9f, 2 * r);
+            _collider.radius = r;
+            _collider.center = new Vector3(0, _collider.height / 2, 0);
+            // small creatures (pheasant: RADIUS 0.2, HEIGHT 0.5) were hard to hit: the pick volume also covers the drawn model
+            var rs = _model.GetComponentsInChildren<Renderer>();
+            if (rs.Length > 0)
+            {
+                var b = rs[0].bounds;
+                foreach (var rr in rs) b.Encapsulate(rr.bounds);
+                float top = b.max.y - transform.position.y;
+                float reach = Mathf.Clamp(Mathf.Max(b.size.x, b.size.z) * 0.35f, 0.3f, 1.5f);
+                if (top > _collider.height && top < 12f) { _collider.height = top; _collider.center = new Vector3(0, top / 2, 0); }
+                if (reach > _collider.radius) { _collider.radius = reach; _collider.height = Mathf.Max(_collider.height, 2 * reach); _collider.center = new Vector3(0, _collider.height / 2, 0); }
+            }
+            _labelHeight = h + 0.15f;
+        }
+
+        GameObject _fx;
+
+        static bool AllHidden(Formats.Actors.ActorRecipe recipe)
+        {
+            if (recipe == null || recipe.Parts.Count == 0) return false;
+            foreach (var p in recipe.Parts) if (p.Visible) return false;
+            return true;
+        }
+
+        // ---- actions ------------------------------------------------------------------------------------------------
+
+        static bool IsLocomotion(string code) => code == null || code == "001" || code == "002" || code == "003" || code == "104"
+            || code == "108" || code == "109" || code == "110" || code == "111";
+
+        /// <summary>Server action (0x11 PlayAction / 0x12 AttackAction): clip from ActGroup.ini by the entity's ActionSet.</summary>
+        public bool IsSelf => Entity != null && Entity.Category == EntityCategory.Self;
+
+        public void PlayAction(int action, bool attack)
+        {
+            if (attack && IsSelf) Audio.VcoAudio.Ensure().NoteCombat();
+            if (_anim == null || _dying) return;
+            // a corpse: the server's death (101) and lying (403) actions, or anything else, only start / keep the corpse pose
+            if (!IsShip && Entity.Int("Dead") != 0) { CorpseTick(true); return; }
+            string code = ActGroup.Code(action);
+            if (IsLocomotion(code) && !attack) return;
+            int set = Entity.Int("ActionSet");
+            string clip = ActGroup.ClipForCode(code, set);
+            // already playing it (an emote started locally before the server's echo arrived)
+            if (!attack && clip != null && clip == LastAction && State == "action" && Time.time < _actionUntil) return;
+            // A special skill's clip (skill<set>_<n>) plays out: the server's next plain swing (every 0.75 s while the fight
+            // goes on) does not cut it short. Its effect event comes part way through (skill4_2 Critical Stab: zskill4_2 17 of
+            // 38 frames in, in the OldAction set) and was never reached when the next swing replaced the clip.
+            if (attack && clip != null && !clip.StartsWith("skill", System.StringComparison.OrdinalIgnoreCase)
+                && LastAction != null && LastAction.StartsWith("skill", System.StringComparison.OrdinalIgnoreCase)
+                && State == "action" && Time.time < _actionUntil) return;
+            // The server swings with code 103, the "attacking" stance (no .ani events); each blow of the original plays a
+            // strike clip, 307 / 308 (attack0_1 / attack0_2 in set 0) by turns, which carry the swing / roar sounds
+            // ("t, 363, s_head" on the 0.70 T-Rex) and hit events. Models without strike clips keep the stance.
+            string strike = null;
+            if (attack && clip != null && clip.StartsWith("attacking", System.StringComparison.OrdinalIgnoreCase))
+            {
+                _strikeToggle = !_strikeToggle;
+                string a = ActGroup.ClipForCode(_strikeToggle ? "307" : "308", set), b = ActGroup.ClipForCode(_strikeToggle ? "308" : "307", set);
+                strike = a != null && _anim.HasClip(a) ? a : b != null && _anim.HasClip(b) ? b : null;
+            }
+            // A body-language action of another set whose clip the model lacks (0.70 mainman.ani has no salute1..11 /
+            // tease1..11 for armed characters and almost none of set 7) plays the unarmed set 0 clip, as a local emote
+            // does (PlayEmote), so a bot's or player's bow with a sword in hand is still seen.
+            var played = attack
+                ? _anim.PlayOnce(strike, clip, "attack0_1", "attacking0", "attack0_2")
+                : _anim.PlayOnce(clip, set != 0 ? ActGroup.ClipForCode(code, 0) : null);
+            if (played.Name == null) return;
+            LastAction = played.Name;
+            _actionUntil = Time.time + Mathf.Clamp(played.Length, 0.2f, 6f);
+            State = "action";
+        }
+
+        /// <summary>Body-language emote by its Action.ini name (wave_1, salute ...): the action set 0 animation is the name
+        /// with "0" before the variant (wave0_1, salute0), mapped through ActGroup.ini to this entity's action set.</summary>
+        public bool PlayEmote(string name)
+        {
+            if (_anim == null || _dying || _corpse || string.IsNullOrEmpty(name)) return false;
+            string lower = name.ToLowerInvariant();
+            int split = lower.IndexOf('_');
+            string anim0 = split < 0 ? lower + "0" : lower.Substring(0, split) + "0" + lower.Substring(split);
+            string code = ActGroup.CodeOfClip(anim0);
+            int set = Entity.Int("ActionSet");
+            string clip = code != null ? ActGroup.ClipForCode(code, set) : null;
+            var played = _anim.PlayOnce(clip ?? anim0, anim0, lower);
+            if (played.Name == null) return false;
+            LastAction = played.Name;
+            _actionUntil = Time.time + Mathf.Clamp(played.Length, 0.2f, 8f);
+            State = "action";
+            return true;
+        }
+
+        /// <summary>Hit reaction (3DA weff wound).</summary>
+        public void PlayWound()
+        {
+            LastWound = Time.time;
+            if (IsSelf) Audio.VcoAudio.Ensure().NoteCombat();
+            if (_anim == null || _dying || _corpse || Time.time < _actionUntil || Entity.IsMoving(GameClient.Now)) return;
+            // ActGroup 304 "wound" of the entity's action set (wound1 with an axe, wound5 with a pistol ...), then the plain one
+            var played = _anim.PlayOnce(ActGroup.ClipForCode("304", Entity.Int("ActionSet")), "wound0", "injured0");
+            if (played.Name == null) return;
+            LastAction = played.Name;
+            _actionUntil = Time.time + Mathf.Clamp(played.Length, 0.2f, 2f);
+            State = "action";
+        }
+
+        /// <summary>The server removed this entity. Returns true when it stays a while (the caller should then not destroy it):
+        /// a corpse keeps its lying pose and dissolves (<see cref="CorpseFadeSeconds"/>); a recently wounded creature or player
+        /// removed without a corpse plays its fall first; a ship that is going down sinks.</summary>
+        public bool Despawn()
+        {
+            if (_dying) return true;
+            if (_ship != null)
+            {
+                if (!_ship.Sinking) return false;
+                _dying = true;
+                Destroy(gameObject, 6f);
+                return true;
+            }
+            if (_anim == null) return false;
+            float delay = 0f;
+            if (!_corpse)
+            {
+                if (Time.time - LastWound > 3f) return false;
+                int set = Entity.Int("ActionSet");
+                var played = _anim.PlayOnce(ActGroup.ClipForCode("403", set), "die0", ActGroup.ClipForCode("101", set), "death0");
+                if (played.Name == null) return false;
+                LastAction = played.Name;
+                delay = Mathf.Clamp(played.Length, 0.5f, 4f) + 1f;
+            }
+            else if (_corpsePose == 1) delay = Mathf.Max(0f, _corpseLieAt - Time.time) + 0.5f;
+            _dying = true;
+            State = "fading";
+            if (_collider) _collider.enabled = false;
+            _fadeStart = Time.time + delay;
+            _fadeRenderers = GetComponentsInChildren<Renderer>(true);
+            _fadeShadow = GetComponentInChildren<BlobShadow>(true);
+            Destroy(gameObject, delay + CorpseFadeSeconds + 0.1f);
+            return true;
+        }
+
+        // ---- corpses ---------------------------------------------------------------------------------------------------
+        // A land monster the server keeps as a corpse (Dead = 1, HP 0, for its corpse time; vco-server-emulator
+        // World.ShowCorpse): it falls once (ActGroup code 403: die0 - in every .ani of the install die0 is the fall, e.g.
+        // crab.ani 105-209 with the death cry "t, 139, s_head", goat.ani 265-332) and then holds the lying frame (code 101:
+        // death0, a one-frame clip at the fall's last frame: crab 209, goat 332). The server's 0x11 action 4 (101) and
+        // its later 0x2a placement action 91 (403) only start / keep that pose. A corpse is not picked (no attack cursor, no
+        // hover name plate, clicks reach the ground below); one already lying when it came into view (a player arriving after
+        // the kill) lies at once. Its removal dissolves it instead of popping it out (corpse "fade", stopwatch research).
+
+        /// <summary>Seconds a removed corpse takes to dissolve [estimate: the research videos show the corpse fading out].</summary>
+        public const float CorpseFadeSeconds = 1.5f;
+        static readonly int DissolveId = Shader.PropertyToID("_VcoDissolve");
+        bool _corpse, _corpseFresh;
+        int _corpsePose; // 0 not posed yet, 1 falling, 2 lying
+        float _corpseLieAt;
+        float _fadeStart = -1f;
+        Renderer[] _fadeRenderers;
+        BlobShadow _fadeShadow;
+        MaterialPropertyBlock _fadeBlock;
+
+        /// <summary>A land entity with Dead set: drawn lying, not pickable.</summary>
+        public bool IsCorpse => _corpse;
+
+        void CorpseTick(bool deathNow)
+        {
+            bool dead = Entity != null && !IsShip && Entity.Int("Dead") != 0;
+            if (dead != _corpse)
+            {
+                _corpse = dead;
+                _corpsePose = 0;
+                if (_collider && _ship == null) _collider.enabled = !dead;
+                // a death seen live falls first; an entity that was already dead when it spawned lies at once
+                _corpseFresh = dead && (deathNow || Time.time - _spawnedAt > 0.5f);
+                if (!dead) { State = ""; _actionUntil = 0f; }
+            }
+            if (!_corpse || _anim == null) return;
+            int set = Entity.Int("ActionSet");
+            if (_corpsePose == 0)
+            {
+                if (_corpseFresh)
+                {
+                    _corpseFresh = false;
+                    var played = _anim.PlayOnce(ActGroup.ClipForCode("403", set), "die0", ActGroup.ClipForCode("101", set), "death0");
+                    if (played.Name != null)
+                    {
+                        _corpsePose = 1;
+                        LastAction = played.Name;
+                        State = "dying";
+                        _corpseLieAt = Time.time + Mathf.Clamp(played.Length, 0.2f, 6f);
+                        return;
+                    }
+                }
+                Lie(set);
+            }
+            else if (_corpsePose == 1 && Time.time >= _corpseLieAt) Lie(set);
+        }
+
+        void Lie(int set)
+        {
+            string held = _anim.Hold(ActGroup.ClipForCode("101", set), "death0") ?? _anim.Hold(ActGroup.ClipForCode("403", set), "die0");
+            _corpsePose = 2;
+            State = "corpse";
+            if (held != null) LastAction = held;
+        }
+
+        void FadeTick()
+        {
+            if (_fadeStart < 0f || _fadeRenderers == null) return;
+            float k = Mathf.Clamp01((Time.time - _fadeStart) / CorpseFadeSeconds);
+            if (_corpsePose == 1 && _anim != null && Time.time >= _corpseLieAt) Lie(Entity.Int("ActionSet"));
+            if (k <= 0f) return;
+            _fadeBlock ??= new MaterialPropertyBlock();
+            var shadow = _fadeShadow != null ? _fadeShadow.GetComponent<Renderer>() : null;
+            foreach (var r in _fadeRenderers)
+            {
+                if (r == null || r == shadow || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                r.GetPropertyBlock(_fadeBlock);
+                _fadeBlock.SetFloat(DissolveId, k);
+                r.SetPropertyBlock(_fadeBlock);
+            }
+            if (_fadeShadow != null) _fadeShadow.Fade = 1f - k;
+        }
+
+        void Animate()
+        {
+            if (_anim == null || _corpse) return;
+            double now = GameClient.Now;
+            bool moving = Entity.IsMoving(now);
+            if (State == "action" && Time.time < _actionUntil && !moving) return;
+            string state;
+            // a held state of the placement (0x2a action): 105 "sitting" after the 401 sitdown of AskSit (the server holds
+            // the seated pose that way; without it the player stood up again once sitdown had played)
+            if (!moving && !IsShip && ActGroup.Code(Entity.Action) == "105") state = "sit";
+            else if (!moving) state = "stand";
+            else if (Entity.Action == 12) state = "walk";
+            else if (Entity.Action == 14 || Entity.Speed > 3f) state = "run";
+            else state = "walk";
+            // 0.70 drives standing / walking / running through ActGroup.ini like every other action: the code (104 / 109 /
+            // 111) names a clip in the section of the ActionSet the server sends for the weapon in hand ([5] standing5 /
+            // walking5 / running5 with a pistol, [6] ... with a long gun, [4] with a sword); set 0 keeps the plain clips.
+            int set = IsShip ? 0 : Entity.Int("ActionSet");
+            if (state == State && set == _locomotionSet) return;
+            State = state;
+            _locomotionSet = set;
+            switch (state)
+            {
+                // sea creatures (0.70 turtle 3300006, plesiosaur 3300007, whale 3300010, fish 3300013 / 3300014, 3300065)
+                // have no running0 / walking0: they move with swimming0, which they stood still in before
+                case "run": _anim.Play(true, Locomotion("111", set, "running0", "walking0", "swimming0", "standing0")); break;
+                case "walk": _anim.Play(true, Locomotion("109", set, "walking0", "running0", "swimming0", "standing0")); break;
+                case "sit": _anim.Play(true, Locomotion("105", set, "sitting0", "standing0")); break;
+                default: _anim.Play(true, Locomotion("104", set, "standing0", "wait0", "stand0")); break;
+            }
+        }
+
+        int _locomotionSet;
+
+        /// <summary>The ActGroup clip of a locomotion code in this action set first (when the set is not 0), then the set 0
+        /// names, so models without the set's clips (creatures, NPC rigs) keep their plain ones.</summary>
+        static string[] Locomotion(string code, int set, params string[] plain)
+        {
+            string clip = set != 0 ? ActGroup.ClipForCode(code, set) : null;
+            if (clip == null) return plain;
+            var names = new string[plain.Length + 1];
+            names[0] = clip;
+            plain.CopyTo(names, 1);
+            return names;
+        }
+
+        void Place(bool snap)
+        {
+            double now = GameClient.Now;
+            var (x, z) = Entity.PositionAt(now);
+            var target = new Vector3(x, _y, z);
+            bool ship = IsShip;
+            if (ship) target.y = OceanWaves.SeaLevel;
+            else
+            {
+                // Ground the entity on the walk patch below (the original client does this client-side).
+                int n = Physics.RaycastNonAlloc(new Vector3(x, _y + 50f, z), Vector3.down, Hits, 200f);
+                float best = float.MaxValue;
+                for (int i = 0; i < n; i++)
+                    if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; target.y = Hits[i].point.y; }
+                if (best == float.MaxValue)
+                {
+                    // nothing within 50 m above the server height (monsters in the suburbs come with Y 3.4 on ground 60+ m
+                    // up and were drawn underground, out of reach of the cursor): take the top walk surface instead
+                    n = Physics.RaycastNonAlloc(new Vector3(x, 2000f, z), Vector3.down, Hits, 4000f);
+                    for (int i = 0; i < n; i++)
+                        if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; target.y = Hits[i].point.y; }
+                }
+            }
+            _y = target.y;
+            if (ship && SmoothShip(ref target, snap, now)) { transform.position = target + Separation(target); return; }
+            transform.position = target;
+
+            // Facing: towards the destination while moving; the server heading when a new standing placement arrives.
+            if (Entity.IsMoving(now))
+            {
+                float dx = Entity.DestX - x, dz = Entity.DestZ - z;
+                if (dx * dx + dz * dz > 1e-4f) _yaw = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
+            }
+            else if (Entity.MoveCount != _lastMoveCount && Entity.MoveCount > 0 && Entity.Speed <= 0)
+                _yaw = HeadingToYaw(Entity.Heading);
+            _lastMoveCount = Entity.MoveCount;
+            var want = Quaternion.Euler(0, _yaw, 0);
+            float turn = ship ? 40f : 720f;
+            transform.rotation = snap ? want : Quaternion.RotateTowards(transform.rotation, want, turn * Time.deltaTime);
+        }
+
+        // ---- ship motion ---------------------------------------------------------------------------------------------
+        // The server sails ships as manoeuvres (vco-server-emulator ShipManeuver: chains of short 0x2a chords along arcs at the
+        // ship's rate of turn, gathering and losing way); the original client draws each leg in a straight line and swings the
+        // bow at the TURN rate. Ships here are drawn by ShipMotion: the bow swings at that rate, the hull always moves along its
+        // bow (no sideways sliding on the world map or at sea), steering at a point just ahead on the server track and
+        // trimming the speed along it, with the original's heel towards the swing.
+        readonly ShipMotion _motion = new ShipMotion();
+        Vector3 _lastServer;
+        /// <summary>Largest distance the drawn hull may run off the server track (m), below the server's sea clearance.</summary>
+        public const float MaxTrackDeviation = 2.5f;
+        /// <summary>World-map toy ships: the same, in world-map units (the map is drawn at ~1/22 of the port scale).</summary>
+        public const float MaxTrackDeviationWorldMap = 1.0f;
+        /// <summary>Drawn heel (degrees, Unity roll) of the ship (QA).</summary>
+        public float ShipHeel => _motion.Heel;
+        public ShipMotion ShipMotionState => _motion;
+
+        bool SmoothShip(ref Vector3 target, bool snap, double now)
+        {
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            bool worldMap = OceanModel(Entity) != 0;
+            float snapDistance = worldMap ? 6f : 70f; // a jump (teleport, scene placement) is not sailed
+            var server = target;
+            var jump = server - _lastServer; jump.y = 0;
+            _lastServer = server;
+            var err = server - _motion.Position; err.y = 0;
+            bool moving = Entity.IsMoving(now);
+            var course = Vector3.zero;
+            if (moving)
+            {
+                course = new Vector3(Entity.DestX - server.x, 0, Entity.DestZ - server.z);
+                course = course.sqrMagnitude > 1e-8f ? course.normalized : Vector3.zero;
+            }
+            float restYaw = HeadingToYaw(Entity.Heading);
+            if (snap || !_motion.IsSet || err.magnitude > snapDistance || jump.magnitude > snapDistance)
+            {
+                float yaw = moving && course != Vector3.zero ? Mathf.Atan2(course.x, course.z) * Mathf.Rad2Deg : restYaw;
+                _motion.Snap(server, yaw, moving ? Entity.Speed : 0f);
+                _yaw = yaw;
+                transform.rotation = Quaternion.Euler(0, yaw, 0);
+                _lastMoveCount = Entity.MoveCount;
+                target = server;
+                return true;
+            }
+            // the original's rate of turn (TURN tenths of a degree per second); a ship that never got one turns at 18 deg/s
+            float rate = Entity.TurnRate > 0 ? Entity.TurnRate / 10f : 18f;
+            _motion.Step(server, course, moving ? Entity.Speed : 0f, rate, restYaw, worldMap ? 1f / 22f : 1f,
+                worldMap ? MaxTrackDeviationWorldMap : MaxTrackDeviation, dt);
+            _lastMoveCount = Entity.MoveCount;
+            _yaw = _motion.Yaw;
+            target = _motion.Position;
+            transform.rotation = Quaternion.Euler(0, _motion.Yaw, 0);
+            // the world-map toy ship is an actor model, not a ShipView: it heels here; ShipView heels the full-size hulls
+            if (worldMap && _model != null) _model.transform.localRotation = Quaternion.Euler(0, 0, _motion.Heel);
+            if (_ship != null) _ship.HeelDegrees = _motion.Heel;
+            return true;
+        }
+
+        // ---- hull separation -------------------------------------------------------------------------------------------
+        // The server treats ships as points: a boarding or ramming NPC sails onto the captain's own position and the two
+        // hulls were drawn through each other. Other ships are drawn pushed out of the own hull (visual only, eased), so they
+        // lie alongside: the push is at most the overlap and fades out once the server positions part.
+        Vector3 _sep;
+        public static EntityView SelfShip;
+
+        /// <summary>Ships on screen (own and others) for the pairwise hull separation.</summary>
+        static readonly List<EntityView> Ships = new List<EntityView>();
+
+        Vector3 Separation(Vector3 at)
+        {
+            if (!Ships.Contains(this)) Ships.Add(this);
+            if (IsSelf) { SelfShip = this; return Vector3.zero; }
+            var want = Vector3.zero;
+            if (_ship != null && OceanModel(Entity) == 0)
+            {
+                // NPC ships that the server parks on the same spot (patrols, a pirate group spawned together; audit 74.8)
+                // are pushed apart too: each of a pair moves half the overlap, the own ship never moves and pushes fully
+                for (int i = Ships.Count - 1; i >= 0; i--)
+                {
+                    var o = Ships[i];
+                    if (o == null || !o.isActiveAndEnabled) { Ships.RemoveAt(i); continue; }
+                    if (o == this || o._ship == null || OceanModel(o.Entity) != 0) continue;
+                    var d = at - o.transform.position; d.y = 0;
+                    if (d.sqrMagnitude > 900f) continue;
+                    float beams = ((o._ship.Model != null ? o._ship.Model.Beam : 4f) + (_ship.Model != null ? _ship.Model.Beam : 4f)) * 0.6f;
+                    float lengths = ((o._ship.Model != null ? o._ship.Model.Length : 10f) + (_ship.Model != null ? _ship.Model.Length : 10f)) * 0.45f;
+                    // keep them a beam apart abeam, half the lengths apart ahead/astern
+                    var local = o.transform.InverseTransformDirection(d);
+                    float across = Mathf.Abs(local.x), along = Mathf.Abs(local.z);
+                    if (across >= beams || along >= lengths) continue;
+                    float side = local.x >= 0 ? 1f : -1f;
+                    if (across < 0.01f) side = Entity.Id > o.Entity.Id ? 1f : -1f;
+                    float share = o.IsSelf ? 1f : 0.5f;
+                    want += o.transform.right * (side * (beams - across) * share);
+                }
+            }
+            _sep = Vector3.Lerp(_sep, want, 1f - Mathf.Exp(-Time.deltaTime * 3f));
+            return _sep;
+        }
+
+        /// <summary>Names are drawn by the UI layer (OpenVCO.UI.WorldLabels); this IMGUI fallback only runs with the F12 dev GUI.</summary>
+        void OnGUI()
+        {
+            if (!Game.GameFlow.DevGui) return;
+            var cam = Camera.main;
+            if (cam == null || string.IsNullOrEmpty(Entity.Name)) return;
+            var sp = cam.WorldToScreenPoint(transform.position + Vector3.up * _labelHeight);
+            if (sp.z < 0 || sp.z > (_ship != null ? 400 : 60)) return;
+            var size = GUI.skin.label.CalcSize(new GUIContent(Entity.Name));
+            GUI.Label(new Rect(sp.x - size.x / 2, Screen.height - sp.y - size.y, size.x, size.y), Entity.Name);
+        }
+    }
+}

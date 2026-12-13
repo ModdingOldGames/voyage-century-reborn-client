@@ -1,0 +1,144 @@
+// The world map's water sheet (scene INI Technic=sea_map, Motive=wave): DLL/Techniques/Island/island.sha block sea_map
+// draws it additively over the seabed (SrcBlend srcalpha, DestBlend one; colour = texture x vertex colour (the COL);
+// alpha = texture alpha x TextureFactor 0x60), z-tested and z-written, no fog, both faces. The texture is the motive's
+// .ifl frame sequence (motive/wave.tsx -> textures/wave.ifl, WAVE_0000..0031), stored as a (gamma-valued) texture array.
+// The 2004 client blends in gamma space; this project renders in linear space, where an additive blend lifts the dark
+// seabed far too much (red +25). So the pass does the blend itself: the opaque scene behind it (URP opaque texture, the
+// seabed) is taken back to gamma, the sheet added there, and the sum written as linear.
+Shader "OpenVCO/SeaMap"
+{
+    Properties
+    {
+        _Frames ("Frames", 2DArray) = "" {}
+        _FrameCount ("Frame count", Float) = 1
+        _Fps ("Frames per second", Float) = 30
+        _Factor ("Texture factor alpha (0x60/255)", Float) = 0.376
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent-20" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
+        Pass
+        {
+            Tags { "LightMode" = "UniversalForward" }
+            Blend One Zero
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+            #include "VcoWater.hlsl"
+            // enhanced world-map water (Water quality Enhanced): sun of the hour (SceneEnvironment)
+            float4 _VcoSunDirG, _VcoSunColorG, _VcoSkyFog;
+            float _VcoDarkness, _VcoReflFlipY, _VcoWaterDebug;
+            TEXTURE2D_ARRAY(_Frames); SAMPLER(sampler_Frames);
+            CBUFFER_START(UnityPerMaterial)
+                float _FrameCount, _Fps, _Factor;
+            CBUFFER_END
+            // gradual hour change for baked geometry (SceneEnvironment), as SceneUnlit
+            float4 _VcoBakedTint; float _VcoBakedSet;
+            struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; float4 col : COLOR; };
+            struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 col : COLOR; float4 screen : TEXCOORD1; float3 world : TEXCOORD2; };
+            V vert(A i)
+            {
+                V o;
+                o.pos = TransformObjectToHClip(i.pos.xyz);
+                o.uv = i.uv;
+                o.col = i.col;
+                o.screen = ComputeScreenPos(o.pos);
+                o.world = TransformObjectToWorld(i.pos.xyz);
+                return o;
+            }
+            half4 frag(V i) : SV_Target
+            {
+                float frame = fmod(floor(_Time.y * _Fps), max(_FrameCount, 1));
+                half4 t = SAMPLE_TEXTURE2D_ARRAY(_Frames, sampler_Frames, i.uv, frame);
+                // D3D: dest += (texture x diffuse) x (texture alpha x 0x60), all in gamma space
+                float3 add = t.rgb * i.col.rgb * (t.a * _Factor);
+                if (_VcoBakedSet > 0.5) add *= _VcoBakedTint.rgb;
+                float2 suv = i.screen.xy / i.screen.w;
+                if (_VcoWaterQuality < 0.5)
+                {
+                    float3 behind = LinearToSRGB(SampleSceneColor(suv));
+                    return half4(SRGBToLinear(saturate(behind + add)), 1);
+                }
+                // Enhanced: the same sheet over a miniature water surface (1/22 of the port scale): detail normals, the
+                // painted seabed refracted through them, planar reflection of the toy ships and islands, the sun's glint
+                float tt = _VcoOceanTime;
+                float2 wd = normalize(_VcoWindDir.xy + 1e-4);
+                float2 b = i.world.xz;
+                // three rotated layers mixed by slow noise (VcoDetailSlopes): no tile grid in the glint
+                VcoDetail det = VcoDetailSlopes(b, 0.55, 0.12, tt, wd);
+                float4 d1 = det.d1, d2 = det.d2;
+                float2 slope = det.slope * 0.85;
+                float3 n = normalize(float3(-slope.x * (0.35 + 0.3 * _VcoWindDir.z), 1.0, -slope.y * (0.35 + 0.3 * _VcoWindDir.z)));
+                float3 view = normalize(_WorldSpaceCameraPos - i.world);
+                float ndv = saturate(dot(n, view));
+                // depth to the seabed / island below this point of the sheet from the shore field's height (a window round the
+                // ship, ShoreField; seabed.gm runs -2.5 .. -100) and the distance to the coast
+                float2 shoreS = VcoShore(i.world.xz);
+                float depthV = max(0.0, i.world.y - shoreS.y);
+                float coastD = shoreS.x;
+                float raw = SampleSceneDepth(suv); float3 bedW = 0;
+                // continuous: exponential absorption of the shallow tint with depth, no thresholds
+                float shallow = exp(-depthV / 2.5);
+                if (_VcoWaterDebug > 5.5) return half4(frac(raw * 1000.0), frac(LinearEyeDepth(raw, _ZBufferParams) / 10.0), frac(bedW.y), 1);
+                if (_VcoWaterDebug > 4.5) return half4(saturate(depthV / 4.0), saturate(depthV), raw * 50.0, 1);
+                float3 bed = LinearToSRGB(SampleSceneColor(suv + n.xz * 0.006 * saturate(depthV)));
+                float3 water = SRGBToLinear(saturate(bed + add));
+                // turquoise shallows over the painted seabed (kept visible), deep blue further out
+                float lit = 1.0 - 0.8 * saturate(_VcoDarkness);
+                water = lerp(water, water * 0.75 + float3(0.02, 0.15, 0.16) * lit, shallow * 0.32);
+                float3 refl = _VcoSkyFog.rgb;
+                if (_VcoReflOn > 0.5)
+                {
+                    float2 ruv = suv + n.xz * 0.02;
+                    if (_VcoReflFlipY > 0.5) ruv.y = 1.0 - ruv.y;
+                    refl = SAMPLE_TEXTURE2D(_VcoReflTex, sampler_VcoReflTex, saturate(ruv)).rgb;
+                }
+                float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+                float3 c = lerp(water, refl, saturate(fres * 1.2));
+                float3 L = -normalize(_VcoSunDirG.xyz + float3(0, -1e-4, 0));
+                float3 hv = normalize(L + view);
+                float spec = pow(saturate(dot(n, hv)), 220.0) * 3.0 + pow(saturate(dot(n, hv)), 30.0) * 0.08;
+                // the glint breaks up into brighter and duller patches with the slow noise
+                spec *= lerp(0.55, 1.3, det.macro);
+                c += _VcoSunColorG.rgb * spec * (1.0 - 0.85 * saturate(_VcoDarkness)) * saturate(L.y * 4.0 + 0.2);
+                // a thin surf line along the coasts (miniature scale): bands rolling in over the last ~0.5 units of depth,
+                // broken by noise, and a soft fade into the island at the waterline
+                float ph = frac(coastD / 0.9 + tt / 5.0 - d1.b * 1.3);
+                float band = smoothstep(0.0, 0.12, ph) * (1.0 - smoothstep(0.12, 0.6, ph));
+                // smooth falloffs of the coast distance (field blurred on the CPU), no hard mask
+                float nearC = exp(-abs(coastD) / 0.6) * smoothstep(-0.6, 0.3, coastD);
+                float bandsC = exp(-max(coastD, 0.0) / 1.6) * smoothstep(-0.3, 0.6, coastD);
+                float surf = band * 0.45 * bandsC + nearC * 0.5;
+                float pat = d2.a * 0.7 + d1.a * 0.4;
+                float foam = smoothstep(0.0, 1.0, saturate(surf * (0.6 + 0.8 * pat) - 0.12)) * 0.75;
+                // seamless with the geometry: where the bottom comes up to the sheet (island skirts poke through it and hide
+                // it) the enhanced layer fades to exactly the faithful sheet colour, so the intersection shows no edge
+                float3 faithful = SRGBToLinear(saturate(LinearToSRGB(SampleSceneColor(suv)) + add));
+                c = lerp(faithful, c, smoothstep(0.0, 0.4, depthV) * smoothstep(-0.6, 0.6, coastD));
+                // surf on top, vanishing smoothly only at the very intersection (depth -> 0 under blurred heights)
+                c = lerp(c, float3(0.88, 0.92, 0.94) * lit, foam * smoothstep(0.0, 0.1, depthV) * smoothstep(-0.4, 0.3, coastD));
+                // soft shore from the camera depth texture (the island skirts poke through the flat sheet as hard polygon
+                // edges): the water thins out to the bottom drawn behind it over the last ~0.3 units of vertical depth
+                #if UNITY_REVERSED_Z
+                    bool noBottom = raw <= 1e-7;
+                #else
+                    bool noBottom = raw >= 1.0 - 1e-7;
+                #endif
+                float thick = noBottom ? 1e3 : max(0.0, LinearEyeDepth(raw, _ZBufferParams) - i.screen.w);
+                float vthick = thick * max(abs(view.y), 0.05);
+                float soft = smoothstep(0.0, 0.3, vthick);
+                c = lerp(SampleSceneColor(suv), c, soft);
+                return half4(c, 1);
+            }
+            ENDHLSL
+        }
+    }
+}

@@ -1,0 +1,1118 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Net;
+using OpenVCO.UI;
+using UnityEngine;
+
+namespace OpenVCO.Game
+{
+    /// <summary>
+    /// QA automation for the player build, only with "-agentbridge" on the command line: a file drop in
+    /// persistentDataPath/agent. A test driver writes one command line to cmd.txt; the bridge runs it on the main thread,
+    /// deletes cmd.txt and writes reply.txt. It mostly observes (state, entities with their screen points, UI element
+    /// rectangles), so the driver can play with real mouse and keyboard input on the window; a few commands act directly
+    /// (say, interact, move) for set-up. Screen points are client-area pixels from the top-left.
+    /// </summary>
+    public sealed class AgentBridge : MonoBehaviour
+    {
+        // player: "-agentbridge"; Editor play mode: the file Temp/openvco-agent/bridge.on (OpenVCO.Editor.AgentPlayMode),
+        // which Temp's cleanup on editor exit switches off again
+        static readonly bool Enabled = Array.IndexOf(Environment.GetCommandLineArgs(), "-agentbridge") >= 0
+            || (Application.isEditor && File.Exists(Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Temp", "openvco-agent", "bridge.on")));
+        string _dir;
+        float _next;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Init()
+        {
+            if (!Enabled) return;
+            var go = new GameObject("[OpenVCO AgentBridge]");
+            DontDestroyOnLoad(go);
+            go.AddComponent<AgentBridge>();
+        }
+
+        void Awake()
+        {
+            _dir = Path.Combine(Application.persistentDataPath, "agent");
+            Directory.CreateDirectory(_dir);
+            Debug.Log("[OpenVCO] agent bridge at " + _dir);
+        }
+
+        readonly System.Collections.Generic.List<string> _log = new System.Collections.Generic.List<string>();
+        GameClient _hooked;
+
+        void Log(string s)
+        {
+            _log.Add(Time.unscaledTime.ToString("0", CultureInfo.InvariantCulture) + " " + s);
+            if (_log.Count > 400) _log.RemoveAt(0);
+        }
+
+        // frame times for "fps" (unscaled, ms)
+        readonly float[] _frames = new float[600];
+        int _frameCount, _frameHead;
+
+        void Update()
+        {
+            _frames[_frameHead] = Time.unscaledDeltaTime * 1000f;
+            _frameHead = (_frameHead + 1) % _frames.Length;
+            if (_frameCount < _frames.Length) _frameCount++;
+            var cl = Client;
+            if (cl != null && cl != _hooked)
+            {
+                _hooked = cl;
+                cl.ChatReceived += l => Log("[chat " + l.Kind + "] " + l.Speaker + ": " + l.Text);
+                cl.SystemMessageReceived += m => Log("[sys " + m.Kind + "] " + m.Text);
+                cl.ScriptReceived += m => { if (m.Command == "MBox" || m.Command == "QBox" || m.Command == "ShowQBox" || m.Command == "SeaEvent" || m.Command == "3DCO" || m.Command == "3DCT" || m.Command == "MIRes" || m.Command.StartsWith("MakingItem", StringComparison.Ordinal)) Log("[script] " + m.Text.Replace('\n', ' ') + " (" + m.SecondObjectId + ")"); };
+            }
+            if (Time.unscaledTime < _next) return;
+            _next = Time.unscaledTime + 0.1f;
+            string cmdPath = Path.Combine(_dir, "cmd.txt");
+            if (!File.Exists(cmdPath)) return;
+            string line;
+            try { line = File.ReadAllText(cmdPath).Trim(); File.Delete(cmdPath); }
+            catch (IOException) { return; }
+            string reply;
+            try { reply = Run(line); }
+            catch (Exception e) { reply = "error " + e.Message; }
+            File.WriteAllText(Path.Combine(_dir, "reply.tmp"), reply);
+            File.Copy(Path.Combine(_dir, "reply.tmp"), Path.Combine(_dir, "reply.txt"), true);
+        }
+
+        static GameClient Client => NetSession.Instance != null ? NetSession.Instance.Client : null;
+
+        static string F(float f) => f.ToString("0.0", CultureInfo.InvariantCulture);
+
+        string Run(string line)
+        {
+            int sp = line.IndexOf(' ');
+            string verb = sp < 0 ? line : line.Substring(0, sp);
+            string rest = sp < 0 ? "" : line.Substring(sp + 1);
+            var c = Client;
+            switch (verb)
+            {
+                case "status": return Status(c);
+                case "entities": return Entities(c, rest.Length > 0 ? float.Parse(rest, CultureInfo.InvariantCulture) : 60f);
+                case "items": return Items(c, rest);
+                case "ui": return UiFind(rest);
+                case "audio":
+                {
+                    // audio: mixer state, listener, music and the level of the last second; audio rec <file.wav> / audio stop:
+                    // the game's own mix to a WAV (AudioCapture), independent of Windows devices and the volume mixer;
+                    // audio play <SExxxx>: one sound at the listener (checks)
+                    var au = OpenVCO.Audio.VcoAudio.Ensure();
+                    var cap = OpenVCO.Audio.AudioCapture.Instance;
+                    string[] ap = rest.Split(new[] { ' ' }, 2);
+                    switch (ap[0])
+                    {
+                        case "rec": return cap == null ? "no capture" : cap.Begin(ap.Length > 1 ? ap[1].Trim().Trim('"') : Path.Combine(_dir, "audio.wav"));
+                        case "stop": return cap == null ? "no capture" : cap.End();
+                        case "play": return au.Play(ap.Length > 1 ? ap[1].Trim() : "SE3018", OpenVCO.Audio.VcoAudio.ListenerPosition) != null ? "playing" : "not played";
+                        case "craft":
+                        {
+                            // audio craft <SKILL_x> <recipe>: the Compose window opened on that skill, then MakingItem as its OK
+                            // button sends it, so the server's MakingItemTimer drives the work sound
+                            string[] cp = ap.Length > 1 ? ap[1].Trim().Split(' ') : new string[0];
+                            if (cp.Length < 2 || GameUi.Instance == null) return "usage: audio craft <SKILL_x> <recipe>";
+                            GameUi.Instance.Panel<ComposePanel>().Open(cp[0]);
+                            c?.Command("MakingItem " + cp[1]);
+                            return "composing " + cp[1] + " with " + cp[0];
+                        }
+                        default: return au.Status();
+                    }
+                }
+                case "log":
+                {
+                    int count = rest.Length > 0 ? int.Parse(rest, CultureInfo.InvariantCulture) : 30;
+                    return string.Join("\n", _log.GetRange(Math.Max(0, _log.Count - count), Math.Min(count, _log.Count)));
+                }
+                case "ground":
+                {
+                    var p = rest.Split(' ');
+                    float x = float.Parse(p[0], CultureInfo.InvariantCulture), z = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    var hit = Physics.Raycast(new Vector3(x, 500, z), Vector3.down, out var h, 1000f) ? h.point : new Vector3(x, 0, z);
+                    return Screen(hit);
+                }
+                case "say": c?.Say(rest); return "ok";
+                case "cmd": c?.Command(rest); return "ok";
+                case "interact": c?.Interact(int.Parse(rest, CultureInfo.InvariantCulture)); return "ok";
+                case "option": { var p = rest.Split(' '); c?.ChooseOption(int.Parse(p[0], CultureInfo.InvariantCulture), int.Parse(p[1], CultureInfo.InvariantCulture)); return "ok"; }
+                case "autofire":
+                {
+                    // autofire <id>|0: the Command Window "Turn on fire automatically" on that ship (0 = off)
+                    int id = int.Parse(rest, CultureInfo.InvariantCulture);
+                    WorldController.Instance?.SetAutoFire(id != 0, id);
+                    return "autofire " + WorldController.AutoFire + " target " + WorldController.FireTarget;
+                }
+                case "autopath":
+                {
+                    // autopath <x> <z> | scene <id> [x z] | stop | (no args: status); NPCs: findnpc go <name>
+                    var p = rest.Split(new[] { ' ' }, 2);
+                    var ap = AutoPilot.Instance;
+                    if (rest.Length == 0) return "seeking " + ap.Seeking + " " + ap.PathStatus;
+                    if (p[0] == "stop") { ap.StopSeek(); return "stopped"; }
+                    if (p[0] == "npc") return "the auto-track window is gone: findnpc go <name>";
+                    if (p[0] == "scene")
+                    {
+                        var q = p[1].Split(' ');
+                        int scene = int.Parse(q[0], CultureInfo.InvariantCulture);
+                        bool ok = q.Length >= 3 ? ap.TravelTo(scene, float.Parse(q[1], CultureInfo.InvariantCulture), float.Parse(q[2], CultureInfo.InvariantCulture)) : ap.TravelTo(scene, null, null);
+                        return ok ? "travelling " + ap.PathStatus : "refused " + ap.PathStatus;
+                    }
+                    var xz = rest.Split(' ');
+                    return ap.SeekTo(float.Parse(xz[0], CultureInfo.InvariantCulture), float.Parse(xz[1], CultureInfo.InvariantCulture)) ? "seeking" : "refused";
+                }
+                case "autonav":
+                {
+                    // autonav: state | ports [filter] | picker | select <name> | go <name> | map | mappick <name> | resume | cancel | primary | option 0|1
+                    var an = AutoNavigator.Instance;
+                    var p = rest.Split(new[] { ' ' }, 2);
+                    string arg = p.Length > 1 ? p[1].Trim() : "";
+                    var ui = GameUi.Instance;
+                    switch (p[0])
+                    {
+                        case "":
+                        case "state": return an.Describe();
+                        case "ports":
+                        {
+                            var sb = new StringBuilder();
+                            foreach (var port in an.Ports)
+                            {
+                                if (arg.Length > 0 && port.Name.IndexOf(arg, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                                float d = an.Estimate(port, out float eta);
+                                sb.Append(port.Name).Append('\t').Append(port.Region).Append('\t').Append(port.OceanScene).Append('\t').Append(port.DockScene)
+                                  .Append('\t').Append(F(d)).Append('\t').Append(OpenVCO.Bots.Navigation.VoyagePilot.Eta(eta)).Append('\n');
+                            }
+                            return sb.ToString();
+                        }
+                        case "picker": an.Primary(); return "picker " + (ui != null && ui.Panel<AutoNavigatePanel>().IsOpen);
+                        case "select": return ui != null && ui.Panel<AutoNavigatePanel>().Select(arg) ? "selected " + arg : "no port " + arg;
+                        case "go":
+                        {
+                            var port = an.PortByName(arg);
+                            if (port == null) return "no port " + arg;
+                            return (an.SetCourse(port) ? "sailing " : "refused ") + an.Describe();
+                        }
+                        case "map":
+                        {
+                            // the picker's World Map button
+                            if (ui == null) return "no ui";
+                            ui.Panel<AutoNavigatePanel>().Show();
+                            foreach (var w in UnityEngine.Object.FindObjectsByType<OpenVCO.UI.VcoWindow>())
+                            {
+                                if (w.WindowName != "autoNavigate" || !w.gameObject.activeInHierarchy) continue;
+                                var b = w.Find("btnWorldMap")?.GetComponentInChildren<UnityEngine.UI.Button>();
+                                if (b != null) { b.onClick.Invoke(); return "map picking " + ui.Panel<WorldMapPanel>().Picking; }
+                            }
+                            return "no picker";
+                        }
+                        case "mappick":
+                        {
+                            // a click on the world map's port mark (its pick button)
+                            foreach (var b in UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>())
+                                if (b.isActiveAndEnabled && b.name == "hit" && b.transform.parent != null && b.transform.parent.GetComponentInChildren<UnityEngine.UI.Text>() is UnityEngine.UI.Text t
+                                    && string.Equals(t.text, arg, StringComparison.OrdinalIgnoreCase))
+                                { b.onClick.Invoke(); return "picked " + arg + "\n" + an.Describe(); }
+                            return "no mark " + arg;
+                        }
+                        case "resume": an.Resume(); return an.Describe();
+                        case "cancel": an.Cancel(); return an.Describe();
+                        case "primary": an.Primary(); return an.Describe();
+                        case "option":
+                            Core.ClientConfig.Current.AutoNavigate = arg != "0";
+                            Core.ClientConfig.Current.Save();
+                            return "option " + Core.ClientConfig.Current.AutoNavigate;
+                        default: return "unknown autonav " + p[0];
+                    }
+                }
+                case "findnpc":
+                {
+                    // findnpc: state | list [filter] | picker | select <name> | gobutton | go <name> [walk] | mapnpc <name> | resume | cancel | primary | option 0|1
+                    var fn = NpcFinderController.Instance;
+                    var p = rest.Split(new[] { ' ' }, 2);
+                    string arg = p.Length > 1 ? p[1].Trim() : "";
+                    var ui = GameUi.Instance;
+                    switch (p[0])
+                    {
+                        case "":
+                        case "state": return fn.Describe();
+                        case "list":
+                        {
+                            var sb = new StringBuilder();
+                            foreach (var n in fn.Listings())
+                            {
+                                if (arg.Length > 0 && n.Name.IndexOf(arg, StringComparison.OrdinalIgnoreCase) < 0 && n.Service.IndexOf(arg, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                                sb.Append(OpenVCO.Bots.Navigation.NpcDirectory.Title(n.Group)).Append('\t').Append(n.Name).Append('\t').Append(n.Service).Append('\t').Append(n.Id)
+                                  .Append('\t').Append(n.SceneName).Append('\t').Append(F(fn.DistanceTo(n))).Append(n.InJournal ? "\tjournal" : "").Append(n.QuestAvailable ? "\tquest" : "").Append('\n');
+                            }
+                            return sb.ToString();
+                        }
+                        case "picker": fn.Primary(); return "picker " + (ui != null && ui.Panel<FindNpcPanel>().IsOpen);
+                        case "select": return ui != null && ui.Panel<FindNpcPanel>().Select(arg) ? "selected " + arg : "no npc " + arg;
+                        case "gobutton": ui?.Panel<FindNpcPanel>().GoSelected(); return fn.Describe();
+                        case "go":
+                        {
+                            bool walk = arg.EndsWith(" walk", StringComparison.Ordinal);
+                            if (walk) arg = arg.Substring(0, arg.Length - 5);
+                            var n = fn.ByName(arg);
+                            if (n == null) return "no npc " + arg;
+                            return (fn.Walk(n, walk ? false : (bool?)null) ? "walking " : "refused ") + fn.Describe();
+                        }
+                        case "mapnpc":
+                        {
+                            // a click on the scene map's NPC mark (its button)
+                            foreach (var b in UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>())
+                            {
+                                if (!b.isActiveAndEnabled || !b.name.StartsWith("npc", StringComparison.Ordinal)) continue;
+                                int.TryParse(b.name.Substring(3), NumberStyles.Integer, CultureInfo.InvariantCulture, out int npcId);
+                                var who = c?.World.Find(npcId);
+                                if (who == null || !string.Equals(who.Name, arg, StringComparison.OrdinalIgnoreCase)) continue;
+                                b.onClick.Invoke();
+                                return "clicked " + arg + "\n" + fn.Describe();
+                            }
+                            return "no mark " + arg;
+                        }
+                        case "resume": fn.Resume(); return fn.Describe();
+                        case "cancel": fn.Cancel(); return fn.Describe();
+                        case "primary": fn.Primary(); return fn.Describe();
+                        case "option":
+                            Core.ClientConfig.Current.FindNpc = arg != "0";
+                            Core.ClientConfig.Current.Save();
+                            return "option " + Core.ClientConfig.Current.FindNpc;
+                        default: return "unknown findnpc " + p[0];
+                    }
+                }
+                case "pilot":
+                {
+                    // pilot [state] | farm | sea | stop | pause | resume | toggle | routes | window | route new <name> | route stop <port> |
+                    // route order <stop> <kind> <goods|questId> [amount] | route start | route select <i> | route journal
+                    var cap = Captain.Instance;
+                    var parts = rest.Split(new[] { ' ' }, 2);
+                    string sub = parts[0], arg = parts.Length > 1 ? parts[1] : "";
+                    var ui = GameUi.Instance;
+                    switch (sub)
+                    {
+                        case "":
+                        case "state": return cap.Describe();
+                        case "farm": cap.StartFarm(); return cap.Describe();
+                        case "sea": cap.StartSeaBattle(); return cap.Describe();
+                        case "stop": cap.Stop(); return cap.Describe();
+                        case "pause": cap.Pause(); return cap.Describe();
+                        case "resume": cap.Resume(); return cap.Describe();
+                        case "toggle": cap.TogglePause(); return cap.Describe();
+                        case "window": ui?.Panel<AutopilotPanel>().Show(); if (arg.Length > 0) ui?.Panel<AutopilotPanel>().Tab(int.Parse(arg, CultureInfo.InvariantCulture)); return "shown";
+                        case "routes": ui?.Panel<TradeRoutesPanel>().Show(); return "shown";
+                        case "set":
+                        {
+                            // pilot set farm.Radius 50 | sea.Strategy Kite | pickup.SkipWhite true | profile.AutoRecover true
+                            // | rule.Hp.Selected <item key> (a profile property by path)
+                            var kv = arg.Split(' ');
+                            if (kv.Length < 2 || cap.Profile == null) return "usage: pilot set farm.Radius 50";
+                            string head = kv[0].Substring(0, Math.Max(0, kv[0].IndexOf('.'))).ToLowerInvariant();
+                            object target = head switch
+                            {
+                                "farm" => cap.Profile.Farm,
+                                "pickup" => cap.Profile.PickUp,
+                                "profile" => cap.Profile,
+                                "rule" => cap.Profile.Rule((OpenVCO.Bots.Autopilot.SupplyKind)Enum.Parse(typeof(OpenVCO.Bots.Autopilot.SupplyKind), kv[0].Split('.')[1], true)),
+                                _ => cap.Profile.Sea,
+                            };
+                            if (head == "rule") kv[0] = kv[0].Substring(kv[0].IndexOf('.') + 1);
+                            string prop = kv[0].Substring(kv[0].IndexOf('.') + 1);
+                            var pi = target.GetType().GetProperty(prop);
+                            if (pi == null) return "no property " + prop;
+                            object v = pi.PropertyType.IsEnum ? Enum.Parse(pi.PropertyType, kv[1], true) : Convert.ChangeType(kv[1], pi.PropertyType, CultureInfo.InvariantCulture);
+                            pi.SetValue(target, v);
+                            cap.Touch();
+                            return prop + " = " + pi.GetValue(target);
+                        }
+                        case "route":
+                        {
+                            var rp = ui?.Panel<TradeRoutesPanel>();
+                            if (rp == null || cap.Profile == null) return "no ui";
+                            var ra = arg.Split(new[] { ' ' }, 2);
+                            string rv = ra[0], rr = ra.Length > 1 ? ra[1] : "";
+                            rp.Show();
+                            switch (rv)
+                            {
+                                case "new":
+                                    cap.Profile.Routes.Add(new OpenVCO.Bots.Autopilot.TradeRoute { Name = rr.Length > 0 ? rr : "QA route" });
+                                    rp.Select(cap.Profile.Routes.Count - 1);
+                                    cap.Touch();
+                                    return "route " + cap.Profile.Routes.Count;
+                                case "select": rp.Select(int.Parse(rr, CultureInfo.InvariantCulture)); return "selected";
+                                case "stop": return rp.QaAddStop(rr);
+                                case "order":
+                                {
+                                    var o = rr.Split(' ');
+                                    int amount = o.Length > 3 ? int.Parse(o[3], CultureInfo.InvariantCulture) : 0;
+                                    return rp.QaOrder(int.Parse(o[0], CultureInfo.InvariantCulture), o[1], o[2].Replace('_', ' '), amount);
+                                }
+                                case "start": rp.QaStart(); return cap.Describe();
+                                case "journal": return string.Join(" | ", cap.Pilot?.Route.Journal ?? new System.Collections.Generic.List<string>());
+                                default: return "unknown route " + rv;
+                            }
+                        }
+                        default: return "unknown pilot " + sub;
+                    }
+                }
+                case "dialog":
+                {
+                    // dialog: the NPC menu's lines (options with their numbers); dialog <text>: choose that option
+                    var panel = GameUi.Instance != null ? GameUi.Instance.Panel<NpcDialogPanel>() : null;
+                    if (panel == null) return "no ui";
+                    if (rest.Length > 0) return panel.ChooseByText(rest);
+                    var d = panel.Current;
+                    if (d == null) return "no dialogue";
+                    var sb = new StringBuilder("npc " + d.ObjectId + "\n");
+                    foreach (var e in d.Entries) sb.Append(e.Type == OpenVCO.Protocol.DialogueEntry.Text ? "  " : "[" + e.Number + "] ").Append(e.Text).Append('\n');
+                    return sb.ToString();
+                }
+                case "anim":
+                {
+                    var v = WorldController.Instance != null ? WorldController.Instance.ViewOf(int.Parse(rest, CultureInfo.InvariantCulture)) : null;
+                    return v == null ? "no view" : v.Animator == null ? "no animator" : v.Animator.Describe();
+                }
+                case "review":
+                    // review <id>: rebuild an entity's view as if it had just come into view (corpses: lying at once)
+                    return WorldController.Instance != null && WorldController.Instance.RecreateView(int.Parse(rest, CultureInfo.InvariantCulture)) ? "ok" : "no entity";
+                case "worldclick":
+                {
+                    // worldclick <x> <y>: a select click at that client pixel through the world picking (as the mouse)
+                    var p = rest.Split(' ');
+                    return WorldController.Instance != null ? WorldController.Instance.ClickAtScreen(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture)) : "no world";
+                }
+                case "sailclick":
+                {
+                    // sailclick <x> <y>: a move click at sea at that client pixel (the anchor marker included); "sailclick" alone: marker state
+                    var w = WorldController.Instance;
+                    if (w == null) return "no world";
+                    if (rest.Length == 0) return "marker " + w.MoveMarkerShown;
+                    var p = rest.Split(' ');
+                    return w.SailClickAtScreen(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture));
+                }
+                case "move": { var p = rest.Split(' '); c?.MoveTo(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture)); return "ok"; }
+                case "harvest":
+                {
+                    // harvest [list | start <node id|name> | stop | state]: the Harvest picker / loop (QA)
+                    var hp = rest.Split(new[] { ' ' }, 2);
+                    var ui2 = GameUi.Instance;
+                    switch (hp[0])
+                    {
+                        case "list": return string.Join("\n", System.Linq.Enumerable.Select(AutoPilot.Instance.Atlas.Nodes, n => n.Id + "  " + n.Name + "  " + n.Scene + "  " + n.Skill));
+                        case "start":
+                            ui2?.Panel<HarvestPanel>().Show();
+                            if (hp.Length < 2 || ui2 == null || !ui2.Panel<HarvestPanel>().Select(hp[1])) return "no node " + (hp.Length > 1 ? hp[1] : "");
+                            ui2.Panel<HarvestPanel>().StartSelected();
+                            return Captain.Instance.Describe();
+                        case "stop": Captain.Instance.Stop("Harvest stopped"); return Captain.Instance.Describe();
+                        default: return Captain.Instance.Describe();
+                    }
+                }
+                case "drag":
+                {
+                    // drag x0 y0 x1 y1 [left|right]: a synthetic UI drag (screen pixels, top-left origin) through the event
+                    // system, so window moving is checked without taking the user's real mouse
+                    var p = rest.Split(' ');
+                    var es = UnityEngine.EventSystems.EventSystem.current;
+                    if (es == null || p.Length < 4) return "drag x0 y0 x1 y1 [left|right]";
+                    float H = UnityEngine.Screen.height;
+                    var from = new Vector2(float.Parse(p[0], CultureInfo.InvariantCulture), H - float.Parse(p[1], CultureInfo.InvariantCulture));
+                    var to = new Vector2(float.Parse(p[2], CultureInfo.InvariantCulture), H - float.Parse(p[3], CultureInfo.InvariantCulture));
+                    var ped = new UnityEngine.EventSystems.PointerEventData(es) { position = from, pressPosition = from,
+                        button = p.Length > 4 && p[4] == "right" ? UnityEngine.EventSystems.PointerEventData.InputButton.Right : UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+                    var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+                    es.RaycastAll(ped, hits);
+                    if (hits.Count == 0) return "nothing under " + p[0] + " " + p[1];
+                    ped.pointerCurrentRaycast = ped.pointerPressRaycast = hits[0];
+                    var target = UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IBeginDragHandler>(hits[0].gameObject);
+                    if (target == null) return "no drag handler under " + NodePath(hits[0].gameObject.transform);
+                    var rt = target.transform as RectTransform;
+                    string before = rt != null ? F(rt.position.x) + " " + F(rt.position.y) : "-";
+                    UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.beginDragHandler);
+                    for (int i = 1; i <= 10; i++)
+                    {
+                        var at = Vector2.Lerp(from, to, i / 10f);
+                        ped.delta = at - ped.position;
+                        ped.position = at;
+                        UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.dragHandler);
+                    }
+                    UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.endDragHandler);
+                    return "dragged " + NodePath(target.transform) + " from " + before + " to " + (rt != null ? F(rt.position.x) + " " + F(rt.position.y) : "-");
+                }
+                case "mouse":
+                {
+                    var m = UnityEngine.InputSystem.Mouse.current;
+                    var pos = m != null ? m.position.ReadValue() : Vector2.zero;
+                    var sb = new StringBuilder("mouse " + F(pos.x) + " " + F(UnityEngine.Screen.height - pos.y) + " overUi " + VcoUi.PointerOverUi + " focus " + Application.isFocused + "\n");
+                    var es = UnityEngine.EventSystems.EventSystem.current;
+                    if (es != null)
+                    {
+                        var ped = new UnityEngine.EventSystems.PointerEventData(es) { position = pos };
+                        var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+                        es.RaycastAll(ped, hits);
+                        foreach (var hit in hits) sb.Append("ui ").Append(NodePath(hit.gameObject.transform)).Append('\n');
+                        sb.Append("selected ").Append(es.currentSelectedGameObject != null ? NodePath(es.currentSelectedGameObject.transform) : "-").Append('\n');
+                    }
+                    var cam = Camera.main;
+                    if (cam != null)
+                        foreach (var h in Physics.RaycastAll(cam.ScreenPointToRay(pos), 4000f))
+                            sb.Append(h.collider.name).Append(" @").Append(F(h.distance)).Append(' ').Append(h.collider.GetComponentInParent<OpenVCO.World.EntityView>() != null ? "entity" : "").Append('\n');
+                    return sb.ToString();
+                }
+                case "colliders":
+                {
+                    var v = WorldController.Instance != null ? WorldController.Instance.ViewOf(int.Parse(rest, CultureInfo.InvariantCulture)) : null;
+                    if (v == null) return "no view";
+                    var sb = new StringBuilder("view " + v.name + " layer " + v.gameObject.layer + " active " + v.gameObject.activeInHierarchy + "\n");
+                    foreach (var col in v.GetComponentsInChildren<Collider>(true))
+                        sb.Append(col.GetType().Name).Append(" on ").Append(col.name).Append(" enabled ").Append(col.enabled).Append(" active ").Append(col.gameObject.activeInHierarchy)
+                          .Append(" trigger ").Append(col.isTrigger).Append(" layer ").Append(col.gameObject.layer).Append(" bounds ").Append(col.bounds.center).Append(' ').Append(col.bounds.size).Append('\n');
+                    foreach (var r in v.GetComponentsInChildren<Renderer>(true))
+                        sb.Append("renderer ").Append(r.name).Append(" enabled ").Append(r.enabled).Append(" active ").Append(r.gameObject.activeInHierarchy).Append(" bounds ").Append(r.bounds.center).Append(' ').Append(r.bounds.size).Append('\n');
+                    return sb.ToString();
+                }
+                case "detail":
+                {
+                    // detail 0|1: the scene materials' GM layer-2 detail (diagnosis of the terrain detail path)
+                    float on = rest.Trim() == "0" ? 0f : 1f;
+                    int n = 0;
+                    foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>())
+                        foreach (var m in r.sharedMaterials)
+                            if (m != null && m.HasProperty("_UseDetail") && m.GetTexture("_DetailMap") != null) { m.SetFloat("_UseDetail", on); n++; }
+                    return "detail " + on + " on " + n + " materials";
+                }
+                case "splash":
+                {
+                    // splash <bandAlpha> <sprayRate>: the bow / side splash fit
+                    var p = rest.Split(' ');
+                    if (p.Length > 0 && p[0].Length > 0) OpenVCO.World.ShipView.FoamMax = float.Parse(p[0], CultureInfo.InvariantCulture);
+                    if (p.Length > 1) OpenVCO.World.ShipView.SprayRate = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    return "splash band " + F(OpenVCO.World.ShipView.FoamMax) + " spray rate " + F(OpenVCO.World.ShipView.SprayRate);
+                }
+                case "portfit":
+                {
+                    // portfit <gain> <reflection>: the harbour water fit (WeatherProfile, ports only)
+                    var p = rest.Split(' ');
+                    OpenVCO.World.WeatherProfile.PortGain = float.Parse(p[0], CultureInfo.InvariantCulture);
+                    if (p.Length > 1) OpenVCO.World.WeatherProfile.PortReflection = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    if (p.Length > 2) OpenVCO.World.WeatherProfile.PortGreen = float.Parse(p[2], CultureInfo.InvariantCulture);
+                    if (p.Length > 3) OpenVCO.World.Ocean.PortSky = float.Parse(p[3], CultureInfo.InvariantCulture);
+                    if (p.Length > 4) OpenVCO.World.WeatherProfile.PortNight = float.Parse(p[4], CultureInfo.InvariantCulture);
+                    OpenVCO.World.SceneEnvironment.Instance?.Refresh();
+                    return "port gain " + F(OpenVCO.World.WeatherProfile.PortGain) + " reflection " + F(OpenVCO.World.WeatherProfile.PortReflection);
+                }
+                case "interiorcam":
+                {
+                    // interiorcam <distance>: the interior follow distance (live fit)
+                    if (rest.Length > 0) WorldController.InteriorDistance = float.Parse(rest, CultureInfo.InvariantCulture);
+                    var oc2 = UnityEngine.Object.FindAnyObjectByType<OpenVCO.CameraRig.OrbitCamera>();
+                    if (oc2 != null && oc2.InteriorView) { oc2.MaxDistance = oc2.Distance = WorldController.InteriorDistance; }
+                    return "interior distance " + F(WorldController.InteriorDistance);
+                }
+                case "campatch":
+                {
+                    // campatch <radius>: the camera collision sphere (live fit in interiors)
+                    if (rest.Length > 0) OpenVCO.CameraRig.CameraPatches.Radius = float.Parse(rest, CultureInfo.InvariantCulture);
+                    return "camera patch radius " + F(OpenVCO.CameraRig.CameraPatches.Radius) + " patches " + OpenVCO.CameraRig.CameraPatches.Count;
+                }
+                case "doorfx":
+                {
+                    // doorfx <gain> <lumAlpha>: the door effect bands' additive gain (live fit against the church capture)
+                    var p = rest.Split(' ');
+                    int n = OpenVCO.World.ObjectEffects.Retune(float.Parse(p[0], CultureInfo.InvariantCulture), p.Length > 1 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 0f);
+                    return "door bands " + n;
+                }
+                case "feetorbit":
+                    OpenVCO.CameraRig.OrbitCamera.FeetOrbit = rest.Trim() != "0";
+                    return "feet orbit " + OpenVCO.CameraRig.OrbitCamera.FeetOrbit;
+                case "sealevel":
+                {
+                    // sealevel <m>: the port sea level (live fit against the original captures)
+                    if (rest.Length > 0)
+                    {
+                        OpenVCO.World.SceneEnvironment.PortSeaLevel = float.Parse(rest, CultureInfo.InvariantCulture);
+                        OpenVCO.World.SceneEnvironment.Instance?.ReapplySeaLevel();
+                    }
+                    return "sea level " + F(OpenVCO.World.OceanWaves.SeaLevel) + " port " + F(OpenVCO.World.SceneEnvironment.PortSeaLevel);
+                }
+                case "envscale":
+                {
+                    // envscale fog|seafog <scale>: the weather files' exponential fog densities
+                    var p = rest.Split(' ');
+                    float v = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    if (p[0] == "fog") OpenVCO.World.SceneEnvironment.FogScale = v; else OpenVCO.World.SceneEnvironment.SeaFogScale = v;
+                    OpenVCO.World.SceneEnvironment.Instance?.Refresh();
+                    return p[0] + " " + F(v);
+                }
+                case "ray":
+                {
+                    // ray <x> <y>: everything under that client pixel (colliders), nearest first
+                    var p = rest.Split(' ');
+                    var cam = Camera.main;
+                    if (cam == null) return "no camera";
+                    var r = cam.ScreenPointToRay(new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), UnityEngine.Screen.height - float.Parse(p[1], CultureInfo.InvariantCulture), 0));
+                    var hits = Physics.RaycastAll(r, 5000f);
+                    Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                    var sb = new StringBuilder("ray " + r.origin + " " + r.direction + "\n");
+                    float t = Mathf.Abs(r.direction.y) > 1e-4f ? (OpenVCO.World.OceanWaves.SeaLevel - r.origin.y) / r.direction.y : -1f;
+                    if (t > 0) sb.Append("sea plane at ").Append(r.GetPoint(t)).Append(" distance ").Append(F(t)).Append('\n');
+                    foreach (var h in hits) sb.Append(h.collider.name).Append(' ').Append(h.point).Append(" d ").Append(F(h.distance)).Append('\n');
+                    return sb.ToString();
+                }
+                case "height":
+                {
+                    var p = rest.Split(' ');
+                    float x = float.Parse(p[0], CultureInfo.InvariantCulture), z = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    var sb = new StringBuilder("sea " + F(OpenVCO.World.OceanWaves.SeaLevel) + "\n");
+                    foreach (var h in Physics.RaycastAll(new Vector3(x, 1000, z), Vector3.down, 3000f))
+                        sb.Append(h.collider.name).Append(' ').Append(F(h.point.y)).Append('\n');
+                    return sb.ToString();
+                }
+                case "models":
+                {
+                    var sb = new StringBuilder();
+                    foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>())
+                        if (r.name.IndexOf(rest, StringComparison.OrdinalIgnoreCase) >= 0)
+                            sb.Append(r.name).Append(" enabled ").Append(r.enabled).Append(" bounds ").Append(r.bounds.min).Append(' ').Append(r.bounds.max)
+                              .Append(" mat ").Append(r.sharedMaterial != null ? r.sharedMaterial.shader.name + " q" + r.sharedMaterial.renderQueue : "-").Append('\n');
+                    return sb.ToString();
+                }
+                case "toggle":
+                {
+                    int n = 0;
+                    foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>())
+                        if (r.name.IndexOf(rest, StringComparison.OrdinalIgnoreCase) >= 0) { r.enabled = !r.enabled; n++; }
+                    return "toggled " + n;
+                }
+                case "water":
+                {
+                    // water <0|1|2>: Water quality Original / Enhanced / Enhanced High (saved like the Control Panel's Yes)
+                    if (rest.Trim().Length > 0)
+                    {
+                        OpenVCO.World.WaterQuality.Set(int.Parse(rest.Trim(), CultureInfo.InvariantCulture));
+                        Core.ClientConfig.Current.Save();
+                        OpenVCO.World.DisplayOptions.Apply();
+                    }
+                    return "water " + OpenVCO.World.WaterQuality.Name + " enhancedWaves " + OpenVCO.World.OceanWaves.Enhanced + " count " + OpenVCO.World.OceanWaves.EnhancedCount
+                        + " reflectionRenders " + OpenVCO.World.PlanarReflection.Renders + " shore " + OpenVCO.World.ShoreField.Info;
+                }
+                case "refl":
+                {
+                    // refl 0|1 [flip 0|1]: planar reflection on/off, projection flip (QA)
+                    var p = rest.Split(' ');
+                    if (p.Length > 0 && p[0].Length > 0) OpenVCO.World.PlanarReflection.Allowed = p[0] != "0";
+                    if (p.Length > 1) OpenVCO.World.PlanarReflection.FlipProjection = p[1] != "0";
+                    return "reflection " + OpenVCO.World.PlanarReflection.Allowed + " flip " + OpenVCO.World.PlanarReflection.FlipProjection;
+                }
+                case "fps":
+                {
+                    // fps [n]: frame-time statistics over the last n frames (default 300)
+                    int n = Math.Min(_frameCount, rest.Trim().Length > 0 ? int.Parse(rest.Trim(), CultureInfo.InvariantCulture) : 300);
+                    if (n <= 0) return "no frames";
+                    var a = new float[n];
+                    for (int k = 0; k < n; k++) a[k] = _frames[(_frameHead - 1 - k + _frames.Length * 2) % _frames.Length];
+                    Array.Sort(a);
+                    float sum = 0; foreach (float f in a) sum += f;
+                    return "frames " + n + " mean " + F(sum / n) + " ms (" + F(1000f * n / sum) + " fps) median " + F(a[n / 2]) + " p95 " + F(a[(int)(n * 0.95f)]) + " max " + F(a[n - 1])
+                        + " screen " + UnityEngine.Screen.width + "x" + UnityEngine.Screen.height + " vsync " + QualitySettings.vSyncCount + " target " + Application.targetFrameRate;
+                }
+                case "res":
+                {
+                    // res <w> <h>: windowed resolution
+                    var p = rest.Split(' ');
+                    UnityEngine.Screen.SetResolution(int.Parse(p[0], CultureInfo.InvariantCulture), int.Parse(p[1], CultureInfo.InvariantCulture), FullScreenMode.Windowed);
+                    return "res " + p[0] + "x" + p[1];
+                }
+                case "flow":
+                {
+                    // flow [create | pick <archetype>]: the login flow's state; "create" opens character creation, "pick" chooses an archetype there
+                    var gf = GameFlow.Instance;
+                    if (gf == null) return "none";
+                    var fp = rest.Trim().Split(' ');
+                    if (fp[0] == "create") gf.BeginCreate();
+                    else if (fp[0] == "pick" && fp.Length > 1)
+                    {
+                        if (!(GameUi.Instance?.Screen is CharCreateScreen ccs)) return "not on the creation screen";
+                        ccs.QaPick(int.Parse(fp[1], CultureInfo.InvariantCulture));
+                    }
+                    return gf.State.ToString();
+                }
+                case "shot":
+                {
+                    // shot <absolute png path>: the frame as the player sees it (UI included), written at the end of the frame
+                    string path = rest.Trim().Trim('"');
+                    StartCoroutine(Shot(path));
+                    return "shot queued " + path;
+                }
+                case "global":
+                {
+                    // global <name> <value>: a shader global float (live tuning of the colour rules)
+                    var p = rest.Split(' ');
+                    if (p.Length > 1) Shader.SetGlobalFloat(p[0], float.Parse(p[1], CultureInfo.InvariantCulture));
+                    return p[0] + " " + F(Shader.GetGlobalFloat(p[0]));
+                }
+                case "post":
+                {
+                    // post 0|1: the scene's post-processing volumes (QA comparisons)
+                    bool on = rest.Trim() != "0";
+                    int n = 0;
+                    foreach (var v in UnityEngine.Object.FindObjectsByType<Behaviour>()) if (v.GetType().Name == "Volume") { v.enabled = on; n++; }
+                    return "volumes " + n + " " + (on ? "on" : "off");
+                }
+                case "hour":
+                {
+                    // hour <h|off>: local time-of-day preview (the server's hour keeps running)
+                    var env = OpenVCO.World.SceneEnvironment.Ensure();
+                    env.HourOverride = rest == "off" || rest.Length == 0 ? (int?)null : int.Parse(rest, CultureInfo.InvariantCulture);
+                    return "hour " + (env.HourOverride.HasValue ? env.HourOverride.Value.ToString(CultureInfo.InvariantCulture) : "server");
+                }
+                case "lighttrace":
+                {
+                    // lighttrace <csv path|off>: per-frame key light direction and shadow strength (SceneEnvironment.TracePath)
+                    string path = rest.Trim().Trim('"');
+                    OpenVCO.World.SceneEnvironment.TracePath = path.Length == 0 || path == "off" ? null : path;
+                    return "light trace " + (OpenVCO.World.SceneEnvironment.TracePath ?? "off");
+                }
+                case "open":
+                case "close":
+                {
+                    // open|close <panel type name> (OpenVCO.UI, e.g. MailPanel); "close all" hides every world window
+                    var ui = GameUi.Instance;
+                    if (ui == null) return "no ui";
+                    if (verb == "close" && rest == "all") { ui.HideWorldPanels(); return "closed"; }
+                    var type = typeof(GameUi).Assembly.GetType("OpenVCO.UI." + rest);
+                    if (type == null) return "no panel type " + rest;
+                    var panel = (UiPanel)typeof(GameUi).GetMethod("Panel").MakeGenericMethod(type).Invoke(ui, null);
+                    if (verb == "open") panel.Show(); else panel.Hide();
+                    return rest + " open " + panel.IsOpen;
+                }
+                case "xml":
+                {
+                    // xml <window name>: opens any original window (the 0.70 dialogs for QA); "xml close <name>" closes it
+                    if (rest.StartsWith("close ", StringComparison.Ordinal)) return VcoUi.Close(rest.Substring(6).Trim()) ? "closed" : "not open";
+                    var w = Client070Dialogs.Open(rest.Trim());
+                    return w != null ? "open " + w.WindowName + " controls " + w.Controls.Count : "unknown window " + rest;
+                }
+                case "xmllist":
+                {
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < Client070Dialogs.Catalogue.GetLength(0); i++) sb.Append(Client070Dialogs.Catalogue[i, 0]).Append(" - ").Append(Client070Dialogs.Catalogue[i, 1]).Append('\n');
+                    return sb.ToString();
+                }
+                case "version":
+                {
+                    var cfg = OpenVCO.Core.ClientConfig.Current;
+                    return "install " + (cfg.InstallVersion ?? "?") + " protocol " + cfg.ProtocolVersion + " newActions " + OpenVCO.Rendering.VcoAssets.Instance.Locator.NewActions + " path " + cfg.ClientPath;
+                }
+                case "hover":
+                {
+                    // hover <UI node name>: a pointer-enter on the first active node of that name, so its tooltip shows (QA
+                    // screenshots of hover texts without moving the real mouse)
+                    foreach (var rt in UnityEngine.Object.FindObjectsByType<RectTransform>())
+                    {
+                        if (!rt.gameObject.activeInHierarchy || rt.name != rest) continue;
+                        UnityEngine.EventSystems.ExecuteEvents.Execute(rt.gameObject, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current), UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
+                        return "hovered " + NodePath(rt);
+                    }
+                    return "no node " + rest;
+                }
+                case "click":
+                {
+                    // click <control name>: invokes the first open window control of that name (its button / handler)
+                    foreach (var w in UnityEngine.Object.FindObjectsByType<OpenVCO.UI.VcoWindow>())
+                    {
+                        if (!w.gameObject.activeInHierarchy) continue;
+                        var rt = w.Find(rest);
+                        if (rt == null || !rt.gameObject.activeInHierarchy) continue;
+                        var b = rt.GetComponentInChildren<UnityEngine.UI.Button>();
+                        if (b != null) { b.onClick.Invoke(); return "clicked " + w.WindowName + "/" + rest; }
+                        var t = rt.GetComponentInChildren<UnityEngine.UI.Toggle>();
+                        if (t != null) { t.isOn = !t.isOn; return "toggled " + w.WindowName + "/" + rest; }
+                        UnityEngine.EventSystems.ExecuteEvents.Execute(rt.gameObject, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left }, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+                        return "pointer-clicked " + w.WindowName + "/" + rest;
+                    }
+                    foreach (var b in UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>())
+                        if (b.isActiveAndEnabled && (b.name == rest || (b.transform.parent != null && b.transform.parent.name == rest))) { b.onClick.Invoke(); return "clicked button " + rest; }
+                    return "no control " + rest;
+                }
+                case "slot":
+                {
+                    // slot <window> <cell> [left|right|double]: a pointer click on an item cell (bag "dlgRoleGoods cell0", shortcut
+                    // bar "hud hot0", equipment "dlgRole RoleEquip3", warehouse "dlgDepot cell0" ...) through ItemSlot's own handler,
+                    // so the sticky item move (pick up / drop / put back) runs as with the mouse
+                    var p = rest.Split(' ');
+                    if (p.Length < 2) return "usage: slot <window> <cell> [left|right|double]";
+                    var slot = FindSlot(p[0], p[1]);
+                    if (slot == null) return "no cell " + p[0] + "/" + p[1];
+                    string how = p.Length > 2 ? p[2].ToLowerInvariant() : "left";
+                    var ev = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+                    {
+                        button = how == "right" ? UnityEngine.EventSystems.PointerEventData.InputButton.Right : UnityEngine.EventSystems.PointerEventData.InputButton.Left,
+                        clickCount = how == "double" ? 2 : 1,
+                    };
+                    slot.OnPointerClick(ev);
+                    return "clicked " + p[0] + "/" + p[1] + " " + how + "; " + HeldText();
+                }
+                case "held":
+                {
+                    // held [cancel | outside]: the picked-up item; cancel puts it back, outside = a left click on the world
+                    if (rest == "cancel") OpenVCO.UI.ItemSlot.CancelHeld();
+                    else if (rest == "outside") OpenVCO.UI.ItemSlot.DropHeldOutside();
+                    return HeldText() + "; mode " + (OpenVCO.UI.ItemSlot.Sticky ? "sticky" : "drag-and-drop");
+                }
+                case "type":
+                {
+                    // type <control> <text>: sets an input box's text
+                    int gap = rest.IndexOf(' ');
+                    string name = gap > 0 ? rest.Substring(0, gap) : rest, text = gap > 0 ? rest.Substring(gap + 1) : "";
+                    foreach (var w in UnityEngine.Object.FindObjectsByType<OpenVCO.UI.VcoWindow>())
+                    {
+                        var rt = w.gameObject.activeInHierarchy ? w.Find(name) : null;
+                        var f = rt != null ? rt.GetComponentInChildren<UnityEngine.UI.InputField>(true) : null;
+                        if (f != null) { f.text = text; return "typed " + w.WindowName + "/" + name; }
+                    }
+                    return "no input " + name;
+                }
+                case "key":
+                {
+                    // key <ctrl+c|alt+x|...>: the hotkey's action without keyboard focus
+                    var ui = GameUi.Instance;
+                    return ui != null && ui.Hotkey(rest) ? "ok" : "unknown key " + rest;
+                }
+                case "selectcam":
+                {
+                    // selectcam [dolly [fov]]: the character-select camera's rest point (share of the way to its look-at
+                    // point) and field of view, for fitting it to an original capture
+                    var p = rest.Length > 0 ? rest.Split(' ') : new string[0];
+                    if (p.Length > 0) OpenVCO.World.LoginStage.SelectDolly = float.Parse(p[0], CultureInfo.InvariantCulture);
+                    if (p.Length > 1) OpenVCO.World.LoginStage.SelectFov = p[1] == "-" ? float.NaN : float.Parse(p[1], CultureInfo.InvariantCulture);
+                    var cm = Camera.main;
+                    return "dolly " + OpenVCO.World.LoginStage.SelectDolly.ToString("0.000", CultureInfo.InvariantCulture) + " fov " + (cm != null ? F(cm.fieldOfView) : "-")
+                        + " camPos " + (cm != null ? cm.transform.position.ToString("F2") : "-");
+                }
+                case "lighting":
+                {
+                    // lighting [on|off] [key <0..1>] [lamps <gain>]: the dynamic lighting switch and strengths (QA comparisons)
+                    var p = rest.Trim().Split(' ');
+                    for (int k = 0; k < p.Length; k++)
+                    {
+                        if (p[k] == "on" || p[k] == "off") { OpenVCO.Core.ClientConfig.Current.DynamicLight = p[k] == "on"; OpenVCO.World.DisplayOptions.Apply(); }
+                        else if (p[k] == "key" && k + 1 < p.Length) OpenVCO.World.DisplayOptions.KeyStrength = float.Parse(p[++k], CultureInfo.InvariantCulture);
+                        else if (p[k] == "lamps" && k + 1 < p.Length) OpenVCO.World.DisplayOptions.LampGain = float.Parse(p[++k], CultureInfo.InvariantCulture);
+                        else if (p[k] == "bump" && k + 1 < p.Length) OpenVCO.World.DisplayOptions.Relief = float.Parse(p[++k], CultureInfo.InvariantCulture);
+                        else if (p[k] == "spec" && k + 1 < p.Length) OpenVCO.World.DisplayOptions.Spec = float.Parse(p[++k], CultureInfo.InvariantCulture);
+                        else if (p[k] == "shadow" && k + 1 < p.Length) OpenVCO.World.DisplayOptions.ShadowDark = float.Parse(p[++k], CultureInfo.InvariantCulture);
+                        else if (p[k] == "baked" && k + 1 < p.Length) OpenVCO.World.DisplayOptions.BakedShadow = float.Parse(p[++k], CultureInfo.InvariantCulture);
+                        else if (p[k] == "ao" && k + 1 < p.Length) OpenVCO.World.DisplayOptions.Ao = float.Parse(p[++k], CultureInfo.InvariantCulture);
+                        else if (p[k] == "debug" && k + 1 < p.Length) Shader.SetGlobalFloat("_VcoLightDebug", float.Parse(p[++k], CultureInfo.InvariantCulture));
+                    }
+                    Shader.SetGlobalFloat("_VcoLighting", OpenVCO.World.DisplayOptions.Lighting ? 1f : 0f);
+                    Shader.SetGlobalFloat("_VcoKeyStrength", OpenVCO.World.DisplayOptions.KeyStrength);
+                    Shader.SetGlobalFloat("_VcoLampGain", OpenVCO.World.DisplayOptions.LampGain);
+                    Shader.SetGlobalFloat("_VcoBump", OpenVCO.World.DisplayOptions.Relief);
+                    Shader.SetGlobalFloat("_VcoSpec", OpenVCO.World.DisplayOptions.Spec);
+                    Shader.SetGlobalFloat("_VcoShadow", OpenVCO.World.DisplayOptions.ShadowDark);
+                    Shader.SetGlobalFloat("_VcoBakedShadow", OpenVCO.World.DisplayOptions.BakedShadow);
+                    Shader.SetGlobalFloat("_VcoAo", OpenVCO.World.DisplayOptions.Ao);
+                    return "lighting " + OpenVCO.World.DisplayOptions.Lighting + " key " + F(OpenVCO.World.DisplayOptions.KeyStrength) + " lamps " + F(OpenVCO.World.DisplayOptions.LampGain)
+                        + " keyDir " + Shader.GetGlobalVector("_VcoKeyDir") + " keyColor " + Shader.GetGlobalColor("_VcoKeyColor")
+                        + " point lights " + UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude).Length
+                        + " | directional: " + string.Join("; ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude), l => l.type == LightType.Directional),
+                            l => l.name + " " + l.shadows + " i" + F(l.intensity) + " dir " + l.transform.forward.ToString("F2") + (l.enabled ? "" : " off")))
+                        + " sun " + (RenderSettings.sun != null ? RenderSettings.sun.name : "-") + " rp " + (QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline.name : "-")
+                        + " casters " + System.Linq.Enumerable.Count(UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
+                }
+                case "weaponturn":
+                {
+                    // weaponturn <0..3>: extra turn of carrier-mounted weapons (QA of the hand mount)
+                    if (rest.Trim().Length > 0) OpenVCO.Rendering.ActorFactory.WeaponTurn = int.Parse(rest.Trim(), CultureInfo.InvariantCulture);
+                    return "weapon turn " + OpenVCO.Rendering.ActorFactory.WeaponTurn;
+                }
+                case "createcam":
+                {
+                    // createcam [dolly [near [zoom [face]]]]: the character-creation camera's rest point, face distance, zoom and face height
+                    var p = rest.Length > 0 ? rest.Split(' ') : new string[0];
+                    if (p.Length > 0) OpenVCO.World.LoginStage.CreateDolly = float.Parse(p[0], CultureInfo.InvariantCulture);
+                    if (p.Length > 1) OpenVCO.World.LoginStage.CreateNear = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    if (p.Length > 2) OpenVCO.World.LoginStage.CreateZoom = float.Parse(p[2], CultureInfo.InvariantCulture);
+                    if (p.Length > 3) OpenVCO.World.LoginStage.CreateFace = float.Parse(p[3], CultureInfo.InvariantCulture);
+                    var cm = Camera.main;
+                    return "dolly " + F(OpenVCO.World.LoginStage.CreateDolly) + " near " + F(OpenVCO.World.LoginStage.CreateNear) + " zoom " + F(OpenVCO.World.LoginStage.CreateZoom)
+                        + " camPos " + (cm != null ? cm.transform.position.ToString("F2") : "-");
+                }
+                case "camcol":
+                {
+                    // camcol [reset]: camera collision state, the scene's collider build statistics and the per-frame cost
+                    var cfg = OpenVCO.Core.ClientConfig.Current;
+                    var oc = UnityEngine.Object.FindAnyObjectByType<OpenVCO.CameraRig.OrbitCamera>();
+                    return "collision " + cfg.CameraCollision + " fade " + cfg.CameraFade + " free " + cfg.FreeCamera + " follow " + cfg.CameraFollowBehind
+                        + " land " + OpenVCO.CameraRig.CameraPatches.LandScene + " solid " + OpenVCO.CameraRig.CameraPatches.UsingSolid + " colliders " + OpenVCO.CameraRig.CameraPatches.Count
+                        + " radius " + F(OpenVCO.CameraRig.CameraPatches.CurrentRadius)
+                        + (oc != null ? " pitch " + F(oc.MinPitch) + ".." + F(oc.MaxPitch) + " distance " + F(oc.MinDistance) + ".." + F(oc.MaxDistance) + " wanted " + F(oc.Distance) + " eased " + F(oc.CurrentDistance) : "")
+                        + " last wanted " + F(OpenVCO.CameraRig.CameraPatches.LastLength) + " clear " + F(OpenVCO.CameraRig.CameraPatches.LastClear) + " lift " + F(OpenVCO.CameraRig.CameraPatches.LastFloorLift)
+                        + "\nbuild " + OpenVCO.CameraRig.CameraPatches.BuildInfo + "\n" + OpenVCO.CameraRig.CameraPatches.Stats(rest.Trim() == "reset");
+                }
+                case "camtrace":
+                {
+                    // camtrace [n] [lines]: the last n frames of the camera collision (wanted, clear, eased, actual) + smoothness
+                    var p = rest.Split(' ');
+                    int n = p.Length > 0 && p[0].Length > 0 ? int.Parse(p[0], CultureInfo.InvariantCulture) : 300;
+                    return OpenVCO.CameraRig.CameraPatches.TraceReport(n, p.Length > 1);
+                }
+                case "camopt":
+                {
+                    // camopt <collision 0|1> [fade 0|1] [free 0|1] [follow 0|1]: the OPERATION camera options (applied at once)
+                    var p = rest.Split(' ');
+                    var cfg = OpenVCO.Core.ClientConfig.Current;
+                    if (p.Length > 0 && p[0].Length > 0) cfg.CameraCollision = p[0] != "0";
+                    if (p.Length > 1) cfg.CameraFade = p[1] != "0";
+                    if (p.Length > 2) cfg.FreeCamera = p[2] != "0";
+                    if (p.Length > 3) cfg.CameraFollowBehind = p[3] != "0";
+                    WorldController.Instance?.ApplyCameraOptions();
+                    return "collision " + cfg.CameraCollision + " fade " + cfg.CameraFade + " free " + cfg.FreeCamera + " follow " + cfg.CameraFollowBehind;
+                }
+                case "cam":
+                {
+                    // cam [yaw [pitch [distance]]]: reads or sets the follow camera (QA comparisons at a fixed view)
+                    var oc = Camera.main != null ? Camera.main.GetComponentInParent<OpenVCO.CameraRig.OrbitCamera>() : null;
+                    if (oc == null) oc = UnityEngine.Object.FindAnyObjectByType<OpenVCO.CameraRig.OrbitCamera>();
+                    if (oc == null) return "no camera";
+                    var p = rest.Length > 0 ? rest.Split(' ') : new string[0];
+                    if (p.Length > 0) oc.Yaw = float.Parse(p[0], CultureInfo.InvariantCulture);
+                    if (p.Length > 1 && p[1] == "auto") { }
+                    else if (p.Length > 1) { oc.PitchNear = oc.PitchFar = float.NaN; oc.Pitch = float.Parse(p[1], CultureInfo.InvariantCulture); oc.MinPitch = Mathf.Min(oc.MinPitch, oc.Pitch); oc.MaxPitch = Mathf.Max(oc.MaxPitch, oc.Pitch); }
+                    if (p.Length > 2) { oc.Distance = float.Parse(p[2], CultureInfo.InvariantCulture); oc.MinDistance = Mathf.Min(oc.MinDistance, oc.Distance); oc.MaxDistance = Mathf.Max(oc.MaxDistance, oc.Distance); oc.Snap(); }
+                    var cm = Camera.main;
+                    return "yaw " + F(oc.Yaw) + " pitch " + F(oc.Pitch) + " distance " + F(oc.Distance) + " (" + F(oc.MinDistance) + ".." + F(oc.MaxDistance) + ") fov " + (cm != null ? F(cm.fieldOfView) : "-")
+                        + " camPos " + (cm != null ? cm.transform.position.ToString() : "-");
+                }
+                case "fx":
+                {
+                    // fx <particles.ini names>|[scale]|[distance]: spawns the system(s) in front of the camera on the ground or
+                    // water (particle QA)
+                    var p = rest.Split('|');
+                    float scale = p.Length > 1 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 1f;
+                    float dist = p.Length > 2 ? float.Parse(p[2], CultureInfo.InvariantCulture) : 12f;
+                    var cm = Camera.main;
+                    if (cm == null) return "no camera";
+                    var fwd = cm.transform.forward; fwd.y = 0; fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
+                    var at = cm.transform.position + fwd * dist;
+                    at.y = Physics.Raycast(at + Vector3.up * 200f, Vector3.down, out var hit, 400f) ? hit.point.y : OpenVCO.World.OceanWaves.Height(at.x, at.z);
+                    var go = OpenVCO.World.ParticleFx.Spawn(p[0], at, Quaternion.identity, scale);
+                    return go == null ? "no system " + p[0] : "spawned " + go.name + " at " + at;
+                }
+                case "hd":
+                {
+                    // hd [0|1]: the HD textures option, applied live like the Control Panel row
+                    var cfg = OpenVCO.Core.ClientConfig.Current;
+                    if (rest.Length > 0) { bool on = rest.Trim() != "0"; if (cfg.HdTextures != on) { cfg.HdTextures = on; cfg.Save(); int n = OpenVCO.Rendering.VcoAssets.Instance.ReloadTextures(); return "hd " + on + " swapped " + n + " overrides " + OpenVCO.Rendering.HdTextures.Loaded; } }
+                    return "hd " + cfg.HdTextures + " enabled " + OpenVCO.Rendering.HdTextures.Enabled + " overrides " + OpenVCO.Rendering.HdTextures.Loaded;
+                }
+                case "sun":
+                    return OpenVCO.World.SceneEnvironment.Instance != null ? OpenVCO.World.SceneEnvironment.Instance.SunInfo : "no environment";
+                case "ballsplash":
+                {
+                    // ballsplash [distance]: a BallSplash.dll splash on the water in front of the camera
+                    var cm2 = Camera.main;
+                    if (cm2 == null) return "no camera";
+                    float dd = rest.Length > 0 ? float.Parse(rest, CultureInfo.InvariantCulture) : 25f;
+                    var f2 = cm2.transform.forward; f2.y = 0; f2 = f2.sqrMagnitude > 1e-4f ? f2.normalized : Vector3.forward;
+                    var at2 = cm2.transform.position + f2 * dd; at2.y = OpenVCO.World.OceanWaves.Height(at2.x, at2.z);
+                    OpenVCO.World.BallSplash.Add(at2);
+                    return "ballsplash at " + at2;
+                }
+                case "sha":
+                    if (rest.Length > 0) OpenVCO.Rendering.ShaMaterials.Enabled = rest.Trim() != "0";
+                    return "sha materials " + OpenVCO.Rendering.ShaMaterials.Enabled + " (next scene load)";
+                case "bolt":
+                {
+                    var wfx = UnityEngine.Object.FindAnyObjectByType<OpenVCO.World.WeatherFx>();
+                    if (wfx == null) return "no weather";
+                    wfx.Bolt();
+                    return "bolt " + wfx.Bolts;
+                }
+                case "lamps":
+                {
+                    int n = 0; var sb2 = new StringBuilder();
+                    foreach (var sl in UnityEngine.Object.FindObjectsByType<OpenVCO.World.SceneLights>()) { n++; if (n <= 5) sb2.Append(sl.name).Append(": ").Append(sl.Describe()).Append('\n'); }
+                    return n + " lamp sets\n" + sb2;
+                }
+                case "animplay":
+                {
+                    // animplay <entity id> <clip> [loop 0|1]: plays a clip on an entity view (.ani type/speed QA)
+                    var p = rest.Split(' ');
+                    var v = WorldController.Instance != null ? WorldController.Instance.ViewOf(int.Parse(p[0], CultureInfo.InvariantCulture)) : null;
+                    if (v == null || v.Animator == null) return "no animator";
+                    bool loop = p.Length > 2 && p[2] == "1";
+                    string played = loop ? v.Animator.Play(true, p[1]) : v.Animator.PlayOnce(p[1]).Name;
+                    return played == null ? "no clip " + p[1] : v.Animator.Describe();
+                }
+                default: return "unknown " + verb;
+            }
+        }
+
+        static System.Collections.IEnumerator Shot(string path)
+        {
+            yield return new WaitForEndOfFrame();
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+            }
+            finally { Destroy(tex); }
+        }
+
+        /// <summary>Centre of the entity's pick volume (what a click must hit).</summary>
+        static Vector3 PickPoint(OpenVCO.World.EntityView v)
+        {
+            foreach (var col in v.GetComponents<Collider>()) if (col.enabled) return col.bounds.center;
+            return v.transform.position + Vector3.up * 0.9f;
+        }
+
+        static string Screen(Vector3 world)
+        {
+            var cam = Camera.main;
+            if (cam == null) return "-1 -1";
+            var s = cam.WorldToScreenPoint(world);
+            if (s.z < 0) return "-1 -1";
+            return Mathf.RoundToInt(s.x) + " " + Mathf.RoundToInt(UnityEngine.Screen.height - s.y);
+        }
+
+        static string Status(GameClient c)
+        {
+            var sb = new StringBuilder();
+            var ui = GameUi.Instance;
+            sb.Append("flow ").Append(GameFlow.Instance != null ? GameFlow.Instance.State.ToString() : "?")
+              .Append(" screen ").Append(ui != null && ui.Screen != null ? ui.Screen.GetType().Name : "-")
+              .Append(" size ").Append(UnityEngine.Screen.width).Append('x').Append(UnityEngine.Screen.height).Append('\n');
+            if (c != null && c.State == ClientState.InWorld)
+            {
+                var me = c.World.Self;
+                var p = me.PositionAt(GameClient.Now);
+                sb.Append("self ").Append(me.Id).Append(' ').Append(me.Name).Append(" scene ").Append(c.World.SceneId).Append(" at ").Append(F(p.X)).Append(' ').Append(F(p.Z))
+                  .Append(" kind ").Append(me.Kind).Append(" HP ").Append(me.Int("HP")).Append('/').Append(me.Int("MaxHP"))
+                  .Append(" SP ").Append(me.Int("SP")).Append('/').Append(me.Int("MaxSP")).Append(" money ").Append(me.Int("Money"))
+                  .Append(" level ").Append(me.Int("Level")).Append(" ActionSet ").Append(me.Int("ActionSet")).Append('\n');
+                sb.Append("target ").Append(ui != null ? ui.TargetId : 0).Append(" attack ").Append(WorldController.AttackTarget)
+                  .Append(" hovered ").Append(WorldController.Hovered != null ? WorldController.Hovered.Entity.Id : 0).Append(" cursor ").Append(VcoCursor.Current).Append(" sailTarget ").Append(F(WorldController.LastSailTarget.x)).Append(' ').Append(F(WorldController.LastSailTarget.z)).Append('\n');
+                sb.Append("sceneName ").Append(c.World.SceneProperties.TryGetValue("Name", out object n) ? n : "-").Append('\n');
+                var self = WorldController.Instance != null ? WorldController.Instance.ViewOf(me.Id) : null;
+                if (self != null) sb.Append("selfScreen ").Append(Screen(self.transform.position + Vector3.up)).Append(" anim ").Append(self.State).Append(" y ").Append(F(self.transform.position.y))
+                    .Append(" view ").Append(F(self.transform.position.x)).Append(' ').Append(F(self.transform.position.z)).Append(" yaw ").Append(F(self.transform.eulerAngles.y)).Append('\n');
+            }
+            sb.Append("music ").Append(OpenVCO.Audio.VcoAudio.Ensure().CurrentMusic ?? "-").Append(" actorSounds ").Append(OpenVCO.Audio.ActorSounds.Fired).Append(" [").Append(string.Join(",", OpenVCO.Audio.ActorSounds.Recent)).Append(']')
+              .Append(" camPatches ").Append(OpenVCO.CameraRig.CameraPatches.Count);
+            var cam0 = Camera.main;
+            var selfV = WorldController.Instance != null ? WorldController.Instance.ViewOf(1) : null;
+            if (cam0 != null && selfV != null) sb.Append(" camDist ").Append(F(Vector3.Distance(cam0.transform.position, selfV.transform.position)));
+            var cn = c != null ? c.World.TextTables : null;
+            if (cn != null) { sb.Append(" buffs"); foreach (var r in cn.Rows(10, 1)) sb.Append(' ').Append(r.Key); }
+            sb.Append('\n');
+            var sfx = OpenVCO.World.SeaBattleFx.Instance;
+            var cfx = OpenVCO.World.CombatFx.Instance;
+            if (sfx != null || cfx != null)
+                sb.Append("seafx alerts ").Append(sfx != null ? sfx.Alerts : 0).Append(" rams ").Append(sfx != null ? sfx.Rams : 0)
+                  .Append(" boardings ").Append(sfx != null ? sfx.Boardings : 0).Append(" exp+ ").Append(sfx != null ? sfx.LastExpGain : 0)
+                  .Append(" broadsides ").Append(cfx != null ? cfx.Broadsides : 0).Append(" volleys ").Append(cfx != null ? cfx.Volleys : 0)
+                  .Append(" seaEvents ").Append(sfx != null ? sfx.SeaEvents : 0).Append(' ').Append(sfx != null ? sfx.LastSeaEvent : "")
+                  .Append(" last '").Append(sfx != null ? sfx.LastAlert : "").Append("'\n");
+            var wfx = OpenVCO.World.SeaWeaponFx.Instance;
+            if (wfx != null)
+                sb.Append("seaweapons mines ").Append(wfx.MinesShown).Append(" blasts ").Append(wfx.Blasts).Append(" accidents ").Append(wfx.Accidents)
+                  .Append(" splashes ").Append(wfx.Splashes).Append(" throws ").Append(wfx.Throws).Append('\n');
+            if (ui != null)
+            {
+                sb.Append("open");
+                foreach (var panel in ui.Panels) if (panel.IsOpen) sb.Append(' ').Append(panel.GetType().Name);
+                sb.Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        static string Entities(GameClient c, float radius)
+        {
+            if (c == null) return "no client";
+            var sb = new StringBuilder();
+            var me = c.World.Self.PositionAt(GameClient.Now);
+            foreach (var e in c.World.Entities.Values)
+            {
+                var p = e.PositionAt(GameClient.Now);
+                float d = Mathf.Sqrt((p.X - me.X) * (p.X - me.X) + (p.Z - me.Z) * (p.Z - me.Z));
+                if (d > radius) continue;
+                var v = WorldController.Instance != null ? WorldController.Instance.ViewOf(e.Id) : null;
+                sb.Append(e.Id).Append('\t').Append(e.Category).Append('\t').Append(e.Name).Append('\t').Append(F(d))
+                  .Append("\tsel ").Append(e.Int("SelectState", -1)).Append("\tm ").Append(e.Model)
+                  .Append("\thp ").Append(e.Int("RatioHP", -1)).Append("\tat ").Append(F(p.X)).Append(' ').Append(F(p.Z))
+                  .Append("\tscreen ").Append(v != null ? Screen(PickPoint(v)) : "-1 -1")
+                  .Append("\tview ").Append(v != null ? F(v.transform.position.x) + " " + F(v.transform.position.y) + " " + F(v.transform.position.z) + (v.gameObject.activeInHierarchy ? "" : " inactive") : "-")
+                  .Append("\tdead ").Append(e.Int("Dead")).Append("\tstate ").Append(v != null ? v.State + (v.IsCorpse ? " corpse" : "") + " " + v.LastAction : "-").Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        static string Items(GameClient c, string which)
+        {
+            if (c == null) return "no client";
+            var sb = new StringBuilder();
+            foreach (var view in c.World.Views.Values)
+            {
+                if (which.Length > 0 && view.Id.ToString(CultureInfo.InvariantCulture) != which) continue;
+                foreach (var pair in view.Items)
+                    sb.Append(view.Id).Append(':').Append(pair.Key).Append('\t').Append(UiText.ItemName(pair.Value))
+                      .Append(" x").Append(UiText.Int(pair.Value, "Amount", 1)).Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Active UI objects whose name contains the text: name, centre and size in client pixels, label text.</summary>
+        static string UiFind(string text)
+        {
+            var sb = new StringBuilder();
+            var corners = new Vector3[4];
+            int n = 0;
+            foreach (var rt in UnityEngine.Object.FindObjectsByType<RectTransform>())
+            {
+                if (!rt.gameObject.activeInHierarchy || rt.name.IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var canvas = rt.GetComponentInParent<Canvas>();
+                if (canvas == null) continue;
+                rt.GetWorldCorners(corners);
+                var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+                Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, corners[0]), b = RectTransformUtility.WorldToScreenPoint(cam, corners[2]);
+                var label = rt.GetComponentInChildren<UnityEngine.UI.Text>();
+                sb.Append(NodePath(rt)).Append('\t').Append(Mathf.RoundToInt((a.x + b.x) / 2)).Append(' ').Append(Mathf.RoundToInt(UnityEngine.Screen.height - (a.y + b.y) / 2))
+                  .Append('\t').Append(Mathf.RoundToInt(b.x - a.x)).Append('x').Append(Mathf.RoundToInt(b.y - a.y))
+                  .Append('\t').Append(label != null ? label.text.Replace('\n', ' ') : "").Append('\n');
+                if (++n >= 40) break;
+            }
+            return sb.ToString();
+        }
+
+        static string NodePath(Transform t)
+        {
+            string p = t.name;
+            for (int i = 0; i < 2 && t.parent != null; i++) { t = t.parent; p = t.name + "/" + p; }
+            return p;
+        }
+
+        static OpenVCO.UI.ItemSlot FindSlot(string window, string cell)
+        {
+            if (!OpenVCO.UI.VcoUi.OpenWindows.TryGetValue(window, out var w) || w == null) return null;
+            foreach (var s in w.GetComponentsInChildren<OpenVCO.UI.ItemSlot>(false))
+                if (s.name == cell) return s;
+            return null;
+        }
+
+        static string HeldText()
+        {
+            var h = OpenVCO.UI.ItemSlot.Held;
+            if (h == null) return "holding nothing";
+            string name = h.Payload is System.Collections.Generic.IDictionary<string, object> d && d.TryGetValue("Name", out var n) ? System.Convert.ToString(n) : System.Convert.ToString(h.Payload);
+            return "holding " + name + " (view " + h.View + " index " + h.Index + (h.Tag != 0 ? " tag " + h.Tag : "") + ", from " + (h.Origin != null ? h.Origin.name : "?") + ")";
+        }
+    }
+}

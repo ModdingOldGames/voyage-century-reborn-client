@@ -1,0 +1,399 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>OpenVCO.Protocol</name>
+    </assembly>
+    <members>
+        <member name="T:OpenVCO.Protocol.AccountIdentity">
+            <summary>
+            Account store keys. An account is identified by its decoded account name, lower-cased (docs/protocol.md section 4
+            "Account identity"): the beta 1.21 and 0.70 clients leave stack bytes after the name's NUL in the identity field (the
+            0.70 client's bytes change with the server entry chosen in its account box), so the encrypted bytes are not a
+            stable key. Before 2026-12-06 the emulator keyed accounts by the hex of the first 16 encrypted identity bytes;
+            <see cref="M:OpenVCO.Protocol.AccountIdentity.TryNameFromLegacyKey(System.String,System.String@)"/> and <see cref="M:OpenVCO.Protocol.AccountIdentity.LegacyKey(System.String)"/> map those keys to names for the migration.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.AccountIdentity.Key(System.String)">
+            <summary>The store key of an account name: trimmed and lower-cased (names are ASCII).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.AccountIdentity.KeyFromIdentityField(System.ReadOnlySpan{System.Byte})">
+            <summary>
+            The store key of a login's 32-byte identity field: the decoded name, or (an undecodable field) the legacy hex
+            key of its first 16 bytes so such a login still gets a stable account of its own.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.AccountIdentity.LegacyKey(System.String)">
+            <summary>The pre-2026-12-06 key a zero-padded login of this name produced (headless clients, bots).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.AccountIdentity.IsLegacyKey(System.String)">
+            <summary>True for a 32-character lower-case hex key (the pre-2026-12-06 form).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.AccountIdentity.TryNameFromLegacyKey(System.String,System.String@)">
+            <summary>
+            Decodes a legacy key (the first encrypted 16-byte block of the identity field; the cipher works block by
+            block) to the account key, when the name ends inside that block. Names of 16+ characters cannot be recovered
+            (no NUL in the block) and are matched at login through <see cref="M:OpenVCO.Protocol.AccountIdentity.LegacyKey(System.String)"/> instead.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.BetaCredentials">
+            <summary>
+            Field encryption the beta 1.21 client applies to the account name and the password digest of the
+            login message (<see cref="F:OpenVCO.Protocol.ClientMsg.Login"/>). Behaviour follows the open C++ reference server
+            (vco-game-server src/protocol/identity.cpp and password.cpp): a fixed-key DES "E-swap-D-swap-E"
+            construction over 16-byte blocks plus a fixed XOR mask. It is obfuscation, not security.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.IsValidAccountName(System.String)">
+            <summary>Account names the beta accepts: 1-31 of [A-Za-z0-9_.-].</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.EncodeIdentity(System.String)">
+            <summary>32-byte encrypted identity field (login message offset 2).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.EncodeIdentity(System.String,System.Byte[])">
+            <summary>
+            Identity field with bytes after the name's NUL, as the original clients send it (they leave stack bytes there;
+            the 0.70 client's change with the server entry of its account box). Tests use it to imitate a real login.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.DecodeIdentity(System.ReadOnlySpan{System.Byte})">
+            <summary>Decodes a 32-byte identity field; returns the lower-cased account name or "" when invalid.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.DecodeIdentityBlock(System.ReadOnlySpan{System.Byte})">
+            <summary>
+            Decodes the first 16-byte block of an identity field; returns the lower-cased name when it ends (NUL) inside the
+            block and is valid, else "". Used to read legacy account keys (<see cref="T:OpenVCO.Protocol.AccountIdentity"/>).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.PasswordDigest(System.String)">
+            <summary>MD5 of the password bytes (the beta hashes the typed password with MD5).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.EncodePassword(System.Byte[])">
+            <summary>32-byte password field (login message offset 34): lower-case hex MD5, first 16 characters encrypted.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.BetaCredentials.DecodePassword(System.ReadOnlySpan{System.Byte})">
+            <summary>Recovers the MD5 digest from a password field, or null when the field is not valid hex after decryption.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ClientMessages">
+            <summary>Parsers for client to server messages (for servers, proxies and tests). Bodies include the 2-byte id.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientMessages.Text(System.Byte[])">
+            <summary>0x0b (text at 2) and 0x10 (target at 0x16, text at 0x1e); a '#' payload is a native path.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ClientPackets">
+            <summary>Builders for client to server messages (what the beta client sends).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientPackets.TargetOffset">
+            <summary>Header size of 0x08 / 0x10 messages before the payload: id, 20 bytes, target u32 at 0x16, u32 at 0x1a.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.HandshakeReply(OpenVCO.Protocol.HandshakeMessage)">
+            <summary>
+            Reply to the 0x32 handshake as the beta builds it (54 bytes): id, the 32 key bytes echoed, the echo word echoed,
+            16-byte signature (only meaningful when the handshake selected a signing routine; zero here).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.HandshakeReply">
+            <summary>Legacy 0x07 used by the emulator's internal bots and the C++ test client: id + 52 zero bytes. Servers ignore the content.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientPackets.BetaClientVersion">
+            <summary>Client version word the beta 1.21 VoyClient.dll writes at login offset 0x42.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.Login(System.Byte[],System.Byte[],System.UInt32)">
+            <summary>
+            86-byte login: id 0, encrypted identity[32] at 2, password field[32] at 0x22, client version u32 at 0x42,
+            16-byte NUL-terminated string at 0x46 (meaning unknown; empty).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.CreateCharacter(System.String,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Int32,System.Int32}},System.Int32)">
+            <summary>
+            Create a character. Choice indices refer to the tables of <see cref="F:OpenVCO.Protocol.ServerMsg.CreateInfo"/>:
+            choices[0] unknown (0), [1] role index, [2] face index, [3] hair, [4] hair colour, [5] city index.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.EnterWorld(System.String,System.Int32)">
+            <summary>id, 16 bytes (zero), account name fixed[32] at 0x12, slot u8 at 0x32.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.Move(System.Single,System.Single)">
+            <summary>Walk/run (land) or sail (sea) to a destination on the ground plane.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.Interact(System.Int32,System.Byte)">
+            <summary>Click an object (talk to NPC, attack monster, use door/link, click player).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.Text(System.String)">
+            <summary>Message 0x0b: chat text, or a command when the first word is a command the server knows.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.Command(System.String,System.Int32)">
+            <summary>Message 0x10: always a command; optional target object (exchange partner, clicked object).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.NativePath(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single}})">
+            <summary>Native path movement: '#', point count (1-31), then x/z float pairs, sent inside a 0x0b message.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.Latin1">
+            <summary>The beta client is single-byte (Latin-1 / Windows code page); strings map byte-for-char.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.MessageFramer">
+            <summary>
+            Stream framing used in both directions: every 0xEE byte inside a message body is followed by 0x00,
+            and a message ends with the two bytes EE EE. There is no length prefix.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.MessageDeframer">
+            <summary>Incremental decoder for <see cref="T:OpenVCO.Protocol.MessageFramer"/> framing. Not thread-safe; one per connection.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.MessageDeframer.MaxMessageSize">
+            <summary>Upper bound for one message body; a peer exceeding it is broken or hostile.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.PacketReader">
+            <summary>Little-endian reader over one message body (including its 2-byte id).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.PacketReader.ReadShortString">
+            <summary>u8 length + bytes (property type String).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.PacketReader.ReadLongString">
+            <summary>u16 length + bytes (property type LongString).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.PacketWriter">
+            <summary>Little-endian builder for one message body. The first two bytes are the message id.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.PropertyType">
+            <summary>Wire type of an object property or table column.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.PropertyType.String">
+            <summary>u8 length + Latin-1 bytes.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.PropertyType.LongString">
+            <summary>u16 length + Latin-1 bytes.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.PropertySchema">
+            <summary>
+            The property dictionary the server announces with <see cref="F:OpenVCO.Protocol.ServerMsg.PropertyTable"/> (0x09).
+            Property values on the wire are (u16 index, value) pairs; the index refers to this list.
+            The server builds one from data/game/properties.json; a client builds one from the 0x09 message.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.PropertySchema.WriteValues(OpenVCO.Protocol.PacketWriter,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Object})">
+            <summary>Writes u16 count followed by (u16 index, value) pairs.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.PropertySchema.ReadValues(OpenVCO.Protocol.PacketReader)">
+            <summary>Reads u16 count followed by (u16 index, value) pairs. Unknown indices stop the read (the rest cannot be sized).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.PropertySchema.ReadValue(OpenVCO.Protocol.PacketReader,OpenVCO.Protocol.PropertyType)">
+            <summary>Integers come back as <see cref="T:System.Int64"/> (U32 values are unsigned), floats as <see cref="T:System.Single"/>, strings as <see cref="T:System.String"/>.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ClientMsg">
+            <summary>Client to server message ids (first u16 of the body). See docs/protocol.md.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.Login">
+            <summary>86 bytes: identity field (32, encrypted), password field (32), 20 bytes unknown/zero.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.EnterWorld">
+            <summary>id, 16 bytes unknown, account name fixed[32] at 0x12, character slot u8 at 0x32.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.CreateCharacter">
+            <summary>id, name fixed[32], 6 choice bytes, skill count u8, (skill u8, level u8)*.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.DeleteCharacter">
+            <summary>id, name fixed[32].</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.HandshakeReply">
+            <summary>id + 52 bytes (reply to <see cref="F:OpenVCO.Protocol.ServerMsg.Handshake"/>).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.Interact">
+            <summary>id, 20 bytes, target object u32 at 0x16, u32, option u8 at 0x1e.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.DialogueOption">
+            <summary>id, object u32, u32, option u16.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.TextCommand">
+            <summary>id, Latin-1 text, NUL. Chat unless the first word is a known command; '#' starts a native path.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.SceneLoaded">
+            <summary>Sent by the client once it finished loading a scene.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.HashedCommand">
+            <summary>id, 20 bytes, target object u32 at 0x16, u32, text at 0x1e (always a command).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.Move">
+            <summary>id, destination x f32, destination z f32.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.ServiceChat">
+            <summary>id, Latin-1 text, NUL (GM / service chat).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.BboLogin">
+            <summary>Bounty Bay Online 1.9 login: the 86-byte &lt;see cref="Login"/&gt; layout (id 0x16), then 303 bytes (zero offline, 0x183 = 1).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientMsg.BboListHello">
+            <summary>Bounty Bay Online 1.9, list port, right after 0x32: 6 bytes (17 00 09 00 01 00); meaning unknown, no answer needed.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ServerMsg">
+            <summary>Server to client message ids (first u16 of the body). See docs/protocol.md.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.LoginResult">
+            <summary>Codes of <see cref="F:OpenVCO.Protocol.ServerMsg.Result"/> (login / character screen refusals).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.SystemMessageKind.Gain">
+            <summary>window/systeminfo.ini 5 / 7 "[Gain]": item obtained (pale yellow, notice box, SE3004).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.SystemMessageKind.Lose">
+            <summary>window/systeminfo.ini 6 / 8 "[Lose]": item lost (pale yellow, SE3005 for 6).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.SystemMessageKind.Battle">
+            <summary>window/systeminfo.ini 53 "[Battle]" (red).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.DialogueEntry.Option">
+            <summary>Clickable option. The beta's NPC menu prefixes type-2 lines with window/numtostring.ini [DlgNpcMenu] 0
+            ("|" in the English client) [RE]; servers send <see cref="F:OpenVCO.Protocol.DialogueEntry.PlainOption"/> instead.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.DialogueEntry.PlainOption">
+            <summary>Clickable option without the menu prefix [RE] (same colour, same 0x09 reply). Read back as <see cref="F:OpenVCO.Protocol.DialogueEntry.Option"/>.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.DialogueEntry.ResourceText">
+            <summary>Text / option given as a key of the NPC's ChatSet profile (ini/window/npc_menu/&lt;ChatSet&gt;.ini) [RE].</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.DialogueAction">
+            <summary>Option numbers the emulator puts in NPC dialogue (sent back in <see cref="F:OpenVCO.Protocol.ClientMsg.DialogueOption"/>).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.DialogueAction.SharedStorage">
+            <summary>The account's shared storage at a banker (server feature).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ChatChannel">
+            <summary>Channels of the "c &lt;channel&gt; ..." script line (see <see cref="T:OpenVCO.Protocol.ScriptText"/>).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ViewId">
+            <summary>Item container ("view") ids.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ProtocolConstants.SelfObjectId">
+            <summary>The receiving client always sees itself as object 1.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ProtocolConstants.NoObfuscation">
+            <summary>Handshake mode word that tells the client not to scramble the stream.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ProtocolVersion">
+            <summary>
+            The original client generation a connection speaks on the wire (docs/protocol.md, "0.70 differences").
+            Both send login version word 116; the server tells them apart by the login order on the game port.
+            (Not to be confused with OpenVCO.Formats.ClientVersion, which names the install whose data files are read.)
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ProtocolVersion.Beta121">
+            <summary>Beta 1.21 (2007): 0x07 HandshakeReply, then 0x31 VerifyPicture from the server, then 0x00 Login.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ProtocolVersion.V070">
+            <summary>0.70 (2009, built from "22_Global_v1.17"): 0x00 Login right after 0x32, then 0x07; no verification picture.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ProtocolVersion.Bbo19">
+            <summary>
+            Bounty Bay Online 1.9 (Snail Games USA, same engine): logs in with 0x16 (the 0x00 layout plus 303 bytes) before
+            its 0x07, no verification picture. Only accepted when EmulatorSettings.AcceptBbo19 is on (docs/bbo-1.9.md).
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ScriptText">
+            <summary>
+            Helpers for the text the server puts into <see cref="F:OpenVCO.Protocol.ServerMsg.Script"/> (0x1b) messages: a command word followed by
+            space-separated tokens. Tokens cannot contain spaces, so the server replaces blanks with 0x03; multi-field payloads
+            use 0x08 (backspace) as a field separator.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ScriptText.Untoken(System.String)">
+            <summary>Reverses <see cref="M:OpenVCO.Protocol.ScriptText.Token(System.String)"/> ("-" becomes empty, 0x03 becomes a space).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ScriptText.CommandOf(System.String)">
+            <summary>The command word of a script (text up to the first space or newline).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ScriptText.TryParseChannelChat(System.String,OpenVCO.Protocol.ChannelChatLine@)">
+            <summary>
+            Parses a channel chat line "c &lt;channel&gt; &lt;sender&gt; &lt;title&gt; &lt;text...&gt;" (or the whisper echo "c 0 &lt;receiver&gt; &lt;text&gt;").
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ScriptText.ParseBlock(System.String)">
+            <summary>Parses the "3DA" floating text block (key/value lines: info, colo, weff, x, y, z...).</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.ChannelChatLine.Channel">
+            <summary>0 = whisper echo, otherwise <see cref="T:OpenVCO.Protocol.ChatChannel"/>.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.PlacementMessage">
+            <summary>0x2a place (full state), 0x2b move (destination only), 0x2c set position (teleport).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.PlacementMessage.#ctor(OpenVCO.Protocol.ServerMsg,System.Int32,System.Single,System.Single,System.Single,System.Int32,System.Single,System.Single,System.Single,System.Int32,System.Int32,System.Int32,System.Boolean,System.Boolean)">
+            <summary>0x2a place (full state), 0x2b move (destination only), 0x2c set position (teleport).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ServerMessages">
+            <summary>
+            Parsers for server to client messages. Messages that carry properties need the <see cref="T:OpenVCO.Protocol.PropertySchema"/> announced
+            earlier by 0x09; table rows need the table definitions announced by 0x22. Parse methods take the whole body (id included).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerMessages.ServerList(System.Byte[])">
+            <summary>u32 count, then per server: name[32], u32 (1, assumed status/line count), address[16], u32 port.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerMessages.Properties(System.Byte[],OpenVCO.Protocol.PropertySchema)">
+            <summary>0x0b own properties (object id reported as <see cref="F:OpenVCO.Protocol.ProtocolConstants.SelfObjectId"/>), 0x0d object properties, 0x0c scene state (object id 0).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerMessages.Action(System.Byte[])">
+            <summary>0x11 / 0x12: object u32, action u16, 8 bytes; 0x26 / 0x30: object u32, action u16, u32, milliseconds u32.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerMessages.ViewItem(System.Byte[],OpenVCO.Protocol.PropertySchema)">
+            <summary>0x1f add (view u8, u32, index u32, values), 0x21 update (view u8, index u32, values), 0x1e view properties (view u8, values; index -1).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerMessages.TableCells(System.Byte[],OpenVCO.Protocol.TableDefinition)">
+            <summary>0x25: table u8, count u16, then count x (row u16, column u8, value).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.CharacterSlotInfo">
+            <summary>One character slot of <see cref="F:OpenVCO.Protocol.ServerMsg.CharacterList"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.DialogueLine.Number">
+            <summary>Option number (sent back in <see cref="F:OpenVCO.Protocol.ClientMsg.DialogueOption"/>) or 0 for text.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.ServerPackets">
+            <summary>
+            Builders for server to client messages with primitive arguments. The emulator's packet classes delegate here so the
+            bytes on the wire have a single definition; test servers and tools can use them directly.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ServerPackets.Bbo19CharacterSlotsOffset">
+            <summary>
+            Bounty Bay Online 1.9 layout of &lt;see cref="ServerMsg.CharacterList"/&gt;: the same header, a 300-byte "role valid
+            string" at 0x0f (logged by the client, empty here), then 4 slots of 0x60 bytes from 0x13b: the 0.70 slot
+            (name[32], 16 bytes, u32, look u32[10]) plus a state u32 at +0x5c (0x65 and 0x67 divert the client, 0 = normal).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerPackets.CreateInfo(System.Collections.Generic.IReadOnlyList{OpenVCO.Protocol.IdSex},System.Collections.Generic.IReadOnlyList{OpenVCO.Protocol.IdSex},System.Collections.Generic.IReadOnlyList{OpenVCO.Protocol.IdSex},System.Int32,System.Collections.Generic.IReadOnlyList{OpenVCO.Protocol.IdSex})">
+            <summary>Character creation tables. Cities carry (scene id, description key).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerPackets.SailState(System.Int32,System.Int32)">
+            <summary>state is the emulator's sail state; the wire byte is state + 2.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerPackets.Effect(System.Int32,System.String,System.Single,System.Single,System.Single)">
+            <summary>The "3DA" effect without a number (SpecialEffect.ini section, e.g. "wound", "uplevel0"): what bystanders
+            see of a hit that is not theirs; the 0.70 client draws every number it is sent (wn_3dwnd 0x3fd), so who sees the
+            number is the server's choice.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.TextCommands">
+            <summary>
+            Text of client commands (payload of <see cref="M:OpenVCO.Protocol.ClientPackets.Command(System.String,System.Int32)"/> / <see cref="M:OpenVCO.Protocol.ClientPackets.Text(System.String)"/>).
+            The beta client sends most game actions as words, e.g. "3DST x z" (stop), "DoAction n" (emote), "Select v i n" (shop).
+            The full catalogue is in docs/protocol.md.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.DoAction(System.String)">
+            <summary>Play an emote/action by its code (as listed in the client's action table, e.g. "103").</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.UseUniqueSkill(System.Int32)">
+            <summary>Unique (active) skill from the skill table row, optionally aimed at an item view/index.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.Skill(System.Int32,System.String)">
+            <summary>Skill tutor command: "Skill &lt;kind&gt; &lt;name&gt;".</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.Select(System.Int32,System.Int32,System.Int32)">
+            <summary>Click an item slot: "Select &lt;view&gt; &lt;how&gt; &lt;index&gt;" (how 0 = left click, 2 = right click / use / equip).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.Buy(System.Int32,System.Int32,System.Int32)">
+            <summary>Buy from a shop, shipyard or booth view: "Buy &lt;view&gt; &lt;index&gt; &lt;count&gt;".</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.Sell(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>Sell to a shop: "Sell &lt;shopView&gt; &lt;view&gt; &lt;index&gt; &lt;count&gt;".</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.ChannelChat(OpenVCO.Protocol.ChatChannel,System.String)">
+            <summary>Channel chat: "c&lt;channel&gt; &lt;text&gt;" (c1 team, c2 city, c4 public, c5 whisper "c5 name text", c6 guild...).</summary>
+        </member>
+    </members>
+</doc>
