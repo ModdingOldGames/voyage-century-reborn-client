@@ -24,9 +24,8 @@ namespace OpenVCO.UI
 
     /// <summary>
     /// The discovery catalogue read from the install's finding_*.ini (name key, intro, grade, image, imageview), by
-    /// (catalogue, section) for the server's "Found" line and by name key for the logbook's task_finding rows. 0.70 has a
-    /// picture for every entry but 9 (animal 458; plant 903, 911; relic 60, 62, 65, 69, 91, 109: missing in 0.70 and BBO 1.9
-    /// alike), which show the card without a picture.
+    /// (catalogue, section) for the server's "Found" line and by name key for the logbook's task_finding rows. Nine entries lack both picture sizes in 0.70.
+    /// Only their artwork is substituted, keeping the discovery and its proof tied to the original entry.
     /// </summary>
     public static class FindingCatalog
     {
@@ -78,6 +77,41 @@ namespace OpenVCO.UI
                 case "finding_nature": return "Other_00000402_Other_00000448";
                 default: return "Other_00000402_IDName00013027";
             }
+        }
+
+        public static Sprite Picture(FindingEntry entry, bool thumbnail)
+        {
+            if (entry == null) return null;
+            // Prefer either original size, including pictures restored by a different install or a mod.
+            var own = PicturePair(entry.Image, entry.ImageView, thumbnail);
+            if (own != null) return own;
+
+            // 0.70 duplicates these subjects under other sections. Use the catalogue paths for
+            // both sizes, without redirecting Find/ByKey or recursing through missing pictures.
+            int alternate;
+            switch (entry.Catalogue, entry.Section)
+            {
+                case ("finding_plant", 903): alternate = 270; break; // Olive (Olea europaea)
+                case ("finding_plant", 911):
+                    // Castor-oil Plant has no duplicate. Unlisted lobed foliage is a visual stand-in.
+                    return PicturePair("interface/finding/233754.bmp", "interface/finding/153754.bmp", thumbnail);
+                case ("finding_animal", 458): alternate = 418; break; // Salmon,Trout (trout portrait)
+                case ("finding_relic", 60): alternate = 903; break; // Pyramid
+                case ("finding_relic", 62): alternate = 908; break; // Stonehenge
+                case ("finding_relic", 65): alternate = 912; break; // Hanging Gardens
+                case ("finding_relic", 69): alternate = 904; break; // Blue Mosque
+                case ("finding_relic", 91): alternate = 913; break; // Borobudur
+                case ("finding_relic", 109): alternate = 911; break; // Taj Mahal
+                default: return null;
+            }
+            var other = Find(entry.Catalogue, alternate);
+            return other == null ? null : PicturePair(other.Image, other.ImageView, thumbnail);
+        }
+
+        static Sprite PicturePair(string tile, string card, bool thumbnail)
+        {
+            var pic = Picture(thumbnail ? tile : card);
+            return pic != null ? pic : Picture(thumbnail ? card : tile);
         }
 
         /// <summary>A whole picture named by an ini value such as "interface\\finding\\152001.bmp".</summary>
@@ -175,7 +209,7 @@ namespace OpenVCO.UI
             var img = t.Find("imgFinding");
             if (img != null)
             {
-                var pic = FindingCatalog.Picture(_entry.ImageView);
+                var pic = FindingCatalog.Picture(_entry, thumbnail: false);
                 var image = img.GetComponent<Image>() ?? img.gameObject.AddComponent<Image>();
                 image.sprite = pic != null ? pic : UiStyle.White;
                 image.color = pic != null ? Color.white : new Color(0, 0, 0, 0.6f);
