@@ -16,7 +16,7 @@ namespace OpenVCO.UI
     /// right; clicking one (or Next) turns the camera to it (rolepos1 campos) and opens the appearance panel
     /// (Other_00000520): the archetype's introduction (playerintro.ini [n] intro), Character Name, hair colour and face arrows,
     /// the starting skills (Voyage, Eloquence, Sea Battle, Bare-handed Fighting, Falchion, Axe, Shooting at 1) and Previous /
-    /// Next along the bottom. OpenVCO additions in the same style at the top of the skill list: hair style and, for women
+    /// Next along the bottom. OpenVCO additions in the same style at the top of the skill list: hair style when available and, for women
     /// with character packs installed, Model (a pack brings its own face and hair: those rows lock). Dragging on the
     /// character turns it, the wheel zooms from the original framing to the face. 1.21 adds the birthplace chart
     /// (Other_00000521, control.ini [Other_00000537], city.ini). Choices are indices into the server's CreateInfo tables.
@@ -357,7 +357,11 @@ namespace OpenVCO.UI
             if (_info == null || _step == PickStep) return;
             RefreshPacks();
             _hair = ActorFactory.Instance.HairStyle(FaceId, _hair);
-            if (_hairText != null) _hairText.text = Locked("hair") ? "Model's own" : "Style " + (_hair + 1);
+            if (_hairText != null)
+            {
+                _hairText.transform.parent.gameObject.SetActive(ActorFactory.Instance.HairStyle(FaceId, _hair, 1) != _hair);
+                _hairText.text = Locked("hair") ? "Model's own" : "Style " + (_hair + 1);
+            }
             if (_modelText != null) _modelText.text = Pack != null ? Pack.Name : "Original";
             Lock("btn_PreHead", Locked("face")); Lock("btn_NextHead", Locked("face"));
             Lock("btn_PreHair", Locked("hairColor")); Lock("btn_NextHair", Locked("hairColor"));
