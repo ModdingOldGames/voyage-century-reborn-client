@@ -115,7 +115,7 @@ namespace OpenVCO.UI
 
         static bool IsStance(string name) => name != null && name.StartsWith("US_", StringComparison.Ordinal);
 
-        static Sprite Icon(string name)
+        internal static Sprite Icon(string name)
         {
             if (Icons.TryGetValue(name, out var s)) return s;
             string image = SectionOf(name)?.Get("image")?.Trim();
