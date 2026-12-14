@@ -23,6 +23,16 @@ namespace OpenVCO.UI
 
         public static bool ShowsTime(string key) => (Section(key)?.Get("IsShowTime") ?? "1").Trim() != "0";
 
+        // Some English 0.70 Buffs.ini names have no texture. Reuse matching
+        // objstate.ini artwork only when the configured image is missing.
+        static readonly Dictionary<string, string> StateIcons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["HuanMan1"] = "Slowdown",
+            ["ZhongDu1"] = "Other_00000925",  // ToxicCondition
+            ["HuiChunShu1"] = "Other_00000997HP",  // HP recovery
+            ["Dodge1"] = "TmDodge",
+        };
+
         public static Sprite Icon(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
@@ -30,6 +40,7 @@ namespace OpenVCO.UI
             string image = Section(key)?.Get("Image")?.Trim();
             if (string.IsNullOrEmpty(image)) image = "interface\\state\\" + key + ".tga";
             s = VcoUi.Sprites.File("TEXTURES/" + image.Replace('\\', '/'));
+            if (s == null && StateIcons.TryGetValue(key, out string state)) s = StateIconBar.Icon(state);
             Icons[key] = s;
             return s;
         }
@@ -46,13 +57,23 @@ namespace OpenVCO.UI
         /// <summary>Initials of the buff's Buffs_suspend.ini title (first line), for buffs without a picture.</summary>
         public static string Initials(string key)
         {
+            // The first words of the English stat titles are "Attack is...",
+            // "Defense is..." and "Maximum ...". Use the game's stat labels.
+            switch (key)
+            {
+                case "AT1": return "AT";
+                case "DF1": return "DF";
+                case "MaxHP1": return "HP";
+                case "MaxSP1": return "SP";
+            }
             string tip = SuspendTips.Render(key) ?? key;
             string first = System.Text.RegularExpressions.Regex.Replace(tip.Split('\n')[0], "<[^>]+>", "").Trim().TrimStart(UiTooltip.Center[0], UiTooltip.Left[0]);
             var sb = new System.Text.StringBuilder();
             foreach (string w in first.Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries))
                 if (char.IsLetterOrDigit(w[0]) && sb.Length < 2) sb.Append(char.ToUpperInvariant(w[0]));
             if (sb.Length == 1 && first.Length > 1) sb.Append(char.ToLowerInvariant(first[1]));
-            return sb.ToString();
+            if (sb.Length > 0) return sb.ToString();
+            return IsDebuff(key) ? "-" : "+";
         }
 
         /// <summary>The countdown under an icon: seconds below a minute, minutes below an hour, else hours (s / m / h).</summary>
@@ -160,12 +181,13 @@ namespace OpenVCO.UI
                     int col = k % _perRow;
                     var rt = _slots[i].Icon.rectTransform;
                     rt.anchoredPosition = new Vector2(_rightToLeft ? -col * _stepX : col * _stepX, -line * _stepY);
-                    _slots[i].Icon.sprite = BuffInfo.Icon(_shown[i].Key);
-                    // 140 of the 0.70 Buffs.ini pictures (HuiChunShu1, YeXing1, ZhongDu1 ...) are not in the English install:
-                    // the original then draws only the countdown in the slot (audit 72), so the icon stays transparent
-                    _slots[i].Icon.color = _slots[i].Icon.sprite != null ? Color.white : new Color(1f, 1f, 1f, 0f);
-                    _slots[i].Abbr.text = "";
-                    _slots[i].Icon.name = "buff-" + _shown[i].Key;
+                    string key = _shown[i].Key;
+                    Sprite art = BuffInfo.Icon(key);
+                    var slot = _slots[i];
+                    slot.Icon.sprite = art != null ? art : UiStyle.Slot;
+                    slot.Icon.name = "buff-" + key;
+                    slot.Abbr.text = art != null ? "" : BuffInfo.Initials(key);
+                    slot.Abbr.color = i < debuffStart ? new Color32(255, 224, 139, 255) : new Color32(255, 134, 111, 255);
                 }
             }
             for (int i = 0; i < _shown.Count && i < _slots.Count; i++)
@@ -175,12 +197,8 @@ namespace OpenVCO.UI
                 double left = timed ? row.SecondsLeft(now) : 0;
                 _slots[i].Time.text = timed ? BuffInfo.Clock(left) : "";
                 _slots[i].Stack.text = row.Count > 1 ? row.Count.ToString(CultureInfo.InvariantCulture) : "";
-                {
-                    float a = timed && left <= _flash ? 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f;
-                    var col = _slots[i].Icon.color;
-                    col.a = _slots[i].Icon.sprite != null ? a : 0f;
-                    _slots[i].Icon.color = col;
-                }
+                float alpha = timed && left <= _flash ? 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f;
+                _slots[i].Icon.color = new Color(1f, 1f, 1f, alpha);
             }
         }
 
