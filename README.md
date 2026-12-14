@@ -29,7 +29,7 @@ shortcuts, era rules for data): see `AGENTS.md`.
 ## Developer requirements and build
 
 1. Unity **6000.4.3f1** with the Windows build support module.
-2. Your own **Voyage Century Online 0.70** client install (the `voyage` folder). On first start the client looks for
+2. Your own **Voyage Century Online 0.70** client install (the `voyage` folder). If needed, [download the original 0.70 client from ModDB](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70). On first start the client looks for
    installs (next to the exe, Program Files, drive roots, Games) and asks for the path if none is found; it is saved as
    `ClientPath` in `openvco.json` under `%USERPROFILE%/AppData/LocalLow/<company>/<product>/`.
 3. The server: clone vco-server-emulator next to this folder, build its content from the same 0.70 install
