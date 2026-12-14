@@ -306,11 +306,15 @@ namespace OpenVCO.World
             // a character pack model (server property CharModel) when the pack is installed here, else the native look
             string pack = PackAvatar.PackIdOf(Entity.Properties);
             if (pack != null && CharacterPacks.Find(pack) == null) pack = null;
-            string key = model + "|" + ActorFactory.AppearanceKey(props) + "|" + pack + "|w" + ActorFactory.WeaponTurn;
+            bool selling = (Entity.Kind == ObjectKind.Self || Entity.Kind == ObjectKind.Player)
+                && Entity.Int("SelectState") == 21 && Entity.Text("StallInfo").Length > 0;
+            if (selling) props["LeftHand"] = props["RightHand"] = 0;
+            string key = model + "|" + ActorFactory.AppearanceKey(props) + "|" + pack + "|w" + ActorFactory.WeaponTurn
+                + (selling ? "|stall" : "");
             if (!force && key == _appearance) return;
             _appearance = key;
             if (model == 0) { Loaded = true; return; }
-            Rebuild(model, props, pack);
+            Rebuild(model, props, pack, selling);
         }
 
         void RebuildShip(int model, bool npc)
@@ -349,7 +353,7 @@ namespace OpenVCO.World
             }
         }
 
-        async void Rebuild(int model, Dictionary<string, int> props, string packId = null)
+        async void Rebuild(int model, Dictionary<string, int> props, string packId = null, bool selling = false)
         {
             int version = ++_buildVersion;
             ActorFactory.ActorData data = null;
@@ -417,6 +421,7 @@ namespace OpenVCO.World
                 foreach (var rr in _model.GetComponentsInChildren<Renderer>(true))
                     if (blended.Contains(rr.name)) rr.enabled = false;
             if (pack != null) PackAvatar.Attach(_model, data, pack, props);
+            if (selling) ActorFactory.Instance.AttachStall(_model.transform);
             // label positions (hit effects at s_body) and SaberArc weapon trails during attack clips (World/BladeTrails)
             ActorPoints.Attach(_model, data);
             BladeTrails.Attach(_model, data, () => Entity.Int("WeaponEffect"));
