@@ -178,6 +178,7 @@ namespace OpenVCO.UI
         {
             var c = Client;
             if (c == null) return;
+            Audio.VcoAudio.Click("SE3027"); // 0.70 soundlist.ini: interface option selected
             c.ChooseOption(npc, option);
             if (option == (int)DialogueAction.Bye) Hide();
         }
