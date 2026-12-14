@@ -83,6 +83,9 @@ namespace OpenVCO.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
 
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/OpenVCO/Branding/reborn-icon.png");
+            if (!icon) throw new System.IO.FileNotFoundException("Missing Reborn application icon");
+            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
             PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.SplashScreen.show = false;
             PlayerSettings.runInBackground = true;
