@@ -11,7 +11,7 @@ namespace OpenVCO.UI
 {
     /// <summary>
     /// The original Command Window (Ctrl+A, DlgCommand.xml at 675,114): tabs Interaction / On Land / At Sea show their
-    /// page (CommPage 4 function rows, LandPage / SeaPage 2) with the action grid filled from the install's fun.ini with the original's enabled states (<see cref="CommandFunctions"/>), "Enable special Skills" lists the learned special skills, "Body Language"
+    /// page (CommPage 4 function rows, LandPage / SeaPage 2) with the action grid filled from the install's fun.ini with the original's enabled states (<see cref="CommandFunctions"/>), "Enable special Skills" shows active skills on their land or sea page, "Body Language"
     /// holds the 18 emotes of resource/ini/window/Action.ini (icons TEXTURES/interface/Action). Right-click an icon to use
     /// it (an emote sends "DoAction &lt;name&gt;" like the original client; the server's PlayAction animates it); drag a
     /// special skill onto the shortcut bar.
@@ -251,19 +251,35 @@ namespace OpenVCO.UI
             }
         }
 
+        // UniqueSkill.Value is the 0.70 command grid, not the skill level.
+        // Only active skills go here. Keep the original table row for UseUniqueSkill
+        // and the key for shortcuts, even if earlier rows are hidden or repeated.
+        readonly HashSet<string> _shownSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         void RefreshSkills()
         {
             var t = UiData.Table("UniqueSkill");
-            int n = t != null ? t.Rows.Count : 0;
-            for (int i = 0; i < _skills.Count; i++)
+            int used = 0;
+            _shownSkills.Clear();
+            if (t != null && _tab != 0)
             {
-                var slot = _skills[i];
-                if (i >= n) { slot.Clear(); continue; }
-                int row = i;
-                string name = UiData.Cell(t.Rows[i], t, "Name");
-                slot.View = UiData.SkillKind;
-                slot.Set(UiData.SkillIcon(name), 0, name, "<color=#f0d060>" + UiText.Skill(name) + "</color>\nSpecial skill");
-                slot.RightClick = s => GameUi.Instance?.CastSkill(row);
+                for (int i = 0; i < t.Rows.Count && used < _skills.Count; i++)
+                {
+                    int grid = UiData.CellInt(t.Rows[i], t, "Value");
+                    if (grid == 0 || (grid == 1 ? 1 : 2) != _tab) continue;
+                    string name = UiData.Cell(t.Rows[i], t, "Name");
+                    if (string.IsNullOrEmpty(name) || !_shownSkills.Add(name)) continue;
+                    int row = i;
+                    var slot = _skills[used++];
+                    slot.View = UiData.SkillKind;
+                    slot.Set(UiData.SkillIcon(name), 0, name, "<color=#f0d060>" + UiText.Skill(name) + "</color>\nSpecial skill");
+                    slot.RightClick = s => GameUi.Instance?.CastSkill(row);
+                }
+            }
+            for (int i = used; i < _skills.Count; i++)
+            {
+                _skills[i].Clear();
+                _skills[i].RightClick = null;
             }
         }
 
