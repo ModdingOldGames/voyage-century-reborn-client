@@ -7,6 +7,7 @@ AppVersion={#Version}
 AppId=VoyageCenturyReborn
 DefaultDirName={localappdata}\Programs\Voyage Century Reborn
 DisableProgramGroupPage=yes
+AllowNoIcons=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -28,6 +29,7 @@ Name: "{userprograms}\Voyage Century Reborn"; Filename: "{app}\OpenVCO2007.exe";
 [Code]
 var Sources, HDSource: TInputDirWizardPage;
     UseHD: TNewCheckBox;
+    ImportFailed: Boolean;
 
 procedure InitializeWizard;
 begin
@@ -84,5 +86,14 @@ begin
   Params := '--source "' + RemoveBackslashUnlessRoot(Sources.Values[0]) + '" --hd "' + RemoveBackslashUnlessRoot(H) + '"';
   if not Exec(ExpandConstant('{app}\Tools\ImportAssets.exe'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code)
      or (Code <> 0) or not FileExists(ExpandConstant('{app}\installed.local')) then
-    RaiseException('Asset import failed. Check import.log in the installation folder.');
+  begin
+    ImportFailed := True;
+    SuppressibleMsgBox('Asset import failed. Check import.log in the installation folder before retrying in a new folder.', mbError, MB_OK, IDOK);
+  end;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if ImportFailed then Result := 10;
 end;
