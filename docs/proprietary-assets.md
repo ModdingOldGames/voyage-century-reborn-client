@@ -54,6 +54,12 @@ written), `BugReport.*`, `webapp.she`, `program/`, `ActEditor/`, logs and dumps.
 | `ui_template/lang/china/mapped/` (184 KB) | Fallback for the text tables | optional |
 | `folderinfo.dat` | Not read by the client (`OpenVCO.Formats.Misc.FolderInfo` can parse it, but no code uses it) | not needed |
 
+### Pirate battlefield entrances
+
+The high-seas marker reads the 0.70 resources for `ini/objects/6011999.ini`. The two ships in `MODELS/object/6011099.gm` use the separate roll tracks from `motive/6011099.tsx` and the hull, flag and sail textures in `TEXTURES/object`, `flags/2900001` and `sails/0`. The hidden `6011099_1.gm` provides the four smoke positions for the `gongfire` entries in `ini/particles.ini`. The alternating smoke timing is an estimate.
+
+These meshes, textures and motion data match the BBO reference files byte for byte. No BBO installation is needed. The client recognizes the battlefield doors sent by the RC5 server and keeps the original door IDs for clicks. Port and offshore markers keep their original art. If the paired model or its motion data is unavailable, the entrance uses the blue anchor.
+
 ### Derived from the 0.70 install, kept outside git
 
 | What | Where | Note |
