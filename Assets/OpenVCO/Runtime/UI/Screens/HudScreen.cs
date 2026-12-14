@@ -1329,9 +1329,12 @@ namespace OpenVCO.UI
             int kind = (int)m.Kind;
             // 0.70: [Bulletin] (kind 40) goes to the system message history only, without its sound (SysHistoryPanel)
             if (kind == SysHistoryPanel.BulletinKind && Client070Dialogs.Available) return;
-            string sound = effects ? KindText("sound", kind) : null;
-            // SE3016 / SE3017 (kinds 1 / 0) are commented out of soundlist.ini: VcoAudio finds nothing for them
-            if (!string.IsNullOrEmpty(sound)) Audio.VcoAudio.Ui(sound);
+            // Dispatch once, including notices received during loading, never on a history replay.
+            if (effects)
+            {
+                if (kind == GainNotices.SaleKind) Audio.VcoAudio.Ui("SE3006"); // soundlist.ini: transaction coins
+                else Audio.VcoAudio.SystemSound(kind);
+            }
             if (kind >= 3)
             {
                 // [Gain], [Lose], [Battle], [Claninfo] ...: the systeminfo.ini prefix and colour, the notice box for [info] kinds

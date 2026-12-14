@@ -13,8 +13,8 @@ namespace OpenVCO.UI
     /// (by = 144: top 568 at 768, as DlgSystemMessage.xml and the beta 1.21 capture 80-audit3/21-gather-1 show), a 32 x 32
     /// picture at 5,11 (Photo, Other_00000809) and the text in its ScrollBox at 48,7 (Other_00000807, 345 x 40). The kinds of
     /// window/systeminfo.ini [info] (2, 3, 5, 7, 54) are shown in it, in their [color] with their [config] prefix; the picture
-    /// is [image] &lt;kind&gt;.image / .rect when the kind has one (Information, Upgrade, Prompt), for "[Gain]" (5 and 7, which
-    /// have none) the article's own picture, found in the client's item views by the bracketed name of the server line
+    /// is [image] &lt;kind&gt;.image / .rect when the kind has one (Information, Upgrade, Prompt), for a sale (7)
+    /// the silver icon, and for an article gain (5) the article's own picture, found in the client's item views by the bracketed name of the server line
     /// ("You receive 2 [Crab Pincers]."; Bounty Bay Online 1.9 shows the same box with the item there).
     /// Timing from the same sections: the box hides delaytime 3000 ms after its line has scrolled in, lines scroll by
     /// ScrollStep 3 px per ScrollTime 10 ms and the scroll box fades a line over fade_delaytime 300 ms ([ScorllBox]).
@@ -24,6 +24,9 @@ namespace OpenVCO.UI
     /// </summary>
     public sealed class GainNotices
     {
+        // The server uses systeminfo.ini's second [Gain] slot for a sale receipt.
+        public const int SaleKind = 7;
+
         const float Width = 297f, Height = 56f, Bottom = 144f;
         /// <summary>Distance between stacked boxes: the frame height plus a 2 px gap (OpenVCO; the original has one box).</summary>
         const float Pitch = 58f;
@@ -121,9 +124,10 @@ namespace OpenVCO.UI
 
         static Sprite Picture(int kind, string text)
         {
+            if (kind == SaleKind) return VcoUi.Sprites.Sub("part003", 119, 80, 142, 105); // HUD silver icon
             var image = KindImage(kind);
             if (image != null) return image;
-            if (kind != 5 && kind != 7) return null;
+            if (kind != 5) return null;
             string name = ArticleName(text);
             return string.IsNullOrEmpty(name) ? null : ItemPicture(name);
         }
