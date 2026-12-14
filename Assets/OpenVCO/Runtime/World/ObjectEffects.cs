@@ -15,7 +15,7 @@ namespace OpenVCO.World
     /// (audit 74.6). Drawn additively like the ships' INCLUDE effects; the motive's "00.1w" transform track (120 frames,
     /// 0 .. -2 pi about Y at 30 / s) is played as a turn about Y every 4 s [approx].
     /// </summary>
-    public static class ObjectEffects
+    public static partial class ObjectEffects
     {
         static readonly Dictionary<int, List<(string File, List<string> Folders, string Motive, int Technic)>> Cache = new Dictionary<int, List<(string, List<string>, string, int)>>();
         static readonly Dictionary<int, HashSet<string>> MotiveNames = new Dictionary<int, HashSet<string>>();
@@ -291,13 +291,13 @@ namespace OpenVCO.World
             Color _base = Color.white;
             bool _hasBase;
             Renderer _renderer;
-            float _phase = -1f;
+            public float Phase = -1f;
 
             void Update()
             {
-                // each object starts at its own point of the loop, so neighbouring rings do not pulse in step
-                if (_phase < 0f) _phase = UnityEngine.Random.value * Track.Frames;
-                Apply((Time.time * Track.Rate + _phase) % Mathf.Max(1f, Track.Frames));
+                // Each effect starts at its own point of the loop, so neighbouring rings do not pulse in step
+                if (Phase < 0f) Phase = UnityEngine.Random.value * Track.Frames;
+                Apply((Time.time * Track.Rate + Phase) % Mathf.Max(1f, Track.Frames));
             }
 
             public void Apply(float frame)
