@@ -38,6 +38,7 @@ namespace OpenVCO.UI
         int _tax;
         float _pendingSince = -1;
         int _pendingView, _pendingIndex;
+        BuyShipAskPanel _shipAsk;
 
         public bool SellMode => IsOpen && _sell;
 
@@ -103,17 +104,7 @@ namespace OpenVCO.UI
         int _npc;
         string _titleDraw;
 
-        /// <summary>Walking away from the shopkeeper closes the shop (the views stay until the server drops them).</summary>
-        bool TooFar()
-        {
-            var c = Client;
-            if (c == null || _npc == 0) return false;
-            var npc = c.World.Find(_npc);
-            if (npc == null) return true;
-            var (x, z) = c.World.Self.PositionAt(GameClient.Now);
-            var (nx, nz) = npc.PositionAt(GameClient.Now);
-            return (nx - x) * (nx - x) + (nz - z) * (nz - z) > 30f * 30f;
-        }
+        bool TooFar() => _npc != 0 && !Ui.Panel<NpcDialogPanel>().InRange(_npc);
 
         /// <summary>The shipyard window (DlgBuyShipGoods) orders its tabs 18 equipment, 17 item (ship parts), 20 ammunition,
         /// 22 ships (audit 2, 31a.11).</summary>
@@ -145,6 +136,7 @@ namespace OpenVCO.UI
             {
                 int view = cmd.Int(0), index = cmd.Int(1), price = cmd.Int(2), max = cmd.Int(3);
                 _pendingSince = -1;
+                if (!IsOpen || TooFar() || !_views.Contains(view)) return;
                 // a trade route's captain clicks the shelf to learn how many fit (it buys by itself): no amount box
                 if (OpenVCO.Game.Captain.Instance.Mode == OpenVCO.Bots.Autopilot.AutopilotMode.TradeRoute) return;
                 AskBuy(view, index, price, max);
@@ -565,6 +557,10 @@ namespace OpenVCO.UI
 
         protected override void OnHide()
         {
+            _pendingSince = -1;
+            Ui.Panel<MessageBoxPanel>().CancelQuestions(this);
+            Ui.Panel<QuantityPanel>().CancelFor(this);
+            _shipAsk?.Hide();
             if (_market != null) _market.gameObject.SetActive(false);
             _baleShown = null;
             if (_balePicture != null) _balePicture.enabled = false;
@@ -689,7 +685,8 @@ namespace OpenVCO.UI
                 int index = cell.Index;
                 // dlgBuyShipAsk: buy? -> name -> flagship? (only with a ship already owned)
                 bool owns = (UiData.Self?.Text("ShipName") ?? "").Length > 0;
-                Ui.Panel<BuyShipAskPanel>().Ask(UiText.ItemName(item), PriceOf(cell.View, index, item), owns,
+                _shipAsk = Ui.Panel<BuyShipAskPanel>();
+                _shipAsk.Ask(UiText.ItemName(item), PriceOf(cell.View, index, item), owns,
                     (name, flagship) => c.BuyShip(index, flagship, name));
                 return;
             }
@@ -703,7 +700,13 @@ namespace OpenVCO.UI
 
         public override void Tick()
         {
-            if (TooFar()) { _views.Clear(); Hide(); return; }
+            if (TooFar())
+            {
+                Hide();
+                // Let the server delete the shelves too. A late price update must not reopen them.
+                if (Ui.Panel<NpcDialogPanel>().NpcId == _npc) Client?.ChooseOption(_npc, DialogueAction.Bye);
+                return;
+            }
             // the status line shows the purse: refresh it when a purchase / sale changes the silver
             int purse = UiData.Self?.Int("Money") ?? 0;
             if (purse != _shownMoney) { _shownMoney = purse; Refresh(); }
@@ -737,7 +740,7 @@ namespace OpenVCO.UI
             var c = Client;
             // 1.21 audit (15-buy-qty): "Please enter the amount 1-99 of the item Provision you want to buy."
             Ui.Panel<QuantityPanel>().Ask("Please enter the amount 1-" + Mathf.Max(1, max) + " of the item " + name + " you want to buy.", "", 1, Mathf.Max(1, max), price,
-                n => c?.BuyItem(view, index, n));
+                n => c?.BuyItem(view, index, n), owner: this);
         }
 
         /// <summary>An own item (bag tab or cargo, not worn) moved onto the shop's cells: sold as in Sell mode.</summary>
@@ -754,9 +757,9 @@ namespace OpenVCO.UI
             int index = cell.Index;
             string name = UiText.ItemName(item);
             if (amount <= 1)
-                Ui.Panel<MessageBoxPanel>().Ask("Sell " + name + "?", () => c?.SellItem(shop, view, index, 1));
+                Ui.Panel<MessageBoxPanel>().Ask("Sell " + name + "?", () => c?.SellItem(shop, view, index, 1), owner: this);
             else
-                Ui.Panel<QuantityPanel>().Ask("How many " + name + " do you want to sell?", "You have " + amount + ".", 1, amount, 0, n => c?.SellItem(shop, view, index, n), "dlgSell");
+                Ui.Panel<QuantityPanel>().Ask("How many " + name + " do you want to sell?", "You have " + amount + ".", 1, amount, 0, n => c?.SellItem(shop, view, index, n), "dlgSell", owner: this);
         }
     }
 

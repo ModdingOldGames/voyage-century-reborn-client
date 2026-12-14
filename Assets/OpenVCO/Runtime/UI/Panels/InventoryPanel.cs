@@ -298,7 +298,14 @@ namespace OpenVCO.UI
         {
             if (!cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
             int view = cell.View, index = cell.Index;
-            Ui.Panel<MessageBoxPanel>().Ask("Throw away " + UiText.ItemName(item) + "?", () => Client?.DiscardItem(view, index));
+            int amount = UiText.Int(item, "Amount", 1);
+            string label = (amount > 1 ? amount + " x " : "") + UiText.ItemName(item);
+            Ui.Panel<MessageBoxPanel>().Ask("Throw away " + label + "?", () =>
+            {
+                // A sale, swap or stack change while the confirmation is up invalidates it.
+                if (ReferenceEquals(UiData.Item(view, index), item) && UiText.Int(item, "Amount", 1) == amount)
+                    Client?.DiscardItem(view, index);
+            });
         }
     }
 }
