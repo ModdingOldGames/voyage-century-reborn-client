@@ -348,9 +348,11 @@ namespace OpenVCO.UI
             if (page == null) return;
             var c = ClientConfig.Current;
             bool value = c.HdTextures;
-            var label = UiKit.Label(page, 196, 251, 150, 16, "", 12, new Color32(240, 200, 40, 255), TextAnchor.MiddleLeft, "lblHdTextures");
+            bool generator = HdGeneratorPanel.Available;
+            if (generator) UiKit.Button(page, 256, 248, 86, 21, "Generate HD", () => Ui.Panel<HdGeneratorPanel>().Show(), "btnGenerateHD");
+            var label = UiKit.Label(page, 196, 251, generator ? 59 : 150, 16, "", 12, new Color32(240, 200, 40, 255), TextAnchor.MiddleLeft, "lblHdTextures");
             label.raycastTarget = true;
-            void Show() => label.text = "HD textures: " + (value ? "Yes" : "No");
+            void Show() => label.text = (generator ? "HD: " : "HD textures: ") + (value ? "Yes" : "No");
             var b = label.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             b.onClick.AddListener(() => { value = !value; Show(); });

@@ -44,7 +44,9 @@ namespace OpenVCO.UI
             _drag = Toggle(t, 18, y, "Draggable windows (the original's cannot be moved)");
             y += 22;
             // Graphics: upscaled overrides from ClientConfig.HdTexturePath (VCO/hd-pipeline output), applied at the next start
-            _hd = Toggle(t, 18, y, "HD textures (upscaled overrides, from the next start)");
+            bool generator = HdGeneratorPanel.Available;
+            _hd = Toggle(t, 18, y, generator ? "HD textures (next start)" : "HD textures (upscaled overrides, from the next start)");
+            if (generator) UiKit.Button(t, 312, y - 2, 130, 21, "Generate HD", () => Ui.Panel<HdGeneratorPanel>().Show(), "btnGenerateHD");
             y += 22;
             _light = Toggle(t, 18, y, "Dynamic lighting (sun, moon and lamps light characters)");
             y += 24;

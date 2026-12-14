@@ -273,6 +273,15 @@ namespace OpenVCO.Core
                         loaded.ConfigVersion = 4;
                         loaded.Save();
                     }
+                    // An external generator never rewrites an active player's profile.
+                    string enable = Path.Combine(AppFolder, "GameData", "HD-job", "enable-next-start");
+                    if (!Application.isEditor && File.Exists(enable) && File.Exists(Path.Combine(AppFolder, "installed.local")))
+                    {
+                        loaded.HdTexturePath = Path.Combine(AppFolder, "GameData", "HD");
+                        loaded.HdTextures = true;
+                        try { loaded.Save(); File.Delete(enable); } catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                    }
                     return loaded;
                 }
             }
