@@ -659,6 +659,40 @@ namespace OpenVCO.Rendering
             return root;
         }
 
+        // The player recipe has a StallID slot, but the emulator sends only the title and
+        // open state. Use the compact goods display (0.70 objects/4002033.ini, TECHNIC 2)
+        // as a default. MODELTYPE 9 is scenery, not part of the seller's animated skeleton.
+        PartData _stall;
+        bool _stallLoaded;
+
+        public void AttachStall(Transform owner)
+        {
+            if (!_stallLoaded)
+            {
+                _stallLoaded = true;
+                try
+                {
+                    const int id = 4002033;
+                    var path = _assets.Locator.FindModel("object/4002033.gm");
+                    if (path == null) return;
+                    var part = new ActorPart { Section = "Stall", ModelPath = path, ModelFolder = "object", Technique = 2 };
+                    part.TextureFolders.Add("object");
+                    var loaded = new Loaded { Recipe = new ActorRecipe { ObjectId = id } };
+                    loaded.Models.Add((part, GmModel.Load(path)));
+                    var display = Build(loaded);
+                    if (display.Drawable) _stall = display.Parts[0];
+                }
+                catch (Exception ex) { Debug.LogWarning("[OpenVCO] stall display: " + ex.Message); }
+            }
+            if (_stall == null) return;
+            // The GM origin is at the seller's feet. Its counter already sits forward of
+            // the origin. Picking the counter resolves to its parent EntityView.
+            var stall = InstantiatePart(_stall, owner, null);
+            var hit = stall.AddComponent<BoxCollider>();
+            hit.center = _stall.Mesh.bounds.center;
+            hit.size = _stall.Mesh.bounds.size;
+        }
+
         public static GameObject InstantiatePart(PartData part, Transform root, Transform[] bones)
         {
             var go = new GameObject(part.Part.Section.Length > 0 ? part.Part.Section : System.IO.Path.GetFileNameWithoutExtension(part.Part.ModelPath));
