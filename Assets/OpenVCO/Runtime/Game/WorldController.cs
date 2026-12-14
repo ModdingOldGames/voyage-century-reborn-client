@@ -103,7 +103,6 @@ namespace OpenVCO.Game
                 AttackTarget = 0;
                 c.Command("3DCS");
             };
-            c.SystemMessageReceived += m => Audio.VcoAudio.SystemSound((int)m.Kind);
             var fx = CombatFx.Ensure();
             fx.Resolve = ViewOf;
             c.ScriptReceived += fx.OnScript;
