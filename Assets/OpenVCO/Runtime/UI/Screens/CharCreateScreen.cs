@@ -35,7 +35,7 @@ namespace OpenVCO.UI
         bool _canPick;
         Vector2 _lastMouse;
         CreateInfoMessage _info;
-        const int HairStyles = 5, HairColors = 5;
+        const int HairColors = 5;
         const int PickStep = -1, PanelStep = 0, BirthStep = 1;
 
         /// <summary>The starting skills of the create packet in its order (the 0x0c skill indices 0..n; server creation.json).</summary>
@@ -203,8 +203,7 @@ namespace OpenVCO.UI
             RefreshPacks();
             if (_packs.Count > 0)
                 _modelText = ArrowRow("Model", () => { StepModel(1); Changed(); }, () => { StepModel(-1); Changed(); });
-            _hairText = ArrowRow("Hair", () => { if (!Locked("hair")) _hair = (_hair + 1) % HairStyles; Changed(); },
-                () => { if (!Locked("hair")) _hair = (_hair + HairStyles - 1) % HairStyles; Changed(); });
+            _hairText = ArrowRow("Hair", () => StepHair(1), () => StepHair(-1));
             int count = Mathf.Min(StartingSkills.Length, _info.SkillCount > 0 ? _info.SkillCount : StartingSkills.Length);
             for (int i = 0; i < count; i++) SkillRow(StartingSkills[i]);
         }
@@ -344,10 +343,20 @@ namespace OpenVCO.UI
             if (img != null) { var c = img.color; c.a = locked ? 0.35f : 1f; img.color = c; }
         }
 
+        int FaceId => _info.Faces.Count > 0 ? _info.Faces[_face].Id : 0;
+
+        void StepHair(int direction)
+        {
+            if (Locked("hair")) return;
+            _hair = ActorFactory.Instance.HairStyle(FaceId, _hair, direction);
+            Changed();
+        }
+
         void Changed()
         {
             if (_info == null || _step == PickStep) return;
             RefreshPacks();
+            _hair = ActorFactory.Instance.HairStyle(FaceId, _hair);
             if (_hairText != null) _hairText.text = Locked("hair") ? "Model's own" : "Style " + (_hair + 1);
             if (_modelText != null) _modelText.text = Pack != null ? Pack.Name : "Original";
             Lock("btn_PreHead", Locked("face")); Lock("btn_NextHead", Locked("face"));
@@ -366,12 +375,11 @@ namespace OpenVCO.UI
             if (_cityButtons != null)
                 for (int i = 0; i < _cityButtons.childCount; i++)
                     _cityButtons.GetChild(i).GetComponent<Image>().color = i == _city ? new Color(1f, 0.8f, 0.2f, 1f) : new Color(0.55f, 0.12f, 0.08f, 0.95f);
-            var faces = _info.Faces;
             var preview = new CharacterSlotInfo
             {
                 Name = "",
                 Role = _info.Roles.Count > 0 ? _info.Roles[_role].Id : 3001001,
-                Face = faces.Count > 0 ? faces[Mathf.Clamp(_face, 0, faces.Count - 1)].Id : 0,
+                Face = FaceId,
                 Body = BodyFor(_info.Bodies),
                 Hair = _hair,
                 HairColor = _hairColor,
