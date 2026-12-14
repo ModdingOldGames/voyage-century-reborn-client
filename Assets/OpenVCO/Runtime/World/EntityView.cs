@@ -73,6 +73,8 @@ namespace OpenVCO.World
         static bool IsObjectModel(int model) => model / 1000000 == 4;
 
         const int WorldMapCityBeacon = 4000284;
+        const int GatherMarker = 4000065;
+        bool IsTrunkMarker => ModelOf(Entity) == GatherMarker && Entity.Int("SelectState") == 9;
 
         // SeaWorld.MarkId reserves 939000 + battlefield * 10 + entrance. RC5 sends
         // the same anchor model as a port. Keep the door ID and cursor for the server.
@@ -382,9 +384,8 @@ namespace OpenVCO.World
                     try { cr = Mathf.Clamp(Convert.ToSingle(crv, CultureInfo.InvariantCulture), 0.4f, 3f); } catch (Exception) { }
                 _collider.radius = cr;
                 _collider.height = Mathf.Max(1.8f, 2 * cr);
-                // a timber-felling object (SelectState 9) stands at the foot of a scene tree: its pick volume runs up the
-                // trunk into the crown, so the axe cursor shows over the tree the player sees, not only at its foot
-                if (Entity.Int("SelectState") == 9) { _collider.radius = Mathf.Max(cr, 1.2f); _collider.height = 6f; }
+                // Let the player pick along the trunk without covering neighbouring props.
+                if (IsTrunkMarker) { _collider.radius = Mathf.Min(cr, 0.65f); _collider.height = 6f; }
                 _collider.center = new Vector3(0, _collider.height / 2, 0);
                 // an offshore pier (SelectState 6, the anchor cursor; vco-server-emulator ClientSession.OffshoreDock): the
                 // harbour mouth in front of the port's gate is picked, a ball of CollideRadius (up to 12) lying on the water
@@ -738,7 +739,9 @@ namespace OpenVCO.World
             bool ship = IsShip;
             if (BattlefieldDoor(ModelOf(Entity))) target.y = OceanWaves.Height(x, z);
             else if (ship || Floats) target.y = OceanWaves.SeaLevel;
-            else if (Entity.Kind == ObjectKind.Door && ModelOf(Entity) == WorldMapCityBeacon) target.y = Entity.Y;
+            // A baked trunk can stand outside the walk patch. Trust its model-space
+            // foot even if the departing scene's ground is still present this frame.
+            else if (IsTrunkMarker || (Entity.Kind == ObjectKind.Door && ModelOf(Entity) == WorldMapCityBeacon)) target.y = Entity.Y;
             else
             {
                 // Ground the entity on the walk patch below (the original client does this client-side).
