@@ -17,6 +17,7 @@ Compression=lzma2/fast
 SolidCompression=yes
 OutputBaseFilename=Voyage-Century-Reborn-{#Version}-win-x64
 WizardStyle=modern
+SetupIconFile=reborn.ico
 UninstallDisplayIcon={app}\OpenVCO2007.exe
 ExtraDiskSpaceRequired=5100000000
 
