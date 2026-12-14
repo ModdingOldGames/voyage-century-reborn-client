@@ -69,6 +69,11 @@ namespace OpenVCO.World
 
         const int WorldMapCityBeacon = 4000284;
 
+        // SeaWorld.MarkId reserves 939000 + battlefield * 10 + entrance. RC5 sends
+        // the same anchor model as a port. Keep the door ID and cursor for the server.
+        bool BattlefieldDoor(int model) => Entity.Kind == ObjectKind.Door &&
+            (model == 6011999 || (model == 4000256 && Entity.Id >= 939000 && Entity.Id < 940000));
+
         public static EntityView Create(Entity e)
         {
             var go = new GameObject($"{e.Category} #{e.Id} {e.Name}");
@@ -226,6 +231,28 @@ namespace OpenVCO.World
         {
             _nextAppearanceCheck = Time.unscaledTime + 0.5f;
             int model = ModelOf(Entity);
+            if (BattlefieldDoor(model))
+            {
+                if (!force && _appearance == "battlefield") return;
+                _appearance = "battlefield";
+                ++_buildVersion;
+                if (_model) Destroy(_model);
+                if (_fx) Destroy(_fx);
+                _anim = null;
+                _model = ObjectEffects.BattlefieldMarker(transform);
+                if (!_model)
+                {
+                    // Incomplete installs retain the previous clickable anchor.
+                    Rebuild(4000256, new Dictionary<string, int>());
+                    return;
+                }
+                _collider.radius = 1.24f;
+                _collider.height = 2.48f;
+                _collider.center = new Vector3(0f, 0.72f, 0.27f);
+                _labelHeight = 2.15f;
+                Loaded = true;
+                return;
+            }
             int ocean = IsShip ? OceanModel(Entity) : 0;
             if (ocean != 0)
             {
@@ -673,7 +700,8 @@ namespace OpenVCO.World
             var (x, z) = Entity.PositionAt(now);
             var target = new Vector3(x, _y, z);
             bool ship = IsShip;
-            if (ship || Floats) target.y = OceanWaves.SeaLevel;
+            if (BattlefieldDoor(ModelOf(Entity))) target.y = OceanWaves.Height(x, z);
+            else if (ship || Floats) target.y = OceanWaves.SeaLevel;
             else if (Entity.Kind == ObjectKind.Door && ModelOf(Entity) == WorldMapCityBeacon) target.y = Entity.Y;
             else
             {
