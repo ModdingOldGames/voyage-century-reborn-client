@@ -27,6 +27,8 @@ For just the handbook, use the same command with `-WikiOnly` and a fresh output 
 - Verify that a clean install in a path containing spaces can reach Athens. Test both a populated HD field and original textures. Check missing or invalid sources, a second installation over a previous save, a return login and shutdown. For an unattended local Windows test, use `/VERYSILENT /NORESTART /DIR="fresh destination" /VOYAGE="voyage folder" /HD="HD folder"`. Use `/GENERATEHD=1` instead of `/HD` to start local generation. Omit both flags to use original textures. For a limited test, choose originals and run `Tools\GenerateHD.exe --preview` and `Tools\GenerateHD.exe --limit 4`. Check the status, DDS mipmaps and masks, then confirm a second run with the same group skips the existing files. Inspect the installer exit code, installed.local and import.log. A preview package should be tested on its target platform.
 - Confirm rights for the upstream server and its bundled libraries before distributing binaries. Review the licenses of data inputs and dependencies. Current automation produces unsigned installers. Sign and notarize for public Mac distribution, then regenerate checksums if any package changes.
 
+For an unattended Windows upgrade test use `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /UPDATE=1 /DIR="existing Reborn folder"` on an isolated copy. Compare SHA-256 of every save file and both configurations before and after the update, check the dated backup, and verify that the player and server match the new package. Test rejection of a fresh install over the copy and of an update to an unrelated folder.
+
 ## Publish on GitHub
 
 1. Push the reviewed client commit and verify that the pinned server commit is publicly available.
