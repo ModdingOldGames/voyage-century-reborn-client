@@ -9,6 +9,7 @@ UserSettings/
 MemoryCaptures/
 *.csproj
 !Installer/Setup/Setup.csproj
+!Installer/GenerateHD/GenerateHD.csproj
 !Wiki/Export/Export.csproj
 *.sln
 *.slnx

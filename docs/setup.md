@@ -5,15 +5,14 @@ Voyage Century Reborn runs a Unity player and a separate local server. One machi
 ## What to bring
 
 - **English Voyage Century Online 0.70.** If you don’t already have it, [download the original 0.70 client from ModDB](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) and install it before running Reborn setup. When prompted, select the `voyage` folder containing `resource/animation_new`, `resource/ini`, `resource/UI` and `resource/MODELS`. Later Bounty Bay Online installations are incompatible.
-- Optional unpacked **OpenVCO-HD**. Select the directory containing both `hd-manifest.tsv` and `resource/TEXTURES`. If you have an archive, extract it first. There are no HD textures in these installers.
-- A fast writable drive. Allow 6 GB for the base install or about 18 GB with the full HD set on a typical NTFS volume. Large allocation units can use much more space. The importer copies tens of thousands of small files. Keep the original data and destination in different folders.
+- A fast writable drive. Allow about **6 GB** for Reborn with original textures, **13 GB total** for local HD generation or **18 GB total** with a full imported pack on a typical NTFS volume. These are estimates, excluding the original installation and downloaded installer. Large allocation units can use much more space. Keep the original data and destination in different folders.
 - The package for your system and SHA256SUMS from the same [release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases). No Unity editor or .NET SDK is required to play. These test builds are unsigned. Verify the source and checksum before installing. Do not turn off platform security checks.
 
 ## Windows x64
 
 1. In PowerShell, run `Get-FileHash .\Voyage-Century-Reborn-<version>-win-x64.exe` after substituting the downloaded filename. Compare SHA-256 with the published checksum.
-2. Run the setup EXE. Choose a new directory under your user account, outside Program Files. Select the original voyage folder or its parent. For original textures, leave **Import OpenVCO-HD textures** unchecked. To use HD, check that box and select the unpacked pack on the next page.
-3. Wait for setup to copy game resources and shaders, generate server data and import the textures. It does not launch Core.exe or copy the original login information. A successful import ends with **Ready** in `import.log`. If it fails, check that file before retrying in a new directory.
+2. Run the setup EXE. Choose a new directory under your user account, outside Program Files. Select the original voyage folder or its parent. On **Texture quality**, choose **Original textures** (default), **Generate HD** or **Import**. Only Import needs an unpacked pack.
+3. Wait for setup to copy game resources and shaders, generate server data and finish any pack import. If selected, HD generation starts in the background after a successful import. It does not launch Core.exe or copy the original login information. A successful import ends with **Ready** in `import.log`. If it fails, check that file before retrying in a new directory.
 4. Start **Voyage Century Reborn** from Start or open `OpenVCO2007.exe` from the destination.
 
 ## Linux and macOS
@@ -30,7 +29,29 @@ cd "Voyage Century Reborn Setup"
 # On macOS use ./Install.command instead
 ```
 
-Type absolute paths at the prompts, without surrounding quotes. Enter selects the default destination, then supply the original voyage path and optional HD path. Start `./OpenVCO2007.x86_64` or open `OpenVCO2007.app` in the installed directory. Keep Server, Tools, GameData, installed.local and openvco.json beside the player. A privately built unsigned Mac app may need review in Privacy & Security. Public Mac distributions should be signed and notarized.
+Type absolute paths at the prompts, without surrounding quotes. Enter selects the default destination, then supply the original voyage path. Choose **1** for original textures, **2** to generate HD in the background or **3** to import an unpacked pack. Only option 3 asks for an HD folder. Start `./OpenVCO2007.x86_64` or open `OpenVCO2007.app` in the installed directory. Keep Server, Tools, GameData, installed.local and openvco.json beside the player. A privately built unsigned Mac app may need review in Privacy & Security. Public Mac distributions should be signed and notarized.
+
+## Generate HD textures
+
+RC5 includes the upscaler and model in every installer. It works offline on your copy of the game. You don't need Python, a separate model download or an HD pack. Setup leaves your original installation untouched.
+
+1. To try one texture, choose **Original textures** during setup. Open **Settings → Generate HD** at login or **Ctrl+Q → Set Display → Generate HD** in game. If you chose **Generate HD** in setup, the full job is already running. Use this panel to check progress.
+2. Click the group name to cycle through all textures, ports and terrain, characters, ships and sails, or other objects and effects. Choose **Preview**, then **View PNG** to compare the original on the left with the result on the right. Preview does not install an override.
+3. Choose **Start / Continue**. You can play or close the game while it runs. The job can take hours and uses the GPU. Use **Pause**, **Resume** or **Stop** as needed. Starting again skips completed DDS files and existing PNGs.
+4. Restart the game to load the results. After the first successful write, HD is enabled on the next launch. You can disable HD textures in display settings without deleting anything.
+
+The generator uses [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0) with Vulkan and saves up to 2× resolution (2048 pixels per side maximum) as compressed DDS files with mipmaps. It keeps transparency separate and skips UI textures. If GPU processing fails, it switches to conventional Lanczos scaling on the CPU for the rest of the run. Check the engine shown in the panel. Try a preview before starting a large job.
+
+**Standalone tool.** Open **Voyage Century Reborn HD Generator** from Start or run `Tools\GenerateHD.exe` on Windows. On Linux and macOS run `./Tools/GenerateHD` from the installation directory. The interactive menu supports P to pause, R to resume and Q to stop. For a small test in PowerShell, run
+
+```powershell
+.\Tools\GenerateHD.exe --group ports --preview
+.\Tools\GenerateHD.exe --group ships --limit 3
+```
+
+Groups are `all`, `ports`, `actors`, `ships` and `other`. Add `--cpu` to select Lanczos explicitly. Progress, logs and the last preview are in `GameData/HD-job`. Generated files go in `GameData/HD`. Stop the generator before moving or uninstalling the game.
+
+**Reuse a pack.** If you already have OpenVCO-HD or a previously generated set, choose **Import** and select the unpacked directory containing `hd-manifest.tsv` and `resource/TEXTURES`. No original or upscaled game textures are distributed with Reborn.
 
 ## First voyage
 
