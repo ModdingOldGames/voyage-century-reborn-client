@@ -111,7 +111,7 @@ namespace OpenVCO.UI
 
         // ---- the longer GAME FUNCTIONS page ------------------------------------------------------------------------
 
-        const float DisplayExtra = 48f;
+        const float DisplayExtra = 72f;
         float _gameExtra;
         readonly Dictionary<RectTransform, float> _baseHeights = new Dictionary<RectTransform, float>();
 
@@ -300,7 +300,7 @@ namespace OpenVCO.UI
 
         // ---- pages --------------------------------------------------------------------------------------------------
 
-        void ResolutionRows(Transform page)
+        void DisplayRows(Transform page)
         {
             if (page == null) return;
             List<Vector2Int> sizes = null;
@@ -313,13 +313,21 @@ namespace OpenVCO.UI
                 UiKit.IconButton(page, 307, y, 20, 20, VcoUi.Sprites.Draw("Other_00000246") ?? UiStyle.ArrowLeft, () => step(1), "next" + name);
                 return UiKit.Label(page, 184, y, 123, 20, "", 12, UiStyle.Text, TextAnchor.MiddleCenter, "lbl" + name);
             }
-            Text resolution = null, mode = null;
+            var limits = ResolutionGuard.FpsLimits;
+            int limitIndex = 0;
+            Text resolution = null, mode = null, fps = null;
             resolution = Row("Resolution", "Resolution", 470, Step);
             mode = Row("ScreenMode", "Display mode", 494, _ => { windowed = !windowed; changed = true; Refresh(); });
+            fps = Row("FpsLimit", "FPS limit", 518, delta =>
+            {
+                limitIndex = (limitIndex + delta + limits.Length) % limits.Length;
+                Refresh();
+            });
             void Refresh()
             {
                 resolution.text = size.x + " x " + size.y;
                 mode.text = windowed ? "Windowed" : "Fullscreen";
+                fps.text = limits[limitIndex] == 0 ? "Unlimited" : limits[limitIndex] + " FPS";
             }
             void Step(int delta)
             {
@@ -332,6 +340,7 @@ namespace OpenVCO.UI
             _load.Add(() =>
             {
                 if (_page != Page.Display) return;
+                limitIndex = Math.Max(0, Array.IndexOf(limits, ClientConfig.Current.FpsLimit));
                 sizes = ResolutionGuard.Sizes();
                 size = new Vector2Int(Screen.width, Screen.height);
                 windowed = !Screen.fullScreen;
@@ -340,8 +349,14 @@ namespace OpenVCO.UI
             });
             _save.Add(() =>
             {
-                if (_page != Page.Display || !changed) return;
+                if (_page != Page.Display) return;
                 var c = ClientConfig.Current;
+                if (c.FpsLimit != limits[limitIndex])
+                {
+                    c.FpsLimit = limits[limitIndex];
+                    ResolutionGuard.ApplyFpsLimit(c.FpsLimit);
+                }
+                if (!changed) return;
                 c.ScreenWidth = size.x;
                 c.ScreenHeight = size.y;
                 c.Windowed = windowed;
@@ -369,7 +384,7 @@ namespace OpenVCO.UI
             Slider(r, "wnd_displayset/sbMaxVisibleSceneObjectCount", 100, () => c.ModelDistance, v => c.ModelDistance = v);
             WaterQualityRow(r);
             HdTexturesRow(r);
-            ResolutionRows(r.Find("wnd_displayset"));
+            DisplayRows(r.Find("wnd_displayset"));
             string[] modes = { "display_highspeed", "display_normal", "display_highpicture", "display_custom" };
             Radio(r, new[] { "wnd_displayset/rbtn_highspeed", "wnd_displayset/rbtn_normal", "wnd_displayset/rbtn_highdisplay", "wnd_displayset/rbtn_custom" },
                 () => Math.Max(0, Array.IndexOf(modes, c.DisplayType)), v => c.DisplayType = modes[v], v => Preset(modes[v]));

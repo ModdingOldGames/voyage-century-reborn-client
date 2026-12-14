@@ -369,6 +369,13 @@ or whose worn outfit has no fit in the pack, keeps the native look. Packs load w
 shader (`Rendering/CharacterPacks.cs`, `World/PackAvatar.cs`, retarget `Game/PlayerRigRetarget.cs`). The player build leaves
 any local audit models (`Resources/AuditModels`) out. No character pack is part of this repository.
 
+## Frame rate and resolution
+
+Press **Ctrl+Q**, open **SET DISPLAY** and use the arrows beside **FPS limit**.
+Choose **Unlimited** (default) or 30, 45, 50, 60, 75, 90, 120, 144, 165, 180 or 240 FPS.
+Select **Yes** to apply and save the limit. The setting is a ceiling. Busy scenes can run slower.
+Resolution and display mode can be changed independently on the same page.
+
 ## Water quality (Control Panel SET DISPLAY, openvco.json `WaterQuality`)
 
 Click "Water:" right of the water heading on the SET DISPLAY page (Yes saves): **Original** (0) = the faithful Sea.dll
