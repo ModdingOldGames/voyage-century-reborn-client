@@ -8,7 +8,11 @@ shortcuts, era rules for data): see `AGENTS.md`.
 
 ## Start here
 
-[Download the RC5 installers](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/tag/0.1.0-rc5) for Windows, Linux or macOS. Each includes the local server and an offline HD texture generator. Install the [original English 0.70 client](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) first and select its `voyage` folder in setup.
+[Download the RC6 installers](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/tag/0.1.0-rc6) for Windows, Linux or macOS. Each includes the local server and an offline HD texture generator.
+
+**Already playing Reborn?** Close the game, server and HD generator. Choose **Update an older version** and select your existing Reborn folder. Setup reuses your imported game files and keeps your characters, bots, settings and HD textures. [Update instructions](docs/setup.md#update-an-older-version).
+
+**First installation** — Install the [original English 0.70 client](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) first and select its `voyage` folder in setup.
 
 Keep the original textures, generate HD locally, or import an existing pack. To try it on one texture first, choose **Original textures** and open **Settings → Generate HD → Preview** after installation. [HD options and disk space](docs/setup.md#generate-hd-textures).
 

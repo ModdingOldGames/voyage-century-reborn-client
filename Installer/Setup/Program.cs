@@ -46,8 +46,34 @@ static void CopyData(string source, string destination, params string[] types)
         File.Copy(file,target);
     }
 }
+string tool = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "OpenVCO.ContentGen.exe" : "OpenVCO.ContentGen");
+async Task Generate(string voyage, string tables)
+{
+    var info = new ProcessStartInfo(tool) { WorkingDirectory=server, UseShellExecute=false, CreateNoWindow=true,
+        RedirectStandardOutput=true, RedirectStandardError=true };
+    foreach (string arg in new[]{"generate","--client",voyage,"--repo",server,"--out",tables,"--version","0.70"}) info.ArgumentList.Add(arg);
+    using var process = Process.Start(info) ?? throw new IOException("Cannot run content generator.");
+    var output = process.StandardOutput.ReadToEndAsync();
+    var errors = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    Log(await output);
+    if (process.ExitCode != 0) throw new InvalidDataException("World generation failed. " + await errors);
+    var counts = JsonNode.Parse(File.ReadAllText(Path.Combine(tables,"summary.json")))!["Counts"]!;
+    foreach(string field in new[]{"Scenes","Quests","Npcs","MonsterSpawns","Recipes","Shipyards"})
+        Check(counts[field]?.GetValue<int>() > 0, "No " + field + " were generated. Check your 0.70 data.");
+}
 try
 {
+    Check(File.Exists(tool) && File.Exists(Path.Combine(server,"config","emulator.json")), "Incomplete setup package.");
+    if (args.Contains("--update"))
+    {
+        string dest = Path.GetFullPath(Arg("--update") ?? throw new IOException("Missing existing installation path."));
+        CheckInput(dest);
+        if (!File.Exists(Path.Combine(dest,"installed.local"))) throw new IOException("Missing Reborn installation.");
+        logPath = Path.Combine(dest,"update.log");
+        await InstallUpdate.Run(dest,root,Generate,Log);
+        return 0;
+    }
     var source = Path.GetFullPath(Ask("--source","Path to your Voyage Century Online 0.70 voyage folder:"));
     if (Directory.Exists(Path.Combine(source,"voyage","resource"))) source = Path.Combine(source,"voyage");
     var hd = Ask("--hd","Path to unpacked OpenVCO-HD (Enter to skip):");
@@ -64,8 +90,6 @@ try
     }
     Check(!File.Exists(marker) && !File.Exists(profile) && !Directory.Exists(game) && !Directory.Exists(generated),
         "Choose a fresh install directory. Existing data and saves are never replaced.");
-    string tool = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "OpenVCO.ContentGen.exe" : "OpenVCO.ContentGen");
-    Check(File.Exists(tool) && File.Exists(Path.Combine(server,"config","emulator.json")), "Incomplete setup package.");
     if (args.Contains("--check")) return 0;
     string data = Path.Combine(stage,"GameData");
     string voyage = Path.Combine(data,"voyage");
@@ -80,18 +104,7 @@ try
     string shaders = Path.Combine(source,"DLL","Techniques");
     if (Directory.Exists(shaders)) CopyData(shaders,Path.Combine(voyage,"DLL","Techniques"),".sha");
     Log("Building the server world. This can take several minutes...");
-    var info = new ProcessStartInfo(tool) { WorkingDirectory=server, UseShellExecute=false, CreateNoWindow=true,
-        RedirectStandardOutput=true, RedirectStandardError=true };
-    foreach (string arg in new[]{"generate","--client",voyage,"--repo",server,"--out",tables,"--version","0.70"}) info.ArgumentList.Add(arg);
-    using var process = Process.Start(info) ?? throw new IOException("Cannot run content generator.");
-    var output = process.StandardOutput.ReadToEndAsync();
-    var errors = process.StandardError.ReadToEndAsync();
-    await process.WaitForExitAsync();
-    Log(await output);
-    if (process.ExitCode != 0) throw new InvalidDataException("World generation failed. " + await errors);
-    var counts = JsonNode.Parse(File.ReadAllText(Path.Combine(tables,"summary.json")))!["Counts"]!;
-    foreach(string field in new[]{"Scenes","Quests","Npcs","MonsterSpawns","Recipes","Shipyards"})
-        Check(counts[field]?.GetValue<int>() > 0, "No " + field + " were generated. Check your 0.70 data.");
+    await Generate(voyage,tables);
     if (hd.Length > 0)
     {
         Log("Importing HD textures...");
