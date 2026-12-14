@@ -287,7 +287,7 @@ namespace OpenVCO.UI
 
         void Use(ItemSlot cell)
         {
-            if (!cell.HasItem) return;
+            if (!cell.HasItem || UiText.IsProvision(cell.Payload as IDictionary<string, object>)) return;
             // letter paper: right-click opens the "Message" scroll (second audit section 20)
             if (cell.Payload is IDictionary<string, object> item && MailPanel.IsPaper(item)) { Ui.Panel<MailPanel>().Compose(""); return; }
             if (PetPanel.Register(cell)) return;
