@@ -700,7 +700,7 @@ namespace OpenVCO.World
                 case "walk": _anim.Play(true, Locomotion("109", set, "walking0", "running0", "swimming0", "standing0")); break;
                 case "sit": _anim.Play(true, Locomotion("105", set, "sitting0", "standing0")); break;
                 case "talk": _talkIndex = 0; NextTalkClip(set); break;
-                default: _anim.Play(true, Locomotion("104", set, "standing0", "wait0", "stand0")); break;
+                default: PlayStanding(_anim, set); break;
             }
         }
 
@@ -719,10 +719,14 @@ namespace OpenVCO.World
                 return;
             }
             _talkIndex = -1;
-            _anim.Play(true, Locomotion("104", set, "standing0", "wait0", "stand0"));
+            PlayStanding(_anim, set);
         }
 
         int _locomotionSet;
+
+        // Both views use the original ActGroup idle for the current weapon or gathering tool.
+        internal static void PlayStanding(ActorAnimator animator, int set)
+            => animator.Play(true, Locomotion("104", set, "standing0", "wait0", "stand0"));
 
         /// <summary>The ActGroup clip of a locomotion code in this action set first (when the set is not 0), then the set 0
         /// names, so models without the set's clips (creatures, NPC rigs) keep their plain ones.</summary>

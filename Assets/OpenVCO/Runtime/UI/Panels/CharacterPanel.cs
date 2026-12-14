@@ -916,6 +916,7 @@ namespace OpenVCO.UI
         Camera _cam;
         GameObject _model;
         string _key;
+        int _stance = -1;
         /// <summary>Yaw that faces the doll camera (it looks down -Z from +Z; the actors face +Z).</summary>
         const float Front = 0f;
         float _yaw = Front;
@@ -929,7 +930,7 @@ namespace OpenVCO.UI
         /// <summary>Of the picture's width, the part between the two columns of equipment cells (0.70 cells at x 3 and 104 of
         /// the 142 px box): the model, weapon included, is fitted into it as long as that keeps it at least MinScale of the
         /// height-fitted size.</summary>
-        const float FreeWidth = 0.42f, MinScale = 0.72f;
+        const float FreeWidth = 0.42f, MinScale = 0.5f;
         public bool Active { get => gameObject.activeSelf; set => gameObject.SetActive(value); }
 
         public static PaperDoll Create() => Create(168, 480);
@@ -977,6 +978,14 @@ namespace OpenVCO.UI
             if (pack != null && CharacterPacks.Find(pack) == null) pack = null;
             string key = model + "|" + ActorFactory.AppearanceKey(props) + "|" + pack;
             if (key != _key && !_building && model != 0 && !ShipFactory.IsShipModel(model)) Build(model, props, key, pack);
+            // ActionSet can arrive separately from the hand meshes.
+            int stance = _pet ? 0 : self.Int("ActionSet");
+            if (_model != null && _stance != stance)
+            {
+                _stance = stance;
+                if (_model.TryGetComponent(out ActorAnimator anim)) EntityView.PlayStanding(anim, stance);
+                _fitIn = 3;
+            }
             if (_model != null && _fitIn > 0 && --_fitIn == 0) Fit();
             if (_model != null) _model.transform.localRotation = Quaternion.Euler(0, _yaw, 0);
             if (Camera.main != null && (Camera.main.cullingMask & (1 << Layer)) != 0) Camera.main.cullingMask &= ~(1 << Layer);
@@ -1006,7 +1015,8 @@ namespace OpenVCO.UI
                 if (!r.enabled || !r.gameObject.activeInHierarchy || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
                 if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
                 {
-                    smr.BakeMesh(baked, false);
+                    // Use local vertices with the full transform below, including the rig's mirrored X.
+                    smr.BakeMesh(baked, true);
                     var m = smr.transform.localToWorldMatrix;
                     foreach (var v in baked.vertices) Add(m.MultiplyPoint3x4(v));
                 }
@@ -1023,11 +1033,14 @@ namespace OpenVCO.UI
             float tanH = tanV * Mathf.Max(0.1f, _cam.aspect);
             float halfH = (max.y - min.y) * 0.5f / (1f - 2f * Margin);
             float distV = halfH / tanV;
-            float halfW = Mathf.Max(Mathf.Abs(min.x), Mathf.Abs(max.x));
+            // The head of a long tool can extend farther than its handle. Centre the
+            // complete grip between the slots, keeping the body close to the middle.
+            float centreX = !_pet && _stance != 0 ? Mathf.Clamp((min.x + max.x) * 0.5f, -0.10f, 0.10f) : 0f;
+            float halfW = Mathf.Max(centreX - min.x, max.x - centreX);
             float distW = halfW / ((_pet ? 0.88f : FreeWidth) * tanH);
             float dist = _pet ? Mathf.Max(distV, distW) : Mathf.Max(distV, Mathf.Min(distW, distV / MinScale));
             // the front of the model (its +Z extent) is what the camera sees first
-            _cam.transform.localPosition = new Vector3(0, (min.y + max.y) * 0.5f, max.z + dist);
+            _cam.transform.localPosition = new Vector3(centreX, (min.y + max.y) * 0.5f, max.z + dist);
             _cam.transform.localRotation = Quaternion.Euler(0, 180, 0);
         }
 
@@ -1050,12 +1063,10 @@ namespace OpenVCO.UI
                 if (loaded != null) PackAvatar.Attach(_model, data, loaded, props);
                 _model.transform.localPosition = Vector3.zero;
                 foreach (var t in _model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
-                var anim = _model.GetComponent<ActorAnimator>();
-                if (anim != null) anim.Play(true, "standing0", "wait0", "stand0");
+                _stance = -1;
                 float h = data.Recipe.Height > 0.2f ? data.Recipe.Height : 1.8f;
                 _cam.transform.localPosition = new Vector3(0, h * 0.58f, h * 3.3f);
                 _cam.transform.localRotation = Quaternion.Euler(0, 180, 0);
-                _fitIn = 3;
                 _key = key;
             }
             catch (System.Exception e) { Debug.LogWarning("[OpenVCO.UI] paper doll: " + e.Message); }

@@ -12,6 +12,15 @@ namespace OpenVCO.UI
     public sealed class QuantityPanel : UiPanel
     {
         Action<int> _ok;
+        UiPanel _owner;
+
+        internal void CancelFor(UiPanel owner)
+        {
+            if (_owner != owner) return;
+            _owner = null;
+            _ok = null;
+            Hide();
+        }
         int _min, _max, _unit;
         InputField _input;
         Text _prompt, _money;
@@ -62,8 +71,9 @@ namespace OpenVCO.UI
 
         /// <summary>Asks for an amount between min and max; unit price (0 = none) shows the total; live (optional) replaces the
         /// money box with its text for each typed amount, and an amount outside min..max is then refused instead of clamped.</summary>
-        public void Ask(string prompt, string info, int min, int max, int unitPrice, Action<int> ok, string window = "dlgBuy", Func<int, string> live = null, int? initial = null)
+        public void Ask(string prompt, string info, int min, int max, int unitPrice, Action<int> ok, string window = "dlgBuy", Func<int, string> live = null, int? initial = null, UiPanel owner = null)
         {
+            _owner = owner;
             _live = live;
             if (window != _window && Window != null) Dispose();
             _window = window;
