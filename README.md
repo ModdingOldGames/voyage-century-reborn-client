@@ -8,10 +8,14 @@ shortcuts, era rules for data): see `AGENTS.md`.
 
 ## Start here
 
+[Download the RC5 installers](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/tag/0.1.0-rc5) for Windows, Linux or macOS. Each includes the local server and an offline HD texture generator. Install the [original English 0.70 client](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) first and select its `voyage` folder in setup.
+
+Keep the original textures, generate HD locally, or import an existing pack. To try it on one texture first, choose **Original textures** and open **Settings → Generate HD → Preview** after installation. [HD options and disk space](docs/setup.md#generate-hd-textures).
+
 - [Install and play on Windows, Linux or macOS](docs/setup.md) covers the original game path, optional HD textures, local server, controls for startup and save locations.
 - [Make your own player model](docs/custom-player-models.md) describes the GLB and outfit formats. No custom model ships with the client.
 - [Build installers and the live data handbook](docs/releasing.md) explains the pinned server revision, local build and release checks.
-- [Captain’s Handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/) will be available after the first Pages deployment.
+- [Captain’s Handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/) lists gameplay data from the matching server revision.
 
 ## What is (and is not) in this repository
 

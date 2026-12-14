@@ -1,6 +1,7 @@
 """Build the player, publish offline tools for the target and assemble a data-free installer."""
 import argparse, os, re, shutil, subprocess as sp, tarfile
 from pathlib import Path
+import upscaler
 
 client = Path(__file__).resolve().parents[1]
 targets = {'win-x64': ('Win64','OpenVCO2007.exe'), 'linux-x64': ('Linux64','OpenVCO2007.x86_64'),
@@ -34,6 +35,7 @@ if not args.reuse_player:
 if not (player/app).exists(): raise SystemExit('Missing player '+app)
 publish = out/'publish'/rid
 tools = [(client/'Installer/Setup','ImportAssets','Tools'),
+         (client/'Installer/GenerateHD','GenerateHD','Tools'),
          (server/'tools/OpenVCO.ContentGen','OpenVCO.ContentGen','Tools'),
          (server/'src/VoyageCentury.Server','VoyageCentury.Server','Server')]
 package = out/('package-'+rid+'-'+args.version)
@@ -65,6 +67,8 @@ for path in filter(None,inputs):
     if any(s.startswith('generated') for s in f.parts): raise SystemExit('Unexpected generated input: '+path)
     copy(server/f,payload/'Server'/f)
 copy(client/'LICENSE',payload/'LICENSE-client.txt')
+copy(client/'Installer/HD-NOTICES.txt',payload/'HD-NOTICES.txt')
+upscaler.bundle(rid,out/'vendor',payload/'Tools'/'Upscale')
 # Unity records an absolute build path in its managed CodeView metadata even in
 # non-development builds. Keep the PDB basename, leaving the record size unchanged.
 def trim_debug_path(match):
@@ -83,15 +87,23 @@ for f in payload.rglob('*'):
         # Upstream Unity and system libraries include their vendors' own build paths.
         # Check our build account in every file and any home directory in our own files.
         own = f.relative_to(payload).parts[0] in ('Tools','Server') or f.name.startswith('OpenVCO')
-        local = (str(Path.home()),Path.home().as_posix(),str(client),str(server))
+        # Burst's macOS install name can contain a doubly escaped host path.
+        roots = (str(Path.home()),Path.home().as_posix(),str(client),str(server))
+        local = set(roots) | {path.replace('\\','\\\\') for path in roots}
+        if f.name=='lib_burst_generated.bundle' and private.search(data):
+            raise SystemExit('Build macOS from a clean checkout outside user profiles.')
         # Microsoft's macOS runtime embeds its CI source prefix in native assertions.
         inspect = data.replace(b'/Users/runner/work/1/s/src/', b'') if own and rid.startswith('osx-') else data
+        if f == payload/'Tools/Upscale/realesrgan-ncnn-vulkan':
+            # CI and Vulkan SDK prefixes embedded in the pinned upstream binary.
+            for prefix in (b'/Users/runner/', b'/home/runner/', b'/Users/lunarg/'):
+                inspect = inspect.replace(prefix,b'')
         if (own and private.search(inspect)) or any(t.encode(enc) in data for t in local for enc in ('utf-8','utf-16le')):
             raise SystemExit('Local user path in '+str(f.relative_to(payload)))
     if f.is_symlink() and not f.resolve().is_relative_to(payload.resolve()): raise SystemExit('External link '+str(f))
     if f.name.lower() in {'accounts.json','guilds.json','market.json','population.json','openvco.json','model.json',
                            'auditmodels','hd-manifest.tsv','clientdata','installed.local','player.log','characterpacks'} or \
-        f.suffix.lower() in {'.gm','.tx','.bon','.ani','.glb','.fbx','.pdb','.dmp','.log','.idres','.sln'}:
+        f.suffix.lower() in {'.gm','.tx','.dds','.bon','.ani','.glb','.fbx','.pdb','.dmp','.log','.idres','.sln'}:
         raise SystemExit('Forbidden release file: '+str(f))
 dest = out/'dist'
 dest.mkdir(exist_ok=True)
@@ -102,7 +114,7 @@ else:
     launcher = 'Install.command' if rid.startswith('osx') else 'Install.sh'
     (package/launcher).write_bytes((client/'Installer/Install.sh').read_bytes().replace(b'\r\n',b'\n'))
     def flags(entry):
-        if entry.isdir() or Path(entry.name).name in {launcher,'ImportAssets','OpenVCO.ContentGen','VoyageCentury.Server',
+        if entry.isdir() or Path(entry.name).name in {launcher,'ImportAssets','GenerateHD','realesrgan-ncnn-vulkan','OpenVCO.ContentGen','VoyageCentury.Server',
             'OpenVCO2007.x86_64','UnityCrashHandler64'} or '/MacOS/' in entry.name or entry.name.endswith('.dylib'):
             entry.mode=0o755
         elif entry.isfile(): entry.mode=0o644
