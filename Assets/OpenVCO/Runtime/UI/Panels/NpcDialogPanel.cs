@@ -1,3 +1,4 @@
+using OpenVCO.Bots.Navigation;
 using OpenVCO.Protocol;
 using UnityEngine;
 using UnityEngine.UI;
@@ -60,6 +61,8 @@ namespace OpenVCO.UI
 
         void Open(NpcDialogueMessage m)
         {
+            // A delayed reply may arrive after the player has already walked away.
+            if (!InRange(m.ObjectId)) return;
             _dialogue = m;
             Show();
         }
@@ -183,20 +186,26 @@ namespace OpenVCO.UI
             if (option == (int)DialogueAction.Bye) Hide();
         }
 
+        bool InRange(int id)
+        {
+            var c = Client;
+            var npc = c?.World.Find(id);
+            if (npc == null) return false;
+            var now = OpenVCO.Client.GameClient.Now;
+            var (x, z) = c.World.Self.PositionAt(now);
+            var (nx, nz) = npc.PositionAt(now);
+            float range = AutoPilot.IsDialogueNpc(npc) ? NpcFinder.TalkDistance : 30f;
+            return (nx - x) * (nx - x) + (nz - z) * (nz - z) <= range * range;
+        }
+
         public override void Tick()
         {
-            // walking away from the NPC closes the menu like the original
-            var c = Client;
-            if (c == null || _dialogue == null) { Hide(); return; }
-            var npc = c.World.Find(_dialogue.ObjectId);
-            if (npc == null) { Hide(); return; }
+            if (_dialogue == null || !InRange(NpcId)) { Hide(); return; }
             // A new page can replace the NPC without closing the window. A view can also
             // arrive late or be rebuilt while this menu is still open.
             var world = Game.WorldController.Instance;
-            SetSpeaker(world != null && npc.Kind == ObjectKind.Npc ? world.ViewOf(npc.Id) : null);
-            var (x, z) = c.World.Self.PositionAt(OpenVCO.Client.GameClient.Now);
-            var (nx, nz) = npc.PositionAt(OpenVCO.Client.GameClient.Now);
-            if ((nx - x) * (nx - x) + (nz - z) * (nz - z) > 30f * 30f) Hide();
+            var view = world != null ? world.ViewOf(NpcId) : null;
+            SetSpeaker(view != null && view.Entity.Kind == ObjectKind.Npc ? view : null);
         }
     }
 }

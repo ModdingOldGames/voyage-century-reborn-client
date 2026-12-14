@@ -886,6 +886,16 @@ namespace OpenVCO.Game
                 c.Interact(e);
                 return;
             }
+            // Talk only on arrival. The same NPC object kind also covers resource nodes,
+            // so use the dialogue cursor (SelectState 23), not the kind alone.
+            if (_self != null && !_self.IsShip && UI.AutoPilot.IsDialogueNpc(e))
+            {
+                if (!Alive(c.World.Self) || !Alive(e)) return;
+                StopAttack();
+                UI.GameUi.Instance?.Panel<UI.NpcDialogPanel>().Hide();
+                UI.AutoPilot.Instance.ApproachNpc(e);
+                return;
+            }
             // one Interact: on a monster the server walks up and keeps attacking (3DCO .. 3DCT); on a gathering
             // object (SelectState 8/9/12) it walks over and gathers until the player moves
             c.Interact(e);
