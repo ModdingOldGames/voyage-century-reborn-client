@@ -130,6 +130,9 @@ namespace OpenVCO.UI
         VcoWindow Build070(Sprite frame)
         {
             var w = UiKit.Panel("fleetSheet", null, 349, SheetH + GoodsArtH, 675, 105, false);
+            var frameRect = (RectTransform)w.transform;
+            frameRect.anchorMin = frameRect.anchorMax = frameRect.pivot = Vector2.one;
+            frameRect.anchoredPosition = new Vector2(-1, -105);
             var own = w.GetComponent<Image>();
             if (own != null) own.color = new Color(0, 0, 0, 0.001f); // the art is the frame; keep the window hit area
             UiKit.Image(w.transform, "sheet", 0, 0, 348, SheetH, frame, Color.white);
