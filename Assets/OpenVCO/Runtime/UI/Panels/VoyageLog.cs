@@ -1,0 +1,669 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using OpenVCO.Client;
+using OpenVCO.Game;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenVCO.UI
+{
+    /// <summary>The voyage log and the HUD share a single snapshot, link layout and tracking list.</summary>
+    public sealed class QuestLogPanel : UiPanel, IUiInit
+    {
+#pragma warning disable 0649 // Filled by JsonUtility from the VoyageLog reply
+        [Serializable] sealed class Contact { public int Id, Scene; public float X, Z; public string Name; }
+        [Serializable] sealed class Hunt
+        {
+            public string Name;
+            public int Amount, Goal;
+            public NpcFinderController.SpawnPoint[] Spots;
+        }
+        [Serializable] sealed class Mission
+        {
+            public int Id, Tab, Amount, Goal, MinLevel;
+            public string Title, Category, Description, Objective, Reward, Date;
+            public bool Ready, Abandon;
+            public Contact[] Contacts;
+            public int ReturnTo;
+            public Hunt[] Hunts;
+            public string[] Steps;
+        }
+        [Serializable] sealed class Page { public Mission[] Tasks; }
+        [Serializable] sealed class Entry { public int Group, Amount, Goal, Points, Site; public string Label; }
+        [Serializable] sealed class Prize { public int Goal; public string Label; public bool Claimed; }
+        [Serializable] sealed class Region
+        {
+            public string[] Regions;
+            public int Index, Points;
+            public Entry[] Entries;
+            public Prize[] Rewards;
+            public NpcFinderController.SpawnPoint[] Agents;
+        }
+#pragma warning restore 0649
+
+        static readonly Color Gold = new Color32(248, 208, 112, 255), Bone = new Color32(237, 232, 214, 255),
+            Sea = new Color32(15, 32, 49, 255), Deep = new Color32(8, 19, 32, 255),
+            Brass = new Color32(143, 111, 58, 255), Jade = new Color32(107, 230, 169, 255),
+            Muted = new Color32(158, 185, 202, 255), Ink = new Color32(61, 43, 26, 255),
+            Green = new Color32(11, 92, 75, 255), Blue = new Color32(132, 201, 252, 255);
+        const int W = 772, H = 534, Width = 206;
+        Text _title;
+        readonly string[] _tabs = { "Main", "Branch", "Daily" };
+        readonly StringBuilder _incoming = new StringBuilder();
+        readonly HashSet<string> _folded = new HashSet<string>();
+        readonly HashSet<int> _tracked = new HashSet<int>();
+        readonly Dictionary<string, float> _offset = new Dictionary<string, float>();
+        Mission[] _tasks = Array.Empty<Mission>();
+        Region _chart;
+        RectTransform _body, _tracker;
+        GameClient _session;
+        int _tab, _picked, _region, _abandon, _requests, _requestedSite;
+        float _poll, _survey, _trackerHeight;
+        readonly Vector3[] _historyCorners = new Vector3[4];
+        bool _expanded = true, _visible = true, _auto = true, _loaded, _exploring, _redraw, _onlyTracked;
+        string _key;
+        string Key(string field) => "Journal." + _key + "." + field;
+
+        public void Init()
+        {
+            Ui.Script += (cmd, msg) =>
+            {
+                if (cmd.Verb != "VoyageLog" || cmd.Words.Length != 4) return;
+                var w = cmd.Words;
+                if (!int.TryParse(w[1], out int offset) || !int.TryParse(w[2], out int length)) return;
+                if (offset == 0) _incoming.Clear();
+                if (offset != _incoming.Length || offset + w[3].Length > length) return;
+                _incoming.Append(w[3]);
+                if (_incoming.Length != length) return;
+                var json = Encoding.UTF8.GetString(Convert.FromBase64String(_incoming.ToString()));
+                if (w[0] == "Tasks")
+                {
+                    var previous = _tasks;
+                    _tasks = JsonUtility.FromJson<Page>(json).Tasks;
+                    foreach (var t in _tasks)
+                        if (!previous.Any(p => p.Id == t.Id) && PlayerPrefs.GetInt(Key("track" + t.Id), _auto ? 1 : 0) == 1) _tracked.Add(t.Id);
+                    _tracked.RemoveWhere(id => !_tasks.Any(t => t.Id == id));
+                    if (!_loaded && _tasks.Length > 0) _tab = _tasks.Min(t => t.Tab);
+                    _loaded = true;
+                    _redraw = true;
+                    if (IsOpen) Refresh();
+                }
+                else if (w[0] == "Course")
+                {
+                    var site = JsonUtility.FromJson<NpcFinderController.SpawnPoint>(json);
+                    if (!IsOpen || !_exploring || site.Id != _requestedSite) return;
+                    _requestedSite = 0;
+                    if (NpcFinderController.Instance.TravelToDiscovery(site)) Hide();
+                }
+                else if (w[0] == "Region")
+                {
+                    var chart = JsonUtility.FromJson<Region>(json);
+                    if (chart.Index != _region) return;
+                    _chart = chart;
+                    _survey = Time.unscaledTime + 10f;
+                    if (IsOpen && _exploring) Refresh();
+                }
+            };
+            Ui.Table += t =>
+            {
+                if (t.Name == "Task_Accepted" || t.Name == "Task_Record" || t.Name == "Task_Completed")
+                    _poll = Mathf.Min(_poll, Time.unscaledTime + 0.25f);
+                if (t.Name == "task_finding") _survey = 0;
+            };
+        }
+
+        public void UpdateHud(Transform hud, GameClient c)
+        {
+            if (!c.World.InScene) return;
+            if (_session != c || _key != c.World.Self.Name)
+            {
+                _session = c;
+                _key = c.World.Self.Name;
+                _tasks = Array.Empty<Mission>();
+                _tracked.Clear();
+                _folded.Clear();
+                _offset.Clear();
+                _chart = null;
+                _loaded = _exploring = _onlyTracked = false;
+                _picked = _abandon = _tab = _region = 0;
+                _poll = _survey = 0;
+                _requests = 0;
+                _visible = PlayerPrefs.GetInt(Key("visible"), 1) == 1;
+                _auto = PlayerPrefs.GetInt(Key("auto"), 1) == 1;
+                _expanded = PlayerPrefs.GetInt(Key("expand"), 1) == 1;
+                _redraw = true;
+            }
+            if (Time.unscaledTime >= _poll && (_loaded || _requests < 3))
+            {
+                c.Command(_loaded ? "VoyageLog tasks" : "VoyageLog refresh");
+                if (!_loaded && ++_requests == 3 && IsOpen) Refresh();
+                _poll = Time.unscaledTime + (_loaded ? 4f : 1.5f);
+            }
+            if (_loaded && IsOpen && _exploring && Time.unscaledTime >= _survey) RequestRegion();
+            if (_tracker == null || _tracker.parent != hud)
+            {
+                if (_tracker != null) UnityEngine.Object.Destroy(_tracker.gameObject);
+                _tracker = UiKit.Node(hud, "QuestTracker", 0, 0, Width, 1);
+                _tracker.anchorMin = _tracker.anchorMax = _tracker.pivot = Vector2.one;
+                _tracker.anchoredPosition = new Vector2(-14, -187);
+                _redraw = true;
+            }
+            PositionTracker();
+            if (_redraw) { _redraw = false; Tracker(); }
+        }
+
+        // The bulletin history intercepts clicks even when its background is
+        // transparent. Respect its saved position, resizing and show/hide state.
+        void PositionTracker()
+        {
+            var canvas = (RectTransform)VcoUi.Canvas.transform;
+            float right = canvas.rect.xMax - 14, top = canvas.rect.yMax - 187;
+            float room = Mathf.Min(300, top - canvas.rect.yMin - 198);
+            var history = Ui.Panel<SysHistoryPanel>();
+            if (history.IsOpen)
+            {
+                ((RectTransform)history.Window.transform).GetWorldCorners(_historyCorners);
+                var bottomLeft = canvas.InverseTransformPoint(_historyCorners[0]);
+                var topRight = canvas.InverseTransformPoint(_historyCorners[2]);
+                if (bottomLeft.x < right && topRight.x > right - Width && bottomLeft.y < top && topRight.y > top - room)
+                {
+                    float above = top - topRight.y - 6;
+                    if (above >= 135) room = above;
+                    else right = bottomLeft.x - 6;
+                }
+            }
+            _tracker.anchoredPosition = new Vector2(right - canvas.rect.xMax, -187);
+            float height = Mathf.Floor(room);
+            if (height != _trackerHeight) { _trackerHeight = height; _redraw = true; }
+        }
+
+        void RequestRegion()
+        {
+            Client?.Command("VoyageLog " + (_chart != null && _chart.Index == _region ? "changes " : "region ") + _region);
+            _survey = Time.unscaledTime + (_chart != null && _chart.Index == _region ? 10f : 1f);
+        }
+
+        protected override VcoWindow Build()
+        {
+            var window = ScriptUi.Sheet("voyageLog", "Voyage Log", W, H);
+            _title = window.transform.Find("lblTitle").GetComponent<Text>();
+            _body = UiKit.Node(window.transform, "Journal", 0, 0, W, H);
+            window.transform.Find("btnClose")?.SetAsLastSibling();
+            return window;
+        }
+
+        protected override void OnHide() => _requestedSite = 0;
+
+        protected override void OnShow() { _poll = _survey = 0; _abandon = 0; }
+
+        static Image Fill(Transform p, string name, float x, float y, float w, float h, Color color, bool hit = false)
+            => UiKit.Image(p, name, x, y, w, h, UiStyle.White, color, hit);
+
+        static Text Label(Transform p, float x, float y, float w, float h, string s, int size, Color color,
+            TextAnchor align = TextAnchor.MiddleLeft, bool shade = false)
+        {
+            var t = UiKit.Label(p, x, y, w, h, s, size, color, align);
+            t.supportRichText = false;
+            t.GetComponent<Shadow>().enabled = false;
+            if (shade)
+            {
+                var outline = t.gameObject.AddComponent<Outline>();
+                outline.effectDistance = new Vector2(1, -1);
+                outline.effectColor = new Color(0, 0, 0, 0.9f);
+            }
+            return t;
+        }
+
+        static void Click(Graphic g, Action action)
+        {
+            g.raycastTarget = true;
+            var b = g.gameObject.AddComponent<Button>();
+            b.targetGraphic = g;
+            b.navigation = new Navigation { mode = Navigation.Mode.None };
+            var colors = b.colors;
+            colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f);
+            b.colors = colors;
+            b.onClick.AddListener(() => action());
+        }
+
+        static void Tab(Transform p, string name, float x, float y, float w, string caption, Action action, bool active)
+        {
+            var tab = ScriptUi.Tab(p, x, y, w, caption, action, name);
+            ScriptUi.SelectTab(tab, active);
+        }
+
+        // A single, manually typeset page inside the standard scrolling list.
+        void PageList(string key, float x, float y, float width, float height, Func<RectTransform, float> draw, bool paper = false)
+        {
+            var content = ScriptUi.List(_body, x, y, width, height, out var scroll, key);
+            if (paper)
+            {
+                var face = scroll.GetComponent<Image>();
+                face.sprite = UiStyle.JournalPaper;
+                face.color = Color.white;
+                scroll.viewport.offsetMin = new Vector2(12, 9);
+                scroll.viewport.offsetMax = new Vector2(-24, -9);
+            }
+            var page = UiKit.Node(content, "page", 0, 0, width - 26, 0);
+            float total = draw(page);
+            page.gameObject.AddComponent<LayoutElement>().preferredHeight = total;
+            _offset.TryGetValue(key, out float top);
+            content.anchoredPosition = new Vector2(0, Mathf.Clamp(top, 0, Mathf.Max(0, total - scroll.viewport.rect.height)));
+            scroll.onValueChanged.AddListener(v => _offset[key] = content.anchoredPosition.y);
+        }
+
+        RectTransform Scroll(Transform p, string key, float x, float y, float width, float height, Func<RectTransform, float> draw)
+        {
+            var view = Fill(p, key, x, y, width, height, Color.clear, true).rectTransform;
+            view.gameObject.AddComponent<RectMask2D>();
+            var content = UiKit.Node(view, "rows", 0, 0, width - 7, height);
+            float total = draw(content);
+            content.sizeDelta = new Vector2(width - 7, Mathf.Max(height, total));
+            if (total <= height)
+            {
+                view.GetComponent<Image>().raycastTarget = false;
+                return view;
+            }
+            var scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.viewport = view;
+            scroll.content = content;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 26;
+            var bar = Fill(view, "track", width - 6, 0, 6, height, new Color(0,0,0,0.28f));
+            var handle = Fill(bar.transform, "thumb", 0, 0, 0, 0, Brass, true);
+            var sb = bar.gameObject.AddComponent<Scrollbar>();
+            sb.handleRect = handle.rectTransform;
+            sb.targetGraphic = handle;
+            sb.direction = Scrollbar.Direction.BottomToTop;
+            scroll.verticalScrollbar = sb;
+            _offset.TryGetValue(key, out float top);
+            content.anchoredPosition = new Vector2(0, Mathf.Clamp(top, 0, total - height));
+            scroll.onValueChanged.AddListener(v => _offset[key] = content.anchoredPosition.y);
+            return view;
+        }
+
+        // Keep a link together when possible. Each fragment of a long name
+        // is independently clickable if it must wrap in the narrow HUD.
+        float Paragraph(RectTransform p, float x, float y, float width, string text, Mission task, bool hud = false, int size = 14)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return y;
+            var links = new Dictionary<string, (string Id, string Tip, Action Go, Color Colour)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var n in task.Contacts)
+                if (!string.IsNullOrEmpty(n.Name))
+                    links[n.Name] = ("Contact" + n.Id, "Travel to " + n.Name, () =>
+                    {
+                        if (NpcFinderController.Instance.TravelToContact(n.Id, n.Name, n.Scene, n.X, n.Z)) Hide();
+                    }, hud ? Gold : Green);
+            foreach (var h in task.Hunts ?? Array.Empty<Hunt>())
+            {
+                if (string.IsNullOrWhiteSpace(h.Name)) continue;
+                string tip = h.Spots == null || h.Spots.Length == 0 ? "No known spawn available for " + h.Name
+                    : h.Spots[0].Encounter ? "Search nearby waters for " + h.Name + " (random encounter)"
+                    : "Go to the nearest " + h.Name + " spawn";
+                var link = ("Hunt" + task.Id + "_" + Array.IndexOf(task.Hunts, h), tip, (Action)(() =>
+                {
+                    if (NpcFinderController.Instance.TravelToHunt(h.Name, h.Spots)) Hide();
+                }), hud ? Jade : (Color)new Color32(30, 71, 133, 255));
+                links[h.Name] = link;
+                // The objective uses the singular while the offer may say e.g. "Bellwethers".
+                if (!h.Name.EndsWith("s", StringComparison.OrdinalIgnoreCase)) links[h.Name + "s"] = link;
+            }
+            string names = string.Join("|", links.Keys.OrderByDescending(n => n.Length).Select(Regex.Escape));
+            string pattern = names.Length == 0 ? @"\S+" : @"(?<!\w)(?:" + names + @")(?!\w)|[\w'-]+|[^\s\w]";
+            var probe = Label(p, 0, 0, width, 20, "", size, Ink);
+            float Measure(string s) { probe.text = s; return Mathf.Ceil(probe.preferredWidth); }
+            float cursor = 0, pitch = size + (hud ? 2 : 5);
+            string run = "";
+            void Flush()
+            {
+                if (run.Length == 0) return;
+                float length = Measure(run);
+                Label(p, x + cursor, y, length, pitch, run, size, hud ? Bone : Ink, TextAnchor.MiddleLeft, hud);
+                cursor += length;
+                run = "";
+            }
+            int last = 0;
+            foreach (Match m in Regex.Matches(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            {
+                string word = m.Value;
+                bool linked = links.TryGetValue(word, out var destination);
+                string space = (m.Index > last && (run.Length > 0 || cursor > 0)) ? " " : "";
+                last = m.Index + word.Length;
+                if (cursor + Measure(run + space + word) > width && (cursor > 0 || run.Length > 0))
+                {
+                    Flush(); cursor = 0; y += pitch; space = "";
+                }
+                if (!linked)
+                {
+                    if (word.Length > 16 && Measure(word) > width)
+                    {
+                        foreach (var ch in word)
+                        {
+                            if (Measure(run + ch) > width) { Flush(); cursor = 0; y += pitch; }
+                            run += ch;
+                        }
+                    }
+                    else run += space + word;
+                    continue;
+                }
+                Flush();
+                if (space.Length > 0) cursor += 4;
+                while (word.Length > 0)
+                {
+                    int take = word.Length;
+                    while (take > 1 && Measure(word.Substring(0, take)) > width) take--;
+                    if (take < word.Length && word.LastIndexOf(' ', take) > 0) take = word.LastIndexOf(' ', take);
+                    string part = word.Substring(0, take);
+                    float len = Measure(part);
+                    var link = Label(p, x + cursor, y, len, pitch, part, size, destination.Colour, TextAnchor.MiddleLeft, hud);
+                    link.name = destination.Id;
+                    Fill(link.transform, "underline", 0, pitch - 1, len, 1, destination.Colour);
+                    Click(link, destination.Go);
+                    UiTooltip.Attach(link.rectTransform, destination.Tip);
+                    cursor += len;
+                    word = word.Substring(take).TrimStart();
+                    if (word.Length > 0) { cursor = 0; y += pitch; }
+                }
+            }
+            Flush();
+            UnityEngine.Object.Destroy(probe.gameObject);
+            probe.gameObject.SetActive(false);
+            return y + pitch;
+        }
+
+        void Track(Mission t)
+        {
+            if (!_tracked.Add(t.Id)) _tracked.Remove(t.Id);
+            PlayerPrefs.SetInt(Key("track" + t.Id), _tracked.Contains(t.Id) ? 1 : 0);
+            _redraw = true;
+            Refresh();
+        }
+
+        public override void Refresh()
+        {
+            if (!IsOpen || _body == null) return;
+            UiKit.Clear(_body);
+            _title.text = _exploring ? "Exploration Log" : "Voyage Log";
+            Fill(_body, "rule", 20, 72, W - 40, 1, ScriptUi.Rule);
+            Tab(_body, "Tasks", 20, 54, 118, "Tasks (" + _tasks.Length + ")", () => { _requestedSite = 0; _exploring = false; Refresh(); }, !_exploring);
+            Tab(_body, "Discoveries", 138, 54, 118, "Discoveries", () =>
+            {
+                _exploring = true; RequestRegion(); Refresh();
+            }, _exploring);
+            Tab(_body, "Archive", 256, 54, 100, "Archive", () => { Hide(); Ui.Panel<VoyageArchivePanel>().Show(); }, false);
+            ScriptUi.Button(_body, 664, ScriptUi.BandY(H), 84, "Exit", Hide, "Exit");
+            if (!_loaded && _requests >= 3)
+            {
+                Label(_body, 20, 200, 720, 30, "The server did not return a Voyage Log. The original task list is available in Archive.", 14, Bone, TextAnchor.MiddleCenter);
+                ScriptUi.Button(_body, 330, 244, 100, "Retry", () => { _requests = 0; _poll = 0; Refresh(); }, "Retry");
+                return;
+            }
+            if (_exploring) { Exploration(); return; }
+
+            ScriptUi.Check(_body, 20, 79, 144, "Show tracker", () => _visible, value =>
+            {
+                _visible = value; PlayerPrefs.SetInt(Key("visible"), value ? 1 : 0); _redraw = true;
+            }, name: "ShowTracker");
+            ScriptUi.Check(_body, 169, 79, 140, "Tracked only", () => _onlyTracked, value =>
+            {
+                _onlyTracked = value; Refresh();
+            }, name: "DisplayTasks");
+            ScriptUi.Check(_body, 332, 79, 194, "Auto-track new tasks", () => _auto, value =>
+            {
+                _auto = value; PlayerPrefs.SetInt(Key("auto"), value ? 1 : 0);
+            }, name: "AutoTrack");
+            ScriptUi.Label(_body, 550, 79, 200, _tracked.Count + " of " + _tasks.Length + " tracked", Gold, TextAnchor.MiddleRight);
+            for (int i = 0; i < _tabs.Length; ++i)
+            {
+                int tab = i;
+                Tab(_body, _tabs[i], 20 + i * 100, 108, 100, _tabs[i] + "  " + _tasks.Count(t => t.Tab == tab),
+                    () => { _tab = tab; _abandon = 0; Refresh(); }, _tab == tab);
+            }
+            var shown = _tasks.Where(t => t.Tab == _tab && (!_onlyTracked || _tracked.Contains(t.Id))).ToArray();
+            var active = shown.FirstOrDefault(t => t.Id == _picked) ?? shown.FirstOrDefault();
+            _picked = active?.Id ?? 0;
+            PageList("Tasks" + _tab, 20, 127, 300, 367, content =>
+            {
+                float y = 0;
+                foreach (var group in shown.GroupBy(t => t.Category))
+                {
+                    bool folded = _folded.Contains(group.Key);
+                    var head = Fill(content, "Group", 0, y, 274, 24, new Color32(78, 55, 27, 128));
+                    var name = ScriptUi.Header(head.rectTransform, 6, 2, 262, (folded ? "+   " : "-   ") + group.Key);
+                    Fit(name, 262);
+                    Click(head, () => { if (!_folded.Add(group.Key)) _folded.Remove(group.Key); Refresh(); });
+                    y += 25;
+                    if (folded) continue;
+                    foreach (var t in group)
+                    {
+                        bool selected = t.Id == _picked;
+                        var row = Fill(content, "Task" + t.Id, 0, y, 274, 38, selected ? new Color32(52, 74, 91, 220) : Color.clear);
+                        if (selected) Fill(row.transform, "selection", 0, 0, 2, 38, Gold);
+                        var title = Label(row.transform, 11, 1, 230, 19, t.Title, 13, selected ? Gold : Bone);
+                        Fit(title, 230);
+                        if (title.text != t.Title) UiTooltip.Attach(row.rectTransform, t.Title);
+                        Label(row.transform, 11, 19, 229, 17, t.Ready ? "Ready to turn in" : "In progress     " + t.Amount + " / " + t.Goal,
+                            12, t.Ready ? Jade : Muted);
+                        Click(row, () => { _picked = t.Id; _abandon = 0; Client?.WatchQuest(t.Id); Refresh(); });
+                        ScriptUi.Check(row.transform, 248, 9, 24, "", () => _tracked.Contains(t.Id), _ => Track(t),
+                            "Track " + t.Title, "Pin" + t.Id);
+                        y += 39;
+                    }
+                }
+                if (shown.Length == 0) Label(content, 10, 10, 275, 32, _onlyTracked ? "No tracked tasks in this section." : "No tasks in this section.", 13, Muted);
+                return y;
+            });
+            PageList("Page" + _picked, 330, 107, 422, 387, content =>
+            {
+                if (active != null) return Details(content, active);
+                Label(content, 0, 145, 382, 52, _loaded ? "No task selected" : "Reading your voyage log...", 14, Ink, TextAnchor.MiddleCenter);
+                return 205;
+            }, true);
+            if (active == null) return;
+            ScriptUi.Button(_body, 24, ScriptUi.BandY(H), 132, _tracked.Contains(active.Id) ? "Stop tracking" : "Track task",
+                () => Track(active), "ToggleTracking");
+            if (active.Abandon)
+                ScriptUi.Button(_body, 168, ScriptUi.BandY(H), 144, _abandon == active.Id ? "Confirm abandon" : "Abandon", () =>
+                {
+                    if (_abandon == active.Id) { Client?.Command("VoyageLog abandon " + active.Id); _abandon = 0; _poll = 0; }
+                    else _abandon = active.Id;
+                    Refresh();
+                }, "Abandon");
+        }
+
+        static void Fit(Text label, float max)
+        {
+            if (label.preferredWidth <= max) return;
+            string text = label.text;
+            while (text.Length > 1 && label.preferredWidth > max)
+            {
+                text = text.Substring(0, text.Length - 1);
+                label.text = text.TrimEnd() + "...";
+            }
+        }
+
+        float Details(RectTransform p, Mission t)
+        {
+            float y = 1;
+            void Heading(string caption)
+            {
+                y += 12;
+                Label(p, 4, y, 370, 19, caption, 13, Green);
+                Fill(p, "rule", 4, y + 20, 373, 1, new Color(.36f,.25f,.11f,.3f));
+                y += 25;
+            }
+            y = Paragraph(p, 4, y, 377, t.Title, t, false, 17);
+            Label(p, 4, y, 377, 19, (t.MinLevel > 0 ? "Lv " + t.MinLevel + "     " : "") +
+                (t.Ready ? "Ready to turn in" : t.Amount + " / " + t.Goal) + "     Accepted " + t.Date, 12, Ink);
+            y += 18;
+            Heading("OBJECTIVE");
+            y = Paragraph(p, 4, y, 377, t.Objective, t);
+            foreach (string step in t.Steps) y = Paragraph(p, 4, y, 377, step, t);
+            if (t.Description.Length > 0) { Heading("DESCRIPTION"); y = Paragraph(p, 4, y, 377, t.Description, t); }
+            if (t.Reward.Length > 0) { Heading("REWARDS"); y = Paragraph(p, 4, y, 377, t.Reward, t); }
+            if (t.Contacts.Length > 0)
+            {
+                Heading("CONTACTS");
+                foreach (var n in t.Contacts)
+                    y = Paragraph(p, 4, y, 377, n.Name + "   -   " + UiData.SceneName(n.Scene), t);
+            }
+            return y + 10;
+        }
+
+        float TrackerLines(RectTransform card, Mission t)
+        {
+            float y = 19;
+            void Line(string text) => y = Paragraph(card, 6, y, Width - 15, text, t, true, 13);
+            var turnIn = t.Contacts.FirstOrDefault(n => n.Id == t.ReturnTo);
+            if (t.Ready && turnIn != null) Line(turnIn.Name);
+            else if (t.Hunts != null && t.Hunts.Length > 0)
+            {
+                foreach (var target in t.Hunts) Line($"{target.Amount}/{target.Goal}  {target.Name}");
+            }
+            else if (t.Steps.Length > 0)
+            {
+                foreach (var step in t.Steps) Line(step);
+            }
+            else
+            {
+                string objective = Regex.Split(t.Objective, ", then (?:return to|speak with) ", RegexOptions.IgnoreCase)[0].TrimEnd('.');
+                Line(t.Goal > 1 && !t.Ready ? $"{t.Amount}/{t.Goal}  {objective}" : objective);
+            }
+            if (t.Hunts != null && t.Hunts.Length > 0) return y;
+            foreach (var n in t.Contacts)
+                if (t.Description.IndexOf(n.Name, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    t.Objective.IndexOf(n.Name, StringComparison.OrdinalIgnoreCase) < 0)
+                    Line(n.Name);
+            return y;
+        }
+
+        static void FoldArrow(Transform parent, float y, bool expanded, Action toggle, string name)
+        {
+            // Keep the click area comfortable without enlarging the original art.
+            var arrow = ScriptUi.Arrow(parent, Width - 21, y + 5, expanded ? 0 : 1, toggle, name);
+            arrow.transform.localScale = new Vector3(.55f, .55f, 1);
+            Fill(arrow.transform, "hit", -7, -9, 33, 31, Color.clear, true);
+        }
+
+        void Tracker()
+        {
+            UiKit.Clear(_tracker);
+            var watched = _tasks.Where(t => _tracked.Contains(t.Id)).ToList();
+            bool show = _visible && watched.Count > 0;
+            _tracker.gameObject.SetActive(show);
+            if (!show) return;
+            float top = 0;
+            var header = Label(_tracker, 1, top, Width - 28, 22, "Objectives (" + watched.Count + ")", 15, Gold, TextAnchor.MiddleLeft, true);
+            header.name = "TrackerHeader";
+            Click(header, () => { _exploring = false; Toggle(); });
+            FoldArrow(_tracker, top + 2, _expanded, () =>
+            {
+                _expanded = !_expanded; PlayerPrefs.SetInt(Key("expand"), _expanded ? 1 : 0); _redraw = true;
+            }, "CollapseTracker");
+            if (!_expanded) return;
+            top += 25;
+            float max = Mathf.Max(70, _trackerHeight - top);
+            float total = 0;
+            var area = Scroll(_tracker, "Tracked", 0, top, Width, max, content =>
+            {
+                foreach (var t in watched)
+                {
+                    bool folded = PlayerPrefs.GetInt(Key("fold" + t.Id)) == 1;
+                    void Fold()
+                    {
+                        PlayerPrefs.SetInt(Key("fold" + t.Id), folded ? 0 : 1);
+                        _redraw = true;
+                    }
+                    var card = UiKit.Node(content, "Objective" + t.Id, 0, total, Width - 7, 1);
+                    string title = (t.MinLevel > 0 ? "[" + t.MinLevel + "] " : "") + t.Title;
+                    var label = Label(card, 1, 0, Width - 29, 18, title, 14, t.Ready ? Gold : Blue, TextAnchor.MiddleLeft, true);
+                    Fit(label, Width - 29);
+                    UiTooltip.Attach(label.rectTransform, title + (t.Ready ? "  (Ready to turn in)" : ""));
+                    Click(label, () => { _exploring = false; _picked = t.Id; _tab = t.Tab; _folded.Remove(t.Category); Show(); });
+                    FoldArrow(card, 0, !folded, Fold, "Fold" + t.Id);
+                    float h = folded ? 18 : TrackerLines(card, t);
+                    card.sizeDelta = new Vector2(Width - 7, h);
+                    total += h + 5;
+                }
+                return total;
+            });
+            area.sizeDelta = new Vector2(Width, Mathf.Min(max, total));
+        }
+
+        void Exploration()
+        {
+            if (_chart == null || _chart.Index != _region)
+            {
+                Label(_body, 20, 84, 505, 26, "Reading exploration records...", 14, Bone);
+                return;
+            }
+            string[] headings = { "Biology", "Industry", "Culture" };
+            for (int i = 0; i < 3; i++)
+            {
+                float y = 81 + i * 139;
+                var rows = _chart.Entries.Where(r => r.Group == i).ToList();
+                var points = rows.Where(r => r.Amount >= r.Goal).Sum(r => r.Points);
+                ScriptUi.Header(_body, 20, y, 508, headings[i] + " exploration");
+                ScriptUi.Label(_body, 300, y, 226, points + " points", Gold, TextAnchor.MiddleRight, h: 18);
+                PageList("Exploration" + i + "_" + _region, 20, y + 22, 508, 112, content =>
+                {
+                    float top = 0;
+                    foreach (var r in rows)
+                    {
+                        bool done = r.Amount >= r.Goal;
+                        if (top % 42 == 0) Fill(content, "stripe", 0, top, 482, 21, new Color32(131, 115, 80, 31));
+                        Fit(Label(content, 8, top, 241, 21, r.Label, 13, done ? Jade : Bone), 241);
+                        Label(content, 251, top, 60, 21, r.Points + " pts", 12, Muted, TextAnchor.MiddleRight);
+                        var meter = UiKit.Image(content, "meter", 322, top + 3, 93, 15, UiStyle.Track);
+                        Fill(meter.transform, "score", 2, 2, 89 * Mathf.Clamp01((float)r.Amount / r.Goal), 11, done ? Green : Sea);
+                        Label(content, 322, top, 93, 21, r.Amount + " / " + r.Goal, 12, Bone, TextAnchor.MiddleCenter);
+                        if (r.Site > 0)
+                            ScriptUi.Button(content, 422, top + 1, 56, "Go to", () =>
+                            {
+                                _requestedSite = r.Site;
+                                Client?.Command("VoyageLog course " + r.Site);
+                            }, "GoTo" + r.Site, "Sail to " + r.Label, 19);
+                        top += 21;
+                    }
+                    if (rows.Count == 0) Label(content, 9, 6, 460, 24, "No fieldwork in this category.", 13, Muted);
+                    return top;
+                });
+            }
+            ScriptUi.Combo(_body, 542, 81, 210, Enumerable.Range(0, _chart.Regions.Length).ToArray(), _chart.Regions,
+                () => _region, n => { _requestedSite = 0; _region = n; RequestRegion(); Refresh(); }, "Region");
+            var paper = UiKit.Image(_body, "region", 542, 109, 210, 384, UiStyle.JournalPaper).rectTransform;
+            ScriptUi.Rim(paper, ScriptUi.BoxRim);
+            Label(paper, 8, 14, 194, 22, "Region total", 14, Ink, TextAnchor.MiddleCenter);
+            Label(paper, 8, 35, 194, 30, _chart.Points + " points", 18, Green, TextAnchor.MiddleCenter);
+            Label(paper, 16, 79, 45, 20, "Points", 13, Green);
+            Label(paper, 81, 79, 112, 20, "Reward", 13, Green);
+            Fill(paper, "rule", 16, 100, 178, 1, Brass);
+            bool available = false;
+            float yPrize = 105;
+            foreach (var r in _chart.Rewards)
+            {
+                bool next = !r.Claimed && !available;
+                var color = r.Claimed ? Green : Ink;
+                if (!r.Claimed && _chart.Points >= r.Goal) available = true;
+                if (next) Fill(paper, "next", 13, yPrize, 184, 24, new Color(.45f,.25f,.05f,.15f));
+                Label(paper, 16, yPrize, 45, 24, r.Goal.ToString(), 13, color);
+                Label(paper, 81, yPrize, 116, 24, r.Claimed ? "Claimed" : next || r.Goal <= _chart.Points ? r.Label : "???", 13, color);
+                yPrize += 26;
+            }
+            Fill(paper, "rule", 16, yPrize, 178, 1, Brass);
+            var tip = Label(paper, 16, 252, 178, 82, available ? "Visit a findings authenticator and choose Exploration rewards to collect your prize." :
+                "Find specimens, collect materials and authenticate discoveries to earn points.", 13, Ink, TextAnchor.UpperLeft);
+            tip.horizontalOverflow = HorizontalWrapMode.Wrap;
+            if (available)
+                ScriptUi.Button(paper, 25, 341, 160, "Claim reward", () =>
+                {
+                    if (NpcFinderController.Instance.TravelToAuthenticator(_chart.Agents)) Hide();
+                }, "Claim", "Travel to the nearest findings authenticator");
+            else Label(paper, 10, 340, 190, 24, _chart.Rewards.All(r => r.Claimed) ? "All rewards claimed" : "No reward ready", 13, Green, TextAnchor.MiddleCenter);
+        }
+    }
+}

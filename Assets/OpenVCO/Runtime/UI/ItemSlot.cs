@@ -27,6 +27,8 @@ namespace OpenVCO.UI
         public bool ClickUses;
         public Image Frame, Icon, Cooldown, Highlight;
         public Text Count, Key;
+        public bool ShowDurability;
+        Image _durability;
         public Action<ItemSlot> LeftClick, RightClick, DoubleClick, DroppedOutside;
         /// <summary>(target, source): an item dragged from source was dropped on this cell.</summary>
         public Action<ItemSlot, ItemSlot> Dropped;
@@ -89,6 +91,7 @@ namespace OpenVCO.UI
             }
             Payload = payload;
             Tooltip = tooltip;
+            if (ShowDurability) UpdateDurability(payload as System.Collections.Generic.IDictionary<string, object>);
             Icon.sprite = icon;
             Icon.enabled = icon != null;
             if (icon == null && payload != null)
@@ -108,10 +111,36 @@ namespace OpenVCO.UI
             }
         }
 
+        void UpdateDurability(System.Collections.Generic.IDictionary<string, object> item)
+        {
+            int max = item == null ? 0 : UiText.Int(item, "DFGMax");
+            if (max <= 0 && _durability == null) return;
+            if (_durability == null)
+            {
+                var track = UiKit.Stretch(transform, "durability", 2, 0, 2, 1);
+                track.anchorMax = new Vector2(1, 0);
+                track.offsetMax = new Vector2(-2, 5);
+                UiKit.Paint(track.gameObject, UiStyle.White, new Color(0.06f, 0.045f, 0.02f));
+                var fill = UiKit.Stretch(track, "remaining", 1, 1, 1, 1);
+                _durability = UiKit.Paint(fill.gameObject, UiStyle.White, Color.white);
+                _durability.type = Image.Type.Filled;
+                _durability.fillMethod = Image.FillMethod.Horizontal;
+                _durability.fillOrigin = (int)Image.OriginHorizontal.Left;
+            }
+            _durability.transform.parent.gameObject.SetActive(max > 0);
+            Icon.rectTransform.offsetMin = new Vector2(2, max > 0 ? 5 : 2);
+            if (max <= 0) return;
+            float fraction = Mathf.Clamp01((float)UiText.Int(item, "DFG", max) / max);
+            _durability.fillAmount = fraction;
+            _durability.color = fraction <= 0.2f ? new Color(1f, 0.21f, 0.1f)
+                : fraction <= 0.5f ? new Color(1f, 0.72f, 0.12f) : new Color(0.36f, 0.91f, 0.27f);
+        }
+
         public void Clear()
         {
             // the item left this slot under the pointer (equipped, sold, moved): its tooltip goes with it
             if (_hovered && !string.IsNullOrEmpty(Tooltip)) UiTooltip.Hide();
+            if (_durability != null) UpdateDurability(null);
             Payload = null;
             Tooltip = null;
             Icon.enabled = false;

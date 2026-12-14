@@ -261,6 +261,19 @@ namespace OpenVCO.Rendering
                     {
                         rigidBone = Mathf.Clamp(label.BoneIndex, 0, sk.BoneCount - 1);
                         rigidMatrix = label.Matrix;
+                        // 0.70 exports separate RigidBone armour meshes in bind space with X reversed.
+                        // E.g. 340205917 sits at +0.237 while bone 17 and its sleeve are on -X. Keep
+                        // the named bone (the two arms have different bind heights and depths), and
+                        // reflect only a piece on the wrong side. Ignore centreline bone roundoff.
+                        if (rigidMatrix.IsIdentity && string.Equals(label.Group, "RigidBone", StringComparison.OrdinalIgnoreCase))
+                        {
+                            float bindX = sk.BindWorld[rigidBone].M41;
+                            if (MathF.Abs(bindX) > 0.001f && bindX * gm.BoundsCenter.X < 0f)
+                            {
+                                rigidMatrix = SN.Matrix4x4.CreateScale(-1f, 1f, 1f);
+                                turned = "|rigidMirrorX";
+                            }
+                        }
                         bool carried = false;
                         // A weapon recipe can mount its visible mesh on a hidden carrier's
                         // local label ("02"). The carrier itself attaches at the hand socket.
@@ -508,7 +521,7 @@ namespace OpenVCO.Rendering
                 }
                 var tris = new int[obj.TriangleCount * 3];
                 int i = 0;
-                // a mirrored rigid part (CarriedTurn) turns its triangles inside out: wind them the other way
+                // a mirrored rigid part (armour or CarriedTurn) turns its triangles inside out: wind them the other way
                 bool flip = rigid && rigidMatrix.GetDeterminant() < 0f;
                 for (int t = 0; t < obj.TriangleCount; t++)
                 {

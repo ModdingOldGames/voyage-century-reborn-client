@@ -23,14 +23,16 @@ namespace OpenVCO.Rendering
         static GameObject _holder;
 
         public static readonly string[] Properties = { "S/MastFront", "S/MastMiddle", "S/MastBack", "S/SailTex", "S/Level", "RatioSailHP" };
+        public const int PearlWhiteSailCloth = 2920001;
+        public const int PirateBlackSailCloth = 2920003;
 
-        public static string Key(int model, Func<string, int?> prop)
+        public static string Key(int model, Func<string, int?> prop, bool npc = false)
         {
             int sail = prop("RatioSailHP") ?? 100;
             return model + "|" + string.Join(",", Properties.Take(5).Select(p => (prop(p) ?? -1).ToString())) + "|" + SailDamage(sail)
                 + "|" + string.Join(",", EffectProperties.Select(p => (prop(p) ?? 0).ToString()))
                 + "|" + string.Join(",", FlagProperties.Select(p => (prop(p) ?? 0).ToString()))
-                + "|" + (prop(WorldFlagProperty)?.ToString() ?? "-") + "|" + (prop(ArmorProperty) ?? 0);
+                + "|" + (prop(WorldFlagProperty)?.ToString() ?? "-") + "|" + (prop(ArmorProperty) ?? 0) + (npc ? "|npc" : "");
         }
 
         static int SailDamage(int ratio) => Mathf.Clamp((100 - ratio) / 17, 0, 5);
@@ -48,12 +50,12 @@ namespace OpenVCO.Rendering
         public const string ArmorProperty = "S/ArmArmor";
 
         /// <summary>A new instance of the ship, or null when the model cannot be resolved.</summary>
-        public static GameObject Instantiate(int model, Func<string, int?> prop, Transform parent)
+        public static GameObject Instantiate(int model, Func<string, int?> prop, Transform parent, bool npc = false)
         {
-            string key = Key(model, prop);
+            string key = Key(model, prop, npc);
             if (!Prototypes.TryGetValue(key, out var proto))
             {
-                try { proto = Build(model, prop); }
+                try { proto = Build(model, prop, npc); }
                 catch (Exception e) { Debug.LogWarning($"[OpenVCO] ship {model}: {e.Message}"); proto = null; }
                 Prototypes[key] = proto;
             }
@@ -72,7 +74,7 @@ namespace OpenVCO.Rendering
             public Transform Transform;
         }
 
-        static GameObject Build(int model, Func<string, int?> prop)
+        static GameObject Build(int model, Func<string, int?> prop, bool npc)
         {
             var assets = VcoAssets.Instance;
             var loc = assets.Locator;
@@ -180,7 +182,7 @@ namespace OpenVCO.Rendering
                 foreach (var l in p.Model.Labels) labels.Add((l.NodeName, l.Name, m.MultiplyPoint3x4(new Vector3(l.Position.X, l.Position.Y, l.Position.Z))));
             }
 
-            BuildSails(root.transform, labels, prop);
+            BuildSails(root.transform, labels, prop, npc);
             BuildFlags(root.transform, labels, prop);
             ShipRigging.Build(root.transform, labels);
 
@@ -512,7 +514,7 @@ namespace OpenVCO.Rendering
 
         // ---- sails ------------------------------------------------------------------------------------------------
 
-        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop)
+        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop, bool npc)
         {
             var groups = new Dictionary<string, SortedDictionary<int, Vector3>>();
             foreach (var l in labels)
@@ -529,9 +531,13 @@ namespace OpenVCO.Rendering
             int? sailItem = prop("S/SailTex");
             if (sailItem.HasValue && sailItem.Value <= 0) return;
             int tex = sailItem ?? 2900000;
+            bool pearlWhite = npc && tex == PearlWhiteSailCloth;
+            // NPCs use the square and triangular sheets for their standard mast rig. The wire dyes have junk-sheet UVs.
+            if (pearlWhite) tex = 2910001;
+            else if (npc && tex == PirateBlackSailCloth) tex = 2910002;
             var loc = VcoAssets.Instance.Locator;
             string texPath = loc.Find($"TEXTURES/object/sails/{tex}.tga.tx") ?? loc.Find("TEXTURES/object/sails/2900000.tga.tx") ?? loc.Find("TEXTURES/parusall.tga.tx");
-            var mat = VcoAssets.Instance.ActorMaterial(texPath);
+            var mat = VcoAssets.Instance.ActorMaterial(texPath, pearlWhite ? 1.55f : 0f);
             int damage = SailDamage(prop("RatioSailHP") ?? 100);
             bool junk = JunkCloth(tex);
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();

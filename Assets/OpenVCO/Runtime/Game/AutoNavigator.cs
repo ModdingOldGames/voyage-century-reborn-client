@@ -161,8 +161,9 @@ namespace OpenVCO.Game
             float total = PortDirectory.SailingDistance(AutoPilot.Instance.Atlas, c.World.SceneId, x, z, port, out float ocean);
             if (total < 0f) return total;
             float sea = _seaSpeed > 0.1f ? _seaSpeed : 6f;
-            // the server sails the high seas at 40 % of the ship's speed (SeaContent OceanSpeedPercent)
-            float oceanSpeed = _oceanSpeed > 0.05f ? _oceanSpeed : sea * 0.4f;
+            // Use the observed server speed once the ship has sailed. The fallback uses the local server default.
+            float oceanSpeed = _oceanSpeed > 0.05f ? _oceanSpeed
+                : WorldMapSpeed.ToCoordinateSpeed(sea * WorldMapSpeed.DefaultCruisePercent / 100f);
             seconds = ocean / oceanSpeed + (total - ocean) / sea;
             return total;
         }

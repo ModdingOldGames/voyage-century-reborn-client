@@ -15,6 +15,7 @@ namespace OpenVCO.UI
         public const int SkillKind = 18;
         /// <summary>Shortcut kind for Command-window body-language emotes dragged onto the bar (kept by the server as given).</summary>
         public const int EmoteKind = 100;
+        public const int CommandKind = 101;
 
         public static GameClient Client => NetSession.Instance != null ? NetSession.Instance.Client : null;
         public static Entity Self => Client?.World.Self;

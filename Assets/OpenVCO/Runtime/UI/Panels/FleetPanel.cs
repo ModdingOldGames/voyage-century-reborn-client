@@ -303,7 +303,9 @@ namespace OpenVCO.UI
                 float x = x0 + (i % cols) * cw, y = y0 - 2 + (i / cols) * pitch + (pitch - 14) / 2;
                 var cap = UiKit.Label(w, x, y, cw - 30, 14, caption, 10, capColor, TextAnchor.MiddleLeft, "attrib" + i);
                 FitText.Apply(cap, cw - 32);
-                UiTooltip.Attach(cap, () => caption);
+                UiTooltip.Attach(cap, () => expr == "S/Level"
+                    ? caption + "\nHull tier changes at the shipyard. Sailing, combat and trade raise the three attributes separately."
+                    : caption);
                 var v = UiKit.Label(w, x + cw - 32, y, 28, 14, "", 11, valColor, TextAnchor.MiddleRight, "value" + i);
                 _attribs.Add((expr, v));
             }
@@ -372,6 +374,7 @@ namespace OpenVCO.UI
                 for (int c = 0; c < 9; c++)
                 {
                     var cell = UiKit.Slot(_bagHolder, Mathf.Round(19 + c * 325f / 9), Mathf.Round(31 + r * 150f / 4), 34, false, "cell" + (r * 9 + c));
+                    cell.ShowDurability = true;
                     cell.Index = r * 9 + c + 1;
                     cell.RightClick = s => { if (s.HasItem) Client?.UseItem(s.View, s.Index); };
                     // a fitted ram / hook dragged back onto the bag is taken off
@@ -468,8 +471,9 @@ namespace OpenVCO.UI
                 int level = ship != null ? UiText.Int(ship, lv[i]) : 0;
                 l.Value.text = ship != null ? level.ToString() : "";
                 int exp = ship != null ? UiText.Int(ship, LevelExp[i]) : 0, max = ship != null ? UiText.Int(ship, LevelExpMax[i]) : 0;
-                l.Fill.fillAmount = max > 0 ? Mathf.Clamp01((float)exp / max) : 0;
-                l.Exp.text = ship != null ? exp + "/" + max : "";
+                bool capped = level > 0 && max == 0 && ship.ContainsKey(LevelExpMax[i]);
+                l.Fill.fillAmount = capped ? 1f : max > 0 ? Mathf.Clamp01((float)exp / max) : 0;
+                l.Exp.text = capped ? "MAX" : ship != null ? exp + "/" + max : "";
             }
             foreach (var a in _attribs) a.Value.text = ship != null ? AttribValue(ship, a.Expr) : "";
 

@@ -101,14 +101,14 @@ namespace OpenVCO.UI
                 string key = UiData.Cell(row, t, "Name");
                 int index = r;
                 var line = UiKit.Row(_list, "          <color=#ffd66e>" + UiText.Skill(key) + "</color>   Lv " + UiData.CellInt(row, t, "Level")
-                    + "   <color=#b2ad8a>" + UiText.Skill(UiData.Cell(row, t, "Skill")) + "</color>", () => Client?.UseSkill(index), UiStyle.Text, 12, 40);
+                    + "   <color=#b2ad8a>" + UiText.Skill(UiData.Cell(row, t, "Skill")) + "</color>", () => Ui.CastSkill(index), UiStyle.Text, 12, 40);
                 var slot = UiKit.Slot(line.transform.parent, 3, 2, 36, true, "icon");
                 slot.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 slot.View = UiData.SkillKind;
                 slot.Set(UiData.SkillIcon(key), 0, key, "<color=#ffd66e><b>" + UiText.Skill(key) + "</b></color>" + (ItemSlot.Sticky ? "\nClick to pick it up, then click the shortcut bar" : "\nDrag to the shortcut bar"));
-                slot.LeftClick = s => Client?.UseSkill(index);
+                slot.LeftClick = s => Ui.CastSkill(index);
                 // sticky item move: a left click picks the icon up for the shortcut bar, a right click (or the row) uses it
-                slot.RightClick = s => Client?.UseSkill(index);
+                slot.RightClick = s => Ui.CastSkill(index);
             }
         }
 

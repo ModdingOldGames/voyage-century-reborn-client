@@ -50,7 +50,7 @@ namespace OpenVCO.UI
             _w = UiKit.ScreenHolder("loadingScreen");
             _w.GetComponent<Image>().color = Color.black;
             _picture = UiKit.Backdrop(_w.transform, VcoUi.Sprites.LoadingPicture(0, null), Color.white);
-            Fit();
+
             // the logo and "LOADING......" are part of the scenepic artwork; the tip sits centred in the bottom black band
             _tip = UiKit.Label(_w.transform, 40, 694, 944, 18, RandomTip(), 12, Color.white, TextAnchor.MiddleCenter, "tip");
             // OpenVCO addition: a thin progress bar over the tip (scene build, then the actors in view). switchscene.ini
@@ -60,13 +60,6 @@ namespace OpenVCO.UI
             barText.text = "";
             _bar.fillAmount = 0f;
             _started = Time.unscaledTime;
-        }
-
-        /// <summary>Letterbox: the artwork keeps its aspect, centred above the tip band.</summary>
-        void Fit()
-        {
-            var fitter = _picture.GetComponent<AspectRatioFitter>();
-            if (fitter != null) fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
         }
 
         string PictureFor(int scene)
@@ -91,7 +84,7 @@ namespace OpenVCO.UI
             {
                 _scene = scene;
                 UiKit.SetBackdrop(_picture, VcoUi.Sprites.LoadingPicture(scene, PictureFor(scene)), Color.white);
-                Fit();
+
                 if (_bar != null) _bar.fillAmount = 0f;
             }
             var wc = OpenVCO.Game.WorldController.Instance;

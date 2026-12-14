@@ -200,6 +200,22 @@ namespace OpenVCO.UI
             }
             _lines.Clear();
             var font = _rows.Count > 0 ? _rows[0].font : null;
+            var findings = UiData.Table("task_finding");
+            if (findings != null && findings.ColumnIndex("Authenticated") >= 0)
+            {
+                foreach (var row in findings.Rows)
+                {
+                    if (!string.Equals(UiData.Cell(row, findings, "Name"), _entry.NameKey, StringComparison.OrdinalIgnoreCase)) continue;
+                    bool identified = UiData.CellInt(row, findings, "Authenticated") != 0;
+                    _lines.Add(identified ? "Authenticated" : "Not authenticated");
+                    if (!identified)
+                    {
+                        _lines.Add("Take the record to an identifier");
+                        _lines.Add("such as Pascal in Athens City.");
+                    }
+                    break;
+                }
+            }
             foreach (string l in VcoFonts.CharWrap(_entry.Intro ?? "", font, Mathf.FloorToInt(_width)).Split('\n')) _lines.Add(l);
             var bar = t.Find("mlbFindingIntro/scrollbar");
             if (bar != null) bar.gameObject.SetActive(_lines.Count > _rows.Count);

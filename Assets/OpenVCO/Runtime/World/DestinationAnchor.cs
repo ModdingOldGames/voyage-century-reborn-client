@@ -37,7 +37,6 @@ namespace OpenVCO.World
         Transform _mover;
         Vector3 _target, _lastMoverPos;
         float _stillSince, _arriveRadius, _stallStep = 0.1f;
-        bool _built;
 
         public static DestinationAnchor Create()
         {
@@ -52,7 +51,7 @@ namespace OpenVCO.World
         /// <summary>Shows the marker at p (restarting its motive) until mover reaches it or stops, or Hide.</summary>
         public void Show(Vector3 p, Transform mover, bool ship, bool worldMap = false)
         {
-            if (!_built) return;
+            // The area map also uses this lifetime, even on installs missing the 3D model.
             _target = p;
             transform.position = p + Vector3.up * 0.02f;
             _mover = mover;
@@ -184,7 +183,6 @@ namespace OpenVCO.World
                 mr.receiveShadows = false;
                 _parts.Add((child.transform, mat, oi < tracks.Count ? tracks[oi] : null));
             }
-            _built = _parts.Count > 0;
         }
 
         /// <summary>

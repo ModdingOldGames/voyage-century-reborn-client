@@ -47,48 +47,15 @@ Shader "OpenVCO/OceanEnhanced"
             float4 _VcoWavesE[16];
             float _VcoWaveCountE, _VcoSteep, _VcoGravity;
             float _VcoDarkness, _VcoGlow;
-            TEXTURE2D(_VcoSkySide); SAMPLER(sampler_VcoSkySide);
-            TEXTURE2D(_VcoSkyUp); SAMPLER(sampler_VcoSkyUp);
-            // the next hour's sky picture and its share (SkyDome: the 0.70 pictures cross-fade over the hour)
-            TEXTURE2D(_VcoSkySide2); TEXTURE2D(_VcoSkyUp2);
-            float _VcoSkyBlend, _VcoSunStreak;
-            float4 _VcoSkyTint, _VcoSkyFog, _VcoSeaFogColor;
-            float _VcoSkySet, _VcoSeaFogDensity;
+            #include "VcoSkySampling.hlsl"
+            float _VcoSunStreak;
+            float4 _VcoSeaFogColor;
+            float _VcoSeaFogDensity;
             // QA: 1 reflection only, 2 under-water colour only, 3 fresnel, 4 foam; _VcoReflFlipY 1 = the reflection texture is
             // stored upside down (PlanarReflection's projection flip)
             float _VcoWaterDebug, _VcoReflFlipY;
             // live fit (Ocean.cs Enh*): fresnel share, deep colour and absorption scales
             float _VcoEnhFres, _VcoEnhDeep, _VcoEnhAbsorb;
-
-            float3 SkyReflection(float3 r)
-            {
-                r.y = max(r.y, 0.015);
-                float ax = abs(r.x), az = abs(r.z);
-                float m = max(max(ax, az), 1e-4);
-                float3 p = r / m;
-                float3 c;
-                if (p.y >= 1.0)
-                {
-                    float3 q = r / r.y;
-                    float2 uvUp = float2((q.x + 1) * 0.5, (q.z + 1) * 0.5);
-                    c = SAMPLE_TEXTURE2D_LOD(_VcoSkyUp, sampler_VcoSkyUp, uvUp, 4).rgb;
-                    if (_VcoSkyBlend > 0.001) c = lerp(c, SAMPLE_TEXTURE2D_LOD(_VcoSkyUp2, sampler_VcoSkyUp, uvUp, 4).rgb, _VcoSkyBlend);
-                }
-                else
-                {
-                    float face, u;
-                    if (az >= ax) { if (r.z > 0) { face = 0; u = (p.x + 1) * 0.5; } else { face = 2; u = (1 - p.x) * 0.5; } }
-                    else { if (r.x > 0) { face = 1; u = (1 - p.z) * 0.5; } else { face = 3; u = (p.z + 1) * 0.5; } }
-                    float lo = 1 - (face + 1) * 0.25, hi = 1 - face * 0.25;
-                    float v = clamp(lo + saturate((p.y + 0.08) / 1.08) * 0.25, lo + 0.003, hi - 0.003);
-                    c = SAMPLE_TEXTURE2D_LOD(_VcoSkySide, sampler_VcoSkySide, float2(u, v), 4).rgb;
-                    if (_VcoSkyBlend > 0.001) c = lerp(c, SAMPLE_TEXTURE2D_LOD(_VcoSkySide2, sampler_VcoSkySide, float2(u, v), 4).rgb, _VcoSkyBlend);
-                }
-                c *= _VcoSkyTint.rgb;
-                return lerp(_VcoSkyFog.rgb, c, saturate(p.y / 0.12));
-            }
-
-
 
             // ---- ships: bow ridge, hull trough, Kelvin wake and their foam from the hull outline (ShipWakes, VcoShipHull) ----
             #include "VcoShipHull.hlsl"
@@ -237,7 +204,7 @@ Shader "OpenVCO/OceanEnhanced"
 
                 // ---- reflection: planar texture (ships, coast, sky dome) or the sky box ----
                 float3 r = reflect(-view, n);
-                float3 sky = _VcoSkySet > 0.5 ? SkyReflection(r) : _SkyColor.rgb * 0.8;
+                float3 sky = _VcoSkySet > 0.5 ? VcoSampleSky(r, 4.0) : _SkyColor.rgb * 0.8;
                 float2 suv = i.screen.xy / i.screen.w;
                 float3 refl = sky;
                 if (_VcoReflOn > 0.5)

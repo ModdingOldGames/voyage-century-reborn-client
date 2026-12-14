@@ -261,6 +261,10 @@
         <member name="T:OpenVCO.Protocol.ViewId">
             <summary>Item container ("view") ids.</summary>
         </member>
+        <member name="T:OpenVCO.Protocol.WorldMapSpeed">
+            <summary>High-seas display speed and movement use different scales. The coordinate rate was measured from the
+            position HUD over ten seconds of VCO footage (28.05 units at a displayed 13.2).</summary>
+        </member>
         <member name="F:OpenVCO.Protocol.ProtocolConstants.SelfObjectId">
             <summary>The receiving client always sees itself as object 1.</summary>
         </member>

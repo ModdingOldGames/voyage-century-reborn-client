@@ -48,17 +48,26 @@ namespace OpenVCO.World
         static readonly HashSet<int> Warned = new HashSet<int>();
         static readonly RaycastHit[] Hits = new RaycastHit[16];
 
-        /// <summary>Sea objects: own/other/NPC ships (object kinds 4-6, 0x68-0x6a) or a ship model id (20xxxxx).</summary>
+        /// <summary>Sea objects: own/other/NPC ships (object kinds 4-6, 0x68-0x6a) or a ship model id (20xxxxx). A sea NPC with
+        /// an object model (4xxxxxx: the drifters' cargo wreck 4000198 / 4000276, vco-server-emulator SeaWorld.Drifters) is no
+        /// ship: it is built as an object that floats (see <see cref="Floats"/>).</summary>
         public bool IsShip
         {
             get
             {
                 var k = Entity.Kind;
-                if (k == ObjectKind.SeaSelf || k == ObjectKind.SeaPlayer || k == ObjectKind.SeaNpc
-                    || k == ObjectKind.OceanSelf || k == ObjectKind.OceanPlayer || k == ObjectKind.OceanNpc) return true;
+                if (k == ObjectKind.SeaSelf || k == ObjectKind.SeaPlayer || k == ObjectKind.OceanSelf || k == ObjectKind.OceanPlayer) return true;
+                if (k == ObjectKind.SeaNpc || k == ObjectKind.OceanNpc) return !IsObjectModel(ModelOf(Entity));
                 return ShipFactory.IsShipModel(ModelOf(Entity));
             }
         }
+
+        /// <summary>A sea NPC drawn as an object (floating wreckage), not a ship: it lies on the water, not on the sea bed.</summary>
+        public bool Floats => (Entity.Kind == ObjectKind.SeaNpc || Entity.Kind == ObjectKind.OceanNpc) && IsObjectModel(ModelOf(Entity));
+
+        static bool IsObjectModel(int model) => model / 1000000 == 4;
+
+        const int WorldMapCityBeacon = 4000284;
 
         public static EntityView Create(Entity e)
         {
@@ -122,6 +131,91 @@ namespace OpenVCO.World
             if (_model.activeSelf != visible) _model.SetActive(visible);
         }
 
+        static Mesh _ore;
+        static Material _rock;
+
+        // A shared, faceted outcrop. Per-face vertex colours use the scene's day/night lighting.
+        static GameObject Deposit(Transform parent, int id)
+        {
+            if (_ore == null)
+            {
+                var vertices = new List<Vector3>();
+                var colors = new List<Color>();
+                var second = new List<Vector4>();
+                var uv = new List<Vector2>();
+                var triangles = new List<int>();
+                var random = new System.Random(17);
+                float Roll() => (float)random.NextDouble();
+                void Face(Vector3 a, Vector3 b, Vector3 c, Color tint)
+                {
+                    float light = .64f + .32f * Vector3.Dot(Vector3.Cross(b - a, c - a).normalized, new Vector3(.3f,.9f,.2f));
+                    Color tone = tint * (light + Roll() * .1f);
+                    tone.a = 1;
+                    foreach (var vertex in new[] { a, b, c })
+                    {
+                        triangles.Add(vertices.Count);
+                        vertices.Add(vertex);
+                        colors.Add(tone);
+                        second.Add(tone);
+                        uv.Add(new Vector2(vertex.x + vertex.z * .37f, vertex.y + vertex.z * .59f));
+                    }
+                }
+                void Stone(Vector3 at, float radius, float height, Color tint)
+                {
+                    var foot = new Vector3[7];
+                    var rim = new Vector3[7];
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float angle = 2 * Mathf.PI * (i + Roll() * .33f) / 7;
+                        Vector3 edge = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (radius * (.8f + Roll() * .35f));
+                        foot[i] = at + edge - Vector3.up * .19f;
+                        rim[i] = at + edge * (.6f + Roll() * .22f) + Vector3.up * (height * (.51f + Roll() * .36f));
+                    }
+                    for (int i = 0; i < 7; i++)
+                    {
+                        int j = (i + 1) % 7;
+                        Face(foot[i], rim[i], foot[j], tint);
+                        Face(foot[j], rim[i], rim[j], tint);
+                        Face(rim[i], at + Vector3.up * height, rim[j], tint);
+                    }
+                }
+                var slate = new Color(.43f,.44f,.38f);
+                var mineral = new Color(.86f,.67f,.39f);
+                Stone(Vector3.zero, .7f, 1.15f, slate);
+                for (int i = 0; i < 8; i++)
+                {
+                    var dir = new Vector3(Mathf.Cos(i * .7854f), 0, Mathf.Sin(i * .7854f));
+                    Stone(dir * .61f, .29f + Roll() * .19f, .32f + Roll() * .36f, slate);
+                    Stone(dir * .43f + Vector3.up * .56f, .11f + Roll() * .11f, .14f + Roll() * .28f, mineral);
+                }
+                _ore = new Mesh { name = "Ore outcrop" };
+                _ore.SetVertices(vertices);
+                _ore.SetColors(colors);
+                _ore.SetUVs(0, uv);
+                _ore.SetUVs(2, second);
+                _ore.SetTriangles(triangles, 0);
+                _ore.RecalculateNormals();
+                _rock = new Material(Shader.Find("OpenVCO/SceneUnlit")) { name = "Ore" };
+                var grain = new Texture2D(128, 128, TextureFormat.RGB24, true) { name = "Ore grain" };
+                for (int y = 0; y < 128; y++)
+                    for (int x = 0; x < 128; x++)
+                    {
+                        float veins = Mathf.PerlinNoise(.09f * x, .14f * y);
+                        float fleck = .31f + .47f * veins + .4f * Roll();
+                        grain.SetPixel(x, y, new Color(fleck, fleck, fleck, 1));
+                    }
+                grain.Apply(true, true);
+                _rock.SetTexture("_BaseMap", grain);
+            }
+            var go = new GameObject("Ore outcrop");
+            go.transform.SetParent(parent, false);
+            go.transform.localRotation = Quaternion.Euler(0, id * 73 % 360, 0);
+            go.transform.localScale = new Vector3(.94f + id % 4 * .04f, .78f + id % 3 * .13f, 1f);
+            go.AddComponent<MeshFilter>().sharedMesh = _ore;
+            go.AddComponent<MeshRenderer>().sharedMaterial = _rock;
+            return go;
+        }
+
         int? Prop(string name)
         {
             if (!Entity.Properties.TryGetValue(name, out object value) || value == null) return null;
@@ -141,6 +235,9 @@ namespace OpenVCO.World
                 // without them the sails fall back to the plain white sails\0 texture
                 var oceanProps = new Dictionary<string, int>();
                 foreach (string n in OceanShipProperties) { int? v = Prop(n); if (v.HasValue) oceanProps[n] = v.Value; }
+                // Sail folder 1 has the black versions of both ship.bmp and fan.tga, including their reflections.
+                if (Entity.Kind == ObjectKind.OceanNpc && Prop("S/SailTex") == ShipFactory.PirateBlackSailCloth)
+                    oceanProps["S/SailTex"] = 1;
                 string oceanKey = "ocean|" + ocean + "|" + ActorFactory.AppearanceKey(oceanProps);
                 if (!force && oceanKey == _appearance) return;
                 _appearance = oceanKey;
@@ -159,10 +256,11 @@ namespace OpenVCO.World
             }
             if (IsShip)
             {
-                string shipKey = "ship|" + ShipFactory.Key(model, Prop);
+                bool npc = Entity.Kind == ObjectKind.SeaNpc || Entity.Kind == ObjectKind.OceanNpc;
+                string shipKey = "ship|" + ShipFactory.Key(model, Prop, npc);
                 if (!force && shipKey == _appearance) return;
                 _appearance = shipKey;
-                RebuildShip(model);
+                RebuildShip(model, npc);
                 return;
             }
             var props = new Dictionary<string, int>();
@@ -181,11 +279,11 @@ namespace OpenVCO.World
             Rebuild(model, props, pack);
         }
 
-        void RebuildShip(int model)
+        void RebuildShip(int model, bool npc)
         {
             ++_buildVersion;
             bool sinking = _ship != null && _ship.Sinking;
-            var ship = model != 0 ? ShipFactory.Instantiate(model, Prop, null) : null;
+            var ship = model != 0 ? ShipFactory.Instantiate(model, Prop, null, npc) : null;
             if (ship == null)
             {
                 if (Warned.Add(model)) Debug.Log($"[OpenVCO] ship model {model} ('{Entity.Name}') unresolved, drawing nothing");
@@ -241,9 +339,11 @@ namespace OpenVCO.World
             }
             if (data != null && !data.Drawable && AllHidden(data.Recipe))
             {
-                // MODVISIBLE = 0 only (the gathering marker object 4000065): drawn by nothing, still picked by the cursor
+                // The original marker 4000065 supplies only a pick volume. Baked trees
+                // already have scenery. Mining deposits need a visible surface.
                 if (_model) Destroy(_model);
-                _model = null; _anim = null;
+                _model = Entity.Int("SelectState") == 8 ? Deposit(transform, Entity.Id) : null;
+                _anim = null;
                 Loaded = true;
                 float cr = 1f;
                 if (Entity.Properties.TryGetValue("CollideRadius", out object crv) && crv != null)
@@ -254,6 +354,15 @@ namespace OpenVCO.World
                 // trunk into the crown, so the axe cursor shows over the tree the player sees, not only at its foot
                 if (Entity.Int("SelectState") == 9) { _collider.radius = Mathf.Max(cr, 1.2f); _collider.height = 6f; }
                 _collider.center = new Vector3(0, _collider.height / 2, 0);
+                // an offshore pier (SelectState 6, the anchor cursor; vco-server-emulator ClientSession.OffshoreDock): the
+                // harbour mouth in front of the port's gate is picked, a ball of CollideRadius (up to 12) lying on the water
+                if (model == WorldMapCityBeacon) _collider.center = new Vector3(0, 0.65f, 0);
+                else if (Entity.Int("SelectState") == 6 && Entity.Properties.TryGetValue("CollideRadius", out object dr) && dr != null)
+                {
+                    try { _collider.radius = Mathf.Clamp(Convert.ToSingle(dr, CultureInfo.InvariantCulture), 1f, 12f); } catch (Exception) { }
+                    _collider.height = 2 * _collider.radius;
+                    _collider.center = new Vector3(0, 2f, 0);
+                }
                 _labelHeight = 1.2f;
                 return;
             }
@@ -270,6 +379,10 @@ namespace OpenVCO.World
             if (_model) Destroy(_model);
             _model = ActorFactory.Instance.Instantiate(data, transform);
             _anim = _model.GetComponent<ActorAnimator>();
+            // motive sections (port beacon, anchor ring, cargo wreck) are drawn blended by ObjectEffects, not by the recipe
+            if (_fx != null && ObjectEffects.MotiveSections(model) is HashSet<string> blended)
+                foreach (var rr in _model.GetComponentsInChildren<Renderer>(true))
+                    if (blended.Contains(rr.name)) rr.enabled = false;
             if (pack != null) PackAvatar.Attach(_model, data, pack, props);
             // label positions (hit effects at s_body) and SaberArc weapon trails during attack clips (World/BladeTrails)
             ActorPoints.Attach(_model, data);
@@ -289,6 +402,7 @@ namespace OpenVCO.World
             var rs = _model.GetComponentsInChildren<Renderer>();
             if (rs.Length > 0)
             {
+                _model.AddComponent<CameraRig.ModelOccluder>().Bind(rs, h, IsSelf);
                 var b = rs[0].bounds;
                 foreach (var rr in rs) b.Encapsulate(rr.bounds);
                 float top = b.max.y - transform.position.y;
@@ -559,7 +673,8 @@ namespace OpenVCO.World
             var (x, z) = Entity.PositionAt(now);
             var target = new Vector3(x, _y, z);
             bool ship = IsShip;
-            if (ship) target.y = OceanWaves.SeaLevel;
+            if (ship || Floats) target.y = OceanWaves.SeaLevel;
+            else if (Entity.Kind == ObjectKind.Door && ModelOf(Entity) == WorldMapCityBeacon) target.y = Entity.Y;
             else
             {
                 // Ground the entity on the walk patch below (the original client does this client-side).
@@ -595,26 +710,19 @@ namespace OpenVCO.World
         }
 
         // ---- ship motion ---------------------------------------------------------------------------------------------
-        // The server sails ships as manoeuvres (vco-server-emulator ShipManeuver: chains of short 0x2a chords along arcs at the
-        // ship's rate of turn, gathering and losing way); the original client draws each leg in a straight line and swings the
-        // bow at the TURN rate. Ships here are drawn by ShipMotion: the bow swings at that rate, the hull always moves along its
-        // bow (no sideways sliding on the world map or at sea), steering at a point just ahead on the server track and
-        // trimming the speed along it, with the original's heel towards the swing.
+        // World-map ships follow the server's straight legs. Offshore, ShipMotion follows the server's manoeuvre chords
+        // with bow-first motion, a lookahead on the server track and heel through the turn.
         readonly ShipMotion _motion = new ShipMotion();
         Vector3 _lastServer;
         /// <summary>Largest distance the drawn hull may run off the server track (m), below the server's sea clearance.</summary>
         public const float MaxTrackDeviation = 2.5f;
-        /// <summary>World-map toy ships: the same, in world-map units (the map is drawn at ~1/22 of the port scale).</summary>
-        public const float MaxTrackDeviationWorldMap = 1.0f;
         /// <summary>Drawn heel (degrees, Unity roll) of the ship (QA).</summary>
         public float ShipHeel => _motion.Heel;
         public ShipMotion ShipMotionState => _motion;
 
         bool SmoothShip(ref Vector3 target, bool snap, double now)
         {
-            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
-            bool worldMap = OceanModel(Entity) != 0;
-            float snapDistance = worldMap ? 6f : 70f; // a jump (teleport, scene placement) is not sailed
+            const float snapDistance = 70f; // a jump (teleport, scene placement) is not sailed
             var server = target;
             var jump = server - _lastServer; jump.y = 0;
             _lastServer = server;
@@ -627,7 +735,8 @@ namespace OpenVCO.World
                 course = course.sqrMagnitude > 1e-8f ? course.normalized : Vector3.zero;
             }
             float restYaw = HeadingToYaw(Entity.Heading);
-            if (snap || !_motion.IsSet || err.magnitude > snapDistance || jump.magnitude > snapDistance)
+            bool worldMap = Entity.Kind == ObjectKind.OceanSelf || Entity.Kind == ObjectKind.OceanPlayer || Entity.Kind == ObjectKind.OceanNpc;
+            if (worldMap || snap || !_motion.IsSet || err.magnitude > snapDistance || jump.magnitude > snapDistance)
             {
                 float yaw = moving && course != Vector3.zero ? Mathf.Atan2(course.x, course.z) * Mathf.Rad2Deg : restYaw;
                 _motion.Snap(server, yaw, moving ? Entity.Speed : 0f);
@@ -639,14 +748,12 @@ namespace OpenVCO.World
             }
             // the original's rate of turn (TURN tenths of a degree per second); a ship that never got one turns at 18 deg/s
             float rate = Entity.TurnRate > 0 ? Entity.TurnRate / 10f : 18f;
-            _motion.Step(server, course, moving ? Entity.Speed : 0f, rate, restYaw, worldMap ? 1f / 22f : 1f,
-                worldMap ? MaxTrackDeviationWorldMap : MaxTrackDeviation, dt);
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            _motion.Step(server, course, moving ? Entity.Speed : 0f, rate, restYaw, 1f, MaxTrackDeviation, dt);
             _lastMoveCount = Entity.MoveCount;
             _yaw = _motion.Yaw;
             target = _motion.Position;
             transform.rotation = Quaternion.Euler(0, _motion.Yaw, 0);
-            // the world-map toy ship is an actor model, not a ShipView: it heels here; ShipView heels the full-size hulls
-            if (worldMap && _model != null) _model.transform.localRotation = Quaternion.Euler(0, 0, _motion.Heel);
             if (_ship != null) _ship.HeelDegrees = _motion.Heel;
             return true;
         }

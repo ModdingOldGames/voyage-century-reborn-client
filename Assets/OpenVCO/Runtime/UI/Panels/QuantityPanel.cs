@@ -54,11 +54,15 @@ namespace OpenVCO.UI
             Ask("Please enter the number of sailors you want to dismiss: (1~" + sailors + ")", "", 1, Math.Max(1, sailors), 0, ok, "dlgSailorDismiss",
                 n => n >= 1 && n <= sailors ? "You are dismissing " + n + " sailors. Are you sure?" : "Sorry, you cannot dismiss " + n + " sailors.");
 
+        public void AskExplore(int sailors, Action<int> ok) =>
+            Ask("Please enter the number of sailors for exploration", "", 1, sailors, 0, ok,
+                live: n => n > sailors ? $"Only {sailors} healthy sailors are available." : n < 1 ? "Send at least one sailor." : "", initial: 1);
+
         Func<int, string> _live;
 
         /// <summary>Asks for an amount between min and max; unit price (0 = none) shows the total; live (optional) replaces the
         /// money box with its text for each typed amount, and an amount outside min..max is then refused instead of clamped.</summary>
-        public void Ask(string prompt, string info, int min, int max, int unitPrice, Action<int> ok, string window = "dlgBuy", Func<int, string> live = null)
+        public void Ask(string prompt, string info, int min, int max, int unitPrice, Action<int> ok, string window = "dlgBuy", Func<int, string> live = null, int? initial = null)
         {
             _live = live;
             if (window != _window && Window != null) Dispose();
@@ -71,7 +75,7 @@ namespace OpenVCO.UI
             _prompt.text = prompt;
             _info = info ?? "";
             // the original box opens empty with the caret in it (1.21 audit 15-buy-qty)
-            _input.text = "";
+            _input.text = initial?.ToString(CultureInfo.InvariantCulture) ?? "";
             _input.ActivateInputField();
             UpdateMoney();
         }
