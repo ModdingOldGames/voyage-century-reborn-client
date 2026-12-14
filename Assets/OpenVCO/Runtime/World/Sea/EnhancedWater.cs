@@ -308,16 +308,17 @@ namespace OpenVCO.World
         }
 
         /// <summary>Distance (m) from the waterline on the water side; large where unknown or open sea, negative on land.</summary>
-        public static float WaterDistance(float x, float z)
+        public static float WaterDistance(float x, float z) => Sample(_dist, x, z, Range);
+
+        static float Sample(float[] values, float x, float z, float fallback)
         {
-            var d = _dist;
-            if (!Ready || d == null) return Range;
+            if (!Ready || values == null) return fallback;
             float fx = (x - _x0) / _cell - 0.5f, fz = (z - _z0) / _cell - 0.5f;
             int ix = Mathf.FloorToInt(fx), iz = Mathf.FloorToInt(fz);
-            if (ix < 0 || iz < 0 || ix >= _w - 1 || iz >= _h - 1) return Range;
+            if (ix < 0 || iz < 0 || ix >= _w - 1 || iz >= _h - 1) return fallback;
             float tx = fx - ix, tz = fz - iz;
             int k = iz * _w + ix;
-            return Mathf.Lerp(Mathf.Lerp(d[k], d[k + 1], tx), Mathf.Lerp(d[k + _w], d[k + _w + 1], tx), tz);
+            return Mathf.Lerp(Mathf.Lerp(values[k], values[k + 1], tx), Mathf.Lerp(values[k + _w], values[k + _w + 1], tx), tz);
         }
 
         /// <summary>Wave height factor near the shore (shoaling damps the swell into the swash), same rule as the shader.</summary>

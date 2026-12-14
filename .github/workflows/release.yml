@@ -1,0 +1,97 @@
+name: Build installers and handbook
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Preview version (no publication)
+        type: string
+        required: true
+        default: 0.1.0-rc1
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: reborn-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    # Private 0.70 data stays on a trusted machine. Never run PR code here.
+    if: github.repository_owner == 'ModdingOldGames'
+    runs-on: [self-hosted, Windows, X64, reborn-build]
+    environment: reborn-build
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: client
+          persist-credentials: false
+      - name: Choose inputs
+        id: build
+        env:
+          PREVIEW: ${{ inputs.version }}
+        run: |
+          $sha = (Get-Content client/Installer/server-revision.txt -Raw).Trim()
+          if ($sha -notmatch '^[a-f0-9]{40}$') { throw 'Expected a server commit' }
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $env:PREVIEW } else { $env:GITHUB_REF_NAME.Substring(1) }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?$') { throw 'Invalid version' }
+          "server=$sha" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+        with:
+          repository: ModdingOldGames/vco-server-emulator
+          ref: ${{ steps.build.outputs.server }}
+          path: vco-server-emulator
+          persist-credentials: false
+      - name: Build offline packages and wiki
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          ./client/Installer/build.ps1 -Version $env:VERSION -Output "$env:GITHUB_WORKSPACE/output-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers
+          path: output-${{ github.run_id }}-${{ github.run_attempt }}/dist/
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: output-${{ github.run_id }}-${{ github.run_attempt }}/site
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installers
+          path: dist
+      - name: Attach the four packages and checksums to this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Voyage Century Reborn $GITHUB_REF_NAME" --notes "Requires your own English 0.70 installation. HD textures are optional. Read the setup instructions in the repository before installing. Packages are unsigned."
+          fi
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Deploy matching handbook
+        id: publish
+        uses: actions/deploy-pages@v4

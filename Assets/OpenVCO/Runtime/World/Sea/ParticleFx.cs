@@ -34,6 +34,7 @@ namespace OpenVCO.World
             public int Count = 32, Lifetime = 1000, OneEmit = 1, TextureFrame = 1;
             public float EmissionTime, EmissionTimeRand, WindEffect, DirectionDeviation, Gravity, Speed, SpeedDeviation;
             public float Spin, SpinDeviation, Weight, WeightDeviation, EmitRadius;
+            public float EmitHeight = 1f;
             public bool Repeat, RandomDirection, TrackAngle, FlashTail, FixupTailSize;
             public Color32 Color = new Color32(255, 255, 255, 255);
             public Vector2[] Alpha, Size, PSpeed, PSpin, Angle, Wind; // (time ms, value), time < 0 ends
@@ -197,16 +198,41 @@ namespace OpenVCO.World
             foreach (string raw in names.Split(','))
             {
                 if (!_defs.TryGetValue(raw.Trim(), out var d)) continue;
-                var go = new GameObject("fx " + d.Name);
-                if (follow != null) go.transform.SetParent(follow, false);
-                go.transform.SetPositionAndRotation(position, rotation);
-                var ps = go.AddComponent<StormParticles>();
-                float life = systemSeconds;
-                if (life < 0) life = d.Repeat ? Mathf.Clamp(d.Count * (d.EmissionTime + d.EmissionTimeRand * 0.5f) / 1000f, 1f, 8f) : 0f;
-                ps.Init(d, scale, life * 1000f);
-                first ??= go;
+                var effect = Spawn(d, position, rotation, scale, follow, systemSeconds);
+                first ??= effect;
             }
             return first;
+        }
+
+        static GameObject Spawn(Def d, Vector3 position, Quaternion rotation, float scale, Transform follow, float systemSeconds)
+        {
+            var go = new GameObject("fx " + d.Name);
+            if (follow != null) go.transform.SetParent(follow, false);
+            go.transform.SetPositionAndRotation(position, rotation);
+            float life = systemSeconds;
+            if (life < 0) life = d.Repeat ? Mathf.Clamp(d.Count * (d.EmissionTime + d.EmissionTimeRand * 0.5f) / 1000f, 1f, 8f) : 0f;
+            go.AddComponent<StormParticles>().Init(d, scale, life * 1000f);
+            return go;
+        }
+
+        // Approximate the surface twinkle with the 0.70 star atlas. The original finding1-2 gives the burst timing.
+        // This is a gameplay cue and bypasses the display setting for optional particles.
+        static Def _discoveryGlint;
+
+        public static GameObject DiscoveryGlint(Vector3 position, Transform parent)
+        {
+            var finding = Find("finding1-2");
+            if (finding == null) return null;
+            _discoveryGlint ??= new Def
+            {
+                Name = finding.Name, Technique = finding.Technique, Texture = "star.tga", TextureFrame = 2,
+                Count = finding.Count, OneEmit = finding.OneEmit, EmissionTime = finding.EmissionTime,
+                EmissionTimeRand = finding.EmissionTimeRand, Lifetime = finding.Lifetime,
+                EmitRadius = 4.8f, EmitHeight = 0.025f,
+                Alpha = new[] { new Vector2(0, 0), new Vector2(90, 0.95f), new Vector2(200, 0.75f), new Vector2(500, 0) },
+                Size = new[] { new Vector2(0, 0.3f), new Vector2(115, 1.8f), new Vector2(500, 0.16f) }
+            };
+            return Spawn(_discoveryGlint, position, Quaternion.identity, 1f, parent, 0f);
         }
     }
 }

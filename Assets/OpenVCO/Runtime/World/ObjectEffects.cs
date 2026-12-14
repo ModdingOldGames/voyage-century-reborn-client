@@ -17,7 +17,17 @@ namespace OpenVCO.World
     /// </summary>
     public static class ObjectEffects
     {
-        static readonly Dictionary<int, List<(string File, List<string> Folders, string Motive)>> Cache = new Dictionary<int, List<(string, List<string>, string)>>();
+        static readonly Dictionary<int, List<(string File, List<string> Folders, string Motive, int Technic)>> Cache = new Dictionary<int, List<(string, List<string>, string, int)>>();
+        static readonly Dictionary<int, HashSet<string>> MotiveNames = new Dictionary<int, HashSet<string>>();
+
+        /// <summary>The MODELTYPE 8 motive sections (TECHNIC 10 / 11) of a scene object that <see cref="Attach"/> draws
+        /// blended: the actor recipe draws the same sections opaque (black where the texture is clear), so the entity hides
+        /// its own renderers of these names.</summary>
+        public static HashSet<string> MotiveSections(int model)
+        {
+            Parts(model);
+            return MotiveNames.TryGetValue(model, out var names) ? names : null;
+        }
 
         public static int Attach(int model, Transform parent)
         {
@@ -28,7 +38,7 @@ namespace OpenVCO.World
             {
                 try
                 {
-                    Build(p.File, p.Folders, p.Motive, parent);
+                    Build(p.File, p.Folders, p.Motive, parent, p.Technic);
                     n++;
                 }
                 catch (Exception e) { Debug.LogWarning($"[OpenVCO] object {model} effect {p.File}: {e.Message}"); }
@@ -36,8 +46,11 @@ namespace OpenVCO.World
             return n;
         }
 
-        /// <summary>One effect GM (additive, its motive's turn / bob per object) under parent; the GameObject, or throws.</summary>
-        public static GameObject Build(string file, List<string> folders, string motive, Transform parent)
+        /// <summary>One effect GM (additive, its motive's turn / bob per object) under parent; the GameObject, or throws.
+        /// <paramref name="technic"/>: -1 for the MODELTYPE 9 effect sections (a 2x add of the texels, alpha from luminance);
+        /// 10 (motive.sha Motive: srcalpha / invsrcalpha) or 11 (MotiveFactor80: srcalpha / one) for the MODELTYPE 8 motive
+        /// sections, which blend by the texture's own alpha.</summary>
+        public static GameObject Build(string file, List<string> folders, string motive, Transform parent, int technic = -1)
         {
             var gm = GmModel.Load(file);
             var mesh = VcoAssets.BuildMesh(gm, Path.GetFileNameWithoutExtension(file), out var objMats, false);
@@ -62,6 +75,15 @@ namespace OpenVCO.World
                 var m = new Material(Shader.Find("OpenVCO/Particle")) { name = "effect " + Path.GetFileNameWithoutExtension(file) };
                 var tex = texPath != null ? VcoAssets.Instance.Texture(texPath) : null;
                 if (tex != null) m.SetTexture("_BaseMap", tex);
+                if (technic == 10 || technic == 11)
+                {
+                    m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    m.SetFloat("_DstBlend", (float)(technic == 10 ? UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha : UnityEngine.Rendering.BlendMode.One));
+                    m.SetFloat("_LumAlpha", 0f);
+                    m.renderQueue = 3100;
+                    mats[i] = m;
+                    continue;
+                }
                 m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
                 m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
                 m.SetFloat("_LumAlpha", 1f);
@@ -76,7 +98,9 @@ namespace OpenVCO.World
                 }
                 mats[i] = m;
             }
-            var tracks = Motive.Read(motive);
+            // the MODELTYPE 8 motive sections (TECHNIC 10 / 11) of scene objects loop their node tracks (tagbig: the anchor
+            // turns and bobs, the glow pulses, the ring flashes)
+            var tracks = Motive.Read(motive, technic == 10 || technic == 11);
             // one child per GM object, each placed and animated by its motive block (column and lightning ring
             // turn, the anchor floats and pulses)
             var verts = mesh.vertices; var uvs = mesh.uv; var cols = mesh.colors32;
@@ -103,6 +127,15 @@ namespace OpenVCO.World
                 mr.receiveShadows = false;
                 mr.sharedMaterial = mats[s];
                 if (tr == null) { if (!string.IsNullOrEmpty(motive)) child.AddComponent<Spin>().DegreesPerSecond = -90f; continue; }
+                if (tr.Nodes != null)
+                {
+                    child.transform.localPosition = tr.Origin;
+                    var node = child.AddComponent<NodeTracks>();
+                    node.Track = tr;
+                    node.Material = mats[s];
+                    node.Apply(0f);
+                    continue;
+                }
                 if (tr.Tm != null)
                 {
                     // node transform keys (scale x rotation) replace the rest matrix; the alpha track fades the part
@@ -159,10 +192,10 @@ namespace OpenVCO.World
             return 0f;
         }
 
-        static List<(string File, List<string> Folders, string Motive)> Parts(int model)
+        static List<(string File, List<string> Folders, string Motive, int Technic)> Parts(int model)
         {
             if (Cache.TryGetValue(model, out var list)) return list;
-            list = new List<(string, List<string>, string)>();
+            list = new List<(string, List<string>, string, int)>();
             Cache[model] = list;
             var loc = VcoAssets.Instance.Locator;
             string path = loc.Find("ini/objects/" + model + ".ini");
@@ -171,16 +204,35 @@ namespace OpenVCO.World
             try { ini = IniFile.Load(path); } catch (Exception) { return list; }
             foreach (IniSection s in ini.Sections)
             {
-                if (Int(s, "MODELTYPE", 8) != 9 || Int(s, "MODVISIBLE", 1) == 0) continue;
+                if (Int(s, "MODVISIBLE", 1) == 0) continue;
                 string mp = s.Get("MODEL")?.Trim();
-                if (string.IsNullOrEmpty(mp) || !mp.StartsWith("effect", StringComparison.OrdinalIgnoreCase)) continue;
-                if (Int(s, "ISTRANSPARENCY", 0) == 0 && Int(s, "TECHNIC", 0) != 8) continue;
+                if (string.IsNullOrEmpty(mp)) continue;
+                int technic = -1;
+                if (Int(s, "MODELTYPE", 8) == 9)
+                {
+                    if (!mp.StartsWith("effect", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (Int(s, "ISTRANSPARENCY", 0) == 0 && Int(s, "TECHNIC", 0) != 8) continue;
+                }
+                else
+                {
+                    // MODELTYPE 8 parts drawn by the motive techniques (10 Motive, 11 MotiveFactor80), which the actor
+                    // recipe skips as effects: the world-map port beacon 4000284 (glooow / goool column), the anchor ring
+                    // 4000256 (tagbig) and the world-map cargo wreck 4000276 that the drifters float as
+                    // (scene objects 4xxxxxx only: creature and ship parts keep the recipe's rule)
+                    technic = Int(s, "TECHNIC", 0);
+                    if (model / 1000000 != 4 || technic != 10 && technic != 11 || Int(s, "ISTRANSPARENCY", 0) == 0) continue;
+                }
                 string file = loc.FindModel(mp + ".GM");
                 if (file == null) continue;
                 var folders = new List<string>();
                 for (int i = 1; i <= 3; i++) { string t = s.Get("TEX" + i)?.Trim(); if (!string.IsNullOrEmpty(t)) folders.Add(t); }
                 folders.Add("effect\\");
-                list.Add((file, folders, s.Get("motive")?.Trim() ?? s.Get("MOTIVE")?.Trim()));
+                list.Add((file, folders, s.Get("motive")?.Trim() ?? s.Get("MOTIVE")?.Trim(), technic));
+                if (technic >= 0)
+                {
+                    if (!MotiveNames.TryGetValue(model, out var names)) MotiveNames[model] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    names.Add(s.Name);
+                }
             }
             return list;
         }
@@ -224,6 +276,61 @@ namespace OpenVCO.World
                     var lp = transform.localPosition; lp.y = Mathf.Lerp(BobFrom, BobTo, t); transform.localPosition = lp;
                 }
             }
+        }
+
+        /// <summary>
+        /// Loops "00.1" node tracks (Motive.ReadNodeTracks) on a part whose rest matrix, without its translation, is baked
+        /// into the vertices: position = rest translation + the position keys' change since frame 0 (in rest units), rotation
+        /// = the Euler keys' change since frame 0 (radians, D3D x / y / z as Unity's), scale = scale key / first scale key,
+        /// and the colour times the alpha keys.
+        /// </summary>
+        sealed class NodeTracks : MonoBehaviour
+        {
+            public Motive Track;
+            public Material Material;
+            Color _base = Color.white;
+            bool _hasBase;
+            Renderer _renderer;
+            float _phase = -1f;
+
+            void Update()
+            {
+                // each object starts at its own point of the loop, so neighbouring rings do not pulse in step
+                if (_phase < 0f) _phase = UnityEngine.Random.value * Track.Frames;
+                Apply((Time.time * Track.Rate + _phase) % Mathf.Max(1f, Track.Frames));
+            }
+
+            public void Apply(float frame)
+            {
+                var n = Track.Nodes;
+                float x0 = Motive.At(n[0], 0f, 0f), y0 = Motive.At(n[1], 0f, 0f), z0 = Motive.At(n[2], 0f, 0f);
+                var d = new Vector3(Motive.At(n[0], frame, x0) - x0, Motive.At(n[1], frame, y0) - y0, Motive.At(n[2], frame, z0) - z0);
+                transform.localPosition = Track.Origin + d * Track.PositionUnit;
+                float rx0 = Motive.At(n[3], 0f, 0f), ry0 = Motive.At(n[4], 0f, 0f), rz0 = Motive.At(n[5], 0f, 0f);
+                transform.localRotation = Quaternion.Euler(
+                    (Motive.At(n[3], frame, rx0) - rx0) * Mathf.Rad2Deg,
+                    (Motive.At(n[4], frame, ry0) - ry0) * Mathf.Rad2Deg,
+                    (Motive.At(n[5], frame, rz0) - rz0) * Mathf.Rad2Deg);
+                var sc = Track.NodeScales;
+                if (sc != null && sc.Count > 0)
+                {
+                    Vector3 s0 = sc[0].Scale, s = sc[sc.Count - 1].Scale;
+                    if (frame <= sc[0].Frame) s = s0;
+                    else
+                        for (int k = 0; k + 1 < sc.Count; k++)
+                            if (frame <= sc[k + 1].Frame) { s = Vector3.Lerp(sc[k].Scale, sc[k + 1].Scale, Mathf.InverseLerp(sc[k].Frame, sc[k + 1].Frame, frame)); break; }
+                    transform.localScale = new Vector3(Div(s.x, s0.x), Div(s.y, s0.y), Div(s.z, s0.z));
+                }
+                var alpha = Track.Alpha;
+                if (alpha == null || alpha.Count == 0) return;
+                if (_renderer == null) _renderer = GetComponent<Renderer>();
+                var mat = _renderer != null && _renderer.sharedMaterial != null ? _renderer.sharedMaterial : Material;
+                if (mat == null || !mat.HasProperty("_BaseColor")) return;
+                if (!_hasBase) { _base = mat.GetColor("_BaseColor"); _hasBase = true; }
+                mat.SetColor("_BaseColor", _base * Motive.At(alpha, frame, 1f));
+            }
+
+            static float Div(float a, float b) => Mathf.Abs(b) > 1e-6f ? a / b : 1f;
         }
 
         /// <summary>
@@ -330,13 +437,19 @@ namespace OpenVCO.World
             /// 0..1), of the shine-type motives (see ReadNodeKeys).</summary>
             public List<(float Frame, Vector3 Scale, Quaternion Rot)> Tm;
             public List<(float Frame, float Value)> Alpha;
+            /// <summary>"00.1" node tracks read in full (see ReadNodeTracks): position x/y/z and rotation x/y/z keys (frame,
+            /// value), the scale keys, the rest translation and the factor from position-track units to the rest matrix's.</summary>
+            public List<(float Frame, float Value)>[] Nodes;
+            public List<(float Frame, Vector3 Scale)> NodeScales;
+            public Vector3 Origin;
+            public float PositionUnit = 1f;
 
             public Vector3 Apply(Vector3 v) => new Vector3(
                 v.x * M[0] + v.y * M[4] + v.z * M[8] + M[12],
                 v.x * M[1] + v.y * M[5] + v.z * M[9] + M[13],
                 v.x * M[2] + v.y * M[6] + v.z * M[10] + M[14]);
 
-            public static List<Motive> Read(string motive)
+            public static List<Motive> Read(string motive, bool nodeTracks = false)
             {
                 var list = new List<Motive>();
                 if (string.IsNullOrEmpty(motive)) return list;
@@ -345,7 +458,11 @@ namespace OpenVCO.World
                 byte[] b;
                 try { b = File.ReadAllBytes(path); } catch (Exception) { return list; }
                 if (b.Length >= 0x40 && b[0] == (byte)'0' && b[4] == (byte)'7') return ReadKeyed(b);
-                if (b.Length >= 0x40 && b[0] == (byte)'0' && b[4] != (byte)'w') return ReadNodeKeys(b);
+                if (b.Length >= 0x40 && b[0] == (byte)'0' && b[4] != (byte)'w')
+                {
+                    var keyed = ReadNodeKeys(b);
+                    return keyed.Count == 0 && nodeTracks ? ReadNodeTracks(b) : keyed;
+                }
                 if (b.Length < 0x40 || b[0] != (byte)'0' || b[4] != (byte)'w') return list;
                 float rate = BitConverter.ToSingle(b, 8);
                 for (int i = 0x10; i + 0x60 <= b.Length; i += 4)
@@ -444,6 +561,88 @@ namespace OpenVCO.World
                     i = k - 4;
                 }
                 return list;
+            }
+
+            /// <summary>
+            /// "00.1" motives read object by object (MODELTYPE 8 motive sections of scene objects, e.g. the world-map anchor
+            /// ring tagbig, the port beacon 4000284, the cargo wrecks 4000276 / 4000198), where ReadNodeKeys finds nothing.
+            /// Layout (checked on 235 of the 262 "00.1" files, which parse to the trailer exactly): a 0x1c header (frames
+            /// 0x04, rate 0x08, object count 0x0c, section count 0x14); per object 7 key counts (position x/y/z, rotation
+            /// x/y/z as Euler radians, scale), a row-major 4x4 rest matrix, the six float tracks as (int frame, float) pairs
+            /// and the scale keys of 32 bytes (frame, x/y/z, a quaternion not read). Then the sections: 26 ints, or with the
+            /// int at +0x10 set 27 ints, an alpha-key count and (frame, 0..1) pairs; then 12 ints per object (index, -1 x 4).
+            /// tagbig: the anchor (5.45 x, 1.25 up) bobs 0.11 and turns once in 3 s, the glow pulses 6.5 / 4.6, the ring
+            /// (section 3) flashes in at frames 25-28 of each second while it widens. Played looped, as offsets from the
+            /// first key on the rest pose; an alpha section is applied only when there is one section per object [approx].
+            /// </summary>
+            static List<Motive> ReadNodeTracks(byte[] b)
+            {
+                var list = new List<Motive>();
+                int I(int o) => BitConverter.ToInt32(b, o);
+                float F(int o) => BitConverter.ToSingle(b, o);
+                int frames = I(4), n = I(12), sections = I(0x14);
+                float rate = F(8);
+                if (frames <= 0 || frames > 100000 || !(rate > 0f && rate < 1000f) || n <= 0 || n > 64) return list;
+                int o = 0x1c;
+                for (int obj = 0; obj < n; obj++)
+                {
+                    if (o + 28 + 64 > b.Length) return new List<Motive>();
+                    var counts = new int[7];
+                    for (int k = 0; k < 7; k++) { counts[k] = I(o + k * 4); if (counts[k] < 0 || counts[k] > 10000) return new List<Motive>(); }
+                    o += 28;
+                    var m = new float[16];
+                    for (int k = 0; k < 16; k++) m[k] = F(o + k * 4);
+                    o += 64;
+                    var mo = new Motive { HasMatrix = true, M = m, Frames = frames, Rate = rate, Seconds = frames / rate,
+                        Origin = new Vector3(m[12], m[13], m[14]), Nodes = new List<(float, float)>[6], NodeScales = new List<(float, Vector3)>() };
+                    m[12] = m[13] = m[14] = 0f;
+                    for (int t = 0; t < 6; t++)
+                    {
+                        if (o + counts[t] * 8 > b.Length) return new List<Motive>();
+                        var keys = new List<(float, float)>();
+                        for (int k = 0; k < counts[t]; k++) keys.Add((I(o + k * 8), F(o + k * 8 + 4)));
+                        mo.Nodes[t] = keys;
+                        o += counts[t] * 8;
+                    }
+                    if (o + counts[6] * 32 > b.Length) return new List<Motive>();
+                    for (int k = 0; k < counts[6]; k++)
+                        mo.NodeScales.Add((I(o + k * 32), new Vector3(F(o + k * 32 + 4), F(o + k * 32 + 8), F(o + k * 32 + 12))));
+                    o += counts[6] * 32;
+                    // position tracks in other units than the rest matrix (4000198: translation = 3.05 x track)
+                    var p0 = new Vector3(First(mo.Nodes[0], mo.Origin.x), First(mo.Nodes[1], mo.Origin.y), First(mo.Nodes[2], mo.Origin.z));
+                    if (p0.magnitude > 1e-3f && mo.Origin.magnitude > 1e-3f) mo.PositionUnit = mo.Origin.magnitude / p0.magnitude;
+                    list.Add(mo);
+                }
+                // the sections with their alpha keys, checked against the per-object trailer
+                var alphas = new List<List<(float, float)>>();
+                for (int s = 0; s < sections && o + 26 * 4 <= b.Length; s++)
+                {
+                    if (I(o + 0x10) == 0) { alphas.Add(null); o += 26 * 4; continue; }
+                    int c = o + 27 * 4 + 4 <= b.Length ? I(o + 27 * 4) : -1;
+                    if (c < 0 || c > 1000 || o + 28 * 4 + c * 8 > b.Length) { alphas = null; break; }
+                    var keys = new List<(float, float)>();
+                    for (int k = 0; k < c; k++) keys.Add((I(o + 28 * 4 + k * 8), F(o + 28 * 4 + k * 8 + 4)));
+                    alphas.Add(keys);
+                    o += 28 * 4 + c * 8;
+                }
+                bool trailer = alphas != null && alphas.Count == sections && b.Length - o == n * 48 && I(o) == 0 && I(o + 4) == -1;
+                if (trailer && sections == n)
+                    for (int s = 0; s < n; s++)
+                        if (alphas[s] is { Count: > 0 } a && a.Exists(x => x.Item2 > 0f)) list[s].Alpha = a;
+                return list;
+            }
+
+            static float First(List<(float Frame, float Value)> keys, float fallback) => keys != null && keys.Count > 0 ? keys[0].Value : fallback;
+
+            /// <summary>Linear value of (frame, value) keys at a frame (the first / last key outside them).</summary>
+            public static float At(List<(float Frame, float Value)> keys, float frame, float fallback)
+            {
+                if (keys == null || keys.Count == 0) return fallback;
+                if (frame <= keys[0].Frame) return keys[0].Value;
+                for (int k = 0; k + 1 < keys.Count; k++)
+                    if (frame <= keys[k + 1].Frame)
+                        return Mathf.Lerp(keys[k].Value, keys[k + 1].Value, Mathf.InverseLerp(keys[k].Frame, keys[k + 1].Frame, frame));
+                return keys[keys.Count - 1].Value;
             }
 
             /// <summary>

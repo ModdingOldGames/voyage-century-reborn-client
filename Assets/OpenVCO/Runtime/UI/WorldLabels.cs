@@ -109,6 +109,11 @@ namespace OpenVCO.UI
         void AddFloater(string text, Color color, Vector3 pos)
         {
             if (string.IsNullOrEmpty(text)) return;
+            // A skill and its shared vocation experience can level the same actor in the same tick.
+            if (text == "Level Up!" || text == "Ship Level Up!")
+                foreach (var active in _floaters)
+                    if (Time.time - active.Born < 0.25f && active.Pos == pos &&
+                        (active.Bitmap != null ? active.Bitmap.Text : active.Text.text) == text) return;
             VcoBitmapText b = _bitmapPool.Count > 0 ? _bitmapPool.Pop() : VcoBitmapText.Create(_root, "floater", 0, 0);
             if (b != null)
             {
@@ -131,15 +136,16 @@ namespace OpenVCO.UI
         }
 
         /// <summary>EXP, heal and SP texts ("+N", "+N EXP", "+N Sea Battle EXP") ride their own lane over the hit numbers.</summary>
-        static bool IsGain(string text) => text.StartsWith("+") || text.IndexOf("EXP", System.StringComparison.Ordinal) >= 0;
+        static bool IsGain(string text) => text.StartsWith("+") || text.IndexOf("EXP", System.StringComparison.Ordinal) >= 0
+            || text.EndsWith("Level Up!", System.StringComparison.Ordinal);
 
         int FloaterStep(Floater f) => Mathf.Min(FloatSteps - 1, Mathf.FloorToInt((Time.time - f.Born) / FloatStep));
 
-        /// <summary>Canvas x of the text's left edge and y of its base line now (the bitmap's left edge is on the point; the
-        /// fallback Text is centred on it).</summary>
+        /// <summary>Canvas x of the text's left edge and y of its base line now (gains and fallback Text are centred;
+        /// bitmap damage numbers start at the point).</summary>
         Vector2 FloaterAt(Floater f, float scale, int step)
         {
-            float x = f.Screen.x * scale - (f.Bitmap == null ? f.Width * 0.5f : 0f);
+            float x = f.Screen.x * scale - (f.Gain || f.Bitmap == null ? f.Width * 0.5f : 0f);
             return new Vector2(x, f.Screen.y * scale + f.Lift + step * FloatRiseStep);
         }
 
@@ -189,6 +195,18 @@ namespace OpenVCO.UI
             if (f.Bitmap != null) { f.Bitmap.gameObject.SetActive(false); _bitmapPool.Push(f.Bitmap); }
             else { f.Text.gameObject.SetActive(false); f.Text.fontStyle = FontStyle.Normal; _pool.Push(f.Text); }
             _floaters.Remove(f);
+        }
+
+        // The labels canvas survives scene loads. Speaker IDs can refer to new actors after travel.
+        internal static void ClearSpeechBubbles()
+        {
+            if (_instance == null) return;
+            foreach (var bubble in _instance._bubbles)
+            {
+                bubble.Box.gameObject.SetActive(false);
+                Object.Destroy(bubble.Box.gameObject);
+            }
+            _instance._bubbles.Clear();
         }
 
         /// <summary>Speech bubble over the speaker (by object id, else by name).</summary>
@@ -549,8 +567,9 @@ namespace OpenVCO.UI
                 {
                     f.Bitmap.gameObject.SetActive(visible);
                     f.Bitmap.Color = c;
-                    // left edge on the point (wn_3dwnd FUN_10179c60), glyph tops 26 px above it
-                    ((RectTransform)f.Bitmap.transform).anchoredPosition = new Vector2(Mathf.Round(at.x), Mathf.Round(at.y + 26f));
+                    // Keep the drawn and collision-tested left edges identical throughout the rise.
+                    var origin = FloaterAt(f, scale, step);
+                    ((RectTransform)f.Bitmap.transform).anchoredPosition = new Vector2(Mathf.Round(origin.x), Mathf.Round(origin.y + 26f));
                 }
                 else
                 {

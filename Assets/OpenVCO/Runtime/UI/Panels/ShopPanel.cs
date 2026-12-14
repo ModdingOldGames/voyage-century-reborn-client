@@ -155,6 +155,20 @@ namespace OpenVCO.UI
                 for (int i = 1; i < cmd.Words.Length; i++) _goodsPrices[i] = cmd.Int(i);
                 if (IsOpen) Refresh();
             }
+            else if (cmd.Verb == "GoodsDiscount")
+            {
+                // "GoodsDiscount d1 .. d6 / b1 .. b6": discount % per goods slot, sale bonus % per cabin slot (server)
+                _goodsDiscount.Clear();
+                _cabinBonus.Clear();
+                int slot = 1;
+                bool cabin = false;
+                for (int i = 0; i < cmd.Words.Length; i++)
+                {
+                    if (cmd.Words[i] == "/") { cabin = true; slot = 1; continue; }
+                    (cabin ? _cabinBonus : _goodsDiscount)[slot++] = cmd.Int(i);
+                }
+                if (IsOpen) Refresh();
+            }
         }
 
         protected override VcoWindow Build()
@@ -248,11 +262,17 @@ namespace OpenVCO.UI
 
         // ---- port market (trade goods) layout -------------------------------------------------------------------------
         // Audited 2007 layout: "Sell/Buy" window (x 2..348, y 185..605) with "<City>Trader", a row of the six goods with
-        // Name / Buy Price / Price rows and the Tax column, an empty picture box, then "<ship>'s ship Cabin" with six cargo
-        // cells and Name / Buy Price / Cost rows, and Back. Click a goods icon to buy (amount dialog), a cabin cell to sell.
+        // Name / Buy Price / Price rows and the Tax column, the goods picture with its description, then "No.<ship> Cabin"
+        // with six cargo cells and Name / Buy Price / Cost rows, and Back. Click a goods icon to buy (amount dialog), a cabin
+        // cell to sell.
 
         RectTransform _market;
-        Text _marketCaption, _cabinCaption, _taxText;
+        Text _marketCaption, _cabinCaption, _taxText, _baleText;
+        Image _balePicture;
+        string _baleShown;
+        readonly Dictionary<int, int> _goodsDiscount = new Dictionary<int, int>(), _cabinBonus = new Dictionary<int, int>();
+        readonly List<Text> _goodsBadge = new List<Text>(), _cabinBadge = new List<Text>();
+        static readonly Color32 MarkGreen = new Color32(0, 255, 0, 255), MarkRed = new Color32(255, 0, 0, 255), MarkText = new Color32(178, 173, 138, 255);
         readonly List<ItemSlot> _goodsCells = new List<ItemSlot>(), _cabinCells = new List<ItemSlot>();
         readonly List<Text> _goodsName = new List<Text>(), _goodsBuy = new List<Text>(), _goodsPrice = new List<Text>();
         readonly List<Text> _cabinName = new List<Text>(), _cabinBuy = new List<Text>(), _cabinCost = new List<Text>();
@@ -318,17 +338,19 @@ namespace OpenVCO.UI
                     cell.Draggable = false;
                     cell.Accepts = SellsHere;
                     cell.Dropped = (target, source) => { if (SellsHere(target, source)) SellFrom(source.View, source); };
-                    cell.LeftClick = s => { _buy = true; Click(s); _buy = false; };
+                    cell.LeftClick = s => { ShowBale(s); _buy = true; Click(s); _buy = false; };
                     cell.RightClick = cell.LeftClick;
                     _goodsCells.Add(cell);
+                    _goodsBadge.Add(Badge(cell.transform));
                 }
                 if (roleGrid != null && i < ViewId.CargoSlots)
                 {
                     var cell = UiKit.Slot(roleGrid, 4 + 39 * i, 17, 36, false, "cabin" + i);
                     cell.Draggable = false;
-                    cell.LeftClick = s => SellFrom(ViewId.Cargo, s);
+                    cell.LeftClick = s => { ShowBale(s); SellFrom(ViewId.Cargo, s); };
                     cell.RightClick = cell.LeftClick;
                     _cabinCells.Add(cell);
+                    _cabinBadge.Add(Badge(cell.transform));
                 }
                 _goodsName.Add(Label("npcname" + i));
                 _goodsBuy.Add(Label("buy" + i));
@@ -339,8 +361,137 @@ namespace OpenVCO.UI
             }
             foreach (var t in _goodsName) if (t != null) { t.horizontalOverflow = HorizontalWrapMode.Wrap; t.color = new Color32(178, 173, 138, 255); }
             foreach (var t in _cabinName) if (t != null) { t.horizontalOverflow = HorizontalWrapMode.Wrap; t.color = new Color32(178, 173, 138, 255); }
+            // imgBale (68 x 68 frame, 50,170): the goods picture, buyview.ini BaleIcon (64 x 64, BaleRect 0,0,64,64)
+            var imgBale = bw.Find("imgBale");
+            if (imgBale != null)
+            {
+                _balePicture = UiKit.Image(imgBale, "picture", 2, 2, 64, 64, null);
+                _balePicture.preserveAspect = true;
+                _balePicture.enabled = false;
+            }
+            // mlbBale (172 x 60 at 159,171): buyview.ini BaleIntro, wrapped at word boundaries inside the box
+            var mlbBale = bw.Find("mlbBale");
+            if (mlbBale != null)
+            {
+                var box = UiKit.Stretch(mlbBale, "intro", 2, 1, 2, 1);
+                _baleText = UiKit.Text(box.gameObject, "", 12, Color.white, TextAnchor.UpperLeft, true);
+                _baleText.verticalOverflow = VerticalWrapMode.Truncate;
+                box.gameObject.AddComponent<RectMask2D>();
+            }
+            FixTitle(bw.transform);
             bw.gameObject.SetActive(false);
         }
+
+        /// <summary>Short labels keep the mark inside the 36 px goods cell.</summary>
+        static Text Badge(Transform cell)
+        {
+            var clip = UiKit.Node(cell, "mark", 1, 1, 34, 14);
+            clip.gameObject.AddComponent<RectMask2D>();
+            var t = UiKit.Text(clip.gameObject, "", 12, MarkGreen, TextAnchor.UpperLeft, false);
+            t.gameObject.SetActive(true);
+            return t;
+        }
+
+        /// <summary>
+        /// The "Bargains" title art (draw.ini Other_00000251_Other_00000307, part1.tga 357,375-431,387) overlaps its
+        /// neighbours on the sheet: its last row is the top of the "Shipyard" title below it (the stray marks under the
+        /// word, also in the original and BBO) and its right edge takes in the sheet's brown border (a vertical stroke).
+        /// The title is cut to the word itself (360,375-407,386 with the "d" of Shipyard cleared from the last row) and
+        /// centred over the window.
+        /// </summary>
+        static Sprite _cleanBargains;
+
+        internal static Sprite CleanBargainsTitle()
+        {
+            if (_cleanBargains != null) return _cleanBargains;
+            try
+            {
+                string path = Rendering.VcoAssets.Instance.Locator.Find("TEXTURES/interface/part1.tga.tx");
+                if (path == null) return null;
+                var tx = OpenVCO.Formats.Textures.TxTexture.Load(path);
+                byte[] rgba = tx.DecodeRgba32();
+                // a standalone texture with clamped edges: nothing from the sheet can bleed in
+                const int left = 360, top = 375, w = 47, h = 11, pad = 0;
+                var tex = new Texture2D(w + 2 * pad, h + 2 * pad, TextureFormat.RGBA32, false)
+                {
+                    name = "Bargains (clean)", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+                };
+                var px = new Color32[tex.width * tex.height];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int sx = left + x, sy = top + y;
+                        // row 385, x >= 404: the ascender of Shipyard's "d"
+                        if (sy == 385 && sx >= 404) continue;
+                        int o = (sy * tx.Width + sx) * 4;
+                        px[(tex.height - 1 - (y + pad)) * tex.width + x + pad] = new Color32(rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3]);
+                    }
+                tex.SetPixels32(px);
+                tex.Apply(false, true);
+                _cleanBargains = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+                _cleanBargains.name = "Other_00000251_Other_00000307 (clean)";
+            }
+            catch (System.Exception e) { Debug.LogWarning("[OpenVCO.UI] Bargains title: " + e.Message); }
+            return _cleanBargains;
+        }
+
+        /// <summary>Puts the cleaned "Bargains" art on a window's title image (found by its draw) and centres it.</summary>
+        internal static void FixTitle(Transform window, Image title = null)
+        {
+            if (title == null)
+                foreach (var img in window.GetComponentsInChildren<Image>(true))
+                    if (img.sprite != null && img.sprite.name == "Other_00000251_Other_00000307") { title = img; break; }
+            var clean = CleanBargainsTitle();
+            if (title == null || clean == null) return;
+            title.sprite = clean;
+            var rt = title.rectTransform;
+            float windowWidth = ((RectTransform)window).rect.width;
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+            rt.pivot = new Vector2(0, 1);
+            rt.sizeDelta = new Vector2(clean.rect.width, clean.rect.height);
+            // the word's top row stays where the original drew it (the art's rect starts on that row)
+            rt.anchoredPosition = new Vector2(Mathf.Round((windowWidth - clean.rect.width) / 2f), rt.anchoredPosition.y);
+        }
+
+        /// <summary>
+        /// The middle pane: imgBale / mlbBale show the goods under the mouse (goods or cabin cell), or the last one clicked;
+        /// the picture and text are buyview.ini's [&lt;item key&gt;] BaleIcon and BaleIntro (0.70 dlgBourse.c reads the same).
+        /// </summary>
+        void ShowBale(ItemSlot cell)
+        {
+            if (cell == null || !cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
+            string key = UiText.Str(item, "Name");
+            if (key == _baleShown) return;
+            _baleShown = key;
+            var section = UiText.IniOf("buyview.ini")?.GetSection(key);
+            Sprite picture = null;
+            string icon = section?.Get("BaleIcon")?.Trim();
+            if (!string.IsNullOrEmpty(icon)) picture = VcoUi.Sprites.File("TEXTURES/" + icon.Replace("\\\\", "/").Replace('\\', '/'));
+            if (picture == null) picture = UiData.ItemIcon(item);
+            if (_balePicture != null) { _balePicture.sprite = picture; _balePicture.enabled = picture != null; }
+            string intro = (section?.Get("BaleIntro") ?? "").Replace('\u0003', ' ').Trim();
+            if (_baleText != null) FitIntro(_baleText, intro);
+        }
+
+        /// <summary>BaleIntro in the 172 x 60 box: 12 px as the original's ST12; a longer text steps down a size rather than
+        /// running out of the box.</summary>
+        static void FitIntro(Text t, string text)
+        {
+            t.text = text;
+            var rt = t.rectTransform;
+            for (int size = 12; size >= 10; size--)
+            {
+                t.fontSize = size;
+                var settings = t.GetGenerationSettings(new Vector2(rt.rect.width, 0));
+                if (t.cachedTextGeneratorForLayout.GetPreferredHeight(text, settings) / t.pixelsPerUnit <= rt.rect.height) return;
+            }
+        }
+
+        static string _bonusText;
+
+        static string DiscountMark(int percent) => percent + "%";
+
+        static string BonusMark() => _bonusText ??= (UiText.IniOf("numtostring.ini")?.Get("DlgBuyBale", "8") ?? "Sell").Replace('\u0003', ' ').Trim();
 
         VcoWindow _bourse;
 
@@ -364,14 +515,23 @@ namespace OpenVCO.UI
                     cell.Index = items[i].Key;
                     cell.Set(UiData.ItemIcon(item), 0, item, UiText.ItemTooltip(item, true));
                     if (_goodsName[i] != null) SetHeader(_goodsName[i], UiText.ItemName(item));
+                    // 0.70 dlgBourse.c: buy<i> = the shelf item's ShowPrice (what the trader asks, after the discount),
+                    // mark<i> = the GoodsInfo mark (the goods' list price)
+                    int mark = _goodsPrices.TryGetValue(items[i].Key, out int m) && m > 0 ? m : price;
                     SetText(_goodsBuy[i], price > 0 ? price.ToString() : "");
-                    SetText(_goodsPrice[i], price > 0 ? price.ToString() : "");
+                    SetText(_goodsPrice[i], mark > 0 ? mark.ToString() : "");
+                    int discount = _goodsDiscount.TryGetValue(items[i].Key, out int d) ? d : 0;
+                    SetText(_goodsBadge[i], discount > 0 ? DiscountMark(discount) : "");
                 }
-                else { cell.Clear(); SetText(_goodsName[i], ""); SetText(_goodsBuy[i], ""); SetText(_goodsPrice[i], ""); }
+                else { cell.Clear(); SetText(_goodsName[i], ""); SetText(_goodsBuy[i], ""); SetText(_goodsPrice[i], ""); SetText(_goodsBadge[i], ""); }
             }
             SetText(_taxText, _tax + "%");
-            string ship = self != null ? self.Text("ShipName") : "";
-            SetText(_cabinCaption, (ship.Length > 0 ? ship : "No." + (self != null ? self.Name : "")) + "'s ship Cabin");
+            // the ship's name: S/Name (the server's "<name>'s ship" until the ship is named), else ShipName
+            string ship = self != null ? self.Text("S/Name") : "";
+            if (ship.Length == 0 && self != null) ship = self.Text("ShipName");
+            // formatstring.ini [BuyBaleShipHold] "No.${0} Cabin" with the ship's name (the original client against this server:
+            // "No.Auditor's ship Cabin")
+            SetText(_cabinCaption, "No." + (ship.Length > 0 ? ship : (self != null ? self.Name : "") + "'s ship") + " Cabin");
             var cargo = UiData.Items(ViewId.Cargo);
             for (int i = 0; i < _cabinCells.Count; i++)
             {
@@ -383,12 +543,16 @@ namespace OpenVCO.UI
                     cell.Index = pair.Key;
                     cell.Set(UiData.ItemIcon(pair.Value), UiText.Int(pair.Value, "Amount", 1), pair.Value, UiText.ItemTooltip(pair.Value));
                     if (_cabinName[i] != null) SetHeader(_cabinName[i], UiText.ItemName(pair.Value));
-                    int bought = UiText.Int(pair.Value, "BuyPrice", UiText.Int(pair.Value, "Cost"));
-                    SetText(_cabinBuy[i], bought > 0 ? bought.ToString() : "");
-                    int amount = UiText.Int(pair.Value, "Amount", 1);
-                    SetText(_cabinCost[i], bought > 0 ? (bought * amount).ToString() : "");
+                    // 0.70 dlgBourse.c: sell<i> ("Buy Price": what this trader pays) = ShowPrice, green above the cost, the
+                    // window colour at cost, red below; cost<i> = Cost (what one crate cost you)
+                    int offer = UiText.Int(pair.Value, "ShowPrice"), cost = UiText.Int(pair.Value, "Cost");
+                    SetText(_cabinBuy[i], offer > 0 ? offer.ToString() : "");
+                    if (_cabinBuy[i] != null) _cabinBuy[i].color = offer > cost ? MarkGreen : offer == cost ? MarkText : MarkRed;
+                    SetText(_cabinCost[i], cost > 0 ? cost.ToString() : "");
+                    int bonus = _cabinBonus.TryGetValue(pair.Key, out int b) ? b : 0;
+                    SetText(_cabinBadge[i], bonus > 0 ? BonusMark() : "");
                 }
-                else { cell.Clear(); SetText(_cabinName[i], ""); SetText(_cabinBuy[i], ""); SetText(_cabinCost[i], ""); }
+                else { cell.Clear(); SetText(_cabinName[i], ""); SetText(_cabinBuy[i], ""); SetText(_cabinCost[i], ""); SetText(_cabinBadge[i], ""); }
             }
         }
 
@@ -402,6 +566,9 @@ namespace OpenVCO.UI
         protected override void OnHide()
         {
             if (_market != null) _market.gameObject.SetActive(false);
+            _baleShown = null;
+            if (_balePicture != null) _balePicture.enabled = false;
+            if (_baleText != null) _baleText.text = "";
             _sell = false;
             _buy = false;
             _repair = false;
@@ -445,6 +612,9 @@ namespace OpenVCO.UI
                     title.sprite = s;
                     title.rectTransform.sizeDelta = new Vector2(s.rect.width, s.rect.height);
                     _titleDraw = titleDraw;
+                    // the "Bargains" art carries the next title's top row and the sheet border: cleaned and centred
+                    if (!IsShipyard) FixTitle(Window.transform, title);
+                    else title.rectTransform.anchoredPosition = new Vector2(140, title.rectTransform.anchoredPosition.y);
                 }
             }
             int view = ShopView;
@@ -498,8 +668,11 @@ namespace OpenVCO.UI
 
         int PriceOf(int view, int index, IDictionary<string, object> item)
         {
-            if (view == ViewId.TradeGoods && _goodsPrices.TryGetValue(index, out int p) && p > 0) return p;
-            return UiText.Int(item, "ShowPrice", UiText.Int(item, "Cost"));
+            // trade goods: the shelf's ShowPrice is what the trader asks (local market, amity, discount); the GoodsInfo mark
+            // is the list price and only stands in when the shelf item has no price
+            int shown = UiText.Int(item, "ShowPrice", UiText.Int(item, "Cost"));
+            if (view == ViewId.TradeGoods && shown <= 0 && _goodsPrices.TryGetValue(index, out int p) && p > 0) return p;
+            return shown;
         }
 
         void Click(ItemSlot cell)
@@ -534,6 +707,10 @@ namespace OpenVCO.UI
             // the status line shows the purse: refresh it when a purchase / sale changes the silver
             int purse = UiData.Self?.Int("Money") ?? 0;
             if (purse != _shownMoney) { _shownMoney = purse; Refresh(); }
+            // the middle pane follows the goods / cabin cell under the mouse and keeps the last one
+            var hovered = ItemSlot.Hovered;
+            if (hovered != null && _market != null && _market.gameObject.activeInHierarchy && (_goodsCells.Contains(hovered) || _cabinCells.Contains(hovered)))
+                ShowBale(hovered);
             // the shop lies over the NPC's dialogue (which the server may re-send while the shop is open)
             // (hidden rather than layered: the shop's parchment is translucent and the menu text showed through)
             if (Ui.Panel<NpcDialogPanel>().IsOpen && Window != null) Ui.Panel<NpcDialogPanel>().Hide();

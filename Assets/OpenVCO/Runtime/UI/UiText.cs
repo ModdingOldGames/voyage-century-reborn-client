@@ -22,6 +22,9 @@ namespace OpenVCO.UI
         public static string Get(string keyOrText)
         {
             if (string.IsNullOrEmpty(keyOrText)) return "";
+            if (keyOrText == "Seawhistle001") return "7-Sea Shark Whistle";
+            if (keyOrText == "Seawhistle002") return "Lively Dolphin Whistle";
+            if (keyOrText == "PetRosterSlot") return "Pet roster expansion (+1)";
             try { return VcoUi.Library.Text.Resolve(keyOrText); }
             catch (Exception) { return keyOrText; }
         }
@@ -182,6 +185,7 @@ namespace OpenVCO.UI
         public static string RightClickHint(IDictionary<string, object> item)
         {
             if (item == null) return "";
+            if (PetPanel.Whistle(item)) return "\n<color=#ffda86>Right-click to add to your pet roster</color>";
             if (Wearable(item)) return "\n<color=#8a8070>Right-click: equip</color>";
             int type = Int(item, "ItemType");
             return type == 11 || type == 13 || type == 14 || type == 15 ? "" : "\n<color=#8a8070>Right-click: use</color>";

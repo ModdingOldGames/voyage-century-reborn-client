@@ -110,6 +110,8 @@ namespace OpenVCO.Net
             {
                 Host = host,
                 ListPort = listPort,
+                // On a slow local drive the first scene can be queued behind population loading.
+                ResponseTimeout = TimeSpan.FromSeconds(cfg.OfflineMode ? 120 : 15),
                 GamePort = server != null ? server.Port : 0,
                 Account = cfg.Account,
                 Password = cfg.Password,

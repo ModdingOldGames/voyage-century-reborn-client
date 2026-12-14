@@ -1,6 +1,6 @@
 # Proprietary assets: what the client reads, and from where
 
-This is the manifest for the future installer, which extracts the game assets from the user's own installs. It lists
+This is the manifest for the installer, which extracts the game assets from the user's own installs. It lists
 every non-free asset the client (OpenVCO2007Client) reads at runtime or in its editor and build tooling. It also lists
 what is ours or licensed, and what must stay out of git and out of release builds.
 
@@ -58,7 +58,7 @@ written), `BugReport.*`, `webapp.she`, `program/`, `ActEditor/`, logs and dumps.
 
 | What | Where | Note |
 | --- | --- | --- |
-| HD texture overrides (`.dds`/`.png` upscales of the `.tx`, `hd-manifest.tsv`) | `HdTexturePath`, default `VCO/OpenVCO-HD`, made by the night job `VCO/hd-pipeline` | Derived from proprietary textures: never in git, never in a release. The installer would rebuild them locally from the user's install. The client falls back to the original `.tx` when the folder is missing |
+| HD texture overrides (`.dds`/`.png` upscales of the `.tx`, `hd-manifest.tsv`) | `HdTexturePath`, default `VCO/OpenVCO-HD`, made by the night job `VCO/hd-pipeline` | Derived from proprietary textures: never in git, never in a release. The installer can import a separately supplied unpacked pack locally. The client falls back to the original `.tx` when the folder is missing |
 | Font bitmaps | Rasterised at run time from the Windows SimSun font (GDI, `UI/VcoFonts.cs`) into the `.fontsettings` templates | Nothing is stored. SimSun is the user's own system font |
 
 ## B. Bounty Bay Online 1.9 client (only where 0.70 lacks something)
@@ -67,8 +67,10 @@ BBO 1.9 is Snail's later commercial client on the same engine (vco-server-emulat
 reference renderer for screenshots and a source only for files the 0.70 install does not have. Install used in
 development: `<workspace>/BBO-client`.
 
-As of 2026-12-11 no client code reads a BBO file: there is no BBO path, setting or loader in `Assets/` or in
-`OpenVCO.Formats`. BBO is cited only in comments, as the behaviour reference (ActorFactory weapon placement,
+Since 2026-12-13 the client reads BBO files only through `ClientConfig.BboPath` (`openvco.json`, default
+`VCO/Bounty Bay Online(ENG)/voyage`, an install with loose `RESOURCE/` files, not the packed `BBO-client` copy) and
+`VcoUiSprites.BboSub`, for the files in the table below. Without the install those extras are left out. Before that, no
+client code read a BBO file. BBO is cited only in comments, as the behaviour reference (ActorFactory weapon placement,
 LootPanel, Client070Panels, DestinationAnchor, the `ChatBackground` default). The server's `AcceptBbo19` switch is
 protocol only. `tools/OpenVCO.ContentGen/Generator.Bbo070.cs` in the server repo reads BBO data at development time to
 produce derived facts. Those are facts, not assets, and are not shipped as BBO files.
@@ -77,6 +79,8 @@ One line per BBO file the client reads: path in the BBO install, why 0.70 lacks 
 
 | BBO file | Why 0.70 lacks it | Used for (code) |
 | --- | --- | --- |
+| `RESOURCE/TEXTURES/interface/dlgPet.tga.tx` | 0.70 has different pet pages and no combined roster art | Optional preview backdrop and attribute, condition and empty equipment icons in `UI/Panels/PetPanels070.cs`. All controls work with the 0.70 install alone. |
+| `RESOURCE/TEXTURES/interface/part9.tga.tx` (only the rect 370,395-442,419: draws `bigmapmypos_normal/_into/_down`) | BBO added `btn_bigmapmypos` ("my position", a ship icon) to `DlgBigMap.xml` wndOperate at 48,107; the 0.70 part9 is empty there | The big maps' "my position" button (`UI/Panels/BigMapArt.cs` `AddMyPosition`, used by `SceneMapPanel` and `WorldMapPanel`) |
 
 ## C. Third-party and generated assets (ours or licensed)
 
@@ -102,20 +106,16 @@ One line per BBO file the client reads: path in the BBO install, why 0.70 lacks 
   of `Assets/` while it builds, so the player gets **no** audit models. Use this for releases.
 - `BuildWindowsWithAuditModels()`, `BuildWindowsTo(path)` and the unity CLI's built-in build do **not** move them.
   Everything under `Resources/` then goes into `OpenVCO2007_Data/resources.assets(.resS)`. **No build that contains
-  character packs or audit models may be distributed.** For a release, use `BuildWindows()` and check that
+  character packs or audit models may be distributed.** For a release, use `Installer/build.ps1` and check that
   `resources.assets` is only a few MB.
 - `IncludeAuditLauncher` (PostProcessBuild) copies an audit launcher next to the player only when one exists in the
   checkout (none is published).
 - `OpenVCOServerBundle` (PostProcessBuild) copies the server publish output (exe, `config/`, `data/`) into
   `Server/`. It skips `accounts.json`, `guilds.json` and `population.json`, and `.pdb`/`.xml`/`.old`/`.log`
   files. It bundles no original client asset. Runtime state already in the target (`data/backup-*`, accounts, logs)
-  stays there. Release: start from an empty `Server/`.
+  stays there. Release builds bypass this development postprocessor. The release script packages tracked inputs and the local generator.
 - Never bundled: the 0.70 install, OpenVCO-HD, the character packs, BBO files.
 
-## For the installer
+## Release installer
 
-1. Ask for (or find) the user's 0.70 `voyage` folder. Either point `ClientPath` at it, or copy the A list:
-   `resource/{MODELS,TEXTURES,animation,animation_new,motive,PATH,sound,ini,UI,ui_template}`, `resource/folderinfo.dat`,
-   `system_set.ini`, `Core.INI`, `WebLink.ini`, `DLL/Techniques/`. Point the server's `ClientPath` at the same folder.
-2. If section B has entries: ask for a BBO 1.9 install and extract exactly the files listed there.
-3. Optional: rebuild the HD overrides locally (hd-pipeline) and install character packs into `<game>/Models/`.
+The [setup guide](setup.md) describes the two folder prompts. The importer copies data extensions under resource plus optional root INI files and DLL/Techniques/*.sha. It never needs a BBO installation, an original executable or a client DLL. If an unpacked HD folder is supplied it imports hd-manifest.tsv and PNG/DDS overrides under resource. The beta-only directory stays out. The shipped generator then provides server tables from the local 0.70 files. Custom packs are always separate. See [the release checklist](releasing.md).

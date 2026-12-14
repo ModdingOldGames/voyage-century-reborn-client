@@ -36,6 +36,8 @@ namespace OpenVCO.EditorTools
 
         public void OnPostprocessBuild(BuildReport report)
         {
+            // The release packager explicitly collects a clean server and the generator.
+            if (Environment.GetEnvironmentVariable("OPENVCO_RELEASE_PLAYER") != null) return;
             if (report.summary.platform != BuildTarget.StandaloneWindows64) return;
             string target = Path.Combine(Path.GetDirectoryName(report.summary.outputPath), "Server");
             Debug.Log("[OpenVCO] " + Bundle(PublishFolder, target));

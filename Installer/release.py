@@ -1,0 +1,114 @@
+"""Build the player, publish offline tools for the target and assemble a data-free installer."""
+import argparse, os, re, shutil, subprocess as sp, tarfile
+from pathlib import Path
+
+client = Path(__file__).resolve().parents[1]
+targets = {'win-x64': ('Win64','OpenVCO2007.exe'), 'linux-x64': ('Linux64','OpenVCO2007.x86_64'),
+           'osx-x64': ('OSXUniversal','OpenVCO2007.app'), 'osx-arm64': ('OSXUniversal','OpenVCO2007.app')}
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument('rid', choices=targets)
+p.add_argument('--server', type=Path, default=client.parent/'vco-server-emulator')
+p.add_argument('--out', type=Path, required=True, help='Build staging outside the source tree')
+p.add_argument('--version',required=True)
+p.add_argument('--unity',default=os.getenv('UNITY_EDITOR'))
+p.add_argument('--iscc',default=os.getenv('ISCC','ISCC.exe'))
+p.add_argument('--reuse-player',action='store_true',help='Use a previously built clean Unity player')
+p.add_argument('--reuse-tools',action='store_true',help='Use a previous publication for this RID')
+args = p.parse_args()
+rid = args.rid
+server = args.server.resolve()
+out = args.out.resolve()
+if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?',args.version):
+    p.error('Use a numeric release version, for example 0.1.0 or 0.1.0-rc1')
+if out.is_relative_to(client) or out.is_relative_to(server): p.error('--out must be outside both repositories')
+out.mkdir(parents=True,exist_ok=True)
+target, app = targets[rid]
+player = out/target
+windows = rid.startswith('win')
+ext = '.exe' if windows else ''
+if not args.reuse_player:
+    if not args.unity: p.error('Pass --unity or set UNITY_EDITOR')
+    sp.run([args.unity,'-batchmode','-quit','-nographics','-job-worker-count','3','-buildTarget',target,'-projectPath',client,
+            '-executeMethod','OpenVCO.EditorTools.OpenVCOBuild.BuildRelease','-logFile',out/(target+'.log')],
+           check=True,env={**os.environ,'OPENVCO_RELEASE_PLAYER':str(player/app)})
+if not (player/app).exists(): raise SystemExit('Missing player '+app)
+publish = out/'publish'/rid
+tools = [(client/'Installer/Setup','ImportAssets','Tools'),
+         (server/'tools/OpenVCO.ContentGen','OpenVCO.ContentGen','Tools'),
+         (server/'src/VoyageCentury.Server','VoyageCentury.Server','Server')]
+package = out/('package-'+rid+'-'+args.version)
+payload = package/'payload'
+payload.mkdir(parents=True,exist_ok=False)
+def copy(src,dst):
+    dst.parent.mkdir(parents=True,exist_ok=True)
+    if src.is_dir(): shutil.copytree(src,dst,symlinks=True)
+    else: shutil.copy2(src,dst)
+# Explicit allow-list. A regular dev build can also contain a server, audit scenes and saves.
+for name in [app]+(['OpenVCO2007_Data','UnityPlayer.dll','UnityCrashHandler64.exe','MonoBleedingEdge',
+                    'D3D12','dstorage.dll','dstoragecore.dll'] if windows else
+                    ['OpenVCO2007_Data','UnityPlayer.so','UnityCrashHandler64','libdecor-0.so.0','libdecor-cairo.so'] if rid.startswith('linux') else []):
+    if (player/name).exists(): copy(player/name,payload/name)
+if not rid.startswith('osx') and not (payload/'OpenVCO2007_Data').is_dir(): raise SystemExit('Missing player data')
+for proj, exe, folder in tools:
+    published = publish/proj.name
+    if not args.reuse_tools:
+        sp.run(['dotnet','publish',proj,'-r',rid,'--self-contained','true','-c','Release',
+                '--artifacts-path',out/'compiler'/rid, '-p:PublishSingleFile=true',
+                '-p:IncludeNativeLibrariesForSelfExtract=true','-p:DebugType=None','-p:DebugSymbols=false',
+                '-o',published],check=True)
+    copy(published/(exe+ext),payload/folder/(exe+ext))
+# Source-controlled generator inputs only. Never copy the publish directory wholesale.
+inputs = sp.check_output(['git','ls-files','-z','--','data/game','config/emulator.json'],cwd=server).decode().split('\0')
+for path in filter(None,inputs):
+    f=Path(path)
+    if f.suffix not in ('.csv','.json','.tsv','.psv'): continue
+    if any(s.startswith('generated') for s in f.parts): raise SystemExit('Unexpected generated input: '+path)
+    copy(server/f,payload/'Server'/f)
+copy(client/'LICENSE',payload/'LICENSE-client.txt')
+# Unity records an absolute build path in its managed CodeView metadata even in
+# non-development builds. Keep the PDB basename, leaving the record size unchanged.
+def trim_debug_path(match):
+    original = match[2]
+    base = re.split(rb'[\\/]',original)[-1]
+    return match[1]+base.ljust(len(original),b'\0')
+for managed in payload.rglob('Managed'):
+    for assembly in managed.glob('OpenVCO*.dll'):
+        data=assembly.read_bytes()
+        clean=re.sub(rb'(RSDS.{20})((?:[A-Za-z]:[\\/]|/)[^\0]{1,2048}\.pdb)(?=\0)',trim_debug_path,data,flags=re.S|re.I)
+        if clean!=data: assembly.write_bytes(clean)
+private = re.compile(rb'(?i)(?:[a-z]:[\\/]+Users[\\/]+|/Users/|/home/)[^\\/\0\r\n]{1,96}[\\/]')
+for f in payload.rglob('*'):
+    if f.is_file() and not f.is_symlink():
+        data=f.read_bytes()
+        # Upstream Unity and system libraries include their vendors' own build paths.
+        # Check our build account in every file and any home directory in our own files.
+        own = f.relative_to(payload).parts[0] in ('Tools','Server') or f.name.startswith('OpenVCO')
+        local = (str(Path.home()),Path.home().as_posix(),str(client),str(server))
+        # Microsoft's macOS runtime embeds its CI source prefix in native assertions.
+        inspect = data.replace(b'/Users/runner/work/1/s/src/', b'') if own and rid.startswith('osx-') else data
+        if (own and private.search(inspect)) or any(t.encode(enc) in data for t in local for enc in ('utf-8','utf-16le')):
+            raise SystemExit('Local user path in '+str(f.relative_to(payload)))
+    if f.is_symlink() and not f.resolve().is_relative_to(payload.resolve()): raise SystemExit('External link '+str(f))
+    if f.name.lower() in {'accounts.json','guilds.json','market.json','population.json','openvco.json','model.json',
+                           'auditmodels','hd-manifest.tsv','clientdata','installed.local','player.log','characterpacks'} or \
+        f.suffix.lower() in {'.gm','.tx','.bon','.ani','.glb','.fbx','.pdb','.dmp','.log','.idres','.sln'}:
+        raise SystemExit('Forbidden release file: '+str(f))
+dest = out/'dist'
+dest.mkdir(exist_ok=True)
+if windows:
+    sp.run([args.iscc,'/Qp','/DPayload='+str(payload),'/DVersion='+args.version,'/O'+str(dest),
+            client/'Installer/Windows.iss'],check=True)
+else:
+    launcher = 'Install.command' if rid.startswith('osx') else 'Install.sh'
+    (package/launcher).write_bytes((client/'Installer/Install.sh').read_bytes().replace(b'\r\n',b'\n'))
+    def flags(entry):
+        if entry.isdir() or Path(entry.name).name in {launcher,'ImportAssets','OpenVCO.ContentGen','VoyageCentury.Server',
+            'OpenVCO2007.x86_64','UnityCrashHandler64'} or '/MacOS/' in entry.name or entry.name.endswith('.dylib'):
+            entry.mode=0o755
+        elif entry.isfile(): entry.mode=0o644
+        entry.uid=entry.gid=0
+        entry.uname=entry.gname=''
+        return entry
+    with tarfile.open(dest/f'Voyage-Century-Reborn-{args.version}-{rid}.tar.gz','w:gz',compresslevel=5) as archive:
+        archive.add(package,arcname='Voyage Century Reborn Setup',filter=flags)
+print('Installer ready in',dest)

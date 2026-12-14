@@ -86,6 +86,9 @@ namespace OpenVCO.UI
         // prompt
         Text _prompt, _alert, _annTitle, _annText;
         GainNotices _notices;
+        bool _exploring;
+        RectTransform _explorationFeed;
+        readonly Queue<(Text Label, float Until)> _explorationLines = new Queue<(Text, float)>();
         float _promptUntil, _alertUntil, _annUntil;
 
         /// <summary>0.70: the "Announcement" notice for a [System] line (title from numtostring.ini [SystemInfoTitle]).</summary>
@@ -156,6 +159,12 @@ namespace OpenVCO.UI
             }
             // the 0.70 notice box (control.ini Other_00000808): [Gain], [Upgrade] ... at the bottom centre
             _notices = new GainNotices(_w.transform);
+            _explorationFeed = UiKit.Node(_w.transform, "explorationFeed", 0, 0, 285, 0);
+            _explorationFeed.anchorMin = _explorationFeed.anchorMax = new Vector2(0.5f, 0.82f);
+            _explorationFeed.pivot = new Vector2(0.5f, 1f);
+            var feedCanvas = _explorationFeed.gameObject.AddComponent<Canvas>();
+            feedCanvas.overrideSorting = true;
+            feedCanvas.sortingOrder = 500;
             Ui.Chat += OnChat;
             Ui.SystemMessage += OnSystem;
             Ui.Script += OnScript;
@@ -172,7 +181,10 @@ namespace OpenVCO.UI
         public override void Exit()
         {
             if (Client070Dialogs.Available) Ui.Panel<SysHistoryPanel>().HideQuiet();
+            _explorationLines.Clear();
+            _exploring = false;
             Ui.Chat -= OnChat;
+            WorldLabels.ClearSpeechBubbles();
             Ui.SystemMessage -= OnSystem;
             Ui.Script -= OnScript;
             Ui.Table -= OnTable;
@@ -360,6 +372,22 @@ namespace OpenVCO.UI
                 _w.Add("btnTeleportBack", rt);
                 _teleportBack = rt.gameObject;
                 _teleportBack.SetActive(false);
+            }
+            // "Leave" (wn_3dwnd: control.ini template Other_00000546 "切出场景", draws Other_00000547 / 548 from part12 and the
+            // greyed Other_00000549 from part14, at the Teleport Back spot): the server script CanLeaveGroup shows it (1 scene,
+            // 2 collecting field), greys it (-1: leaving is refused now, the click gets the reason in the chat) or hides it (0);
+            // the click sends LeaveGroup (offshore: out to the world map at the port's sea exit) [RE: wn_3dwnd strings]
+            var lg = VcoUi.Sprites.Draw("Other_00000547");
+            if (lg != null)
+            {
+                var rt = Place("btnLeaveGroup", 190, 0, 47, 45);
+                _leaveNormal = lg;
+                _leaveOver = VcoUi.Sprites.Draw("Other_00000548");
+                _leaveGrey = VcoUi.Sprites.Draw("Other_00000549");
+                _leaveGroup = UiKit.IconButton(rt, 0, 0, 47, 45, lg, () => { Audio.VcoAudio.Click("SE3018"); Client?.Command("LeaveGroup"); }, "btnLeaveGroup");
+                UiTooltip.Attach(_leaveGroup, LeaveGroupTip);
+                _w.Add("btnLeaveGroup", rt);
+                SetLeaveGroup(0);
             }
             Make("btnSysHistory", 933, "btnSysHistory_normal", "btnSysHistory_into", "<color=" + UiTooltip.Yellow + ">System message history</color>", () => Ui.Panel<SysHistoryPanel>().PlayerToggle());
             // the system message history stands open above the wheel from the start (BBO / 0.70 layout; see SysHistoryPanel)
@@ -1209,12 +1237,39 @@ namespace OpenVCO.UI
         {
             if (_chatContent == null || Client == null) return;
             var lines = Client.World.Chat;
-            for (int i = Math.Max(0, lines.Count - 42); i < lines.Count; i++) OnChat(lines[i]);
+            int from = Math.Max(0, lines.Count - 42);
+            // the system lines go back between the chat lines they came after (those older than the shown chat first)
+            var sys = Ui.SystemLines;
+            var at = new int[sys.Count];
+            for (int s = 0; s < sys.Count; s++)
+            {
+                at[s] = from - 1;
+                if (sys[s].After != null)
+                    for (int i = lines.Count - 1; i >= from; i--)
+                        if (ReferenceEquals(lines[i], sys[s].After)) { at[s] = i; break; }
+            }
+            for (int s = 0; s < sys.Count; s++) if (at[s] < from) ReplaySystem(sys[s]);
+            for (int i = from; i < lines.Count; i++)
+            {
+                ShowChat(lines[i], live: false);
+                for (int s = 0; s < sys.Count; s++) if (at[s] == i) ReplaySystem(sys[s]);
+            }
+        }
+
+        /// <summary>A system line from before this HUD: one an earlier HUD showed goes back in the chat only; one that came
+        /// while no HUD was up (the loading picture) is shown in full now.</summary>
+        void ReplaySystem(GameUi.SystemLine s)
+        {
+            bool missed = !s.Shown;
+            s.Shown = true;
+            ShowSystem(s.Message, missed);
         }
 
         static string Escape(string s) => (s ?? "").Replace("<", "\u2039").Replace(">", "\u203a");
 
-        void OnChat(ChatLine line)
+        void OnChat(ChatLine line) => ShowChat(line, live: true);
+
+        void ShowChat(ChatLine line, bool live)
         {
             var cfg = Flow.Config;
             int colour = 0, tab = 0, icon = 0;
@@ -1243,8 +1298,8 @@ namespace OpenVCO.UI
             }
             string speaker = string.IsNullOrEmpty(line.Speaker) ? "" : Escape(line.Speaker) + ":";
             AddEntry("<color=" + Hex(ChatColor(colour)) + ">" + prefix + speaker + Escape(line.Text) + "</color>", tab, icon);
-            // ordinary speech also floats over the speaker's head (interface_main.ini [time] chat_delay)
-            if (line.Kind == ChatKind.Say) ChatBubbles.Say(line.SpeakerId, line.Speaker, line.Text);
+            // Rebuilding the chat history must not replay speech over actors in the new scene.
+            if (live && line.Kind == ChatKind.Say) ChatBubbles.Say(line.SpeakerId, line.Speaker, line.Text);
         }
 
         // window/systeminfo.ini: per message kind the chat prefix ([config]), colour ([color] a,r,g,b), sound ([sound]) and
@@ -1265,12 +1320,16 @@ namespace OpenVCO.UI
 
         static bool KindInBox(int kind) => SystemInfo?.GetSection("info")?.HasFlag(kind.ToString(CultureInfo.InvariantCulture)) ?? false;
 
-        void OnSystem(SystemTextMessage m)
+        void OnSystem(SystemTextMessage m) => ShowSystem(m, true);
+
+        /// <summary>A system line in the chat; with <paramref name="effects"/> also its sound, notice box, popup or
+        /// announcement (false: a line replayed into a new HUD that an earlier one already showed).</summary>
+        void ShowSystem(SystemTextMessage m, bool effects)
         {
             int kind = (int)m.Kind;
             // 0.70: [Bulletin] (kind 40) goes to the system message history only, without its sound (SysHistoryPanel)
             if (kind == SysHistoryPanel.BulletinKind && Client070Dialogs.Available) return;
-            string sound = KindText("sound", kind);
+            string sound = effects ? KindText("sound", kind) : null;
             // SE3016 / SE3017 (kinds 1 / 0) are commented out of soundlist.ini: VcoAudio finds nothing for them
             if (!string.IsNullOrEmpty(sound)) Audio.VcoAudio.Ui(sound);
             if (kind >= 3)
@@ -1279,11 +1338,18 @@ namespace OpenVCO.UI
                 string prefix = KindText("config", kind) ?? "[System]";
                 var kindColour = KindColour(kind) ?? new Color32(255, 255, 0, 255);
                 AddEntry("<color=" + Hex(kindColour) + ">" + prefix + Escape(m.Text) + "</color>", -1, 10);
-                if (KindInBox(kind))
+                if (effects && KindInBox(kind))
                 {
                     if (_notices != null) _notices.Push(kind, prefix, m.Text, kindColour);
                     else ShowPrompt(m.Text, 3f, kindColour);
                 }
+                return;
+            }
+            if (_exploring && m.Kind == SystemMessageKind.Prompt)
+            {
+                string line = m.Text.StartsWith("[Prompt]", StringComparison.Ordinal) ? m.Text : "[Prompt] " + m.Text;
+                AddEntry("<color=#b2dc60>" + Escape(line) + "</color>", -1, 10);
+                if (effects) ShowExplorationPrompt(line);
                 return;
             }
             string text = Escape(m.Text);
@@ -1291,6 +1357,7 @@ namespace OpenVCO.UI
             bool prompt = text.StartsWith("[Prompt]", StringComparison.Ordinal);
             string colour = info ? "#ff7a3c" : prompt ? "#ffffff" : "#ffff00";
             AddEntry("<color=" + colour + ">" + (info || prompt || text.StartsWith("[System]", StringComparison.Ordinal) ? "" : "[System]") + text + "</color>", -1, 10);
+            if (!effects) return;
             if (info) Ui.Panel<InformationPopup>().Push(m.Text);
             bool v070 = Client070Dialogs.Available;
             // 0.70: every [System] notice (fashion news, pirates, the sinking) shows as the top "Announcement"
@@ -1328,6 +1395,33 @@ namespace OpenVCO.UI
             _alertUntil = Time.unscaledTime + seconds;
         }
 
+        // The reference at 0:09 shows left-aligned green prompts in a narrow column above the ship.
+        // A single incident can report both cause and losses before the next frame.
+        void ShowExplorationPrompt(string line)
+        {
+            if (_explorationLines.Count == 4) UnityEngine.Object.Destroy(_explorationLines.Dequeue().Label.gameObject);
+            var label = UiKit.Label(_explorationFeed, 0, 0, _explorationFeed.rect.width, 20, line,
+                12, new Color32(178, 220, 96, 255), TextAnchor.UpperLeft, "explorationPrompt", true);
+            label.supportRichText = false;
+            label.GetComponent<Shadow>().enabled = true;
+            label.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Ceil(label.preferredHeight));
+            _explorationLines.Enqueue((label, Time.unscaledTime + 4f));
+        }
+
+        void TickExplorationPrompts()
+        {
+            float now = Time.unscaledTime;
+            while (_explorationLines.Count > 0 && _explorationLines.Peek().Until <= now)
+                UnityEngine.Object.Destroy(_explorationLines.Dequeue().Label.gameObject);
+            float top = 0f;
+            foreach (var (label, until) in _explorationLines)
+            {
+                label.rectTransform.anchoredPosition = new Vector2(0, -top);
+                label.canvasRenderer.SetAlpha(Mathf.Clamp01((until - now) / 0.5f));
+                top += label.rectTransform.rect.height + 8;
+            }
+        }
+
         public void ShowPrompt(string text, float seconds = 4f, Color32? colour = null)
         {
             if (_prompt == null) return;
@@ -1347,7 +1441,7 @@ namespace OpenVCO.UI
                 var rt = _w.Find(option);
                 if (rt != null) UiTooltip.Attach(rt, UiTooltip.Caption(title, key) + (string.IsNullOrEmpty(body) ? "" : "\n" + body));
             }
-            Bind("Option0", "Logbook", "Ctrl+F", "Discoveries, Memorabilia and the Current Mission", () => Ui.Panel<QuestLogPanel>().Toggle());
+            Bind("Option0", "Voyage Log", "Ctrl+F", "Tasks, exploration rewards and the archive", () => Ui.Panel<QuestLogPanel>().Toggle());
             Bind("Option1", "Character", "Ctrl+C", "Character Property, equipment and bag", () => GameUi.ToggleCharacter(Ui));
             Bind("Option2", "Ship", "Ctrl+Z", "Your fleet and the ship's cargo", () => Ui.Panel<FleetPanel>().Toggle());
             Bind("Option3", "Interaction", "Ctrl+X", "Team, <color=" + UiTooltip.Yellow + ">Guild</color>, Friends and special interaction", () => Ui.Panel<PartyPanel>().Toggle());
@@ -1378,6 +1472,15 @@ namespace OpenVCO.UI
                 slot.DroppedOutside = s => RemoveHotAbs(s.Tag);
                 _hot[i] = slot;
             }
+            // the vocation EXP bar track_mainskillload (0.70 wn_3dwnd: WorkExp / WorkExpMax, tooltip "%s:%d/%d" with
+            // numtostring [CommonUse] 25 "Skill Exp"): its trough is part of the panel art, the fill is control.ini main.tga
+            // 411,53-894,60 (483 x 7) at offset 3,3 from the bar's corner (87, 90)
+            _workFill = Pic(panel, "workExp", 90, 93, 483, 7, VcoUi.Sprites.Sub("main", 411, 53, 894, 60));
+            _workFill.type = Image.Type.Filled;
+            _workFill.fillMethod = Image.FillMethod.Horizontal;
+            _workFill.fillAmount = 0;
+            var workHit = UiKit.Image(panel, "workExpHit", 87, 90, 489, 13, UiStyle.White, new Color(0, 0, 0, 0), true);
+            UiTooltip.Attach(workHit, () => "<color=" + UiTooltip.Yellow + ">Skill Exp</color>:" + _workExp + "/" + _workExpMax);
             // page up / down (PageUp / PageDown) with the page number
             var up = UiKit.IconButton(panel, 555, 101, 16, 18, P1(221, 158, 237, 176), () => TurnPage(-1), "pageUp");
             var down = UiKit.IconButton(panel, 555, 123, 16, 18, P1(221, 178, 237, 196), () => TurnPage(+1), "pageDown");
@@ -1451,6 +1554,21 @@ namespace OpenVCO.UI
                     slot.View = kind;
                     slot.Set(emote?.Icon, 0, name, emote?.Caption ?? name);
                 }
+                else if (kind == PetPanel.Head)
+                {
+                    slot.View = kind;
+                    PetPanel.SetHead(slot, name);
+                }
+                else if (kind == UiData.CommandKind && name == "PetWindow")
+                {
+                    slot.View = kind;
+                    slot.Set(VcoUi.Sprites.PetPortrait(3320205), 0, name, "Pet management");
+                }
+                else if (kind == UiData.CommandKind && name == CommandFunctions.Discovery)
+                {
+                    slot.View = kind;
+                    slot.Set(VcoUi.Sprites.File("TEXTURES/interface/function/explore.tga"), 0, name, "Discovery");
+                }
                 else
                 {
                     int index = UiData.FindItem(kind, name);
@@ -1470,12 +1588,15 @@ namespace OpenVCO.UI
             var c = Client;
             if (c == null || !TryShortcut(Page * 12 + i, out int kind, out string name, out _)) return;
             if (kind == UiData.EmoteKind) { CommandPanel.PlayEmote(name); return; }
+            if (kind == PetPanel.Head) { Feeds.Send("PetRoster call " + name.Split(':')[0]); return; }
+            if (kind == UiData.CommandKind && name == "PetWindow") { Feeds.Send("PetWindow"); return; }
+            if (kind == UiData.CommandKind && name == CommandFunctions.Discovery) { CommandPanel.AskExplore(Ui); return; }
             if (kind == UiData.SkillKind)
             {
                 var t = UiData.Table("UniqueSkill");
                 if (t == null) return;
                 for (int r = 0; r < t.Rows.Count; r++)
-                    if (UiData.Cell(t.Rows[r], t, "Name") == name) { c.UseSkill(r); return; }
+                    if (UiData.Cell(t.Rows[r], t, "Name") == name) { Ui.CastSkill(r); return; }
                 ShowPrompt("You have not learned " + UiText.Skill(name) + ".");
                 return;
             }
@@ -1489,6 +1610,8 @@ namespace OpenVCO.UI
         /// <summary>What the bar takes: its own shortcuts (moved), special skills, emotes, items of the three bag tabs.</summary>
         bool HotAccepts(ItemSlot target, ItemSlot source) =>
             source.Payload != null && (IsHot(source) || (source.View == UiData.SkillKind && source.Payload is string) || (source.View == UiData.EmoteKind && source.Payload is string)
+                || (source.View == PetPanel.Head && source.Payload is string)
+                || (source.View == UiData.CommandKind && (Equals(source.Payload, CommandFunctions.Discovery) || Equals(source.Payload, "PetWindow")))
                 || (source.Payload is IDictionary<string, object> && source.View >= 1 && source.View <= 3));
 
         void OnHotDrop(ItemSlot target, ItemSlot source)
@@ -1505,8 +1628,15 @@ namespace OpenVCO.UI
                 c.AddShortcut(abs, kind, name);
                 return;
             }
+            if (source.View == PetPanel.Head && source.Payload is string pet) { c.AddShortcut(abs, PetPanel.Head, pet); return; }
+            if (source.View == UiData.CommandKind && Equals(source.Payload, "PetWindow")) { c.AddShortcut(abs, UiData.CommandKind, "PetWindow"); return; }
             if (source.View == UiData.SkillKind && source.Payload is string skill) { c.AddShortcut(abs, UiData.SkillKind, skill); return; }
             if (source.View == UiData.EmoteKind && source.Payload is string emote) { c.AddShortcut(abs, UiData.EmoteKind, emote); return; }
+            if (source.View == UiData.CommandKind && Equals(source.Payload, CommandFunctions.Discovery))
+            {
+                c.AddShortcut(abs, UiData.CommandKind, CommandFunctions.Discovery);
+                return;
+            }
             if (source.Payload is IDictionary<string, object> item && source.View >= 1 && source.View <= 3)
                 c.AddShortcut(abs, source.View, UiText.Str(item, "Name"));
         }
@@ -1563,6 +1693,15 @@ namespace OpenVCO.UI
             float now = Time.unscaledTime;
             switch (cmd.Verb)
             {
+                case "DiscoveryExpedition":
+                    _exploring = true;
+                    break;
+                case "DiscoveryExpeditionEnd":
+                    _exploring = false;
+                    break;
+                case "CanLeaveGroup":
+                    SetLeaveGroup(cmd.Int(0));
+                    break;
                 case "UniqueSkillReload":
                     _cooldowns["s:" + cmd.Word(0)] = new Vector2(now, now + cmd.Int(1) / 1000f);
                     break;
@@ -1666,6 +1805,8 @@ namespace OpenVCO.UI
         // cargo and money. The provisions box (935,18) warns when provisions run out.
 
         Text _levelText, _shipLevelText;
+        Image _workFill;
+        int _workExp, _workExpMax;
 
         /// <summary>The ship type (2011nnn) of the own ship: the entity model, its world-map twin 6011nnn, or the ship item.</summary>
         static int ShipPictureModel(Entity self, IDictionary<string, object> shipItem)
@@ -2046,15 +2187,17 @@ namespace OpenVCO.UI
             }
         }
 
-        enum BannerScript { None, Captain, Navigate, FindNpc }
+        enum BannerScript { None, Captain, Navigate, FindNpc, Journal }
 
-        /// <summary>The script the banner shows: the autopilot's, else the Auto Navigate voyage, else the Find NPC walk.</summary>
-        BannerScript ActiveScript => Captain.Instance.Running ? BannerScript.Captain : NavActive ? BannerScript.Navigate : FindActive ? BannerScript.FindNpc : BannerScript.None;
+        BannerScript ActiveScript => Captain.Instance.Running ? BannerScript.Captain :
+            NpcFinderController.Instance.JourneyTarget != null ? BannerScript.Journal :
+            NavActive ? BannerScript.Navigate : FindActive ? BannerScript.FindNpc : BannerScript.None;
 
         string ActiveScriptName => ActiveScript switch
         {
             BannerScript.Captain => ScriptName(Captain.Instance.Mode),
             BannerScript.Navigate => "Auto navigate",
+            BannerScript.Journal => "Auto path",
             BannerScript.FindNpc => "Find NPC",
             _ => "",
         };
@@ -2064,6 +2207,7 @@ namespace OpenVCO.UI
         {
             BannerScript.Captain => Captain.Instance.Paused,
             BannerScript.Navigate => !AutoNavigator.Instance.Sailing,
+            BannerScript.Journal => NpcFinderController.Instance.JourneyPaused,
             BannerScript.FindNpc => !NpcFinderController.Instance.Walking,
             _ => false,
         };
@@ -2072,6 +2216,7 @@ namespace OpenVCO.UI
         {
             BannerScript.Captain => Captain.Instance.Pilot?.PauseReason ?? "",
             BannerScript.Navigate => AutoNavigator.Instance.Pilot?.Reason ?? "",
+            BannerScript.Journal => "Travelling to " + NpcFinderController.Instance.JourneyTarget,
             BannerScript.FindNpc => NpcFinderController.Instance.Finder?.Reason ?? "",
             _ => "",
         };
@@ -2081,6 +2226,7 @@ namespace OpenVCO.UI
         {
             switch (ActiveScript)
             {
+                case BannerScript.Journal: NpcFinderController.Instance.ToggleJourneyPause(); break;
                 case BannerScript.Captain: Captain.Instance.TogglePause(); break;
                 case BannerScript.Navigate:
                     if (AutoNavigator.Instance.Sailing) AutoNavigator.Instance.Pause();
@@ -2100,6 +2246,7 @@ namespace OpenVCO.UI
         {
             switch (ActiveScript)
             {
+                case BannerScript.Journal: NpcFinderController.Instance.StopJourney(); break;
                 case BannerScript.Captain: Captain.Instance.Stop(); break;
                 case BannerScript.Navigate: AutoNavigator.Instance.Cancel(); break;
                 case BannerScript.FindNpc: NpcFinderController.Instance.Cancel(); break;
@@ -2213,6 +2360,7 @@ namespace OpenVCO.UI
             string head = (paused ? "Paused: " : "Script running: ") + name;
             switch (shown)
             {
+                case BannerScript.Journal: FitScriptBanner(head, NpcFinderController.Instance.JourneyTarget); break;
                 case BannerScript.Captain: FitScriptBanner(head, cap.Status ?? ""); break;
                 case BannerScript.Navigate:
                 {
@@ -2451,7 +2599,14 @@ namespace OpenVCO.UI
         int _mailCount;
         bool _mailReceiving;
         RectTransform _team;
-        readonly List<(Image Frame, Image Hp, Text Name)> _teamRows = new List<(Image, Image, Text)>();
+        sealed class PartyRow
+        {
+            public RectTransform Root;
+            public Image Frame, Face, Hp, Resource;
+            public Text Name, Detail;
+            public int Id, Photo = -1;
+        }
+        readonly List<PartyRow> _teamRows = new List<PartyRow>();
 
         void BuildMailAndTeam()
         {
@@ -2490,44 +2645,73 @@ namespace OpenVCO.UI
             Ui.Panel<MailPanel>().ReadFirst();
         }
 
+        PartyRow MakePartyRow(int n)
+        {
+            var root = UiKit.Node(_team, "teammate" + n, 0, 80 * n, 92, 78);
+            var row = new PartyRow { Root = root };
+            row.Frame = Pic(root, "frame", 23, 0, 46, 46, P3(46, 4, 98, 58) ?? UiStyle.Frame);
+            row.Face = Pic(root, "portrait", 28, 5, 36, 36, null);
+            UiKit.Image(root, "bars", 1, 46, 90, 11, UiStyle.White, new Color(.07f, .05f, .03f, .9f));
+            row.Hp = UiKit.Image(root, "health", 2, 47, 88, 5, UiStyle.White, new Color32(95, 205, 88, 255));
+            row.Resource = UiKit.Image(root, "resource", 2, 53, 88, 3, UiStyle.White, new Color32(91, 174, 237, 255));
+            foreach (var img in new[] { row.Hp, row.Resource })
+            {
+                img.type = Image.Type.Filled;
+                img.fillMethod = Image.FillMethod.Horizontal;
+            }
+            row.Name = UiKit.Label(root, 0, 57, 92, 13, "", 11, Color.white, TextAnchor.MiddleCenter, "name");
+            row.Detail = UiKit.Label(root, 0, 69, 92, 11, "", 10, Interact.Gold, TextAnchor.MiddleCenter, "healthText");
+            foreach (var label in new[] { row.Name, row.Detail })
+            {
+                label.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1, -1);
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+            Interact.Hit(UiKit.Node(root, "partyTarget" + n, 0, 0, 92, 78), () => Ui.PickTeammate(row.Id));
+            _teamBuffs.Add(new BuffBar(root, "TeamObjState", 20, 0, "buffs" + n));
+            return row;
+        }
+
         void TickTeam(GameClient c)
         {
             var t = UiData.Table("Team");
+            // Keep portraits usable while selecting a support skill or managing the team.
+            if (t != null && t.Rows.Count > 1)
+            {
+                var position = new Vector2(Ui.Panel<PartyPanel>().IsOpen || Ui.Panel<SkillPanel>().IsOpen ? -448 : -94, -262);
+                if (_team.anchoredPosition != position) _team.anchoredPosition = position;
+            }
             int n = 0;
             if (t != null && t.Rows.Count > 1)
                 foreach (var row in t.Rows)
                 {
                     string name = UiData.Cell(row, t, "Name");
                     if (name == c.World.Self.Name || n >= 4) continue;
-                    if (n >= _teamRows.Count)
+                    if (n >= _teamRows.Count) _teamRows.Add(MakePartyRow(n));
+                    var r = _teamRows[n];
+                    r.Root.gameObject.SetActive(true);
+                    r.Id = GameUi.TeamId(row, t);
+                    int photo = UiData.CellInt(row, t, "Photo");
+                    if (r.Photo != photo)
                     {
-                        float y = n * 80;
-                        var frame = Pic(_team, "member" + n, 20, y, 52, 52, P3(46, 4, 98, 58) ?? UiStyle.Frame);
-                        var hpBack = Pic(_team, "hpBack" + n, 0, y + 54, 92, 8, P3(4, 470, 233, 484) ?? UiStyle.White);
-                        var hp = Pic(_team, "hp" + n, 0, y + 54, 92, 8, P3(238, 437, 462, 448) ?? UiStyle.White);
-                        hp.type = Image.Type.Filled; hp.fillMethod = Image.FillMethod.Horizontal;
-                        var label = UiKit.Label(_team, 0, y + 63, 92, 14, "", 11, Color.white, TextAnchor.UpperCenter, "name" + n);
-                        _teamRows.Add((frame, hp, label));
-                        _teamBuffs.Add(new BuffBar(_team, "TeamObjState", 20, y, "buffs" + n));
+                        r.Photo = photo;
+                        r.Face.sprite = VcoUi.Sprites.Icon(photo);
                     }
-                    var r = _teamRows[n++];
-                    r.Frame.transform.parent.gameObject.SetActive(true);
-                    Entity member = null;
-                    foreach (var e in c.World.Entities.Values) if (e.Name == name) { member = e; break; }
-                    r.Hp.fillAmount = member != null ? Mathf.Clamp01(member.Int("RatioHP", 100) / 100f) : 1f;
-                    _teamBuffs[n - 1].Owner = member != null ? member.Id : 0;
-                    _teamBuffs[n - 1].Root.gameObject.SetActive(true);
-                    _teamBuffs[n - 1].Tick(c);
+                    Ui.Party.TryGetValue(r.Id, out var mate);
+                    bool here = mate != null && mate.Here;
+                    r.Frame.color = Ui.TargetId == r.Id ? Color.yellow : Color.white;
+                    r.Face.color = !r.Face.sprite ? Color.clear : here ? Color.white : Color.gray;
                     r.Name.text = name;
-                    r.Frame.gameObject.SetActive(true); r.Hp.gameObject.SetActive(true); r.Name.gameObject.SetActive(true);
-                    r.Hp.transform.parent.Find("hpBack" + (n - 1))?.gameObject.SetActive(true);
+                    r.Name.color = Ui.TargetId == r.Id ? Color.yellow : here ? Color.white : Color.gray;
+                    r.Hp.fillAmount = mate == null ? 0 : (float)mate.Health / Mathf.Max(1, mate.MaxHealth);
+                    r.Resource.fillAmount = mate == null ? 0 : (float)mate.Resource / Mathf.Max(1, mate.MaxResource);
+                    r.Detail.text = here ? mate.Role + " " + Mathf.RoundToInt(100 * r.Hp.fillAmount) + "%" : "Away";
+                    _teamBuffs[n].Owner = here ? r.Id : 0;
+                    _teamBuffs[n].Root.gameObject.SetActive(here);
+                    if (here) _teamBuffs[n].Tick(c);
+                    n++;
                 }
-            for (int i = n; i < _teamRows.Count; i++)
-            {
-                _teamRows[i].Frame.gameObject.SetActive(false); _teamRows[i].Hp.gameObject.SetActive(false); _teamRows[i].Name.gameObject.SetActive(false);
-                if (i < _teamBuffs.Count) _teamBuffs[i].Root.gameObject.SetActive(false);
-                _team.Find("hpBack" + i)?.gameObject.SetActive(false);
-            }
+            for (int i = n; i < _teamRows.Count; i++) _teamRows[i].Root.gameObject.SetActive(false);
         }
 
         public void CycleTarget()
@@ -2551,6 +2735,36 @@ namespace OpenVCO.UI
 
         static float Ratio(int value, int max) => max > 0 ? Mathf.Clamp01((float)value / max) : 0f;
 
+        Button _leaveGroup;
+        Sprite _leaveNormal, _leaveOver, _leaveGrey;
+        int _leaveState, _leaveScene;
+
+        /// <summary>Server script CanLeaveGroup: the Leave button's state for the scene it was sent in (a scene change hides it
+        /// until the server sends it again).</summary>
+        void SetLeaveGroup(int state)
+        {
+            _leaveState = state;
+            _leaveScene = Client?.World.SceneId ?? 0;
+            if (_leaveGroup == null) return;
+            bool grey = state < 0;
+            _leaveGroup.image.sprite = grey && _leaveGrey != null ? _leaveGrey : _leaveNormal;
+            if (!grey && _leaveOver != null)
+            {
+                _leaveGroup.transition = Selectable.Transition.SpriteSwap;
+                _leaveGroup.spriteState = new SpriteState { highlightedSprite = _leaveOver, pressedSprite = _leaveOver };
+            }
+            else _leaveGroup.transition = Selectable.Transition.None;
+            _leaveGroup.gameObject.SetActive(state != 0);
+        }
+
+        string LeaveGroupTip()
+        {
+            if (_leaveState == 2) return SuspendTips.Render("CanLeaveGroup2") ?? "Click to leave the collecting field.";
+            string title = "<color=" + UiTooltip.Yellow + ">Leave</color>\n";
+            return _leaveState < 0 ? title + "You cannot leave yet: you are under attack."
+                : title + "Click to sail out to the open sea.";
+        }
+
         GameObject _teleportBack;
 
         public override void Tick()
@@ -2562,8 +2776,11 @@ namespace OpenVCO.UI
             if (_w.transform.GetSiblingIndex() != 0) _w.transform.SetAsFirstSibling();
             var self = c.World.Self;
             if (_teleportBack != null) _teleportBack.SetActive(self.Int("Dead") != 0);
+            if (_leaveGroup != null)
+                _leaveGroup.gameObject.SetActive(_leaveState != 0 && c.World.SceneId == _leaveScene && self.Int("Dead") == 0);
             TickMinimap(c);
             TickTeam(c);
+            Ui.Panel<QuestLogPanel>().UpdateHud(_w.transform, c);
             Ui.Panel<WorldMapPanel>().Track();
             bool atSea = UiData.AtSea;
             _landStatus.gameObject.SetActive(!atSea);
@@ -2577,6 +2794,9 @@ namespace OpenVCO.UI
             TickFindNpc(c);
             TickAutopilot(atSea);
             int hp = self.Int("HP"), maxHp = self.Int("MaxHP"), sp = self.Int("SP"), maxSp = self.Int("MaxSP");
+            _workExp = self.Int("WorkExp");
+            _workExpMax = self.Int("WorkExpMax");
+            if (_workFill != null) _workFill.fillAmount = _workExpMax > 0 ? Mathf.Clamp01((float)_workExp / _workExpMax) : 0f;
             // the 0.70 HUD groups thousands (5,000,000; audit 74.7)
             string money = self.Int("Money").ToString("#,0", CultureInfo.InvariantCulture);
             if (!atSea)
@@ -2584,7 +2804,9 @@ namespace OpenVCO.UI
                 _hp.Set(hp, maxHp, hp + "/" + maxHp, true);
                 _sp.Set(sp, maxSp, sp + "/" + maxSp, true);
                 _money.Set(money);
-                if (_levelText != null) _levelText.text = self.Int("Level").ToString(CultureInfo.InvariantCulture);
+                // the portrait number is the vocation level WorkLevel (0.70 wn_3dwnd), the total skill level before it arrives
+                int level = self.Properties.ContainsKey("WorkLevel") ? self.Int("WorkLevel") : self.Int("Level");
+                if (_levelText != null) _levelText.text = level.ToString(CultureInfo.InvariantCulture);
                 int photo = self.Int("Photo");
                 if (_face != null && photo != _facePhoto)
                 {
@@ -2627,6 +2849,7 @@ namespace OpenVCO.UI
                 float wind = SceneEnvironment.SceneFloat(c.World.SceneProperties, "WindLevel", 1f);
                 _windText.text = "Wind Power Level " + Mathf.RoundToInt(wind);
                 float speed = self.IsMoving(GameClient.Now) ? self.Speed : 0f;
+                if (self.Kind == ObjectKind.OceanSelf) speed = WorldMapSpeed.ToDisplaySpeed(speed);
                 _speedText.text = speed.ToString("0.0", CultureInfo.InvariantCulture);
                 if (c.World.SceneId != _speedLevelScene) { _speedLevelScene = c.World.SceneId; _speedLevel = -1; _sailLevel = -1; }
                 if (speed > 0.01f && _speedLevel < 0) { _speedLevel = 8; _sailLevel = 4; }
@@ -2705,6 +2928,7 @@ namespace OpenVCO.UI
             TickCooldowns();
             if (_prompt != null) _prompt.enabled = Time.unscaledTime < _promptUntil;
             _notices?.Tick();
+            TickExplorationPrompts();
             TickFlash();
             if (_annText != null) _annText.enabled = _annTitle.enabled = Time.unscaledTime < _annUntil;
             if (_alert != null)

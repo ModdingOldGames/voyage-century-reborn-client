@@ -8,6 +8,8 @@ Logs/
 UserSettings/
 MemoryCaptures/
 *.csproj
+!Installer/Setup/Setup.csproj
+!Wiki/Export/Export.csproj
 *.sln
 *.slnx
 .vs/
@@ -29,3 +31,12 @@ Screenshots/
 /Assets/OpenVCO/Resources/AuditShaders.meta
 /Assets/_Recovery/
 /Assets/_Recovery.meta
+**/bin/
+**/obj/
+**/__pycache__/
+/_site/
+**/installed.local
+**/GameData/
+**/Models/*/model.json
+**/openvco.json
+**/import.log

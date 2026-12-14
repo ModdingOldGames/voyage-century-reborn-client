@@ -23,6 +23,26 @@ namespace OpenVCO.EditorTools
 
         public const string Output = "Builds/Win64/OpenVCO2007.exe";
 
+        // Invoked in a clean checkout, with -buildTarget selected before the project opens.
+        public static void BuildRelease()
+        {
+            string path = System.Environment.GetEnvironmentVariable("OPENVCO_RELEASE_PLAYER");
+            if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path)) throw new IOException("Missing absolute OPENVCO_RELEASE_PLAYER");
+            foreach (string dir in new[] { AuditModels, "Assets/Resources", "Assets/StreamingAssets/ClientData", "Assets/StreamingAssets/Models" })
+                if (Directory.Exists(dir)) throw new IOException("Keep local assets outside release checkout: " + dir);
+            Configure();
+            var target = EditorUserBuildSettings.activeBuildTarget;
+            if (target == BuildTarget.StandaloneOSX)
+                PlayerSettings.SetArchitecture(UnityEditor.Build.NamedBuildTarget.Standalone, 2); // Universal
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes = new[] { "Assets/Scenes/SampleScene.unity" }, target = target,
+                locationPathName = path, options = BuildOptions.None
+            });
+            if (report.summary.result != BuildResult.Succeeded) throw new IOException("Build failed: " + report.summary.result);
+            Debug.Log("[OpenVCO] Release player built at " + path);
+        }
+
         [UnityEditor.Callbacks.PostProcessBuild]
         static void IncludeAuditLauncher(BuildTarget target, string player)
         {
@@ -63,6 +83,8 @@ namespace OpenVCO.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
 
+            PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.SplashScreen.show = false;
             PlayerSettings.runInBackground = true;
             // borderless fullscreen at the desktop resolution by default (user request 2026-12-08); Alt+Enter toggles,
             // -screen-fullscreen 0 -screen-width W -screen-height H gives a window (the original opened 1024x768, Core.INI)
