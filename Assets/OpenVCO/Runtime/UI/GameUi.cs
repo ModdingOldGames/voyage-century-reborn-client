@@ -185,6 +185,9 @@ namespace OpenVCO.UI
             foreach (var p in _order)
             {
                 if (!p.IsOpen || p is HudPart || p is WorldMapPanel || p is SceneMapPanel || p is ShopPanel || p is InformationPopup) continue;
+                // The docked bag is a child of the character window. Its sibling index
+                // is relative to the sheet controls, not to the other open windows.
+                if (p is InventoryPanel && !p.Window.enabled) continue;
                 int index = p.Window.transform.GetSiblingIndex();
                 if (index > best) { best = index; top = p; }
             }
@@ -227,6 +230,80 @@ namespace OpenVCO.UI
             }
             Hotkeys();
             AutoLogin();
+        }
+
+        // Layout after OnShow, including nested calls that dock the bag under Character Property.
+        // Leave manually dragged windows alone between opens, closes and resolution changes.
+        internal bool LayoutPending;
+        Vector2 _layoutSize;
+        readonly List<(RectTransform Frame, Vector2 Original, Vector3 Scale, Vector2 Placed)> _placed = new();
+
+        void LateUpdate()
+        {
+            if (!LayoutPending && _placed.Count == 0) return;
+            var canvas = (RectTransform)VcoUi.Canvas.transform;
+            var bounds = canvas.rect;
+            if (!LayoutPending && bounds.size == _layoutSize) return;
+            LayoutPending = false;
+            _layoutSize = bounds.size;
+            foreach (var (rt, original, scale, placed) in _placed)
+            {
+                if (rt == null) continue;
+                rt.localScale = scale;
+                if (Mathf.Abs(rt.anchoredPosition.x - placed.x) < 0.1f)
+                    rt.anchoredPosition = new Vector2(original.x, rt.anchoredPosition.y);
+            }
+            _placed.Clear();
+            if (!Client070Dialogs.Available) return;
+
+            RectTransform sheet = null, tool = null, vendor = null;
+            foreach (var panel in _order)
+            {
+                if (!panel.IsOpen) continue;
+                var frame = (RectTransform)panel.Window.transform;
+                if (panel is CharacterPanel) sheet = frame;
+                else if (panel is ShopPanel shop) vendor = shop.ShopFrame;
+                else if (panel is NpcDialogPanel && vendor == null) vendor = frame;
+                else if (panel.RightSlot && !(panel is InventoryPanel)) tool = frame;
+            }
+            if (sheet == null || tool == null) return;
+
+            const float gap = 6f;
+            float Width(RectTransform rt) => rt.rect.width * rt.localScale.x;
+            float width = Width(sheet) + Width(tool) + (vendor != null ? Width(vendor) : 0);
+            float fit = Mathf.Min(1f, (bounds.width - (vendor != null ? 2 : 1) * gap - 2) / width);
+            float sheetWidth = Width(sheet) * fit, toolWidth = Width(tool) * fit;
+            float left = bounds.xMin + 1;
+            if (vendor != null)
+            {
+                Place(vendor, left);
+                left += Width(vendor) + gap;
+            }
+            // Prefer the side with space next to the player's current inventory position.
+            float x = sheet.localPosition.x - sheet.pivot.x * sheetWidth;
+            if (x < left + toolWidth + gap && x + sheetWidth + gap + toolWidth <= bounds.xMax - 1)
+            {
+                x = Mathf.Max(left, x);
+                Place(tool, x + sheetWidth + gap);
+            }
+            else
+            {
+                x = Mathf.Clamp(x, left + toolWidth + gap, bounds.xMax - sheetWidth - 1);
+                Place(tool, x - gap - toolWidth);
+            }
+            Place(sheet, x);
+
+            void Place(RectTransform rt, float start)
+            {
+                var original = rt.anchoredPosition;
+                var scale = rt.localScale;
+                rt.localScale = scale * fit;
+                // Only change horizontal placement. The canvas can briefly have the old
+                // scale during a resolution change, so preserve the original vertical anchors.
+                float dx = start + rt.pivot.x * Width(rt) - rt.localPosition.x;
+                rt.anchoredPosition = original + Vector2.right * dx;
+                _placed.Add((rt, original, scale, rt.anchoredPosition));
+            }
         }
 
         void OnSetupDone()

@@ -42,15 +42,18 @@ namespace OpenVCO.UI
             bool was = !fresh && Window.gameObject.activeSelf; // a just-built window starts active
             if (!was && RightSlot && Ui != null)
             {
-                // the right-hand column holds one window: opening one replaces the other (second audit section 28)
+                // Keep the 0.70 character sheet and its attached inventory together. Other
+                // right-side tools still replace one another (including the social tabs).
                 foreach (var p in Ui.Panels)
-                    if (p != this && p.IsOpen && p.RightSlot && !SharesSlotWith(p)) p.Hide();
+                    if (p != this && p.IsOpen && p.RightSlot && !SharesSlotWith(p)
+                        && !(Client070Dialogs.Available && (IsCharacter || p.IsCharacter))) p.Hide();
             }
             Window.gameObject.SetActive(true);
             Window.BringToFront();
             if (!was) Audio.VcoAudio.Ui(OpenSound);
             if (!was || !shownOnce) { shownOnce = true; OnShow(); }
             Refresh();
+            if (!was) InvalidateLayout();
         }
 
         bool shownOnce;
@@ -62,6 +65,15 @@ namespace OpenVCO.UI
             Audio.VcoAudio.Ui(CloseSound);
             UiTooltip.Hide();
             OnHide();
+            InvalidateLayout();
+        }
+
+        bool IsCharacter => this is CharacterPanel || this is InventoryPanel;
+
+        void InvalidateLayout()
+        {
+            if (Ui != null && (RightSlot || this is ShopPanel || this is NpcDialogPanel))
+                Ui.LayoutPending = true;
         }
 
         public void Toggle()
@@ -75,7 +87,7 @@ namespace OpenVCO.UI
         {
             if (Window != null)
             {
-                if (Window.gameObject.activeSelf) OnHide();
+                if (Window.gameObject.activeSelf) { OnHide(); InvalidateLayout(); }
                 VcoUi.Close(Window.WindowName);
             }
             Window = null;
@@ -83,7 +95,7 @@ namespace OpenVCO.UI
         }
 
         /// <summary>Opens in the original's right-hand window column (Character Property, Command Window, Interact,
-        /// Control Panel, Logbook, Ship Property, Booth): only one of them is open at a time.</summary>
+        /// Control Panel, Logbook, Ship Property, Booth).</summary>
         public virtual bool RightSlot => false;
 
         /// <summary>Panels drawn as one original window (Character Property + its bag) keep each other open.</summary>
