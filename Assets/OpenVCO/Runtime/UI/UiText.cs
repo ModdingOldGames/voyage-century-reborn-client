@@ -180,11 +180,15 @@ namespace OpenVCO.UI
         public static bool Wearable(IDictionary<string, object> item)
             => item != null && (Int(item, "ItemType") == 10 || Str(item, "WearProp").Length > 0);
 
+        public static bool IsProvision(IDictionary<string, object> item)
+            => Str(item, "Name") == "IDName00004590";
+
         /// <summary>Right-click hint of a bag article: equip for gear, use for consumables, none for materials, quest
         /// articles, trade goods and logbooks (item types 11, 13, 14, 15: the server keeps them on a right-click).</summary>
         public static string RightClickHint(IDictionary<string, object> item)
         {
             if (item == null) return "";
+            if (IsProvision(item)) return "\n<color=#ffda86>The crew eats these automatically at sea.</color>";
             if (PetPanel.Whistle(item)) return "\n<color=#ffda86>Right-click to add to your pet roster</color>";
             if (Wearable(item)) return "\n<color=#8a8070>Right-click: equip</color>";
             int type = Int(item, "ItemType");
