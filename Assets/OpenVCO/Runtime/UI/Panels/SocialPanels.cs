@@ -293,18 +293,29 @@ namespace OpenVCO.UI
         int _top;
         string _selected;
         readonly List<(string Name, bool Online)> _rows = new List<(string, bool)>();
+        bool _dirty, _online;
+        Image _photo;
 
         public void Init()
         {
-            Ui.Table += t => { if (IsOpen && (t.Name == "Friends" || t.Name == "Blacklist")) Refresh(); };
+            // The server clears and refills the roster in separate messages.
+            Ui.Table += t => { if (IsOpen && (t.Name == "Friends" || t.Name == "Blacklist")) _dirty = true; };
             Ui.Script += (cmd, m) =>
             {
-                if (cmd.Verb != "UpdatePlayerInfo" || !IsOpen || Window == null) return;
+                if (cmd.Verb != "UpdatePlayerInfo" || !IsOpen || _black || !_online
+                    || !string.Equals(_selected, cmd.Word(0), System.StringComparison.OrdinalIgnoreCase)) return;
                 var p = Window.transform.Find("page2");
+                if (_photo != null)
+                {
+                    _photo.sprite = cmd.Int(1) > 0 ? VcoUi.Sprites.Icon(cmd.Int(1)) : null;
+                    _photo.enabled = _photo.sprite != null;
+                }
                 Interact.Set(p, "wndObjInfo0/lblObjInfo0", cmd.Word(0));
                 Interact.Set(p, "wndObjInfo1/lblObjInfo1", cmd.Word(4));
                 Interact.Set(p, "wndObjInfo2/lblObjInfo2", UiText.Get(cmd.Word(2)));
                 Interact.Set(p, "wndObjInfo3/lblObjInfo3", cmd.Word(3));
+                Interact.Set(p, "wndObjInfo4/lblObjWork", cmd.Word(5));
+                Interact.Set(p, "wndObjInfo5/lblObjLevel", cmd.Int(6) > 0 ? cmd.Word(6) : "");
                 var info = p != null ? p.Find("lblInfo") : null;
                 if (info != null) info.gameObject.SetActive(false);
             };
@@ -315,6 +326,30 @@ namespace OpenVCO.UI
             var w = Interact.Build(Ui, "dlgConsortia#friends", 2);
             if (w == null) return UiKit.Panel("friendsPanel", "Interact", 349, 511, 675, 114);
             var p = w.transform.Find("page2");
+            // Keep the original frame and fit the captain's face inside its gold border.
+            var frame = p.Find("Member_Photo");
+            if (frame != null)
+            {
+                _photo = UiKit.Image(frame, "portrait", 2, 2, 52, 52, null, Color.white);
+                _photo.enabled = false;
+            }
+            // Long profession names need two lines. Give the rank and total their own space too.
+            for (int i = 2; i <= 4; i++)
+            {
+                var row = p.Find("wndObjInfo" + i);
+                var value = row?.Find(i == 4 ? "lblObjWork" : "lblObjInfo" + i);
+                if (value == null) continue;
+                foreach (var label in row.GetComponentsInChildren<Text>(true))
+                {
+                    bool data = label.transform.IsChildOf(value);
+                    if (!data) label.text = i == 2 ? "Noble rank" : i == 3 ? "Total skill level" : "Profession";
+                    var rt = (RectTransform)label.transform.parent;
+                    rt.anchoredPosition = new Vector2(data ? 78 : 8, -1);
+                    rt.sizeDelta = new Vector2(data ? 70 : 66, 31);
+                    label.alignment = TextAnchor.MiddleLeft;
+                    label.horizontalOverflow = HorizontalWrapMode.Wrap;
+                }
+            }
             Interact.Click(p, "rbOption0", () => { _black = false; _top = 0; _selected = null; Refresh(); });
             Interact.Click(p, "rbOption1", () => { _black = true; _top = 0; _selected = null; Refresh(); });
             Interact.Click(p, "btnAddChat", () => Ui.Panel<MessageBoxPanel>().Prompt(_black ? "Add to the blacklist:" : "Add a friend:", "", n => { if (n.Trim().Length > 0) Client?.AddFriend(n.Trim(), _black); }));
@@ -333,7 +368,12 @@ namespace OpenVCO.UI
             }
             // no player picked yet: the info rows stay empty and the offline note hidden
             var info = p.Find("lblInfo");
-            if (info != null) info.gameObject.SetActive(false);
+            if (info != null)
+            {
+                var note = info.GetComponentInChildren<Text>(true);
+                if (note != null) note.text = "This friend is offline.";
+                info.gameObject.SetActive(false);
+            }
             return w;
         }
 
@@ -342,13 +382,31 @@ namespace OpenVCO.UI
             int i = _top + slot;
             if (i >= _rows.Count) return;
             _selected = _rows[i].Name;
+            ShowProfile(_rows[i].Online);
+            Refresh();
+        }
+
+        void ShowProfile(bool online)
+        {
+            _online = online;
+            if (_photo != null) { _photo.enabled = false; _photo.sprite = null; }
             var p = Window.transform.Find("page2");
             Interact.Set(p, "wndObjInfo0/lblObjInfo0", _selected);
             foreach (var k in new[] { "wndObjInfo1/lblObjInfo1", "wndObjInfo2/lblObjInfo2", "wndObjInfo3/lblObjInfo3", "wndObjInfo4/lblObjWork", "wndObjInfo5/lblObjLevel" }) Interact.Set(p, k, "");
             var info = p.Find("lblInfo");
-            if (info != null) info.gameObject.SetActive(!_black && !_rows[i].Online);
-            if (!_black && _rows[i].Online) Client?.RequestPlayerInfo(_selected);
-            Refresh();
+            if (info != null) info.gameObject.SetActive(!_black && _selected != null && !online);
+            if (online) Client?.RequestPlayerInfo(_selected);
+        }
+
+        public override void Tick()
+        {
+            if (_dirty) Refresh();
+        }
+
+        protected override void OnHide()
+        {
+            _selected = null;
+            _online = false;
         }
 
         void Whisper(int slot)
@@ -370,7 +428,16 @@ namespace OpenVCO.UI
             var t = UiData.Table(_black ? "Blacklist" : "Friends");
             if (t != null)
                 foreach (var row in t.Rows)
-                    _rows.Add((UiData.Cell(row, t, "Name"), !_black && UiData.CellInt(row, t, "State") != 0));
+                {
+                    // Friends is a bit field: online=1, listed=2, blocked=4.
+                    int state = UiData.CellInt(row, t, "State");
+                    if (_black || (state & 2) != 0)
+                        _rows.Add((UiData.Cell(row, t, "Name"), !_black && (state & 1) != 0));
+                }
+            _dirty = false;
+            int picked = _selected == null ? -1 : _rows.FindIndex(row => row.Name == _selected);
+            if (picked < 0) { _selected = null; ShowProfile(false); }
+            else if (_rows[picked].Online != _online) ShowProfile(_rows[picked].Online);
             _top = Mathf.Clamp(_top, 0, Mathf.Max(0, _rows.Count - 10));
             int online = 0;
             foreach (var r in _rows) if (r.Online) online++;
