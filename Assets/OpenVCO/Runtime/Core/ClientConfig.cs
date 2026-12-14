@@ -160,6 +160,7 @@ namespace OpenVCO.Core
         // Zero until SET DISPLAY has been used to choose a size or mode.
         public int ScreenWidth, ScreenHeight;
         public bool Windowed;
+        public int FpsLimit; // 0 keeps the original uncapped frame rate.
         /// <summary>Game option "Auto Navigate" (Control Panel GAME FUNCTIONS): the high-seas button that sails the ship to a
         /// chosen port's berth and stops on any encounter (Game/AutoNavigator.cs). Off hides the button and ends a voyage.</summary>
         public bool AutoNavigate = true;

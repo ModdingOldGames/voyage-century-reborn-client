@@ -48,10 +48,21 @@ namespace OpenVCO.Game
             Screen.SetResolution(size.x, size.y, windowed ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow);
         }
 
+        public static readonly int[] FpsLimits = { 0, 30, 45, 50, 60, 75, 90, 120, 144, 165, 180, 240 };
+
+        public static void ApplyFpsLimit(int fps)
+        {
+            // On desktop VSync takes precedence over targetFrameRate. Both quality
+            // levels ship with VSync off, including when the limit is disabled.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = fps > 0 && Array.IndexOf(FpsLimits, fps) >= 0 ? fps : -1;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static async void Apply()
         {
             if (Application.isBatchMode || Application.isEditor) return;
+            ApplyFpsLimit(ClientConfig.Current.FpsLimit);
             foreach (var a in Environment.GetCommandLineArgs())
                 if (a.Equals("-screen-width", StringComparison.OrdinalIgnoreCase) || a.Equals("-screen-height", StringComparison.OrdinalIgnoreCase)
                     || a.Equals("-screen-fullscreen", StringComparison.OrdinalIgnoreCase)) return;
