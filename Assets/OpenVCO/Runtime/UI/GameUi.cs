@@ -37,11 +37,114 @@ namespace OpenVCO.UI
         public event Action<IReadOnlyDictionary<string, object>> Stats;
         public event Action<SystemTextMessage> SystemMessage;
         public event Action<ChatLine> Chat;
+
+        /// <summary>A system line as it arrived: the chat line it came after (null: none yet) and whether a HUD showed it.</summary>
+        public sealed class SystemLine
+        {
+            public SystemTextMessage Message;
+            public ChatLine After;
+            public bool Shown;
+        }
+
+        /// <summary>The last system lines (as many as the chat history keeps). The HUD is rebuilt for every scene, and while
+        /// the loading picture is up no HUD listens: a line sent with the scene change (a battlefield's "Here is a beachhead
+        /// of [Crete Pirates]...") reached the log but never the chat window. The new HUD replays these with the chat history,
+        /// in arrival order, and shows the missed ones in full (sound, announcement, notice box).</summary>
+        public readonly List<SystemLine> SystemLines = new List<SystemLine>();
         public event Action<int> SceneEntered;
         public event Action<Entity> EntityGone;
 
         /// <summary>Entity selected by the last click (target frame), 0 = none.</summary>
         public int TargetId { get; set; }
+
+        public sealed class PartyMember
+        {
+            public int Id, Health, MaxHealth, Resource, MaxResource;
+            public string Role;
+            public bool Here;
+        }
+
+        public readonly Dictionary<int, PartyMember> Party = new Dictionary<int, PartyMember>();
+        public int LootMode { get; private set; }
+        public int LootRecipient { get; private set; }
+        public int SailingMode { get; private set; }
+        string _pendingAid;
+        float _pendingUntil;
+
+        public static int TeamId(object[] row, ClientTable table)
+        {
+            var key = UiData.Cell(row, table, "Id");
+            return int.TryParse(key?.Split('.')[0], out int id) ? id : 0;
+        }
+
+        void ReadParty(ScriptCommand cmd)
+        {
+            LootMode = cmd.Int(0);
+            LootRecipient = cmd.Int(1);
+            SailingMode = cmd.Int(2);
+            Party.Clear();
+            for (int i = 3; i < 8; i++)
+            {
+                string[] f = (cmd.Word(i) ?? "").Split(',');
+                if (f.Length != 7 || !int.TryParse(f[0], out int id) || !int.TryParse(f[1], out int hp)
+                    || !int.TryParse(f[2], out int max) || !int.TryParse(f[3], out int resource)
+                    || !int.TryParse(f[4], out int limit)) continue;
+                Party[id] = new PartyMember { Id = id, Health = hp, MaxHealth = max, Resource = resource,
+                    MaxResource = limit, Role = f[5], Here = f[6] == "1" };
+            }
+            if (Party.Count == 0) _pendingAid = null;
+            if (Panel<PartyPanel>().IsOpen) Panel<PartyPanel>().Refresh();
+        }
+
+        public void PickTeammate(int id)
+        {
+            if (Client == null || !Party.TryGetValue(id, out var mate) || !mate.Here)
+            {
+                (Screen as HudScreen)?.ShowPrompt("That teammate is in another area.");
+                return;
+            }
+            TargetId = id;
+            Client.Command("TeamTarget " + id);
+            if (_pendingAid != null && Time.unscaledTime < _pendingUntil)
+            {
+                var t = UiData.Table("UniqueSkill");
+                int index = t?.Rows.FindIndex(row => UiData.Cell(row, t, "Name") == _pendingAid) ?? -1;
+                if (index >= 0) Client.UseSkill(index);
+            }
+            _pendingAid = null;
+        }
+
+        public void CastSkill(int row)
+        {
+            var t = UiData.Table("UniqueSkill");
+            if (Client == null || t == null || row < 0 || row >= t.Rows.Count) return;
+            string key = UiData.Cell(t.Rows[row], t, "Name");
+            bool directed = key is "WORK_USKILL_JIJIU" or "WORK_USKILL_KSZL" or "WORK_USKILL_HL"
+                or "WORK_USKILL_FH" or "WORK_USKILL_SP" or "WORK_USKILL_MH" or "WORK_USKILL_ZHG"
+                or "WORK_USKILL_ZY" or "WORK_USKILL_QX" or "WORK_USKILL_SSQH" or "WORK_USKILL_FQH"
+                or "WORK_USKILL_CTQH" or "WORK_USKILL_QMQH";
+            if (directed && UiData.Table("Team")?.Rows.Count > 1)
+            {
+                if (Party.TryGetValue(TargetId, out var member) && member.Here)
+                    Client.Command("TeamTarget " + TargetId);
+                else if (_pendingAid != key || Time.unscaledTime >= _pendingUntil)
+                {
+                    _pendingAid = key;
+                    _pendingUntil = Time.unscaledTime + 8;
+                    (Screen as HudScreen)?.ShowPrompt("Choose a teammate portrait or use the skill again for yourself.");
+                    return;
+                }
+                else
+                {
+                    var team = UiData.Table("Team");
+                    var self = team.Rows.Find(r => UiData.Cell(r, team, "Name") == Client.World.Self.Name);
+                    if (self == null) return;
+                    Client.Command("TeamTarget " + TeamId(self, team));
+                }
+            }
+            _pendingAid = null;
+            Client.UseSkill(row);
+        }
         /// <summary>The scene state's Name when the current scene was entered (stale until the new scene sends its own).</summary>
         public string StaleSceneName { get; set; } = "";
         public UiScreen Screen => _screen;
@@ -232,11 +335,14 @@ namespace OpenVCO.UI
             var c = Client;
             if (c == _hooked) return;
             _hooked = c;
+            Party.Clear();
+            _pendingAid = null;
             TargetId = 0;
             if (c == null) return;
             c.ScriptReceived += m =>
             {
                 var cmd = ScriptCommand.Parse(m.Text);
+                if (cmd.Verb == "PartyStatus") ReadParty(cmd);
                 // CloseMenu: the server closes the NPC menu and every window opened from it (shop, warehouse, bank, tutor)
                 if (cmd.Verb == "CloseMenu")
                 {
@@ -260,11 +366,18 @@ namespace OpenVCO.UI
             };
             Panel<Feeds070Hub>();
             c.StatsChanged += s => Raise(Stats, s);
-            c.SystemMessageReceived += m => Raise(SystemMessage, m);
+            c.SystemMessageReceived += m =>
+            {
+                var chat = c.World.Chat;
+                SystemLines.Add(new SystemLine { Message = m, After = chat.Count > 0 ? chat[chat.Count - 1] : null, Shown = _screen is HudScreen });
+                if (SystemLines.Count > 42) SystemLines.RemoveRange(0, SystemLines.Count - 42);
+                Raise(SystemMessage, m);
+            };
             c.ChatReceived += l => Raise(Chat, l);
             c.SceneEntered += id =>
             {
                 TargetId = 0;
+                _pendingAid = null;
                 ItemSlot.CancelHeld();
                 // the scene state outlives the scene: remember the old Name (the open ocean sends none, minimap ribbon)
                 StaleSceneName = c.World.SceneProperties.TryGetValue("Name", out object old) && old != null ? old.ToString().Trim() : "";

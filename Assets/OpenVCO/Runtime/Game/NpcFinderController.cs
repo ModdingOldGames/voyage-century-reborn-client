@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using OpenVCO.Bots.Knowledge;
 using OpenVCO.Bots.Navigation;
 using OpenVCO.Bots.Perception;
@@ -45,6 +46,214 @@ namespace OpenVCO.Game
         BotPerception _see;
         Navigator _nav;
         NpcFinder _finder;
+        Navigator _journey;
+        int _contactId, _contactScene;
+        float _destinationX, _destinationZ;
+        public bool JourneyPaused { get; private set; }
+        public string JourneyTarget { get; private set; }
+
+        [Serializable]
+        public sealed class SpawnPoint { public int Id, Scene; public string Name; public float X, Z; public bool Encounter; }
+
+        SpawnPoint _site;
+        bool _approachingSite;
+
+        SpawnPoint[] _hunt;
+        SpawnPoint _home;
+        int _plannedFrom;
+
+        // Compare positions in their own scene's coordinate system. Once we
+        // enter the destination, score the final leg again from the real landing
+        // point using the same walk grid the navigator will follow.
+        SpawnPoint NearestSpawn(SpawnPoint[] homes)
+        {
+            var (sx, sz) = _see.Position;
+            int scene = _see.SceneId;
+            SpawnPoint nearest = null;
+            float best = float.PositiveInfinity;
+            float Distance(float x, float z, float tx, float tz) => Mathf.Sqrt((tx-x)*(tx-x) + (tz-z)*(tz-z));
+            var local = homes.Where(h => h.Scene == scene).OrderBy(h => Distance(sx, sz, h.X, h.Z));
+            foreach (var h in local)
+            {
+                var grid = _nav.Grid;
+                if (grid == null) return h;
+                var point = grid.NearestWalkable(h.X, h.Z);
+                if (!point.HasValue) continue;
+                var (tx, tz) = point.Value;
+                if (Distance(sx, sz, tx, tz) >= best) continue;
+                var path = grid.FindPath(sx, sz, tx, tz);
+                if (path == null) continue;
+                float length = 0, x = sx, z = sz;
+                foreach (var step in path)
+                {
+                    length += Distance(x, z, step.X, step.Z);
+                    x = step.X; z = step.Z;
+                }
+                if (length >= best) continue;
+                best = length;
+                nearest = new SpawnPoint { Id = h.Id, Name = h.Name, Scene = scene, X = tx, Z = tz, Encounter = h.Encounter };
+            }
+            if (nearest != null) return nearest;
+            foreach (var group in homes.Where(h => h.Scene != scene).GroupBy(h => h.Scene))
+            {
+                var route = Atlas.Route(scene, group.Key);
+                if (route == null) continue;
+                float legs = 0, x = sx, z = sz;
+                foreach (var step in route)
+                {
+                    var exit = step.Link;
+                    if (exit == null) continue;
+                    legs += Distance(x, z, exit.X, exit.Z);
+                    x = exit.TargetX; z = exit.TargetZ;
+                }
+                foreach (var h in group)
+                {
+                    float distance = legs + Distance(x, z, h.X, h.Z);
+                    if (distance < best) { nearest = h; best = distance; }
+                }
+            }
+            return nearest;
+        }
+
+        public bool TravelToHunt(string name, SpawnPoint[] homes)
+        {
+            if (!EnsureFinder() || !_client.World.InScene || _client.World.Self.Int("Dead") != 0) return false;
+            if (homes == null || homes.Length == 0) { Note("No known spawn for " + name + " is available."); return false; }
+            var target = NearestSpawn(homes);
+            if (target == null) { Note("No accessible spawn for " + name + " from here."); return false; }
+            if (!TravelToContact(0, name, target.Scene, target.X, target.Z)) return false;
+            _hunt = homes;
+            _home = target;
+            _plannedFrom = _see.SceneId;
+            return true;
+        }
+
+        public bool TravelToAuthenticator(SpawnPoint[] agents)
+        {
+            if (!EnsureFinder() || !_client.World.InScene || _client.World.Self.Int("Dead") != 0) return false;
+            var target = agents == null ? null : NearestSpawn(agents);
+            if (target == null) { Note("No reachable findings authenticator from here."); return false; }
+            return TravelToContact(target.Id, target.Name, target.Scene, target.X, target.Z);
+        }
+
+        public bool TravelToDiscovery(SpawnPoint site)
+        {
+            if (site.Scene == 0) { Note("No navigable water near " + site.Name + "."); return false; }
+            if (!BeginJourney(0, site.Name, site.Scene)) return false;
+            _site = site;
+            _approachingSite = false;
+            // Navigate the scene links first. The ordinary travel endpoint is
+            // pushed clear of exits, which can move a coastal glint well inland.
+            _journey.TravelTo(site.Scene);
+            return true;
+        }
+
+        // A log link can cross ports. Use the same walk, Docker dialogue, sea lane
+        // and explicit entrance interactions as the active playerbot.
+        public bool TravelToContact(int id, string name, int scene, float x, float z)
+        {
+            if (!BeginJourney(id, name, scene)) return false;
+            _destinationX = x;
+            _destinationZ = z;
+            _journey.TravelTo(scene, x, z);
+            return true;
+        }
+
+        bool BeginJourney(int id, string name, int scene)
+        {
+            if (!EnsureFinder() || !_client.World.InScene || _client.World.Self.Int("Dead") != 0) return false;
+            if (Atlas.Route(_client.World.SceneId, scene) == null && _client.World.SceneId != scene)
+            {
+                Note("No route to " + name + " from here.");
+                return false;
+            }
+            Cancel();
+            AutoNavigator.Instance.Cancel();
+            AutoPilot.Instance.StopSeek();
+            if (Captain.Instance.Running) Captain.Instance.Stop("Following a task.");
+            WorldController.Instance?.HideMoveMarker();
+            _hunt = null;
+            _contactId = id;
+            _contactScene = scene;
+            JourneyTarget = name;
+            _journey = new Navigator(_client, _see, Cfg.ClientPath, line => Debug.Log("[Voyage Log] " + line));
+            Note("Travelling to " + name + " in " + UiData.SceneName(scene) + ".");
+            return true;
+        }
+
+        public void ToggleJourneyPause()
+        {
+            if (_journey == null || !_client.World.InScene) return;
+            JourneyPaused = !JourneyPaused;
+            if (JourneyPaused) _journey.Stop();
+            else if (_site != null)
+            {
+                _approachingSite = false;
+                _journey.TravelTo(_site.Scene);
+            }
+            else _journey.TravelTo(_contactScene, _destinationX, _destinationZ);
+        }
+
+        public void StopJourney()
+        {
+            JourneyPaused = false;
+            _hunt = null;
+            _site = null;
+            _journey?.Stop();
+            _journey = null;
+            JourneyTarget = null;
+        }
+
+        void TickJourney()
+        {
+            if (_journey == null || !_client.World.InScene) return;
+            if (_client.World.Self.Int("Dead") != 0 || Captain.Instance.Running || AutoNavigator.Instance.Sailing) { StopJourney(); return; }
+            if (JourneyPaused) return;
+            if (_hunt != null && _plannedFrom != _contactScene && _see.SceneId == _contactScene)
+            {
+                _plannedFrom = _contactScene;
+                var local = NearestSpawn(_hunt.Where(h => h.Scene == _contactScene).ToArray());
+                if (local == null) { Note("No accessible spawn for " + JourneyTarget + " here."); StopJourney(); return; }
+                _home = local;
+                _destinationX = local.X;
+                _destinationZ = local.Z;
+                _journey.TravelTo(local.Scene, local.X, local.Z);
+            }
+            var move = _journey.Update();
+            var status = _site != null && _approachingSite ? move : _journey.TravelStatus;
+            if (status == NavStatus.Failed)
+            {
+                Note("Route interrupted. " + _journey.LastFailure);
+                StopJourney();
+            }
+            else if (status == NavStatus.Arrived)
+            {
+                if (_site != null)
+                {
+                    if (_see.SceneId != _site.Scene) { StopJourney(); return; }
+                    if (!_approachingSite)
+                    {
+                        _approachingSite = true;
+                        _journey.GoTo(_site.X, _site.Z, 2f);
+                        return;
+                    }
+                    Note("Reached " + _site.Name + ". Use Exploration to send sailors ashore.");
+                    StopJourney();
+                    return;
+                }
+                if (_hunt != null)
+                {
+                    Note(_home.Encounter ? "Search these waters for " + JourneyTarget + ". Encounters are random."
+                        : "Reached the " + JourneyTarget + " area.");
+                    StopJourney();
+                    return;
+                }
+                StopJourney();
+                if (_contactScene == _client.World.SceneId && _client.World.Entities.TryGetValue(_contactId, out var npc)
+                    && _see.DistanceTo(npc) <= 5) _client.Interact(_contactId);
+                else Note("The contact is unavailable at this location.");
+            }
+        }
         float _arrivedUntil;
         string _lastNote = "";
 
@@ -70,6 +279,9 @@ namespace OpenVCO.Game
             if (c == null) return false;
             if (_finder != null && _client == c) return true;
             if (_finder != null) { _finder.Changed -= OnFinderChanged; _finder.Dispose(); }
+            _journey = null;
+            JourneyTarget = null;
+            JourneyPaused = false;
             _client = c;
             _see = new BotPerception(c, Atlas, () => GameClient.Now);
             _nav = new Navigator(c, _see, Cfg.ClientPath, line => Debug.Log("[OpenVCO] find npc: " + line));
@@ -183,8 +395,10 @@ namespace OpenVCO.Game
             if (!OptionOn) return false;
             if (!OnLand(_client)) { Note("Find NPC works only on land."); return false; }
             AutoPilot.Instance.StopSeek();
+            StopJourney();
             bool open = talk ?? Cfg.FindNpcTalk;
             if (!_finder.Start(n, open)) { Note(_finder.Reason); return false; }
+            WorldController.Instance?.HideMoveMarker();
             Remember(n);
             Note(_finder.Reason);
             return true;
@@ -210,12 +424,15 @@ namespace OpenVCO.Game
         {
             if (!EnsureFinder() || !_finder.CanResume) return false;
             AutoPilot.Instance.StopSeek();
+            StopJourney();
             if (!_finder.Resume()) { Note(_finder.Reason); return false; }
+            WorldController.Instance?.HideMoveMarker();
             return true;
         }
 
         public void Cancel()
         {
+            StopJourney();
             if (_finder != null && (_finder.Busy || _finder.State == FindNpcState.Stopped)) _finder.Cancel();
         }
 
@@ -237,6 +454,7 @@ namespace OpenVCO.Game
         /// <summary>A move / select order of the player's own (WorldController): the player takes over.</summary>
         void OnPlayerOrder()
         {
+            StopJourney();
             if (_finder != null && _finder.Busy) _finder.Interrupt(FindNpcStop.Manual, "You moved: Find NPC paused.");
         }
 
@@ -320,8 +538,8 @@ namespace OpenVCO.Game
             if (_finder.State == FindNpcState.Stopped && _finder.Target != null && c.World.InScene && c.World.SceneId != 0
                 && WorldAtlas.PortOf(c.World.SceneId) != WorldAtlas.PortOf(_finder.Target.Scene) && OnLand(c))
                 _finder.Cancel("Find NPC ended: you are no longer in " + PlaceOf(_finder.Target.Scene) + ".");
-            try { _finder.Update(); }
-            catch (Exception e) { Debug.LogException(e); _finder.Interrupt(FindNpcStop.Failed, "Find NPC failed: " + e.Message); }
+            try { _finder.Update(); TickJourney(); }
+            catch (Exception e) { StopJourney(); Debug.LogException(e); _finder.Interrupt(FindNpcStop.Failed, "Find NPC failed: " + e.Message); }
         }
 
         static string PlaceOf(int scene) => Atlas.Scenes.TryGetValue(scene, out var s) && s.Place.Length > 0 ? s.Place : UiData.SceneName(scene);
@@ -332,6 +550,7 @@ namespace OpenVCO.Game
             if (!EnsureFinder()) return "no client";
             var f = _finder;
             var t = f.Target;
+            if (_journey != null) return (JourneyPaused ? "paused en route to " : "travelling to ") + JourneyTarget + (_site != null ? FormattableString.Invariant($" at {_site.Scene} {_site.X},{_site.Z}") : _hunt != null ? FormattableString.Invariant($" at {_home.Scene} {_home.X},{_home.Z}") : " #" + _contactId) + " scene " + _client.World.SceneId + " links " + _journey.LinksTaken;
             return "state " + f.State + " stop " + f.StopKind + " canResume " + f.CanResume + " talk " + f.Talk + " dialogue " + f.DialogueOpened
                 + " target " + (t != null ? t.Name + " #" + t.Id + " " + t.Scene : "-") + " scene " + _client.World.SceneId + " onLand " + OnLand(_client)
                 + " option " + OptionOn + " moves " + _nav.MovesIssued + " links " + _nav.LinksTaken

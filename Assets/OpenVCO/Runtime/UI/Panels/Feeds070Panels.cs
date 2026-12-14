@@ -163,6 +163,15 @@ namespace OpenVCO.UI
                     break;
                 case "ShowNewTask": Ui.Panel<TaskNavigationPanel>().ShowNew(cmd.Int(0, 0), cmd.Int(1, 0), cmd.Int(2, 0)); break;
                 case "NewTaskFlash": Ui.Panel<TaskNavigationPanel>().Flash(cmd.Int(0, 0)); break;
+                case "OpenPetWnd":
+                case "scPetRoster":
+                case "scPetInfo":
+                case "scPetCatch":
+                case "scPetCatchEnd":
+                case "scPetSense":
+                case "scUseTarget":
+                    PetFeeds.Route(Ui, cmd, m);
+                    break;
                 case "scPetShow": Ui.Panel<PetBarPanel>().ShowFor(m.ObjectId); break;
                 case "scPetHide": Ui.Panel<PetBarPanel>().Hide(); break;
                 case "scSkillUpdate": Ui.Panel<PetBarPanel>().SetSlots(cmd.Rest); break;
@@ -472,7 +481,7 @@ namespace OpenVCO.UI
     /// <summary>
     /// dlgPetShortcut (scPetShow on the pet's object id / scPetHide): the pet's Photo, HP bar, dictate, AutoSkillLock and
     /// AutoSkillList (4 auto slots); scSkillUpdate sets the slots, scSkillSet 1 confirms a change. Right-click an auto slot
-    /// sends "csRemoveAutoSkill n".
+    /// sends "csRemoveAutoSkill n"; btnPetAttack / btnPetDefend / btnPetFollow send PetCmd, the photo opens dlgPet.
     /// </summary>
     public sealed class PetBarPanel : UiPanel, IFeedPanel
     {
@@ -503,11 +512,29 @@ namespace OpenVCO.UI
                 var s = UiKit.Slot(back, 0, 0, Mathf.Min(back.rect.width, back.rect.height), false, "auto" + i);
                 s.RightClick = _ => Feeds.Send("csRemoveAutoSkill " + slot);
             }
+            // the orders (PetCmd [Suspend.ini]); the photo opens the pet window (dlgPet)
+            w.On("btnPetAttack", () => Feeds.Send("PetCmd Pet_Attack"));
+            w.On("btnPetDefend", () => Feeds.Send("PetCmd Pet_Defend"));
+            w.On("btnPetFollow", () => Feeds.Send("PetCmd Pet_Follow"));
+            var photoBox = w.Find("imgPetPhoto");
+            if (photoBox != null)
+            {
+                var open = UiKit.Button(photoBox, 0, 0, photoBox.rect.width, photoBox.rect.height, "", () => Feeds.Send("PetWindow"), "btnPetWindow");
+                foreach (var g in open.GetComponentsInChildren<Graphic>()) if (g.gameObject != open.gameObject) g.enabled = false;
+                if (open.targetGraphic != null) open.targetGraphic.color = new Color(0, 0, 0, 0);
+            }
             w.Gameobject().AddComponent<FeedTicker>().Panel = this;
             return w;
         }
 
         public void ShowFor(int pet) { _pet = pet; Show(); }
+
+        /// <summary>The first empty auto slot (0..3), else the last.</summary>
+        public int FreeSlot()
+        {
+            for (int i = 0; i < 4; i++) if (_slots[i].Length == 0) return i;
+            return 3;
+        }
         public void SetSlots(string list)
         {
             var p = (list ?? "").Split(',');
@@ -519,8 +546,6 @@ namespace OpenVCO.UI
         public override void Refresh()
         {
             if (Window == null) return;
-            // the pet stays below deck at sea: the 0.70 bar is gone there (capture 60-encounter)
-            if (UiData.AtSea) { Hide(); return; }
             var pet = _pet != 0 ? UiData.Client?.World.Find(_pet) : null;
             if (pet == null) return;
             string list = UiText.Get(pet.Text("AutoSkillList"));
@@ -530,7 +555,7 @@ namespace OpenVCO.UI
             if (img != null && photo != 0)
             {
                 var i = img.GetComponent<Image>() ?? img.gameObject.AddComponent<Image>();
-                i.sprite = VcoUi.Sprites.Icon(photo); i.color = Color.white;
+                i.sprite = VcoUi.Sprites.PetPortrait(photo); i.color = Color.white;
             }
             if (_hp != null)
             {
@@ -542,14 +567,14 @@ namespace OpenVCO.UI
             {
                 var slot = Window.Find("AutoUseBack" + k)?.Find("auto" + k)?.GetComponent<ItemSlot>();
                 if (slot == null) continue;
-                if (_slots[k].Length > 0) slot.Set(UiData.SkillIcon(_slots[k]), 0, null, UiText.Skill(_slots[k]) + "\n<color=#8a8070>Right-click: remove</color>");
+                if (_slots[k].Length > 0) slot.Set(PetPanel.SkillArt(_slots[k]), 0, null, UiText.Skill(_slots[k]) + "\n<color=#8a8070>Right-click: remove</color>");
                 else slot.Clear();
                 Window.SetInteractable("btnAutoSkill" + k, (unlocked & (1 << k)) != 0);
             }
             int dictate = pet.Int("dictate");
-            Window.SetInteractable("btnPetAttack", dictate != 1);
-            Window.SetInteractable("btnPetDefend", dictate != 2);
-            Window.SetInteractable("btnPetFollow", dictate != 0);
+            Window.SetInteractable("btnPetAttack", !UiData.AtSea && dictate != 1);
+            Window.SetInteractable("btnPetDefend", !UiData.AtSea && dictate != 2);
+            Window.SetInteractable("btnPetFollow", !UiData.AtSea && dictate != 0);
         }
 
         void SetSlotsQuiet(string list)

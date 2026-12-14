@@ -26,6 +26,7 @@ namespace OpenVCO.UI
     /// </summary>
     public static class CommandFunctions
     {
+        public const string Discovery = "IDName00006828";
         public sealed class Function
         {
             public int Index;
@@ -165,7 +166,7 @@ namespace OpenVCO.UI
                 case "IDName00006822": return true;
                 case "IDName00006825": return Fn(6) && s != 0 && s != 4;
                 case "IDName00006817": return Fn(6) && (s == 0 || s == 4 || s == 6);
-                case "IDName00006828": return s == 3;
+                case Discovery: return s == 3;
                 case "AutoCannon": return s != 0 && s != 4;
                 case "OceanRob": return s == 3 && Fn(6) && SkillAbove30 && SelectedKind == 105;
                 case "disposal": return (Self("Type") == 1 || Self("SceneKind") == 18) && Self("S/SailColor") == 1;

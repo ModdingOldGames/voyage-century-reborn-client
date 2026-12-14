@@ -41,6 +41,9 @@ namespace OpenVCO.UI
 
         public static bool Enabled => Core.ClientConfig.Current.MarketPriceInTooltips;
 
+        /// <summary>Item type of trade goods (the server's SeaPackets.ItemTypeGoods).</summary>
+        public const int TradeGoodsType = 14;
+
         /// <summary>The tip of an item cell with the marker line for its article; other payloads pass unchanged.</summary>
         public static string Decorate(string tooltip, object payload)
         {
@@ -56,6 +59,8 @@ namespace OpenVCO.UI
             string key = UiText.Str(item, "Name");
             if (key.Length == 0 || key.IndexOf(' ') >= 0) return null;
             if (!item.ContainsKey("ItemType") && !item.ContainsKey("GoodsType") && !item.ContainsKey("Weight")) return null;
+            // trade goods (item type 14: the port traders' cargo) never change hands between players: no market line
+            if (UiText.Int(item, "ItemType") == TradeGoodsType) return null;
             // gear: the copy as its tip shows it (attack / defence with any crafted bonus, its own durability); the server tells
             // the bonus and the wear from the catalogue's values
             if (!item.ContainsKey("AddAT") && !item.ContainsKey("AddDF") && !item.ContainsKey("DFGMax")) return key;

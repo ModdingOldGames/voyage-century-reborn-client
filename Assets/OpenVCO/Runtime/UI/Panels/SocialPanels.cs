@@ -170,28 +170,68 @@ namespace OpenVCO.UI
         readonly List<string> _names = new List<string>();
 
         // a team shows as member frames on the HUD; this page refreshes when open (the original never popped it up)
+        readonly List<int> _memberIds = new List<int>();
+        Button _mode, _loot, _role, _aid, _summon, _assign;
+        int SelectedId => _names.IndexOf(_selected) is int index && index >= 0 ? _memberIds[index] : 0;
+        bool Leader => _names.Count > 1 && _names[0] == Client?.World.Self.Name;
+
         public void Init() => Ui.Table += t => { if (t.Name == "Team" && IsOpen) Refresh(); };
+
+        void NextRole()
+        {
+            if (_selected == null || !Ui.Party.TryGetValue(SelectedId, out var mate)) return;
+            string role = mate.Role == "Medic" ? "Guard" : mate.Role == "Guard" ? "Attack" : "Medic";
+            Client?.Command("TeamRole " + _selected + " " + role);
+        }
+
+        static void SetButton(Button button, string caption, bool enabled)
+        {
+            button.interactable = enabled;
+            var text = button.GetComponentInChildren<Text>(true);
+            if (text != null) text.text = caption;
+        }
 
         protected override VcoWindow Build()
         {
             var w = Interact.Build(Ui, "dlgConsortia#team", 0);
             if (w == null) return UiKit.Panel("teamPanel", "Interact", 349, 511, 675, 114);
             var p = w.transform.Find("page0");
-            Interact.Combo(p.Find("comboBox_TMType"), "Pilotage");
-            Interact.Combo(p.Find("comboBox_CollectGoods"), "Normal");
+            p.Find("comboBox_TMType")?.gameObject.SetActive(false);
+            p.Find("comboBox_CollectGoods")?.gameObject.SetActive(false);
+            // Both anonymous header sprites resolve to "Pickup Mode" in the English data.
+            foreach (RectTransform child in p)
+                if (Mathf.Approximately(child.anchoredPosition.x, 230) && child.GetComponent<Image>() != null)
+                    child.gameObject.SetActive(false);
+            UiKit.Label(p, 214, 205, 110, 21, "Sailing", 14, Interact.Gold, TextAnchor.MiddleCenter);
+            UiKit.Label(p, 214, 274, 110, 21, "Loot distribution", 14, Interact.Gold, TextAnchor.MiddleCenter);
+            _mode = UiKit.Button(p, 214, 231, 110, 23, "Pilotage",
+                () => Client?.Command("ChangeTeamOceanMode " + (1 - Ui.SailingMode)), "sailingMode");
+            _loot = UiKit.Button(p, 214, 300, 110, 23, "Killer",
+                () => Client?.Command("TeamLoot " + ((Ui.LootMode + 1) % 3)), "lootMode");
+            _assign = UiKit.Button(p, 214, 328, 110, 23, "Give to selected",
+                () => Client?.Command("TeamLoot 3 " + _selected), "assignLoot");
+            _role = UiKit.Button(p, 214, 360, 110, 23, "Bot role", NextRole, "botRole");
+            _aid = UiKit.Button(p, 214, 389, 110, 23, "First aid kit",
+                () => Client?.Command("TeamAid " + SelectedId), "aid");
+            _summon = UiKit.Button(p, 214, 418, 110, 23, "Summon bots",
+                () => Client?.SayOn(OpenVCO.Protocol.ChatChannel.Team, "all summon"), "summonBots");
             for (int i = 0; i < 10; i++)
             {
                 int slot = i;
                 Interact.Click(p, "rbTMList" + i, () =>
                 {
                     _selected = slot < _names.Count ? _names[slot] : null;
+                    if (_selected != null && Ui.Party.TryGetValue(SelectedId, out var mate) && mate.Here) Ui.PickTeammate(SelectedId);
                     Refresh();
                 });
             }
             var c = (System.Func<GameClient>)(() => Client);
             Interact.Click(p, "btnFallOut", () => c()?.LeaveTeam());
             Interact.Click(p, "btnRequestTeam", () => Ui.Panel<RequestTeamPanel>().Ask(n => c()?.InviteToTeam(n)));
-            Interact.Click(p, "btnAdvance", () => (Ui.Screen as HudScreen)?.ShowPrompt("Upgrade: the team leader is kept by the server."));
+            Interact.Click(p, "btnAdvance", () =>
+            {
+                if (Leader && _selected != null && _selected != _names[0]) Client?.Command("ChangeCaptain " + _selected);
+            });
             Interact.Click(p, "btnKickOut", () => { if (_selected != null) c()?.KickFromTeam(_selected); });
             return w;
         }
@@ -202,19 +242,38 @@ namespace OpenVCO.UI
             var p = Window.transform.Find("page0");
             if (p == null) return;
             _names.Clear();
+            _memberIds.Clear();
             var t = UiData.Table("Team");
             if (t != null)
                 foreach (var row in t.Rows)
                 {
                     string name = UiData.Cell(row, t, "Name");
-                    if (!string.IsNullOrEmpty(name)) _names.Add(name);
+                    if (!string.IsNullOrEmpty(name)) { _names.Add(name); _memberIds.Add(GameUi.TeamId(row, t)); }
                 }
             if (_selected != null && !_names.Contains(_selected)) _selected = null;
+            Ui.Party.TryGetValue(SelectedId, out var selected);
+            string loot = Ui.LootMode == 1 ? "Leader" : Ui.LootMode == 2 ? "Round robin"
+                : Ui.LootMode == 3 && _memberIds.Contains(Ui.LootRecipient) ? _names[_memberIds.IndexOf(Ui.LootRecipient)] : "Killer";
+            SetButton(_mode, Ui.SailingMode == 0 ? "Pilotage" : "Free sailing", Leader);
+            SetButton(_loot, _names.Count > 1 ? loot : "Killer", Leader);
+            SetButton(_assign, "Give to selected", Leader && _selected != null);
+            SetButton(_role, selected?.Role ?? "Bot role", Leader && selected != null && selected.Role != "Player");
+            SetButton(_aid, "Use cabinet", selected != null && selected.Here);
+            SetButton(_summon, "Summon bots", Leader);
+            var portrait = p.Find("image_photo")?.GetComponent<Image>();
+            if (portrait != null && t != null && _selected != null)
+            {
+                var image = VcoUi.Sprites.Icon(UiData.CellInt(t.Rows[_names.IndexOf(_selected)], t, "Photo"));
+                if (image != null) portrait.sprite = image;
+            }
+            if (portrait != null) portrait.enabled = _selected != null;
             for (int i = 0; i < 10; i++)
             {
                 var slot = p.Find("rbTMList" + i);
                 string name = i < _names.Count ? _names[i] : "";
-                Interact.Caption(slot, name, Interact.Gold);
+                string label = i == 0 && name.Length > 0 ? "* " + name : name;
+                if (name.Length > 0 && Ui.Party.TryGetValue(_memberIds[i], out var m) && m.Role != "Player") label += "  " + m.Role;
+                Interact.Caption(slot, label, Interact.Gold);
                 Interact.Select(slot, name.Length > 0 && name == _selected);
             }
         }

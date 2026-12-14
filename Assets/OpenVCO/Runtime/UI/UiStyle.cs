@@ -28,7 +28,7 @@ namespace OpenVCO.UI
         public static readonly Color Exp = new Color(0.86f, 0.70f, 0.20f);
 
         static Font _font;
-        static Sprite _frame, _slot, _close, _circle, _white, _title, _track, _arrowL, _arrowR, _round;
+        static Sprite _frame, _slot, _close, _circle, _white, _title, _track, _arrowL, _arrowR, _round, _destination;
 
         /// <summary>Tahoma: the audit screenshots of the English 1.21 client show a proportional Tahoma-like face for Latin text
         /// (fonts.ini window_fontname names SimSun, whose half-width Latin glyphs ran captions and chat tabs into each other);
@@ -44,6 +44,16 @@ namespace OpenVCO.UI
                 return _font;
             }
         }
+
+        static Sprite _paper;
+        public static Sprite JournalPaper => _paper != null ? _paper : (_paper = Make("journal-paper", 418, 385, 0,
+            (x, y, w, h) =>
+            {
+                int seed = unchecked((x * 19349663 ^ y * 73856093) * 83492791);
+                float edge = Mathf.Min(Mathf.Min(x, w - x), Mathf.Min(y, h - y));
+                int tone = (seed >> 28) - (int)(28f * Mathf.Exp(-edge * .08f)) - (int)(7f * Mathf.PerlinNoise(x * .034f, y * .034f));
+                return new Color32((byte)(231 + tone), (byte)(207 + tone), (byte)(161 + tone), 255);
+            }));
 
         public static Sprite White => _white != null ? _white : (_white = Make("vco-white", 4, 4, 0, (x, y, w, h) => new Color32(255, 255, 255, 255)));
 
@@ -61,6 +71,19 @@ namespace OpenVCO.UI
 
         /// <summary>Anti-aliased disc (minimap mask, round markers).</summary>
         public static Sprite Circle => _circle != null ? _circle : (_circle = Make("vco-circle", 128, 128, 0, CirclePixel));
+
+        public static Sprite Destination => _destination != null ? _destination : (_destination = Make("map-destination", 29, 29, 0, DestinationPixel));
+
+        // Open centre and dark keyline keep the goal legible over both streets and water.
+        static Color32 DestinationPixel(int x, int y, int w, int h)
+        {
+            float dx = Mathf.Abs(x - w / 2), dy = Mathf.Abs(y - h / 2);
+            float r = Mathf.Sqrt(dx * dx + dy * dy);
+            float stroke = Mathf.Min(Mathf.Abs(r - 8.5f), r - 0.75f);
+            if (Mathf.Max(dx, dy) >= 6) stroke = Mathf.Min(stroke, Mathf.Min(dx, dy));
+            if (stroke <= 1f) return new Color32(255, 225, 77, 255);
+            return new Color32(49, 21, 4, (byte)(255 * Mathf.Clamp01(2.6f - stroke)));
+        }
 
         /// <summary>Thin scroll track / bar background (9-sliced).</summary>
         public static Sprite Track => _track != null ? _track : (_track = Make("vco-track", 12, 12, 3, TrackPixel));

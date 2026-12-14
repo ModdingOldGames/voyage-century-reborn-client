@@ -257,6 +257,7 @@ namespace OpenVCO.Rendering
             var tex = Texture(texturePath);
             if (texturePath != null && tex == null) MissingTextures++;
             m = new Material(_sceneShader) { name = "actor " + (tex != null ? tex.name : "untextured") };
+            m.SetFloat("_VcoModelFade", 0f); // ModelOccluder overrides the whole actor only when obstructing.
             if (tex != null) m.SetTexture("_BaseMap", tex);
             m.SetFloat("_UseVertexColor", 0f);
             m.SetFloat("_ColorScale", 0.95f);

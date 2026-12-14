@@ -10,9 +10,8 @@ namespace OpenVCO.World
     /// </summary>
     public sealed class SkyDome : MonoBehaviour
     {
-        Material _side, _up;
         int _sky = -1, _sky2 = -1;
-        MeshRenderer _sideRenderer, _upRenderer;
+        (Texture2D Side, Texture2D Up) _textures, _nextTextures;
         static readonly Dictionary<int, (Texture2D side, Texture2D up)> Cache = new Dictionary<int, (Texture2D, Texture2D)>();
 
         public static SkyDome Create(Transform parent)
@@ -26,14 +25,12 @@ namespace OpenVCO.World
 
         void Build()
         {
-            var shader = Shader.Find("OpenVCO/Sky");
-            _side = new Material(shader) { name = "sky side" };
-            _up = new Material(shader) { name = "sky up" };
-            _sideRenderer = Part("side", SideMesh(), _side);
-            _upRenderer = Part("up", TopMesh(), _up);
+            var material = new Material(Shader.Find("OpenVCO/Sky")) { name = "weather sky" };
+            Part("side", SideMesh(), material);
+            Part("up", TopMesh(), material);
         }
 
-        MeshRenderer Part(string name, Mesh mesh, Material mat)
+        void Part(string name, Mesh mesh, Material mat)
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
@@ -42,30 +39,26 @@ namespace OpenVCO.World
             r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
-            return r;
         }
 
         const float Bottom = -0.08f, Top = 1f;
 
-        // Panels in file order around the horizon, clockwise from +Z seen from above (order inferred from the panels' seams).
         static Mesh SideMesh()
         {
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            var v = new List<Vector3>(); var t = new List<int>();
             Vector3[] corners = { new Vector3(-1, 0, 1), new Vector3(1, 0, 1), new Vector3(1, 0, -1), new Vector3(-1, 0, -1) };
             for (int p = 0; p < 4; p++)
             {
                 var a = corners[p]; var b = corners[(p + 1) % 4];
-                // VcoAssets uploads every .tx with the image top at v = 1 (DXT as-is, uncompressed row-flipped): v = 1 - image row fraction.
-                float vTop = 1f - p / 4f, vBottom = 1f - (p + 1) / 4f;
                 int i = v.Count;
-                v.Add(new Vector3(a.x, Bottom, a.z)); uv.Add(new Vector2(0, vBottom));
-                v.Add(new Vector3(b.x, Bottom, b.z)); uv.Add(new Vector2(1, vBottom));
-                v.Add(new Vector3(b.x, Top, b.z)); uv.Add(new Vector2(1, vTop));
-                v.Add(new Vector3(a.x, Top, a.z)); uv.Add(new Vector2(0, vTop));
+                v.Add(new Vector3(a.x, Bottom, a.z));
+                v.Add(new Vector3(b.x, Bottom, b.z));
+                v.Add(new Vector3(b.x, Top, b.z));
+                v.Add(new Vector3(a.x, Top, a.z));
                 t.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
             }
             var m = new Mesh { name = "sky side" };
-            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0);
+            m.SetVertices(v); m.SetTriangles(t, 0);
             m.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
             return m;
         }
@@ -74,7 +67,6 @@ namespace OpenVCO.World
         {
             var m = new Mesh { name = "sky up" };
             m.vertices = new[] { new Vector3(-1, Top, 1), new Vector3(1, Top, 1), new Vector3(1, Top, -1), new Vector3(-1, Top, -1) };
-            m.uv = new[] { new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0), new Vector2(0, 0) };
             m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             m.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
             return m;
@@ -90,38 +82,25 @@ namespace OpenVCO.World
             if (skyA != _sky)
             {
                 _sky = skyA;
-                var (side, up) = Load(_sky);
-                _side.SetTexture("_BaseMap", side);
-                _up.SetTexture("_BaseMap", up);
+                _textures = Load(skyA);
             }
             if (skyB != _sky2)
             {
                 _sky2 = skyB;
-                var (side2, up2) = Load(_sky2);
-                _side.SetTexture("_BaseMap2", side2);
-                _up.SetTexture("_BaseMap2", up2);
+                _nextTextures = Load(skyB);
             }
             // a missing picture of the next hour keeps this hour's
-            float k = skyB == skyA || _side.GetTexture("_BaseMap2") == null || _up.GetTexture("_BaseMap2") == null ? 0f : Mathf.Clamp01(blend);
-            _side.SetFloat("_Blend", k);
-            _up.SetFloat("_Blend", k);
-            Shader.SetGlobalTexture("_VcoSkySide2", k > 0f ? _side.GetTexture("_BaseMap2") : _side.GetTexture("_BaseMap"));
-            Shader.SetGlobalTexture("_VcoSkyUp2", k > 0f ? _up.GetTexture("_BaseMap2") : _up.GetTexture("_BaseMap"));
+            float k = skyB == skyA || _nextTextures.Side == null || _nextTextures.Up == null ? 0f : Mathf.Clamp01(blend);
+            Shader.SetGlobalTexture("_VcoSkySide2", k > 0f ? _nextTextures.Side : _textures.Side);
+            Shader.SetGlobalTexture("_VcoSkyUp2", k > 0f ? _nextTextures.Up : _textures.Up);
             Shader.SetGlobalFloat("_VcoSkyBlend", k);
             var tint = Color.Lerp(Color.white, w.SkyColor, 0.5f) * 1.05f;
-            foreach (var m in new[] { _side, _up })
-            {
-                m.SetColor("_Tint", tint);
-                m.SetColor("_FogColor", w.FogColor);
-                m.SetFloat("_HorizonFade", 0.12f);
-            }
-            _up.SetFloat("_HorizonFade", 0.001f);
-            // the ocean reflects this sky picture (Sea.dll reflects its sky cube): same textures, tint and horizon fog
-            Shader.SetGlobalTexture("_VcoSkySide", _side.GetTexture("_BaseMap"));
-            Shader.SetGlobalTexture("_VcoSkyUp", _up.GetTexture("_BaseMap"));
+            // The sky dome and water reflections sample the same textures, tint and horizon fog.
+            Shader.SetGlobalTexture("_VcoSkySide", _textures.Side);
+            Shader.SetGlobalTexture("_VcoSkyUp", _textures.Up);
             Shader.SetGlobalColor("_VcoSkyTint", tint);
             Shader.SetGlobalColor("_VcoSkyFog", w.FogColor);
-            Shader.SetGlobalFloat("_VcoSkySet", _side.GetTexture("_BaseMap") != null && _up.GetTexture("_BaseMap") != null ? 1f : 0f);
+            Shader.SetGlobalFloat("_VcoSkySet", _textures.Side != null && _textures.Up != null ? 1f : 0f);
         }
 
         static (Texture2D, Texture2D) Load(int sky)

@@ -109,7 +109,7 @@ namespace OpenVCO.World
                 if (p.Live) continue;
                 if (p.Done && !_repeat) continue;
                 p.Time = 0;
-                p.Pos = transform.position + _scale * _d.EmitRadius * new Vector3(Half(), Half(), Half());
+                p.Pos = transform.position + _scale * _d.EmitRadius * new Vector3(Half(), Half() * _d.EmitHeight, Half());
                 p.Speed = 0;
                 p.Ang = Direction(transform.up);
                 p.V = p.Ang * p.Speed;

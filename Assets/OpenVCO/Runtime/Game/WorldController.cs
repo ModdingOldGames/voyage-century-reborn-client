@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using OpenVCO.CameraRig;
@@ -25,6 +26,12 @@ namespace OpenVCO.Game
 
         GameObject _sceneRoot;
         int _loadedScene;
+        (int Id, float X, float Z, float ExpiresAt)? _pendingDiscoveryGlint;
+        GameObject _discoveryGlint;
+        int _discoveryGlintId;
+        const float DiscoveryGlintViewSeconds = 12f;
+        DiscoveryExpeditionView _expedition;
+        public bool Exploring => _expedition != null;
         // bumped by every scene entry: a build that finishes after a newer entry started is dropped, not kept
         int _sceneLoadSeq;
         readonly Dictionary<int, EntityView> _views = new Dictionary<int, EntityView>();
@@ -57,6 +64,9 @@ namespace OpenVCO.Game
                 foreach (var v in _views.Values) if (v) Destroy(v.gameObject);
                 _views.Clear();
                 if (_sceneRoot) Destroy(_sceneRoot);
+                _pendingDiscoveryGlint = null;
+                _discoveryGlint = null;
+                StopDiscoveryExpedition();
                 _loadedScene = 0;
                 _self = null;
             }
@@ -77,10 +87,14 @@ namespace OpenVCO.Game
             };
             c.ScriptReceived += m =>
             {
+                if (_hooked != c) return;
                 // battle music flag (see VcoAudio.ServerBattle): "BattleMusic 1" / "BattleMusic 0"
                 if (m.Command == "BattleMusic") _scriptBattle = m.Text.Trim().EndsWith("1");
                 else if (m.Command == "3DCO") OnCombatTarget(c, m);
                 else if (m.Command == "3DCT") OnCombatOver();
+                else if (m.Command == "DiscoveryGlint" || m.Command == "DiscoveryGlintClear") OnDiscoveryGlint(m);
+                else if (m.Command == "DiscoveryExpedition") OnDiscoveryExpedition(m);
+                else if (m.Command == "DiscoveryExpeditionEnd") StopDiscoveryExpedition();
             };
             c.EntityDespawned += e =>
             {
@@ -95,6 +109,66 @@ namespace OpenVCO.Game
             c.ScriptReceived += fx.OnScript;
             SeaBattleFx.Ensure().Hook(c);
             if (c.World.InScene) OnSceneEntered(c.World.SceneId);
+        }
+
+        void OnDiscoveryGlint(ScriptMessage message)
+        {
+            var words = message.Text.Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+            if (message.Command == "DiscoveryGlintClear")
+            {
+                if (words.Length != 2 || !int.TryParse(words[1], out int clearId)) return;
+                if (_pendingDiscoveryGlint?.Id == clearId) _pendingDiscoveryGlint = null;
+                if (_discoveryGlintId == clearId && _discoveryGlint) Destroy(_discoveryGlint);
+                return;
+            }
+
+            if (words.Length != 5 || !int.TryParse(words[1], out int scene) || scene != _loadedScene || scene / 1000 != 1000
+                || !int.TryParse(words[2], out int id)
+                || !float.TryParse(words[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
+                || !float.TryParse(words[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float z)
+                || !float.IsFinite(x) || !float.IsFinite(z)) return;
+            _pendingDiscoveryGlint = (id, x, z, Time.unscaledTime + DiscoveryGlintViewSeconds);
+        }
+
+        void ShowDiscoveryGlint()
+        {
+            if (Loading || !_sceneRoot || _pendingDiscoveryGlint is not { } glint) return;
+            if (Time.unscaledTime > glint.ExpiresAt)
+            {
+                _pendingDiscoveryGlint = null;
+                return;
+            }
+            var camera = Camera.main;
+            if (!camera) return;
+            var position = new Vector3(glint.X, OceanWaves.SeaLevel + 0.22f, glint.Z);
+            // Hold the brief flash while the player is still sailing or turning the camera toward it.
+            Vector3 view = camera.WorldToViewportPoint(position);
+            if (view.z <= 0f || view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f) return;
+            _pendingDiscoveryGlint = null;
+            if (_discoveryGlint) Destroy(_discoveryGlint);
+            _discoveryGlint = ParticleFx.DiscoveryGlint(position, _sceneRoot.transform);
+            _discoveryGlintId = glint.Id;
+            Audio.VcoAudio.Effect(223, position);
+        }
+
+        void OnDiscoveryExpedition(ScriptMessage message)
+        {
+            var words = message.Text.Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length != 7 || !int.TryParse(words[1], out int scene) || scene != _loadedScene
+                || !int.TryParse(words[6], out int seconds) || seconds <= 0) return;
+            StopDiscoveryExpedition();
+            _pendingDiscoveryGlint = null;
+            if (_discoveryGlint) Destroy(_discoveryGlint);
+            var root = new GameObject("Discovery expedition");
+            root.transform.SetParent(_sceneRoot ? _sceneRoot.transform : transform, false);
+            _expedition = root.AddComponent<DiscoveryExpeditionView>();
+            _expedition.Begin(() => _self);
+        }
+
+        void StopDiscoveryExpedition()
+        {
+            if (_expedition) Destroy(_expedition.gameObject);
+            _expedition = null;
         }
 
         // ---- baked light follows the hour: COL set per Core.INI [colmap] phase, cross-faded ------------------------------
@@ -154,6 +228,7 @@ namespace OpenVCO.Game
 
         async void OnSceneEntered(int sceneId)
         {
+            HideMoveMarker();
             if (sceneId == _loadedScene && _sceneRoot != null) return;
             int seq = ++_sceneLoadSeq;
             Loading = true;
@@ -161,6 +236,9 @@ namespace OpenVCO.Game
             foreach (var v in _views.Values) if (v) Destroy(v.gameObject);
             _views.Clear();
             if (_sceneRoot) Destroy(_sceneRoot);
+            _pendingDiscoveryGlint = null;
+            _discoveryGlint = null;
+            StopDiscoveryExpedition();
             _loadedScene = sceneId;
             // The scene state (Hour, WeatherType, WindLevel) follows EnterScene in the same burst; give it a moment.
             var c = NetSession.Instance.Client;
@@ -428,6 +506,7 @@ namespace OpenVCO.Game
             SceneEnvironment.Instance?.Tick(c.World.SceneProperties);
             BakedLightTick();
             if (_self != null && _cam != null && _cam.Target != _self.transform) ConfigureCamera();
+            ShowDiscoveryGlint();
 
             var kb = VcoInput.Keys;
             if (kb != null && !UI.VcoUi.Typing && VcoInput.Ctrl(kb) && VcoInput.Shift(kb))
@@ -782,15 +861,8 @@ namespace OpenVCO.Game
             if (button == mov)
             {
                 if (hoverEntity != null && button == sel) return;
-                PlayerOrder?.Invoke();
-                if (_self != null && _self.IsShip)
-                {
-                    // sailing elsewhere ends "Turn on fire automatically" (its broadside steering overrode the course and
-                    // kept the ship in the fight)
-                    if (AutoFire) { SetAutoFire(false, 0); AutoFireCancelled?.Invoke(); }
-                    SailClick(c, ray);
-                }
-                else if (hoverGround != null) { StopAttack(); _nextMark = 0f; c.MoveTo(hoverGround.Value.x, hoverGround.Value.z); MoveMarker(hoverGround.Value); }
+                if (_self != null && _self.IsShip) SailClick(c, ray);
+                else if (hoverGround.HasValue) OrderMove(c, hoverGround.Value);
             }
         }
 
@@ -828,9 +900,49 @@ namespace OpenVCO.Game
             if (c == null || cam == null) return "no client";
             var pos = new Vector2(x, Screen.height - y);
             Pick(cam.ScreenPointToRay(pos), c, out var hoverEntity, out var hoverGround, out _);
+            if (ClickSwitch != null)
+            {
+                // as the mouse: a click-switch (Force Attack, an item used on a target) takes the click first
+                var target = hoverEntity != null ? hoverEntity.Entity : null;
+                if (ClickSwitch(target)) EndClickSwitch();
+                return "switch " + (target != null ? target.Id + " " + target.Name : "ground");
+            }
             if (hoverEntity != null) { SelectClick(c, hoverEntity); return "entity " + hoverEntity.Entity.Id + " " + hoverEntity.Entity.Name; }
             if (hoverGround != null) return "ground " + hoverGround.Value.x.ToString("0.0") + " " + hoverGround.Value.z.ToString("0.0");
             return "nothing";
+        }
+
+        // Area maps share the manual movement path. The server resolves obstacles and
+        // sends successive legs, so keep the marker on the requested goal, not the next leg.
+        public void MoveFromAreaMap(Vector2 point)
+        {
+            var c = NetSession.Instance?.Client;
+            if (Loading || _self == null || c == null || !c.World.InScene || c.World.SceneId != _loadedScene
+                || _loadedScene / 1000 == 1000 || !Alive(c.World.Self)) return;
+            var ray = new Ray(new Vector3(point.x, 2000f, point.y), Vector3.down);
+            if (_self.IsShip)
+            {
+                SailClick(c, ray);
+                return;
+            }
+            // Project onto the walk patch, including under NPCs and building roofs.
+            Pick(ray, c, out _, out var ground, out _);
+            if (ground.HasValue) OrderMove(c, ground.Value);
+            else (UI.GameUi.Instance?.Screen as UI.HudScreen)?.ShowPrompt("You cannot walk there.");
+        }
+
+        void OrderMove(GameClient c, Vector3 goal)
+        {
+            PlayerOrder?.Invoke();
+            if (_self != null && _self.IsShip)
+            {
+                // A manual course takes the helm back from automatic broadside steering.
+                if (AutoFire) { SetAutoFire(false, 0); AutoFireCancelled?.Invoke(); }
+                LastSailTarget = goal;
+            }
+            else { StopAttack(); _nextMark = 0f; }
+            c.MoveTo(goal.x, goal.z);
+            MoveMarker(goal);
         }
 
         /// <summary>A sail order at the sea point under the ray (mouse move click at sea).</summary>
@@ -840,7 +952,7 @@ namespace OpenVCO.Game
             if (!plane.Raycast(ray, out float d)) return;
             var p = ray.GetPoint(d);
             // never steer onto land: a click on an island sails to the last open water on the way there
-            if (SailTarget(ray, d, ref p)) { c.MoveTo(p.x, p.z); MoveMarker(p); LastSailTarget = p; }
+            if (SailTarget(ray, d, ref p)) OrderMove(c, p);
         }
 
         /// <summary>QA (AgentBridge "sailclick x y"): a move click at sea at a screen point (top-left origin), as the mouse.</summary>
@@ -849,10 +961,11 @@ namespace OpenVCO.Game
             var c = NetSession.Instance?.Client;
             var cam = Camera.main;
             if (c == null || cam == null || _self == null || !_self.IsShip) return "not at sea";
-            PlayerOrder?.Invoke();
             SailClick(c, cam.ScreenPointToRay(new Vector2(x, Screen.height - y)));
             return "sail " + LastSailTarget.x.ToString("0.0") + " " + LastSailTarget.z.ToString("0.0");
         }
+
+        public Vector3? MoveDestination => MoveMarkerShown ? _anchor.transform.position : (Vector3?)null;
 
         /// <summary>QA: the move-order anchor is on screen.</summary>
         public bool MoveMarkerShown => _anchor != null && _anchor.gameObject.activeSelf;
@@ -912,7 +1025,7 @@ namespace OpenVCO.Game
             _anchor.Show(p, _self != null ? _self.transform : null, _self != null && _self.IsShip, _self != null && EntityView.OceanModel(_self.Entity) != 0);
         }
 
-        void HideMoveMarker()
+        internal void HideMoveMarker()
         {
             if (_anchor != null) _anchor.Hide();
         }

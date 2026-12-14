@@ -169,7 +169,7 @@ namespace OpenVCO.UI
                 var img = _w.Find(tabs[i])?.GetComponent<Image>();
                 if (img != null) img.color = i == tab ? Color.white : new Color(0.6f, 0.6f, 0.6f);
             }
-            var actions = new List<(Sprite, string, Action)>();
+            var actions = new List<(Sprite, string, Action, string)>();
             var disabled = new HashSet<int>();
             // the rows, icons, tooltips and enabled states of the original (fun.ini + UILogic_Main FunctionState RE, live 0.70
             // 2026-12-06, see CommandFunctions); a disabled icon is drawn red and does nothing
@@ -182,18 +182,20 @@ namespace OpenVCO.UI
                 var icon = toggled && f.Photo2 != null ? CommandFunctions.Icon(f.Photo2, f.Rect2) : CommandFunctions.Icon(f.Photo, f.Rect);
                 string tip = CommandFunctions.Tooltip(toggled && f.Suspend2 != null ? f.Suspend2 : f.Suspend, UiText.Get(f.Name));
                 if (!on) disabled.Add(actions.Count);
-                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => { }));
+                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => { }, f.Name == CommandFunctions.Discovery ? f.Name : null));
             }
+            if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow"));
             for (int i = 0; i < _actions.Count; i++)
             {
                 var slot = _actions[i];
-                if (i >= actions.Count) { slot.Clear(); slot.RightClick = null; continue; }
-                var (icon, caption, act) = actions[i];
-                slot.View = -1;
-                // functions have no shortcut kind (the bar takes skills, emotes and items): nothing to pick up
-                slot.Draggable = false;
-                slot.Set(icon, 0, caption, caption);
+                if (i >= actions.Count) { slot.Clear(); slot.LeftClick = null; slot.RightClick = null; continue; }
+                var (icon, caption, act, shortcut) = actions[i];
+                slot.View = shortcut != null ? UiData.CommandKind : -1;
+                slot.Draggable = shortcut != null;
+                slot.ClickUses = shortcut != null;
+                slot.Set(icon, 0, shortcut ?? caption, caption);
                 if (disabled.Contains(i) && slot.Icon != null) slot.Icon.color = DisabledTint;
+                slot.LeftClick = shortcut != null ? _ => act() : null;
                 slot.RightClick = s => act();
             }
             _signature = Signature();
@@ -229,7 +231,7 @@ namespace OpenVCO.UI
                     return () => Game.WorldController.BeginClickSwitch(icon, e => { if (e == null) return false; wc?.ForceAttack(e.Id); return true; });
                 case "IDName00006825":
                     return () => { var t = Target(); if (t == null) Prompt("Please select an object first."); else wc?.ForceAttack(t.Id); };
-                case "IDName00006828": return () => c?.Command("Explore");
+                case CommandFunctions.Discovery: return () => AskExplore(Ui);
                 case "scan": return () => Game.WorldController.BeginClickSwitch(icon, e => { c?.SearchHere(); return true; });
                 case "AutoCannon":
                     return () =>
@@ -261,8 +263,31 @@ namespace OpenVCO.UI
                 string name = UiData.Cell(t.Rows[i], t, "Name");
                 slot.View = UiData.SkillKind;
                 slot.Set(UiData.SkillIcon(name), 0, name, "<color=#f0d060>" + UiText.Skill(name) + "</color>\nSpecial skill");
-                slot.RightClick = s => UiData.Client?.UseSkill(row);
+                slot.RightClick = s => GameUi.Instance?.CastSkill(row);
             }
+        }
+
+        public static void AskExplore(GameUi ui)
+        {
+            var c = UiData.Client;
+            if (c == null || c.World.SceneId / 1000 != 1000 || !UiData.AtSea) return;
+            if (Game.WorldController.Instance != null && Game.WorldController.Instance.Exploring)
+            {
+                (ui.Screen as HudScreen)?.ShowPrompt("Your sailors are still exploring.");
+                return;
+            }
+            int sailors = c.World.Self.Int("NumSailor");
+            if (sailors <= 0)
+            {
+                (ui.Screen as HudScreen)?.ShowPrompt("You have no healthy sailors to send.");
+                return;
+            }
+            int scene = c.World.SceneId;
+            ui.Panel<QuantityPanel>().AskExplore(sailors, n =>
+            {
+                if (UiData.Client == c && c.World.SceneId == scene && UiData.AtSea)
+                    c.Command(FormattableString.Invariant($"Explore {n}"));
+            });
         }
 
         public override void Refresh()

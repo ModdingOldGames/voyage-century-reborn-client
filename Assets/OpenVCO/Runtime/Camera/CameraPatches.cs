@@ -89,6 +89,7 @@ namespace OpenVCO.CameraRig
             _root = _original = _solid = null;
             _originalCount = _solidCount = 0;
             LandScene = Interior = false;
+            SetFade(false, default, default, default);
             BuildInfo = "-";
         }
 
@@ -178,11 +179,12 @@ namespace OpenVCO.CameraRig
         /// <summary>Width of the dithered tube at the player's end (m).</summary>
         public static float FadeRadius = 0.9f, PlayerRadius = 0.7f;
 
-        /// <summary>Scene shader occluder fade: fragments inside a tube from the camera to the player's chest (widening
+        /// <summary>World actors fade as a unit via ModelOccluder. For scenery, fragments inside a tube to the player's chest (widening
         /// from 0.6 m to <see cref="FadeRadius"/>, not the last 0.6 m) and whatever is within 1 m of the lens are dithered out;
         /// the player (a <see cref="PlayerRadius"/> cylinder over <paramref name="feet"/>) never is (Shaders/VcoFade.hlsl).</summary>
         public static void SetFade(bool on, Vector3 camera, Vector3 target, Vector3 feet)
         {
+            ModelOccluder.UpdateAll(on, camera, target);
             Shader.SetGlobalVector(FadeA, new Vector4(camera.x, camera.y, camera.z, on ? 1f : 0f));
             Shader.SetGlobalVector(FadeB, new Vector4(target.x, target.y, target.z, FadeRadius));
             Shader.SetGlobalVector(FadeC, new Vector4(feet.x, feet.y, feet.z, PlayerRadius));

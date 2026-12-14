@@ -187,6 +187,17 @@ namespace OpenVCO.World
             }
             if (victim == null) return;
             var head = victim.transform.position + Vector3.up * victim.LabelHeight;
+            // The level-up sections are actor-relative 3D animations. A notice needs the same
+            // fixed screen origin and vertical motion as the EXP that triggered it, even mid-turn.
+            if (effect is "uplevel0" or "uplevel2" or "uplevel3" or "uplevel5")
+            {
+                if (string.IsNullOrEmpty(info))
+                {
+                    info = effect is "uplevel3" or "uplevel5" ? "Ship Level Up!" : "Level Up!";
+                    colour = new Color(1f, 0.83f, 0.22f);
+                }
+                effect = null;
+            }
             if (!string.IsNullOrEmpty(info))
             {
                 if (FloatingText != null) FloatingText(info, colour, head);

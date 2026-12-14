@@ -59,41 +59,10 @@ Shader "OpenVCO/Ocean"
             // the hour's sky box (SkyDome: sky_side = four stacked side panels, sky_up = zenith) reflected like Sea.dll's sky
             // cube, its tint and horizon fog; sea fog (exponential, FogSeaDensity of the scene's WEATHERINI) and colour;
             // share of the sky reflection and the shallow-water clarity (Ocean.cs SeaSky / SeaShallow / SeaClear)
-            TEXTURE2D(_VcoSkySide); SAMPLER(sampler_VcoSkySide);
-            TEXTURE2D(_VcoSkyUp); SAMPLER(sampler_VcoSkyUp);
-            // the next hour's sky picture and its share (SkyDome: the 0.70 pictures cross-fade over the hour)
-            TEXTURE2D(_VcoSkySide2); TEXTURE2D(_VcoSkyUp2);
-            float _VcoSkyBlend, _VcoSunStreak;
-            float4 _VcoSkyTint, _VcoSkyFog, _VcoSeaFogColor;
-            float _VcoSkySet, _VcoSeaFogDensity, _VcoSeaSky, _VcoSeaShallow, _VcoSeaClear, _VcoSeaSkyPow, _VcoSeaNearRefl;
-
-            float3 SkyReflection(float3 r)
-            {
-                r.y = max(r.y, 0.015);
-                float ax = abs(r.x), az = abs(r.z);
-                float m = max(max(ax, az), 1e-4);
-                float3 p = r / m;
-                float3 c;
-                if (p.y >= 1.0)
-                {
-                    float3 q = r / r.y;
-                    float2 uvUp = float2((q.x + 1) * 0.5, (q.z + 1) * 0.5);
-                    c = SAMPLE_TEXTURE2D_LOD(_VcoSkyUp, sampler_VcoSkyUp, uvUp, 4).rgb;
-                    if (_VcoSkyBlend > 0.001) c = lerp(c, SAMPLE_TEXTURE2D_LOD(_VcoSkyUp2, sampler_VcoSkyUp, uvUp, 4).rgb, _VcoSkyBlend);
-                }
-                else
-                {
-                    float face, u;
-                    if (az >= ax) { if (r.z > 0) { face = 0; u = (p.x + 1) * 0.5; } else { face = 2; u = (1 - p.x) * 0.5; } }
-                    else { if (r.x > 0) { face = 1; u = (1 - p.z) * 0.5; } else { face = 3; u = (p.z + 1) * 0.5; } }
-                    float lo = 1 - (face + 1) * 0.25, hi = 1 - face * 0.25;
-                    float v = clamp(lo + saturate((p.y + 0.08) / 1.08) * 0.25, lo + 0.003, hi - 0.003);
-                    c = SAMPLE_TEXTURE2D_LOD(_VcoSkySide, sampler_VcoSkySide, float2(u, v), 4).rgb;
-                    if (_VcoSkyBlend > 0.001) c = lerp(c, SAMPLE_TEXTURE2D_LOD(_VcoSkySide2, sampler_VcoSkySide, float2(u, v), 4).rgb, _VcoSkyBlend);
-                }
-                c *= _VcoSkyTint.rgb;
-                return lerp(_VcoSkyFog.rgb, c, saturate(p.y / 0.12));
-            }
+            #include "VcoSkySampling.hlsl"
+            float _VcoSunStreak;
+            float4 _VcoSeaFogColor;
+            float _VcoSeaFogDensity, _VcoSeaSky, _VcoSeaShallow, _VcoSeaClear, _VcoSeaSkyPow, _VcoSeaNearRefl;
 
             struct A { float4 pos : POSITION; };
             struct V
@@ -175,7 +144,7 @@ Shader "OpenVCO/Ocean"
                 {
                     // the reflected sky picture (dusk pinks, overcast greys) instead of the flat SkyColor; the reflection share
                     // grows towards grazing angles as in Sea.dll's fresnel term
-                    float3 refl = SkyReflection(reflect(-view, n));
+                    float3 refl = VcoSampleSky(reflect(-view, n), 4.0);
                     sky = lerp(sky, refl, saturate(_VcoSeaSky));
                     fres = saturate(fres * _VcoSeaNearRefl + _VcoSeaSky * pow(1 - ndv, max(_VcoSeaSkyPow, 0.5)) * _Reflection);
                 }

@@ -1,37 +1,55 @@
 using System.Collections.Generic;
+using System.Globalization;
 using OpenVCO.Client;
 using OpenVCO.Client.World;
 using OpenVCO.Core;
 using OpenVCO.Game;
+using OpenVCO.Protocol;
 using OpenVCO.World;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace OpenVCO.UI
 {
     /// <summary>
-    /// Overall map (Ctrl+M or the minimap scroll): as in the 2007 client, a full-screen orthographic top-down render of the
-    /// current scene (a 768 px square with black bars, current lighting, so night maps are dark) with the scene's map marks
-    /// (ini/window/map/&lt;scene&gt;.ini: exits and places, green), NPCs (orange, named when GAME FUNCTIONS "NPC names on
-    /// the big map" is on), players (white squares) and the player (green arrow), a compass widget top-left with the red X
-    /// and +/- (two zoom levels: fit and 2x around the player) and the coordinates at the bottom. Esc does not close it.
-    /// The open ocean keeps the sea chart (WorldMapPanel).
+    /// Overall map (Ctrl+M or the minimap scroll; CFullMap in DlgBigMap.xml): as in the original, the scene's map picture
+    /// (TEXTURES/interface/map/&lt;scene&gt;.bmp, the minimap's picture: its dark edges and the turned layout of Athens or
+    /// Alexandria against the straight one of Istanbul or Beirut are in the picture itself, BBO captures of all six), and
+    /// for a scene without one (offshore waters) an orthographic top-down render of the scene. The view is the map
+    /// ini's square (window/map/&lt;scene&gt;.ini centerx/centerz = its minimum corner, width/height), fitted to the screen
+    /// height and centred, black at the sides, and turned as the minimap draws it: world +x to the left, +z down (checked
+    /// against BBO captures of scenes 1024001, 1032001 and 1032002: the map marks sit on the icons at 954 px / 113.45 m).
+    /// On it: the scene's map marks with their own icons (exits, services; names next to them when GAME FUNCTIONS "NPC
+    /// names on the big map" is on, else on hover), the [publicmap] dots of NPCs (white) and players, and the player's green
+    /// arrow; the 0.70 control cluster top-left (BigMapArt: X closes, + / - zoom in doublings up to the map's MaxScale,
+    /// centred on the player and following him) with BBO's "my position" button; the coordinates in the INTERFACE bitmap
+    /// font at the bottom centre ("11.2 , 17.6"). OpenVCO additions: the wheel zooms about the cursor, a left drag pans a
+    /// zoomed map (then "my position" or + / - go back to following the player).
+    /// Right-click sets a destination without closing the map. Esc does not close it. The open ocean keeps the sea chart (WorldMapPanel).
     /// </summary>
     public sealed class SceneMapPanel : UiPanel
     {
-        const int Size = 768;
+        /// <summary>Layout size of the map square (canvas units before scaling to the screen height); TexSize: render target.</summary>
+        const int Size = 768, TexSize = 1024;
         RawImage _image;
         RectTransform _content, _icons;
         Camera _cam;
         RenderTexture _rt;
         Bounds _bounds;
-        int _scene;
-        bool _zoomed;
-        float _nextRender;
-        Text _coords, _title;
-        Image _self;
-        readonly Dictionary<int, RectTransform> _dots = new Dictionary<int, RectTransform>();
-        readonly List<(RectTransform Rt, Vector3 Pos)> _marks = new List<(RectTransform, Vector3)>();
+        Rect _area;
+        Texture _picture;
+        int _scene, _level, _maxLevel;
+        bool _follow = true, _dirty;
+        Vector2 _centre;
+        float _nextRender, _scale = 1f;
+        VcoBitmapText _coordsBitmap;
+        Text _coords;
+        Image _self, _destination;
+        Sprite _selfLand, _selfSea;
+        readonly Dictionary<int, (RectTransform Rt, ObjectKind Kind)> _dots = new Dictionary<int, (RectTransform, ObjectKind)>();
+        readonly List<(RectTransform Rt, Vector2 Pos, Text Label)> _marks = new List<(RectTransform, Vector2, Text)>();
+        readonly List<int> _gone = new List<int>();
         /// <summary>Set by the Find NPC picker's "Scene Map" button: the next NPC mark click starts Find NPC and closes the map.
         /// With the option on, a click on an NPC mark always starts it.</summary>
         public static bool PickNpc;
@@ -46,6 +64,9 @@ namespace OpenVCO.UI
             else { ui.Panel<WorldMapPanel>().Hide(); ui.Panel<SceneMapPanel>().Toggle(); }
         }
 
+        /// <summary>Zoom step (0 = the whole map), for QA.</summary>
+        public int Level => _level;
+
         protected override VcoWindow Build()
         {
             var w = UiKit.Panel("sceneMap", "", 1024, 768, 0, 0, false);
@@ -56,55 +77,70 @@ namespace OpenVCO.UI
             UiKit.Paint(w.gameObject, UiStyle.White, Color.black, true);
             var view = UiKit.Stretch(w.transform, "viewport");
             view.gameObject.AddComponent<RectMask2D>();
+            // the wheel / drag catcher (transparent), under the marks' buttons
+            UiKit.Paint(view.gameObject, UiStyle.White, new Color(0, 0, 0, 0.001f), true);
+            var input = view.gameObject.AddComponent<BigMapInput>();
+            input.Wheel = OnWheel;
+            input.Drag = OnDrag;
+            view.gameObject.AddComponent<SceneMapClick>().Move = OnMove;
             _content = UiKit.Node(view, "map", 0, 0, Size, Size);
             _content.anchorMin = _content.anchorMax = new Vector2(0.5f, 0.5f);
             _content.pivot = new Vector2(0.5f, 0.5f);
+            _content.anchoredPosition = Vector2.zero;
+            _content.gameObject.AddComponent<RectMask2D>();
             _image = UiKit.Stretch(_content, "render").gameObject.AddComponent<RawImage>();
             _image.raycastTarget = false;
-            _icons = UiKit.Stretch(_content, "icons");
+            // the marks keep their own pixel size at every resolution: a layer over the render square, not scaled with it
+            _icons = UiKit.Node(view, "icons", 0, 0, Size, Size);
+            _icons.anchorMin = _icons.anchorMax = new Vector2(0.5f, 0.5f);
+            _icons.pivot = new Vector2(0.5f, 0.5f);
+            _icons.anchoredPosition = Vector2.zero;
+            _icons.gameObject.AddComponent<RectMask2D>();
 
-            // compass widget (top-left): ring with N E S W, red X to close, red + / - for the two zoom levels
-            var compass = UiKit.Node(w.transform, "compass", 14, 14, 110, 110);
-            compass.anchorMin = compass.anchorMax = new Vector2(0, 1);
-            UiKit.Image(compass, "ring", 0, 0, 110, 110, UiStyle.Circle, new Color(0.05f, 0.1f, 0.3f, 0.95f));
-            UiKit.Image(compass, "inner", 18, 18, 74, 74, UiStyle.Circle, new Color(0.12f, 0.2f, 0.45f, 1f));
-            string[] nesw = { "N", "E", "S", "W" };
-            Vector2[] at = { new Vector2(47, 0), new Vector2(94, 46), new Vector2(47, 92), new Vector2(0, 46) };
-            for (int i = 0; i < 4; i++) UiKit.Label(compass, at[i].x, at[i].y, 16, 16, nesw[i], 13, UiStyle.Gold, TextAnchor.MiddleCenter, nesw[i]);
-            var red = new Color32(200, 30, 20, 255);
-            Mini(compass, 44, 44, "X", () => w.RequestClose(), red, "btnClose");
-            Mini(compass, 22, 76, "+", () => { _zoomed = true; _nextRender = 0; }, red, "btnAdd");
-            Mini(compass, 66, 76, "-", () => { _zoomed = false; _nextRender = 0; }, red, "btnSub");
-            _title = UiKit.Label(w.transform, 0, 10, 1024, 20, "", 15, UiStyle.Gold, TextAnchor.UpperCenter, "title");
-            _title.rectTransform.anchorMin = new Vector2(0, 1); _title.rectTransform.anchorMax = new Vector2(1, 1);
-            _title.rectTransform.sizeDelta = new Vector2(0, 20);
-            _coords = UiKit.Label(w.transform, 0, 0, 300, 20, "", 15, Color.white, TextAnchor.MiddleCenter, "coords");
-            _coords.rectTransform.anchorMin = _coords.rectTransform.anchorMax = new Vector2(0.5f, 0);
-            _coords.rectTransform.pivot = new Vector2(0.5f, 0);
-            _coords.rectTransform.anchoredPosition = new Vector2(0, 8);
+            // 0.70 control cluster top-left (DlgBigMap.xml wndOperate) with BBO's "my position"
+            BigMapArt.Cluster(w.transform, () => w.RequestClose(), () => Zoom(+1), () => Zoom(-1), MyPosition);
+
+            // coordinates at the bottom centre in the INTERFACE bitmap font ("11.2 , 17.6")
+            _coordsBitmap = VcoBitmapText.Create(w.transform, "coords", 0, 0);
+            if (_coordsBitmap != null)
+            {
+                var crt = (RectTransform)_coordsBitmap.transform;
+                crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0f);
+                crt.pivot = new Vector2(0f, 1f);
+            }
+            else
+            {
+                _coords = UiKit.Label(w.transform, 0, 0, 300, 24, "", 18, Color.white, TextAnchor.MiddleCenter, "coords");
+                _coords.fontStyle = FontStyle.Bold;
+                _coords.gameObject.AddComponent<Outline>().effectColor = Color.black;
+                _coords.rectTransform.anchorMin = _coords.rectTransform.anchorMax = new Vector2(0.5f, 0);
+                _coords.rectTransform.pivot = new Vector2(0.5f, 0);
+                _coords.rectTransform.anchoredPosition = new Vector2(0, 40);
+                _coords.raycastTarget = false;
+            }
             _pickHint = UiKit.Label(w.transform, 0, 34, 1024, 18, "Click an NPC mark: Find NPC walks there.", 13, new Color32(240, 220, 120, 255), TextAnchor.UpperCenter, "pickHint");
             _pickHint.rectTransform.anchorMin = new Vector2(0, 1); _pickHint.rectTransform.anchorMax = new Vector2(1, 1);
             _pickHint.rectTransform.sizeDelta = new Vector2(0, 18);
             _pickHint.raycastTarget = false;
-            _self = UiKit.Image(_icons, "self", 0, 0, 16, 20, HudArt.Arrow, new Color(0.3f, 1f, 0.3f));
+            _destination = UiKit.Image(_icons, "destination", 0, 0, 29, 29, UiStyle.Destination, Color.white, false);
+            var marker = _destination.rectTransform;
+            marker.anchorMin = marker.anchorMax = marker.pivot = new Vector2(0.5f, 0.5f);
+            _destination.gameObject.SetActive(false);
+            // the player: [publicmap] OT_LANDROLE part9 197,135-211,155 (green arrow), OT_SEAROLE part9 185,131-194,155 (ship)
+            _selfLand = VcoUi.Sprites.Sub("part9", 197, 135, 211, 155);
+            _selfSea = VcoUi.Sprites.Sub("part9", 185, 131, 194, 155);
+            _self = UiKit.Image(_icons, "self", 0, 0, 14, 20, _selfLand ?? HudArt.Arrow, _selfLand != null ? Color.white : new Color(0.3f, 1f, 0.3f));
             _self.rectTransform.anchorMin = _self.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             _self.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             return w;
-        }
-
-        static void Mini(Transform parent, float x, float y, string caption, System.Action onClick, Color color, string name)
-        {
-            var b = UiKit.Button(parent, x, y, 22, 22, caption, onClick, name);
-            var img = b.GetComponent<Image>();
-            if (img != null) { img.sprite = UiStyle.Round; img.color = color; }
-            var t = b.GetComponentInChildren<Text>();
-            if (t != null) { t.color = Color.white; t.fontStyle = FontStyle.Bold; }
         }
 
         protected override void OnShow()
         {
             _scene = -1;
             _nextRender = 0;
+            _level = 0;
+            _follow = true;
         }
 
         protected override void OnHide()
@@ -116,7 +152,9 @@ namespace OpenVCO.UI
         void Setup(GameClient c)
         {
             _scene = c.World.SceneId;
-            // scene extent: the walk patch (what the player can reach), else 300 m around the player
+            _level = 0;
+            _follow = true;
+            // height range (and the fallback extent): the walk patch, else 300 m around the player
             bool any = false;
             foreach (var ws in Object.FindObjectsByType<WalkSurface>())
             {
@@ -129,6 +167,17 @@ namespace OpenVCO.UI
             foreach (var m in _marks) Object.Destroy(m.Rt.gameObject);
             _marks.Clear();
             var ini = UiText.IniOf("map/" + _scene + ".ini");
+            float mw = ini != null ? ini.Global.GetFloat("width", 0f) : 0f, mh = ini != null ? ini.Global.GetFloat("height", mw) : 0f;
+            if (mw > 1f && mh > 1f)
+                _area = new Rect(ini.Global.GetFloat("centerx", 0f), ini.Global.GetFloat("centerz", 0f), mw, mh);
+            else
+            {
+                float side = Mathf.Max(_bounds.size.x, _bounds.size.z) + 4f;
+                _area = new Rect(_bounds.center.x - side / 2f, _bounds.center.z - side / 2f, side, side);
+            }
+            _picture = mw > 1f && mh > 1f ? VcoUi.Sprites.Map(_scene)?.texture : null;
+            _maxLevel = BigMapArt.MaxLevel(_scene);
+            _centre = _area.center;
             if (ini != null)
             {
                 var g = ini.Global;
@@ -137,54 +186,105 @@ namespace OpenVCO.UI
                 {
                     float mx = g.GetFloat("mark" + i + ".x", float.NaN), mz = g.GetFloat("mark" + i + ".y", float.NaN);
                     if (float.IsNaN(mx) || float.IsNaN(mz)) continue;
-                    string name = UiText.Get(g.Get("mark" + i + ".name") ?? "");
-                    var mark = Icon("mark" + i, UiStyle.Circle, new Color(0.2f, 0.85f, 0.25f), 12, name, new Color32(120, 255, 120, 255));
-                    _marks.Add((mark, new Vector3(mx, 0, mz)));
+                    var rect = BigMapArt.Ints(g.Get("mark" + i + ".rect"));
+                    var sprite = BigMapArt.InterfaceSprite(g.Get("mark" + i + ".image"), rect);
+                    string name = UiText.Spaced(UiText.Get(g.Get("mark" + i + ".name") ?? "").Replace('\u0003', ' ').Trim());
+                    float w = sprite != null ? rect[2] - rect[0] : 12, h = sprite != null ? rect[3] - rect[1] : 12;
+                    var mark = UiKit.Node(_icons, "mark" + i, 0, 0, w, h);
+                    mark.anchorMin = mark.anchorMax = new Vector2(0.5f, 0.5f);
+                    // the icon's top-left corner on the mark's point, not its centre (BBO captures of Alexander Port and
+                    // City: every icon sits about half its size right of and below its ini point)
+                    mark.pivot = new Vector2(0f, 1f);
+                    var img = UiKit.Paint(mark.gameObject, sprite ?? UiStyle.Circle, sprite != null ? Color.white : new Color(0.2f, 0.85f, 0.25f), true);
+                    Text label = null;
+                    if (name.Length > 0)
+                    {
+                        UiTooltip.Attach(img, name);
+                        label = UiKit.Label(mark, w + 2, (h - 14) / 2f, 220, 14, name, 12, new Color32(255, 241, 200, 255), TextAnchor.MiddleLeft, "label");
+                        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                        label.raycastTarget = false;
+                        label.gameObject.AddComponent<Shadow>().effectColor = Color.black;
+                    }
+                    _marks.Add((mark, new Vector2(mx, mz), label));
                 }
             }
-            _title.text = UiData.SceneName(_scene);
+            _dirty = true;
         }
 
-        RectTransform Icon(string name, Sprite sprite, Color color, float size, string label, Color labelColor)
+        /// <summary>The view's half side in metres: the map square at step 0, halved per zoom step.</summary>
+        float Half => Mathf.Max(_area.width, _area.height) / 2f / (1 << _level);
+
+        /// <summary>Map units (content, before scaling) per metre.</summary>
+        float K => Size / 2f / Half;
+
+        void Clamp()
         {
-            var rt = UiKit.Node(_icons, name, 0, 0, size, size);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            UiKit.Paint(rt.gameObject, sprite, color);
-            if (!string.IsNullOrEmpty(label))
-            {
-                var t = UiKit.Label(rt, size + 2, -2, 200, 16, label, 11, labelColor, TextAnchor.UpperLeft, "label");
-                t.gameObject.AddComponent<Shadow>().effectColor = Color.black;
-            }
-            return rt;
+            if (_level == 0) { _centre = _area.center; return; }
+            float half = Half;
+            _centre.x = Mathf.Clamp(_centre.x, _area.xMin + half, _area.xMax - half);
+            _centre.y = Mathf.Clamp(_centre.y, _area.yMin + half, _area.yMax - half);
         }
 
-        /// <summary>An NPC mark is a button (Find NPC, OpenVCO): a click walks there and opens his dialogue.</summary>
-        void NpcClick(RectTransform dot, Entity e)
+        /// <summary>+ / -: one doubling, around the player (who is then followed), as the original's buttons.</summary>
+        void Zoom(int step)
         {
-            var img = dot.GetComponent<Image>();
-            if (img != null) img.raycastTarget = true;
-            // a larger invisible hit area around the 10 px dot
-            var hit = UiKit.Node(dot, "hit", -5, -5, 20, 20);
-            UiKit.Paint(hit.gameObject, UiStyle.White, new Color(1, 1, 1, 0.001f), true);
-            var b = dot.gameObject.AddComponent<Button>();
-            b.transition = Selectable.Transition.None;
-            int id = e.Id;
-            b.onClick.AddListener(() =>
-            {
-                var c = UiData.Client;
-                var target = c?.World.Find(id);
-                if (target == null || !NpcFinderController.OptionOn) return;
-                if (NpcFinderController.Instance.StartForEntity(target)) Hide();
-            });
-            string name = e.Name ?? "";
-            UiTooltip.Attach(dot, () => NpcFinderController.OptionOn ? "<color=" + UiTooltip.Yellow + ">" + name + "</color>\nClick: Find NPC walks there" : name);
+            int to = Mathf.Clamp(_level + step, 0, _maxLevel);
+            if (to == _level) return;
+            _level = to;
+            _follow = true;
+            _dirty = true;
+        }
+
+        /// <summary>BBO's "my position": back to the player and follow him (at step 0 the whole map already shows him).</summary>
+        void MyPosition()
+        {
+            _follow = true;
+            _dirty = true;
+        }
+
+        bool ToLocal(Vector2 screen, out Vector2 local)
+        {
+            var canvas = _content.GetComponentInParent<Canvas>();
+            var cam = canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(_content, screen, cam, out local);
+        }
+
+        void OnMove(Vector2 screen)
+        {
+            if (Client == null || Client.World.SceneId != _scene || !ToLocal(screen, out var local)
+                || !_content.rect.Contains(local)) return;
+            // Inverse of ToMap. ToLocal has already undone the canvas and content scales.
+            var point = _centre - local / K;
+            if (_area.Contains(point)) WorldController.Instance?.MoveFromAreaMap(point);
+        }
+
+        /// <summary>Wheel (OpenVCO): one step in or out, keeping the ground under the cursor where it is.</summary>
+        void OnWheel(Vector2 screen, float dir)
+        {
+            int to = Mathf.Clamp(_level + (dir > 0 ? 1 : -1), 0, _maxLevel);
+            if (to == _level || !ToLocal(screen, out var local)) return;
+            var ground = _centre - local / K;
+            _level = to;
+            _centre = ground + local / K;
+            _follow = false;
+            Clamp();
+            _dirty = true;
+        }
+
+        /// <summary>Left drag (OpenVCO): pans a zoomed map; the player is no longer followed.</summary>
+        void OnDrag(Vector2 from, Vector2 to)
+        {
+            if (_level == 0 || !ToLocal(from, out var a) || !ToLocal(to, out var b)) return;
+            _centre += (b - a) / K;
+            _follow = false;
+            Clamp();
+            _dirty = true;
         }
 
         void EnsureCamera()
         {
             if (_cam != null) return;
-            _rt = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32) { name = "scene map" };
+            _rt = new RenderTexture(TexSize, TexSize, 24, RenderTextureFormat.ARGB32) { name = "scene map" };
             var go = new GameObject("[OpenVCO scene map camera]");
             Object.DontDestroyOnLoad(go);
             _cam = go.AddComponent<Camera>();
@@ -197,23 +297,24 @@ namespace OpenVCO.UI
             _image.texture = _rt;
         }
 
-        float Half => Mathf.Max(_bounds.extents.x, _bounds.extents.z) * (_zoomed ? 0.5f : 1f) + 2f;
-
-        Vector3 Centre(GameClient c)
+        void Render()
         {
-            if (!_zoomed) return _bounds.center;
-            var (x, z) = c.World.Self.PositionAt(GameClient.Now);
-            return new Vector3(x, _bounds.center.y, z);
-        }
-
-        void Render(GameClient c)
-        {
+            if (_picture != null)
+            {
+                // the view square's part of the map picture (UiData.MapUv: u = 1 - (x - cx) / w, v = 1 - (z - cz) / h)
+                float half = Half;
+                _image.texture = _picture;
+                _image.uvRect = new Rect(1f - (_centre.x + half - _area.xMin) / _area.width, 1f - (_centre.y + half - _area.yMin) / _area.height,
+                    2f * half / _area.width, 2f * half / _area.height);
+                return;
+            }
             EnsureCamera();
-            var centre = Centre(c);
+            _image.texture = _rt;
+            _image.uvRect = new Rect(0, 0, 1, 1);
             _cam.orthographicSize = Half;
-            _cam.transform.position = new Vector3(centre.x, _bounds.max.y + 300f, centre.z);
-            // map up = north (+Z), like the minimap
-            _cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            _cam.transform.position = new Vector3(_centre.x, _bounds.max.y + 300f, _centre.y);
+            // looking down with world -z at the top and -x to the right (the minimap's orientation)
+            _cam.transform.rotation = Quaternion.Euler(90f, 180f, 0f);
             _cam.nearClipPlane = 1f;
             _cam.farClipPlane = _bounds.size.y + 900f;
             bool fog = RenderSettings.fog;
@@ -230,10 +331,36 @@ namespace OpenVCO.UI
             }
         }
 
-        Vector2 ToMap(Vector3 world, Vector3 centre)
+        /// <summary>Position on the icon layer (screen-scaled map units) of a world point.</summary>
+        Vector2 ToMap(float wx, float wz) => new Vector2(-(wx - _centre.x), -(wz - _centre.y)) * (K * _scale);
+
+        RectTransform Dot(Entity e, BigMapArt.Shape shape)
         {
-            float half = Half;
-            return new Vector2((world.x - centre.x) / half * (Size / 2f), (world.z - centre.z) / half * (Size / 2f));
+            var rt = UiKit.Node(_icons, "obj" + e.Id, 0, 0, shape.W, shape.H);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            var img = UiKit.Paint(rt.gameObject, shape.Sprite ?? UiStyle.White, shape.Sprite != null ? Color.white : shape.Color, true);
+            int id = e.Id;
+            string name = e.Name ?? "";
+            if (e.Kind == ObjectKind.Npc)
+            {
+                // a larger invisible hit area around the 6 px dot; a click starts Find NPC (OpenVCO)
+                var hit = UiKit.Node(rt, "hit", -5, -5, shape.W + 10, shape.H + 10);
+                UiKit.Paint(hit.gameObject, UiStyle.White, new Color(1, 1, 1, 0.001f), true);
+                rt.gameObject.AddComponent<SceneMapClick>().Move = OnMove;
+                var b = rt.gameObject.AddComponent<Button>();
+                b.transition = Selectable.Transition.None;
+                b.onClick.AddListener(() =>
+                {
+                    var c = UiData.Client;
+                    var target = c?.World.Find(id);
+                    if (target == null || !NpcFinderController.OptionOn) return;
+                    if (NpcFinderController.Instance.StartForEntity(target)) Hide();
+                });
+                UiTooltip.Attach(img, () => NpcFinderController.OptionOn ? "<color=" + UiTooltip.Yellow + ">" + name + "</color>\nClick: Find NPC walks there" : name);
+            }
+            else if (name.Length > 0) UiTooltip.Attach(img, name);
+            return rt;
         }
 
         public override void Tick()
@@ -242,40 +369,99 @@ namespace OpenVCO.UI
             if (c == null || Window == null) return;
             if (c.World.SceneId != _scene) { Setup(c); _nextRender = 0; }
             if (_pickHint != null) _pickHint.gameObject.SetActive(PickNpc && NpcFinderController.OptionOn);
-            float size = Mathf.Min(((RectTransform)Window.transform).rect.height, Size);
-            _content.sizeDelta = new Vector2(Size, Size);
-            _content.localScale = Vector3.one * (size / Size);
-            if (Time.unscaledTime >= _nextRender) { _nextRender = Time.unscaledTime + (_zoomed ? 0.5f : 2f); Render(c); }
-            var centre = Centre(c);
-            var (x, z) = c.World.Self.PositionAt(GameClient.Now);
-            _self.rectTransform.anchoredPosition = ToMap(new Vector3(x, 0, z), centre);
-            var selfView = WorldController.Instance != null ? WorldController.Instance.ViewOf(c.World.Self.Id) : null;
-            if (selfView != null) _self.rectTransform.localRotation = Quaternion.Euler(0, 0, -selfView.transform.eulerAngles.y);
-            _self.rectTransform.SetAsLastSibling();
-            foreach (var m in _marks) m.Rt.anchoredPosition = ToMap(m.Pos, centre);
-            // NPCs and players
-            var seen = new HashSet<int>();
+            // the map square as high as the screen, centred
+            float height = ((RectTransform)Window.transform).rect.height;
+            _scale = height / Size;
+            _content.localScale = Vector3.one * _scale;
+            _icons.sizeDelta = new Vector2(Size * _scale, Size * _scale);
+            var self = c.World.Self;
+            var (x, z) = self.PositionAt(GameClient.Now);
+            if (_follow && _level > 0)
+            {
+                var was = _centre;
+                _centre = new Vector2(x, z);
+                Clamp();
+                if ((_centre - was).sqrMagnitude > 0.04f) _dirty = true;
+            }
+            else Clamp();
+            if (_dirty || Time.unscaledTime >= _nextRender)
+            {
+                _dirty = false;
+                _nextRender = Time.unscaledTime + (_level > 0 ? 0.5f : 2f);
+                Render();
+            }
+            var wc = WorldController.Instance;
+            bool shipSelf = self.Kind == ObjectKind.SeaSelf || self.Kind == ObjectKind.OceanSelf;
+            var selfSprite = shipSelf ? _selfSea : _selfLand;
+            if (selfSprite != null && _self.sprite != selfSprite)
+            {
+                _self.sprite = selfSprite;
+                _self.rectTransform.sizeDelta = new Vector2(selfSprite.rect.width, selfSprite.rect.height);
+            }
+            _self.rectTransform.anchoredPosition = ToMap(x, z);
+            var selfView = wc != null ? wc.ViewOf(self.Id) : null;
+            if (selfView != null) _self.rectTransform.localEulerAngles = new Vector3(0, 0, 180f - selfView.transform.eulerAngles.y);
             bool names = ClientConfig.Current.BigMapNames;
+            foreach (var m in _marks)
+            {
+                m.Rt.anchoredPosition = ToMap(m.Pos.x, m.Pos.y);
+                if (m.Label != null && m.Label.gameObject.activeSelf != names) m.Label.gameObject.SetActive(names);
+            }
+            // NPCs and players: the [publicmap] shapes by object kind, as the minimap
+            var shapes = BigMapArt.Shapes;
+            _gone.Clear();
+            foreach (var kv in _dots) _gone.Add(kv.Key);
             foreach (var e in c.World.Entities.Values)
             {
-                if (e.Id == c.World.Self.Id) continue;
-                bool npc = e.Category == EntityCategory.Npc, player = e.Category == EntityCategory.Player;
-                if (!npc && !player) continue;
-                seen.Add(e.Id);
-                if (!_dots.TryGetValue(e.Id, out var dot) || dot == null)
+                if (e.Id == self.Id || e.Category == EntityCategory.Self) continue;
+                if (!shapes.TryGetValue((int)e.Kind, out var shape)) continue;
+                _gone.Remove(e.Id);
+                if (!_dots.TryGetValue(e.Id, out var dot) || dot.Rt == null || dot.Kind != e.Kind)
                 {
-                    dot = npc ? Icon("npc" + e.Id, UiStyle.Circle, new Color(1f, 0.55f, 0.1f), 10, names ? e.Name : null, new Color32(255, 200, 120, 255))
-                              : Icon("pc" + e.Id, UiStyle.White, new Color(1f, 1f, 0.7f), 7, null, Color.white);
-                    if (npc) NpcClick(dot, e);
+                    if (dot.Rt != null) Object.Destroy(dot.Rt.gameObject);
+                    dot = (Dot(e, shape), e.Kind);
+                    dot.Rt.SetAsFirstSibling(); // under the map marks (an NPC stands on his service's mark)
                     _dots[e.Id] = dot;
                 }
                 var (ex, ez) = e.PositionAt(GameClient.Now);
-                dot.anchoredPosition = ToMap(new Vector3(ex, 0, ez), centre);
+                dot.Rt.anchoredPosition = ToMap(ex, ez);
+                var view = shape.Rotate && wc != null ? wc.ViewOf(e.Id) : null;
+                dot.Rt.localEulerAngles = new Vector3(0, 0, view != null ? 180f - view.transform.eulerAngles.y : 0f);
             }
-            var gone = new List<int>();
-            foreach (var kv in _dots) if (!seen.Contains(kv.Key)) { if (kv.Value) Object.Destroy(kv.Value.gameObject); gone.Add(kv.Key); }
-            foreach (int id in gone) _dots.Remove(id);
-            _coords.text = x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " , " + z.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            foreach (int id in _gone)
+            {
+                if (_dots.TryGetValue(id, out var d) && d.Rt != null) Object.Destroy(d.Rt.gameObject);
+                _dots.Remove(id);
+            }
+            var goal = wc != null && wc.LoadedScene == _scene ? wc.MoveDestination : null;
+            _destination.gameObject.SetActive(goal.HasValue);
+            if (goal.HasValue)
+            {
+                _destination.rectTransform.anchoredPosition = ToMap(goal.Value.x, goal.Value.z);
+                _destination.rectTransform.SetAsLastSibling();
+            }
+            _self.rectTransform.SetAsLastSibling();
+            string text = x.ToString("0.0", CultureInfo.InvariantCulture) + " , " + z.ToString("0.0", CultureInfo.InvariantCulture);
+            if (_coordsBitmap != null)
+            {
+                _coordsBitmap.Text = text;
+                // top edge 64 units above the bottom (BBO: the digits' top 78 px above the bottom of a 954 px window)
+                ((RectTransform)_coordsBitmap.transform).anchoredPosition = new Vector2(-Mathf.Round(_coordsBitmap.Width / 2f), 64f);
+            }
+            else if (_coords != null) _coords.text = text;
+        }
+    }
+
+    // NPC buttons receive pointer clicks before their parent. Listen on those buttons
+    // as well as the viewport, leaving left clicks, drag and scroll to their usual handlers.
+    public sealed class SceneMapClick : MonoBehaviour, IPointerClickHandler
+    {
+        public System.Action<Vector2> Move;
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Right && !e.dragging && e.eligibleForClick)
+                Move?.Invoke(e.position);
         }
     }
 }

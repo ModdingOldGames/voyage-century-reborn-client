@@ -267,7 +267,7 @@ namespace OpenVCO.World
                         }
                         // GM layer 2 (terrain detail map on UV set 1), drawn by Geometry.dll's material setup
                         string detailPath = assets.DetailTexturePath(l.Model, mi, l.Entry.TexturePaths, l.Entry.ModelPath, l.ModelFolderAbs);
-                        mats[i] = SeaMap.IsSeaMap(l.Entry) ? SeaMap.MaterialFor(l.Entry, texPath)
+                        mats[i] = SeaMap.IsSeaMap(l.Entry) ? SeaMap.MaterialFor(l.Entry, texPath, sceneId)
                             : ShaMaterials.ForTechnic(assets.SceneMaterial(texPath, l.Colored, worldMap, detailPath), l.Entry.Technique);
                     }
                     mr.sharedMaterials = mats;
