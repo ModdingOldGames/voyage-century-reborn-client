@@ -154,8 +154,41 @@ namespace OpenVCO.Rendering
         /// 3 about X (QA: AgentBridge "weaponturn"; entity views rebuild when it changes).</summary>
         public static int WeaponTurn = 0;
 
+        // In 0.70 Hair selects the directory for the whole head, including the face.
+        // Look up the creation slots in the installed face recipe. HairColor only selects textures.
+        readonly Dictionary<int, List<int>> _hairStyles = new Dictionary<int, List<int>>();
+
+        public int HairStyle(int face, int current, int direction = 0)
+        {
+            if (face <= 0) return current;
+            if (!_hairStyles.TryGetValue(face, out var styles))
+            {
+                styles = new List<int>();
+                lock (_lock)
+                {
+                    for (int slot = 0; slot < 5; slot++)
+                    {
+                        var head = _resolver.Resolve(face, name => name == "Hair" ? slot : 0);
+                        if (head != null && head.Parts.Exists(p => p.Visible && p.Kind == ActorPartKind.Skinned))
+                            styles.Add(slot);
+                    }
+                }
+                _hairStyles.Add(face, styles);
+            }
+            if (styles.Count == 0) return 0;
+            int index = styles.IndexOf(current);
+            return index < 0 ? styles[0] : styles[(index + direction + styles.Count) % styles.Count];
+        }
+
         public Task<ActorData> GetAsync(int modelId, IReadOnlyDictionary<string, int> properties)
         {
+            // Old saves can contain a style with no head mesh. Repair the render input only.
+            if ((modelId == 3001001 || modelId == 3001002) && properties.TryGetValue("Face", out int face)
+                && properties.TryGetValue("Hair", out int hair))
+            {
+                int style = HairStyle(face, hair);
+                if (style != hair) properties = new Dictionary<string, int>(properties) { ["Hair"] = style };
+            }
             string key = modelId + "|" + AppearanceKey(properties) + "|w" + WeaponTurn;
             if (_actors.TryGetValue(key, out var task)) return task;
             task = LoadAsync(modelId, new Dictionary<string, int>(properties));
