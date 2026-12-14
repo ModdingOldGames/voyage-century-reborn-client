@@ -141,6 +141,7 @@ namespace OpenVCO.Rendering
         readonly Dictionary<string, GmModel> _models = new Dictionary<string, GmModel>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, SkeletonData> _skeletons = new Dictionary<string, SkeletonData>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, Task<ActorData>> _actors = new Dictionary<string, Task<ActorData>>();
+        readonly Dictionary<(GmModel, GmModel), bool> _headMirrors = new Dictionary<(GmModel, GmModel), bool>();
         readonly Dictionary<string, Mesh> _meshes = new Dictionary<string, Mesh>(StringComparer.OrdinalIgnoreCase);
 
         public ActorFactory(VcoAssets assets, ActorResolver resolver = null)
@@ -159,9 +160,14 @@ namespace OpenVCO.Rendering
         // Look up the creation slots in the installed face recipe. HairColor only selects textures.
         readonly Dictionary<int, List<int>> _hairStyles = new Dictionary<int, List<int>>();
 
-        public int HairStyle(int face, int current, int direction = 0)
+        public int HairStyle(int face, int current, int direction = 0, bool wearingHat = false)
         {
             if (face <= 0) return current;
+            // Login.ini uses HairType 0 for all four 0.70 archetypes. The stock head/1
+            // and head/2 meshes are cut down for headgear (open crown or missing back).
+            // Leave them available under hats, but never offer them as bare hairstyles.
+            if (!wearingHat && ((face >= 3101001 && face <= 3101009) || (face >= 3102001 && face <= 3102006))
+                && Core.ClientConfig.Current.Is070) return 0;
             if (!_hairStyles.TryGetValue(face, out var styles))
             {
                 styles = new List<int>();
@@ -187,7 +193,7 @@ namespace OpenVCO.Rendering
             if ((modelId == 3001001 || modelId == 3001002) && properties.TryGetValue("Face", out int face)
                 && properties.TryGetValue("Hair", out int hair))
             {
-                int style = HairStyle(face, hair);
+                int style = HairStyle(face, hair, wearingHat: properties.TryGetValue("Hat", out int hat) && hat > 0);
                 if (style != hair) properties = new Dictionary<string, int>(properties) { ["Hair"] = style };
             }
             string key = modelId + "|" + AppearanceKey(properties) + "|w" + WeaponTurn;
@@ -290,7 +296,7 @@ namespace OpenVCO.Rendering
                 if (sk != null && (part.Kind == ActorPartKind.Rigid || !gm.IsSkinned))
                 {
                     rigidBone = 0;
-                    var label = FindLabel(loaded, part.Point);
+                    var label = FindLabel(loaded, part.Point, out var labelModel);
                     if (label != null)
                     {
                         rigidBone = Mathf.Clamp(label.BoneIndex, 0, sk.BoneCount - 1);
@@ -302,7 +308,10 @@ namespace OpenVCO.Rendering
                         if (rigidMatrix.IsIdentity && string.Equals(label.Group, "RigidBone", StringComparison.OrdinalIgnoreCase))
                         {
                             float bindX = sk.BindWorld[rigidBone].M41;
-                            if (MathF.Abs(bindX) > 0.001f && bindX * gm.BoundsCenter.X < 0f)
+                            bool mirror = MathF.Abs(bindX) > 0.001f && bindX * gm.BoundsCenter.X < 0f;
+                            if (string.Equals(part.Section, "HeadT", StringComparison.OrdinalIgnoreCase))
+                                mirror = HeadFitsBetterMirrored(labelModel, gm);
+                            if (mirror)
                             {
                                 rigidMatrix = SN.Matrix4x4.CreateScale(-1f, 1f, 1f);
                                 turned = "|rigidMirrorX";
@@ -457,12 +466,47 @@ namespace OpenVCO.Rendering
             return result;
         }
 
-        static GmLabel FindLabel(Loaded loaded, string point)
+        // The head bone is on the centreline. Compare the shared seam with the skinned hair
+        // instead of using the bone's X. In 0.70, face 3101008 styles 0 and 1 have 12 matching
+        // seam positions reflected and only 5 as exported. Symmetric cuts keep their original UVs.
+        bool HeadFitsBetterMirrored(GmModel hair, GmModel head)
         {
+            if (_headMirrors.TryGetValue((hair, head), out bool cached)) return cached;
+            var seen = new HashSet<SN.Vector3>();
+            const float toleranceSq = 0.001f * 0.001f; // ignore sub-millimetre export differences
+            int gain = 0;
+            foreach (var source in hair.Buffers)
+            foreach (var p in source.Positions)
+            {
+                if (!seen.Add(p)) continue; // UV splits duplicate vertices
+                var reflected = new SN.Vector3(-p.X, p.Y, p.Z);
+                bool direct = false, flipped = false;
+                foreach (var target in head.Buffers)
+                foreach (var q in target.Positions)
+                {
+                    direct |= SN.Vector3.DistanceSquared(p, q) <= toleranceSq;
+                    flipped |= SN.Vector3.DistanceSquared(reflected, q) <= toleranceSq;
+                    if (direct && flipped) break;
+                }
+                if (direct != flipped) gain += flipped ? 1 : -1;
+            }
+            _headMirrors[(hair, head)] = gain > 0;
+            return gain > 0;
+        }
+
+        static GmLabel FindLabel(Loaded loaded, string point) => FindLabel(loaded, point, out _);
+
+        static GmLabel FindLabel(Loaded loaded, string point, out GmModel mount)
+        {
+            mount = null;
             if (string.IsNullOrEmpty(point)) return null;
             foreach (var (_, gm) in loaded.Models)
                 foreach (var l in gm.Labels)
-                    if (string.Equals(l.Name, point, StringComparison.OrdinalIgnoreCase)) return l;
+                    if (string.Equals(l.Name, point, StringComparison.OrdinalIgnoreCase))
+                    {
+                        mount = gm;
+                        return l;
+                    }
             return null;
         }
 
