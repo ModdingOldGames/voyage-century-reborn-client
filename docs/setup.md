@@ -4,7 +4,7 @@ Voyage Century Reborn runs a Unity player and a separate local server. One machi
 
 ## What to bring
 
-- Your own English Voyage Century Online **0.70** installation. Look for a folder called `voyage` with `resource/animation_new`, `resource/ini`, `resource/UI` and `resource/MODELS`. A later BBO installation is not a substitute.
+- **English Voyage Century Online 0.70.** If you don’t already have it, [download the original 0.70 client from ModDB](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) and install it before running Reborn setup. When prompted, select the `voyage` folder containing `resource/animation_new`, `resource/ini`, `resource/UI` and `resource/MODELS`. Later Bounty Bay Online installations are incompatible.
 - Optional unpacked **OpenVCO-HD**. Select the directory containing both `hd-manifest.tsv` and `resource/TEXTURES`. If you have an archive, extract it first. There are no HD textures in these installers.
 - A fast writable drive. Allow 6 GB for the base install or about 18 GB with the full HD set on a typical NTFS volume. Large allocation units can use much more space. The importer copies tens of thousands of small files. Keep the original data and destination in different folders.
 - The package for your system and SHA256SUMS from the same [release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases). No Unity editor or .NET SDK is required to play. These test builds are unsigned. Verify the source and checksum before installing. Do not turn off platform security checks.
