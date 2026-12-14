@@ -1,6 +1,17 @@
 # Install and play on a PC
 
-Voyage Century Reborn runs a Unity player and a separate local server. One machine can host both. Make a backup of any existing Server/data folder before testing a new release. These instructions assume a fresh installation.
+Voyage Century Reborn runs a Unity player and a separate local server. One machine can host both. Use the package for your operating system from the [RC6 release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/tag/0.1.0-rc6). Check its SHA-256 against the published checksums.
+
+## Update an older version
+
+1. Close the game, the local server and the HD generator. Keep a separate copy of your saves before testing a release candidate. Leave the existing installation in place.
+2. Run the new Windows setup EXE or extract the new Linux or Mac setup archive outside the game folder and run the installer as described below.
+3. Choose **Update an older version** (option **2** on Linux and macOS). Select the **existing Reborn installation** containing `installed.local`, `openvco.json`, `GameData` and `Server`. On Windows this is the folder containing `OpenVCO2007.exe`.
+4. Wait for setup to rebuild the world tables from the installed game data. Start the game from the same directory and log in with the same account.
+
+Setup keeps accounts, characters, bots, guilds, market data, settings, model packs and installed HD textures. It backs up save files, settings and replaced program files in a dated folder under `Backups`. Keep that folder private. Back up any manual edits to shipped files in `Server/data/game` separately. Those definitions are updated with the server.
+
+You do not need to import 0.70 again. This option is for complete installer-based copies on the same platform. For a development checkout, an incomplete installation or a different platform, use a separate new installation. If an update fails, read `update.log` and keep the backup before retrying.
 
 ## What to bring
 
@@ -11,7 +22,7 @@ Voyage Century Reborn runs a Unity player and a separate local server. One machi
 ## Windows x64
 
 1. In PowerShell, run `Get-FileHash .\Voyage-Century-Reborn-<version>-win-x64.exe` after substituting the downloaded filename. Compare SHA-256 with the published checksum.
-2. Run the setup EXE. Choose a new directory under your user account, outside Program Files. Select the original voyage folder or its parent. On **Texture quality**, choose **Original textures** (default), **Generate HD** or **Import**. Only Import needs an unpacked pack.
+2. Run the setup EXE. For a first install, choose **New installation** and a new directory under your user account, outside Program Files. Select the original voyage folder or its parent. On **Texture quality**, choose **Original textures** (default), **Generate HD** or **Import**. Only Import needs an unpacked pack.
 3. Wait for setup to copy game resources and shaders, generate server data and finish any pack import. If selected, HD generation starts in the background after a successful import. It does not launch Core.exe or copy the original login information. A successful import ends with **Ready** in `import.log`. If it fails, check that file before retrying in a new directory.
 4. Start **Voyage Century Reborn** from Start or open `OpenVCO2007.exe` from the destination.
 
@@ -29,7 +40,7 @@ cd "Voyage Century Reborn Setup"
 # On macOS use ./Install.command instead
 ```
 
-Type absolute paths at the prompts, without surrounding quotes. Enter selects the default destination, then supply the original voyage path. Choose **1** for original textures, **2** to generate HD in the background or **3** to import an unpacked pack. Only option 3 asks for an HD folder. Start `./OpenVCO2007.x86_64` or open `OpenVCO2007.app` in the installed directory. Keep Server, Tools, GameData, installed.local and openvco.json beside the player. A privately built unsigned Mac app may need review in Privacy & Security. Public Mac distributions should be signed and notarized.
+Type absolute paths at the prompts, without surrounding quotes. For a new installation, select **1**, accept the default destination or enter a new one, then supply the original voyage path. Choose **1** for original textures, **2** to generate HD in the background or **3** to import an unpacked pack. Only option 3 asks for an HD folder. Start `./OpenVCO2007.x86_64` or open `OpenVCO2007.app` in the installed directory. Keep Server, Tools, GameData, installed.local and openvco.json beside the player. A privately built unsigned Mac app may need review in Privacy & Security. Public Mac distributions should be signed and notarized.
 
 ## Generate HD textures
 
@@ -81,6 +92,6 @@ Set-Location Server
 | GameData/voyage and GameData/HD | Private imported resources. Keep the install at its original path. |
 | Models | Optional [player model packs](custom-player-models.md). No packs ship with the game. |
 
-For a fresh release, install alongside the previous copy. Back up the old data first. Migrate compatible saves only, leaving the new data/game and generated tables intact. Uninstallers can leave locally created assets and saves behind. Inspect those folders before reclaiming disk space. Send only a small redacted excerpt from import.log, Server/logs or the Unity player log when reporting issues.
+Uninstallers can leave locally created assets and saves behind. Inspect those folders before reclaiming disk space. Send only a small redacted excerpt from import.log, Server/logs or the Unity player log when reporting issues.
 
 For a **development checkout**, Unity uses the regular persistent settings under `%USERPROFILE%/AppData/LocalLow/DefaultCompany/OpenVCO2007Client` on Windows. The separate installed profile is selected by the installed.local marker.

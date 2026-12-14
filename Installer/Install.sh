@@ -1,10 +1,21 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+printf 'Choose [1] New installation or [2] Update an older version [1] '
+IFS= read -r mode
+case "$mode" in
+  1|'') ;;
+  2) echo "Close the game, server and HD generator. Choose the existing Reborn folder. Saves and settings will be backed up." ;;
+  *) echo "Choose 1 or 2."; exit 1 ;;
+esac
 printf 'Install folder [%s/Games/Voyage Century Reborn] ' "$HOME"
 IFS= read -r dest
 dest=${dest:-"$HOME/Games/Voyage Century Reborn"}
 case "$dest" in /*) ;; *) echo "Use an absolute path."; exit 1 ;; esac
+if [ "$mode" = 2 ]; then
+  if [ ! -f "$dest/installed.local" ]; then echo "Select an existing Voyage Century Reborn installation."; exit 1; fi
+  exec ./payload/Tools/ImportAssets --update "$dest"
+fi
 if [ -e "$dest" ]; then echo "Use a fresh destination. Existing saves are left untouched."; exit 1; fi
 printf 'Path to your original English 0.70 voyage folder '
 IFS= read -r source

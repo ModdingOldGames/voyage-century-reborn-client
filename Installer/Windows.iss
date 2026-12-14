@@ -11,7 +11,10 @@ AllowNoIcons=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UsePreviousAppDir=no
+UsePreviousAppDir=yes
+DirExistsWarning=no
+CloseApplications=no
+RestartApplications=no
 DisableDirPage=no
 Compression=lzma2/fast
 SolidCompression=yes
@@ -22,7 +25,8 @@ UninstallDisplayIcon={app}\OpenVCO2007.exe
 ExtraDiskSpaceRequired=5100000000
 
 [Files]
-Source: "{#Payload}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Payload}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: not Updating
+Source: "{#Payload}\*"; DestDir: "{tmp}\payload"; Flags: recursesubdirs createallsubdirs ignoreversion deleteafterinstall; Check: Updating
 
 [Icons]
 Name: "{userprograms}\Voyage Century Reborn"; Filename: "{app}\OpenVCO2007.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
@@ -31,11 +35,22 @@ Name: "{userprograms}\Voyage Century Reborn HD Generator"; Filename: "{app}\Tool
 
 [Code]
 var Sources, HDSource: TInputDirWizardPage;
-    Textures: TInputOptionWizardPage;
+    InstallMode, Textures: TInputOptionWizardPage;
     ImportFailed: Boolean;
+
+function Updating: Boolean;
+begin
+  Result := InstallMode.SelectedValueIndex = 1;
+end;
 
 procedure InitializeWizard;
 begin
+  InstallMode := CreateInputOptionPage(wpWelcome, 'Installation type', 'Install a new game or update your existing game.',
+    'Close the player, server and HD generator before updating. Select the existing Reborn folder on the next page. Setup backs up characters, bots and settings and reuses the installed textures.', True, False);
+  InstallMode.Add('New installation');
+  InstallMode.Add('Update an older version');
+  InstallMode.SelectedValueIndex := 0;
+  if ExpandConstant('{param:UPDATE|0}') = '1' then InstallMode.SelectedValueIndex := 1;
   Sources := CreateInputDirPage(wpSelectDir, 'Import game files', 'Use your own English 0.70 installation.',
     'Select the voyage folder or its parent.',
     False, '');
@@ -57,7 +72,8 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = HDSource.ID) and (Textures.SelectedValueIndex <> 2);
+  Result := ((PageID = HDSource.ID) and (Textures.SelectedValueIndex <> 2)) or
+    (Updating and ((PageID = Sources.ID) or (PageID = Textures.ID) or (PageID = HDSource.ID)));
 end;
 
 function HDPath: String;
@@ -73,18 +89,40 @@ begin
   D := WizardDirValue;
   H := HDPath;
   Result := '';
+  if Updating then
+  begin
+    if not (FileExists(D + '\installed.local') and FileExists(D + '\OpenVCO2007.exe') and
+       FileExists(D + '\Server\VoyageCentury.Server.exe') and FileExists(D + '\openvco.json') and
+       FileExists(D + '\Server\config\emulator.json') and FileExists(D + '\Server\data\game\generated\summary.json') and
+       DirExists(D + '\GameData\voyage\resource\animation_new')) then
+      Result := 'Choose the existing Voyage Century Reborn folder containing OpenVCO2007.exe and installed.local.';
+    exit;
+  end;
   if (V = '') or not (DirExists(V + '\resource\animation_new') or DirExists(V + '\voyage\resource\animation_new')) then
     Result := 'Select the original 0.70 voyage folder.';
   if (Textures.SelectedValueIndex = 2) and ((H = '') or not FileExists(H + '\hd-manifest.tsv')) then
     Result := 'Select the unpacked HD pack or choose a different texture option.';
-  if FileExists(D + '\installed.local') or DirExists(D + '\Server') or DirExists(D + '\GameData') or FileExists(D + '\openvco.json') then
-    Result := 'Install into a fresh folder to preserve your existing game and saves.';
+  if FileExists(D + '\installed.local') or DirExists(D + '\Server') or DirExists(D + '\GameData') or FileExists(D + '\openvco.json') or FileExists(D + '\OpenVCO2007.exe') then
+    Result := 'Use Update an older version for an existing installation or choose a fresh folder.';
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
 var Code: Integer; H, Params: String;
 begin
   if Step <> ssPostInstall then exit;
+  if Updating then
+  begin
+    WizardForm.StatusLabel.Caption := 'Updating Reborn and rebuilding the world. Please wait...';
+    Params := '--update "' + RemoveBackslashUnlessRoot(ExpandConstant('{app}')) + '"';
+    if not Exec(ExpandConstant('{tmp}\payload\Tools\ImportAssets.exe'), Params, ExpandConstant('{tmp}\payload'), SW_HIDE, ewWaitUntilTerminated, Code)
+       or (Code <> 0) then
+    begin
+      ImportFailed := True;
+      SuppressibleMsgBox('Update failed. Close the game, server and HD generator, check update.log in the existing installation and retry.', mbError, MB_OK, IDOK);
+      Abort;
+    end;
+    exit;
+  end;
   WizardForm.StatusLabel.Caption := 'Importing assets and generating your local world. This can take several minutes.';
   H := HDPath;
   if H = '' then H := '-';
