@@ -83,13 +83,33 @@ namespace OpenVCO.UI
             return true;
         }
 
+        internal static bool IsDialogueNpc(Entity e) => e != null && e.Kind == ObjectKind.Npc && e.Int("SelectState") == 23;
+
+        // A world click works even if the optional Find NPC panel is disabled.
+        internal void ApproachNpc(Entity npc)
+        {
+            if (!EnsureNav()) return;
+            if (_see.DistanceTo(npc) <= NpcFinder.TalkDistance)
+            {
+                _nav.Stop();
+                _navClient.Interact(npc);
+                return;
+            }
+            var (x, z) = npc.PositionAt(GameClient.Now);
+            SeekTo(x, z, npc.Id);
+        }
+
+        void OnEnable() => WorldController.PlayerOrder += OnPlayerOrder;
+        void OnDisable() => WorldController.PlayerOrder -= OnPlayerOrder;
+        void OnPlayerOrder() => StopSeek("Auto path cancelled");
+
         /// <summary>Walks (or sails) to a spot of the current scene along the walk grid.</summary>
         public bool SeekTo(float x, float z, int talkTo = 0)
         {
             if (!EnsureNav()) return false;
             _seekScene = _see.SceneId;
             _nav.Stop();
-            _nav.GoTo(x, z, talkTo != 0 ? 2.5f : 1.2f);
+            _nav.GoTo(x, z, talkTo != 0 ? NpcFinder.TalkDistance : 1.2f);
             Begin("Auto path to (" + x.ToString("0", CultureInfo.InvariantCulture) + ", " + z.ToString("0", CultureInfo.InvariantCulture) + ")", talkTo);
             return true;
         }
@@ -121,6 +141,8 @@ namespace OpenVCO.UI
         void Begin(string what, int talkTo)
         {
             Seeking = true;
+            _pendingTalk = 0;
+            _talkName = null;
             _talkTo = talkTo;
             _startTime = Time.unscaledTime;
             SetStatus(what);
@@ -128,6 +150,7 @@ namespace OpenVCO.UI
 
         public void StopSeek(string why = null)
         {
+            _pendingTalk = 0;
             if (!Seeking) return;
             Seeking = false;
             _nav?.Stop();
@@ -150,14 +173,18 @@ namespace OpenVCO.UI
             if (_pendingTalk != 0 && Time.unscaledTime >= _talkAt)
             {
                 // a click on the NPC once the walk has stopped (an Interact sent while still moving was not answered)
-                _navClient?.Interact(_pendingTalk);
+                var contact = _navClient?.World.Find(_pendingTalk);
                 _pendingTalk = 0;
+                if (NetSession.Instance != null && NetSession.Instance.Client == _navClient && IsDialogueNpc(contact))
+                    ApproachNpc(contact);
             }
             if (!Seeking || _nav == null) return;
             if (NetSession.Instance == null || NetSession.Instance.Client != _navClient) { Seeking = false; return; }
-            // a click of the player's own (walk / sail / attack) takes the wheel back
+            // For a clicked NPC, cancel on a real world or map order (OnPlayerOrder).
+            // A mouse press alone might just be the start of a camera orbit.
+            bool approaching = _seekScene != 0 && _talkTo != 0;
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null && Time.unscaledTime - _startTime > 0.3f && (mouse.rightButton.wasPressedThisFrame || mouse.leftButton.wasPressedThisFrame) && !VcoUi.PointerOverUi)
+            if (!approaching && mouse != null && Time.unscaledTime - _startTime > 0.3f && (mouse.rightButton.wasPressedThisFrame || mouse.leftButton.wasPressedThisFrame) && !VcoUi.PointerOverUi)
             {
                 StopSeek("Auto path cancelled");
                 return;
@@ -166,6 +193,20 @@ namespace OpenVCO.UI
             if (SeaDefending) return;
             // an in-scene goal ends when the scene changes under it (knocked out and home, a GM move, a door)
             if (_seekScene != 0 && _see.SceneId != _seekScene) { StopSeek("Auto path stopped: you left the scene"); return; }
+            // The navigator can snap a blocked destination to a different cell. Only
+            // the distance to the live NPC counts, never arrival at that cell alone.
+            if (approaching)
+            {
+                var speaker = _navClient.World.Find(_talkTo);
+                if (!IsDialogueNpc(speaker) || !speaker.Visible || speaker.Int("Dead") != 0 || _navClient.World.Self.Int("Dead") != 0)
+                { StopSeek("NPC unavailable"); return; }
+                if (_see.DistanceTo(speaker) <= NpcFinder.TalkDistance)
+                {
+                    StopSeek("Arrived");
+                    _navClient.Interact(speaker);
+                    return;
+                }
+            }
             NavStatus st;
             try { st = _nav.Update(); }
             catch (Exception e) { Debug.LogException(e); StopSeek("Auto path failed"); return; }
@@ -175,6 +216,12 @@ namespace OpenVCO.UI
             if (travelling) return;
             if (st == NavStatus.Arrived || travel == NavStatus.Arrived)
             {
+                if (approaching)
+                {
+                    StopSeek("NPC out of reach");
+                    (GameUi.Instance?.Screen as HudScreen)?.ShowPrompt("You cannot get close enough to talk.");
+                    return;
+                }
                 // a journey to a scene without a spot ends on entering it: drop the in-scene goal left from the scene
                 // before (it kept the ship sailing towards the old scene's link coordinates on the high seas)
                 if (st != NavStatus.Arrived && st != NavStatus.Idle) _nav.Stop();

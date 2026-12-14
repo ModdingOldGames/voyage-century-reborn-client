@@ -250,7 +250,7 @@ namespace OpenVCO.Game
                 }
                 StopJourney();
                 if (_contactScene == _client.World.SceneId && _client.World.Entities.TryGetValue(_contactId, out var npc)
-                    && _see.DistanceTo(npc) <= 5) _client.Interact(_contactId);
+                    && _see.DistanceTo(npc) <= 5) AutoPilot.Instance.ApproachNpc(npc);
                 else Note("The contact is unavailable at this location.");
             }
         }
