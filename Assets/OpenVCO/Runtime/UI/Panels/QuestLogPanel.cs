@@ -155,7 +155,7 @@ namespace OpenVCO.UI
                     if (front != null) front.raycastTarget = false;
                 }
                 var img = pic.GetComponent<Image>();
-                Sprite sprite = entry != null ? FindingCatalog.Picture(entry.Image) : null;
+                Sprite sprite = FindingCatalog.Picture(entry, thumbnail: true);
                 img.sprite = sprite != null ? sprite : UiStyle.White;
                 img.color = sprite != null ? Color.white : new Color(0, 0, 0, entry != null ? 0.35f : 0f);
             }
