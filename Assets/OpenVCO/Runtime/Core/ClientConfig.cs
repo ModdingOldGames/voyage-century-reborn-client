@@ -157,6 +157,9 @@ namespace OpenVCO.Core
         /// <summary>Graphics option "Water quality" (Control Panel SET DISPLAY): 0 Original (the faithful Sea.dll look),
         /// 1 Enhanced (default: wind-driven waves, reflections, shore swash and foam), 2 Enhanced High. See World/Sea/EnhancedWater.cs.</summary>
         public int WaterQuality = 1;
+        // Zero until SET DISPLAY has been used to choose a size or mode.
+        public int ScreenWidth, ScreenHeight;
+        public bool Windowed;
         /// <summary>Game option "Auto Navigate" (Control Panel GAME FUNCTIONS): the high-seas button that sails the ship to a
         /// chosen port's berth and stops on any encounter (Game/AutoNavigator.cs). Off hides the button and ends a voyage.</summary>
         public bool AutoNavigate = true;

@@ -54,7 +54,9 @@ namespace OpenVCO.Audio
         {
             _sceneId = sceneId;
             _scene = scene;
-            _sea = scene != null && (scene.IsSea || sceneId / 1000 == 1000);
+            // Ports also have IsSea set for the water renderer. Only a sailing player
+            // gets the ship-water loop and extra gulls. Keep the port's own GM emitters.
+            _sea = scene != null && UI.UiData.AtSea;
             _night = IsNight();
             _weatherFolder = WeatherFolder();
             Rebuild();
