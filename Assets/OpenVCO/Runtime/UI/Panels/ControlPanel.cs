@@ -105,12 +105,13 @@ namespace OpenVCO.UI
             }
             var back = _w.transform.Find("btnReturn");
             if (back != null) back.SetAsLastSibling();
-            Lengthen(page == Page.Game ? _gameExtra : 0f);
+            Lengthen(page == Page.Game ? _gameExtra : page == Page.Display ? DisplayExtra : 0f);
             foreach (var l in _load) l();
         }
 
         // ---- the longer GAME FUNCTIONS page ------------------------------------------------------------------------
 
+        const float DisplayExtra = 48f;
         float _gameExtra;
         readonly Dictionary<RectTransform, float> _baseHeights = new Dictionary<RectTransform, float>();
 
@@ -118,7 +119,7 @@ namespace OpenVCO.UI
         /// its "Yes" button sits at 486 over the Find NPC row and the last two rows hang below the frame over the scene.
         /// The page's Yes button moves under the last row and, while GAME FUNCTIONS is open, the window grows by as much;
         /// the sheet art (part7 Other_00000251_Other_00000269) is drawn 9-sliced so only its plain navy body stretches
-        /// (top rod / title band and bottom band unchanged). The other pages keep the original 511 height.</summary>
+        /// (top rod / title band and bottom band unchanged). SET DISPLAY uses the same frame extension for the resolution controls.</summary>
         void FitGamePage(Transform root)
         {
             var page = root.Find("wnd_gamefun") as RectTransform;
@@ -130,8 +131,10 @@ namespace OpenVCO.UI
                     bottom = Mathf.Max(bottom, -rt.anchoredPosition.y + rt.sizeDelta.y);
             // the gap between a row and the Yes button: about one row pitch less the box (the original 0.70 rows are 30 apart)
             _gameExtra = Mathf.Max(0f, bottom + 21f - (-ok.anchoredPosition.y));
-            if (_gameExtra <= 0f) return;
             ok.anchoredPosition -= new Vector2(0f, _gameExtra);
+            var display = root.Find("wnd_displayset") as RectTransform;
+            if (display?.Find("btnOk") is RectTransform displayOk)
+                displayOk.anchoredPosition -= new Vector2(0f, DisplayExtra);
             Sprite sliced = null;
             void Remember(RectTransform rt)
             {
@@ -151,6 +154,7 @@ namespace OpenVCO.UI
             Remember((RectTransform)root);
             Remember(root.Find("body-fill") as RectTransform);
             Remember(page);
+            Remember(display);
         }
 
         void Lengthen(float extra)
@@ -296,6 +300,55 @@ namespace OpenVCO.UI
 
         // ---- pages --------------------------------------------------------------------------------------------------
 
+        void ResolutionRows(Transform page)
+        {
+            if (page == null) return;
+            List<Vector2Int> sizes = null;
+            Vector2Int size = default;
+            bool windowed = false, changed = false;
+            Text Row(string name, string caption, float y, Action<int> step)
+            {
+                UiKit.Label(page, 24, y, 135, 20, caption, 12, UiStyle.Gold, TextAnchor.MiddleLeft);
+                UiKit.IconButton(page, 164, y, 20, 20, VcoUi.Sprites.Draw("Other_00000243") ?? UiStyle.ArrowRight, () => step(-1), "prev" + name);
+                UiKit.IconButton(page, 307, y, 20, 20, VcoUi.Sprites.Draw("Other_00000246") ?? UiStyle.ArrowLeft, () => step(1), "next" + name);
+                return UiKit.Label(page, 184, y, 123, 20, "", 12, UiStyle.Text, TextAnchor.MiddleCenter, "lbl" + name);
+            }
+            Text resolution = null, mode = null;
+            resolution = Row("Resolution", "Resolution", 470, Step);
+            mode = Row("ScreenMode", "Display mode", 494, _ => { windowed = !windowed; changed = true; Refresh(); });
+            void Refresh()
+            {
+                resolution.text = size.x + " x " + size.y;
+                mode.text = windowed ? "Windowed" : "Fullscreen";
+            }
+            void Step(int delta)
+            {
+                if (sizes.Count == 0) return;
+                int index = sizes.IndexOf(size);
+                size = sizes[index < 0 ? 0 : (index + delta + sizes.Count) % sizes.Count];
+                changed = true;
+                Refresh();
+            }
+            _load.Add(() =>
+            {
+                if (_page != Page.Display) return;
+                sizes = ResolutionGuard.Sizes();
+                size = new Vector2Int(Screen.width, Screen.height);
+                windowed = !Screen.fullScreen;
+                changed = false;
+                Refresh();
+            });
+            _save.Add(() =>
+            {
+                if (_page != Page.Display || !changed) return;
+                var c = ClientConfig.Current;
+                c.ScreenWidth = size.x;
+                c.ScreenHeight = size.y;
+                c.Windowed = windowed;
+                ResolutionGuard.SetSize(size, windowed);
+            });
+        }
+
         void BuildDisplay(Transform r)
         {
             var c = ClientConfig.Current;
@@ -316,6 +369,7 @@ namespace OpenVCO.UI
             Slider(r, "wnd_displayset/sbMaxVisibleSceneObjectCount", 100, () => c.ModelDistance, v => c.ModelDistance = v);
             WaterQualityRow(r);
             HdTexturesRow(r);
+            ResolutionRows(r.Find("wnd_displayset"));
             string[] modes = { "display_highspeed", "display_normal", "display_highpicture", "display_custom" };
             Radio(r, new[] { "wnd_displayset/rbtn_highspeed", "wnd_displayset/rbtn_normal", "wnd_displayset/rbtn_highdisplay", "wnd_displayset/rbtn_custom" },
                 () => Math.Max(0, Array.IndexOf(modes, c.DisplayType)), v => c.DisplayType = modes[v], v => Preset(modes[v]));
