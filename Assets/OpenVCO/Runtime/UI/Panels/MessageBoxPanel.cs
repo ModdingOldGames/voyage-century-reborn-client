@@ -46,6 +46,7 @@ namespace OpenVCO.UI
             public bool Retry;
             public string InputText;
             public Action Yes, No;
+            public UiPanel Owner;
             public Action<string> Submit;
             /// <summary>Sent by the server (MBox, QBox, ShowQBox): replaced by the next server box.</summary>
             public bool Server;
@@ -105,22 +106,27 @@ namespace OpenVCO.UI
         /// <summary>Closes (without answering) the server question whose Yes command starts with &lt;paramref name="prefix"/&gt;,
         /// on screen or queued (SeaEvent BribeClosed: the server resolved the pirates' demand another way).</summary>
         public void CloseServerQuestion(string prefix)
+            => CancelMatching(r => r.Server && r.Question && r.Tag != null && r.Tag.StartsWith(prefix, StringComparison.Ordinal));
+
+        internal void CancelQuestions(UiPanel owner) => CancelMatching(r => r.Owner == owner);
+
+        void CancelMatching(Func<Request, bool> match)
         {
-            bool Match(Request r) => r != null && r.Server && r.Question && r.Tag != null && r.Tag.StartsWith(prefix, StringComparison.Ordinal);
             if (_queue.Count > 0)
             {
                 var keep = new List<Request>(_queue);
                 _queue.Clear();
-                foreach (var r in keep) if (!Match(r)) _queue.Enqueue(r);
+                foreach (var r in keep) if (!match(r)) _queue.Enqueue(r);
             }
-            if (Match(_current))
+            if (_current != null && match(_current))
             {
                 _current = null;
                 if (!_busy) Next();
             }
         }
 
-        public void Ask(string text, Action yes, Action no = null) => Enqueue(new Request { Text = text, Question = true, Yes = yes, No = no });
+        public void Ask(string text, Action yes, Action no = null, UiPanel owner = null) =>
+            Enqueue(new Request { Text = text, Question = true, Yes = yes, No = no, Owner = owner });
 
         public void Prompt(string text, string initial, Action<string> submit, Action cancel = null) =>
             Enqueue(new Request { Text = text, Input = true, InputText = initial, Submit = submit, No = cancel });
