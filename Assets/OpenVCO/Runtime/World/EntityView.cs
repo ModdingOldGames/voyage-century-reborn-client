@@ -18,6 +18,11 @@ namespace OpenVCO.World
     public sealed class EntityView : MonoBehaviour
     {
         public Entity Entity;
+        internal Entity Listener { get; set; }
+        bool InConversation => Listener != null && _anim != null && !_corpse && !_dying;
+        int _talkIndex;
+        // Start with talking0_2's visible hand gesture before the quieter takes.
+        static readonly string[] TalkCodes = { "253", "254", "255", "256", "257", "113", "252" };
         float _y;
         GameObject _model;
         ActorAnimator _anim;
@@ -665,6 +670,7 @@ namespace OpenVCO.World
             // a held state of the placement (0x2a action): 105 "sitting" after the 401 sitdown of AskSit (the server holds
             // the seated pose that way; without it the player stood up again once sitdown had played)
             if (!moving && !IsShip && ActGroup.Code(Entity.Action) == "105") state = "sit";
+            else if (!moving && InConversation) state = "talk";
             else if (!moving) state = "stand";
             else if (Entity.Action == 12) state = "walk";
             else if (Entity.Action == 14 || Entity.Speed > 3f) state = "run";
@@ -673,7 +679,11 @@ namespace OpenVCO.World
             // 111) names a clip in the section of the ActionSet the server sends for the weapon in hand ([5] standing5 /
             // walking5 / running5 with a pistol, [6] ... with a long gun, [4] with a sword); set 0 keeps the plain clips.
             int set = IsShip ? 0 : Entity.Int("ActionSet");
-            if (state == State && set == _locomotionSet) return;
+            if (state == State && set == _locomotionSet)
+            {
+                if (state == "talk" && _talkIndex >= 0 && _anim.CurrentStopped) NextTalkClip(set);
+                return;
+            }
             State = state;
             _locomotionSet = set;
             switch (state)
@@ -683,8 +693,27 @@ namespace OpenVCO.World
                 case "run": _anim.Play(true, Locomotion("111", set, "running0", "walking0", "swimming0", "standing0")); break;
                 case "walk": _anim.Play(true, Locomotion("109", set, "walking0", "running0", "swimming0", "standing0")); break;
                 case "sit": _anim.Play(true, Locomotion("105", set, "sitting0", "standing0")); break;
+                case "talk": _talkIndex = 0; NextTalkClip(set); break;
                 default: _anim.Play(true, Locomotion("104", set, "standing0", "wait0", "stand0")); break;
             }
+        }
+
+        // Most 0.70 townspeople have talking0 and six variations. Children and
+        // some specialist rigs only have the base take. Never borrow another rig's clips.
+        void NextTalkClip(int set)
+        {
+            for (int i = 0; i < TalkCodes.Length; i++)
+            {
+                string code = TalkCodes[_talkIndex];
+                _talkIndex = (_talkIndex + 1) % TalkCodes.Length;
+                string clip = ActGroup.ClipForCode(code, set);
+                if (set != 0 && (clip == null || !_anim.HasClip(clip))) clip = ActGroup.ClipForCode(code, 0);
+                if (clip == null || !_anim.HasClip(clip)) continue;
+                _anim.PlayOnce(clip);
+                return;
+            }
+            _talkIndex = -1;
+            _anim.Play(true, Locomotion("104", set, "standing0", "wait0", "stand0"));
         }
 
         int _locomotionSet;
@@ -739,7 +768,15 @@ namespace OpenVCO.World
             else if (Entity.MoveCount != _lastMoveCount && Entity.MoveCount > 0 && Entity.Speed <= 0)
                 _yaw = HeadingToYaw(Entity.Heading);
             _lastMoveCount = Entity.MoveCount;
-            var want = Quaternion.Euler(0, _yaw, 0);
+            // Keep the placement heading intact so closing the menu turns the speaker back.
+            float facing = _yaw;
+            if (InConversation && !Entity.IsMoving(now))
+            {
+                var (lx, lz) = Listener.PositionAt(now);
+                float dx = lx - x, dz = lz - z;
+                if (dx * dx + dz * dz > 1e-4f) facing = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
+            }
+            var want = Quaternion.Euler(0, facing, 0);
             float turn = ship ? 40f : 720f;
             transform.rotation = snap ? want : Quaternion.RotateTowards(transform.rotation, want, turn * Time.deltaTime);
         }

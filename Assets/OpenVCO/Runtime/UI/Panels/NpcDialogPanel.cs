@@ -19,6 +19,18 @@ namespace OpenVCO.UI
         static readonly Color32 BodyColor = new Color32(178, 173, 138, 255), OptionColor = new Color32(223, 185, 67, 255);
         static readonly Color32 SelectBar = new Color32(82, 112, 117, 51);
         NpcDialogueMessage _dialogue;
+        World.EntityView _speaker;
+
+        void SetSpeaker(World.EntityView speaker)
+        {
+            if (_speaker == speaker) return;
+            if (_speaker != null) _speaker.Listener = null;
+            _speaker = speaker;
+            if (_speaker != null) _speaker.Listener = Client.World.Self;
+        }
+
+        protected override void OnHide() => SetSpeaker(null);
+
         /// <summary>The NPC menu on screen (QA: AgentBridge "dialog").</summary>
         public NpcDialogueMessage Current => IsOpen ? _dialogue : null;
 
@@ -174,9 +186,13 @@ namespace OpenVCO.UI
         {
             // walking away from the NPC closes the menu like the original
             var c = Client;
-            if (c == null || _dialogue == null) return;
+            if (c == null || _dialogue == null) { Hide(); return; }
             var npc = c.World.Find(_dialogue.ObjectId);
             if (npc == null) { Hide(); return; }
+            // A new page can replace the NPC without closing the window. A view can also
+            // arrive late or be rebuilt while this menu is still open.
+            var world = Game.WorldController.Instance;
+            SetSpeaker(world != null && npc.Kind == ObjectKind.Npc ? world.ViewOf(npc.Id) : null);
             var (x, z) = c.World.Self.PositionAt(OpenVCO.Client.GameClient.Now);
             var (nx, nz) = npc.PositionAt(OpenVCO.Client.GameClient.Now);
             if ((nx - x) * (nx - x) + (nz - z) * (nz - z) > 30f * 30f) Hide();
