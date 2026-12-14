@@ -68,6 +68,32 @@ namespace OpenVCO.UI
             return sprite;
         }
 
+        /// <summary>Sprite cut from an interface texture of the BBO 1.9 install (ClientConfig.BboPath, loose
+        /// RESOURCE/TEXTURES/interface/&lt;texture&gt;.tga.tx) for a picture the 0.70 install lacks; every use is listed in
+        /// docs/proprietary-assets.md section B. Null when no BBO install is set or it lacks the file.</summary>
+        public Sprite BboSub(string interfaceTexture, int left, int top, int right, int bottom)
+        {
+            string root = Core.ClientConfig.Current?.BboPath;
+            if (string.IsNullOrWhiteSpace(root)) return null;
+            string path = System.IO.Path.Combine(root, "RESOURCE", "TEXTURES", "interface", interfaceTexture + ".tga.tx");
+            string key = "bbo:" + path + "|" + left + "," + top + "," + right + "," + bottom;
+            if (_sprites.TryGetValue(key, out var cached)) return cached;
+            Sprite sprite = null;
+            if (System.IO.File.Exists(path))
+            {
+                var tex = TextureOf(path, "bbo " + interfaceTexture);
+                if (tex != null)
+                {
+                    int l = Mathf.Clamp(left, 0, tex.width), r = Mathf.Clamp(right, 0, tex.width);
+                    int t = Mathf.Clamp(top, 0, tex.height), b = Mathf.Clamp(bottom, 0, tex.height);
+                    if (r > l && b > t) sprite = Sprite.Create(tex, new Rect(l, tex.height - b, r - l, b - t), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+                    if (sprite != null) sprite.name = "bbo " + interfaceTexture + " " + left + "," + top;
+                }
+            }
+            _sprites[key] = sprite;
+            return sprite;
+        }
+
         /// <summary>Sprite of a draw primitive by name (draw.ini / UI/draw section), null when unknown or missing.</summary>
         public Sprite Draw(string drawName) => Get(_lib.Draws.Get(drawName));
 
@@ -101,6 +127,17 @@ namespace OpenVCO.UI
             if (photo <= 0) return null;
             return File("TEXTURES/prop/" + photo + ".tga") ?? File("TEXTURES/prop/" + photo + ".bmp")
                 ?? File("TEXTURES/interface/icon/" + photo + ".tga") ?? File("TEXTURES/interface/icon/" + photo + ".bmp");
+        }
+
+        /// <summary>The 0.70 creature icons have a 7 px matte around a 50 px portrait.
+        /// Use just the portrait for pets, leaving prop icons and other HUD uses unchanged.</summary>
+        public Sprite PetPortrait(int photo)
+        {
+            if (photo < 3300000 || photo >= 3400000) return Icon(photo);
+            string file = "icon/" + photo;
+            var sprite = File("TEXTURES/interface/" + file + ".tga");
+            if (sprite == null || sprite.rect.width != 64 || sprite.rect.height != 64) return Icon(photo);
+            return Sub(file, 7, 7, 57, 57) ?? sprite;
         }
 
         /// <summary>Loading / title picture: the scene ini's SCENEPIC when this install has it, else one of the generic

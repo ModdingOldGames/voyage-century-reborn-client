@@ -23,7 +23,7 @@ namespace OpenVCO.World
         public static bool IsSeaMap(SceneModelEntry e) => string.Equals(e.Technique, "sea_map", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Material for a sea_map model: the motive's frames, or the model's own texture as a single frame.</summary>
-        public static Material MaterialFor(SceneModelEntry entry, string texturePath)
+        public static Material MaterialFor(SceneModelEntry entry, string texturePath, int sceneId)
         {
             var shader = Shader.Find("OpenVCO/SeaMap");
             if (shader == null) { Debug.LogError("[OpenVCO] shader OpenVCO/SeaMap not found"); return null; }
@@ -32,6 +32,9 @@ namespace OpenVCO.World
             var m = new Material(shader) { name = "sea_map " + (motive ?? "static") };
             if (frames != null) { m.SetTexture("_Frames", frames); m.SetFloat("_FrameCount", frames.depth); }
             m.SetFloat("_Fps", fps);
+            // Both charts join submerged meshes with different baked colours.
+            m.SetFloat("_BlendSeabedDepth", sceneId is 1000001 or 1000003 ? 1f : 0f);
+            m.SetFloat("_WesternChart", sceneId == 1000001 ? 1f : 0f);
             return m;
         }
 

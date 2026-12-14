@@ -59,16 +59,18 @@ namespace OpenVCO.UI
                 for (int c = 0; c < cols; c++)
                 {
                     var cell = UiKit.Slot(holder, Mathf.Round(x0 + c * pitchX), Mathf.Round(y0 + r * pitchY), size, false, "cell" + (r * cols + c));
+                    cell.ShowDurability = true;
                     cell.Index = r * cols + c + 1;
                     cell.LeftClick = Click;
                     cell.RightClick = Use;
                     cell.DroppedOutside = Discard;
                     // equipment -> bag unequips, warehouse -> bag takes out (both modes); another bag cell puts it back
-                    cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || WarehousePanel.IsStore(source.View));
+                    cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || source.View == PetPanel.Head || WarehousePanel.IsStore(source.View));
                     cell.Dropped = (target, source) =>
                     {
                         if (!source.HasItem) return;
-                        if (source.View == ViewId.Equipped) Client?.Unequip(source.Index);
+                        if (source.View == PetPanel.Head) Feeds.Send("PetRoster take " + PetPanel.Id(source));
+                        else if (source.View == ViewId.Equipped) Client?.Unequip(source.Index);
                         else if (WarehousePanel.IsStore(source.View)) Ui.Panel<WarehousePanel>().Take(source);
                     };
                     // sticky mode: Sell mode and the mail window still act on the click (no cell to drop on there)
@@ -114,6 +116,12 @@ namespace OpenVCO.UI
                 UiTooltip.Attach(wb, "<color=" + UiTooltip.Yellow + ">1 Key Wardrobe</color>");
             }
             return w;
+        }
+
+        protected override void OnHide()
+        {
+            var sheet = Ui.Panel<CharacterPanel>();
+            if (sheet.IsOpen && Window.transform.parent == sheet.Window.transform) sheet.Hide();
         }
 
         public override void Refresh()
@@ -210,7 +218,7 @@ namespace OpenVCO.UI
         }
 
         /// <summary>The locked-cell mark of the 0.70 bag: the cell darkened, a faint cross and a small padlock bottom-right.</summary>
-        static GameObject LockedMark(RectTransform cell, float size)
+        internal static GameObject LockedMark(RectTransform cell, float size)
         {
             // 0.70: the "Lock" draw (roleshipcommon 70,62-105,97) over the cell
             var lockArt = VcoUi.Sprites.Draw("Lock");
@@ -282,6 +290,7 @@ namespace OpenVCO.UI
             if (!cell.HasItem) return;
             // letter paper: right-click opens the "Message" scroll (second audit section 20)
             if (cell.Payload is IDictionary<string, object> item && MailPanel.IsPaper(item)) { Ui.Panel<MailPanel>().Compose(""); return; }
+            if (PetPanel.Register(cell)) return;
             Client?.UseItem(cell.View, cell.Index);
         }
 

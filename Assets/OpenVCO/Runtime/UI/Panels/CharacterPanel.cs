@@ -128,8 +128,9 @@ namespace OpenVCO.UI
         readonly List<(string Expr, Text Value)> _world = new List<(string, Text)>();
         Text _titleValue;
         RectTransform _amity;
-        float _bagShift;
-        RectTransform _shiftedBag;
+        RectTransform _dockedBag;
+        Vector2 _bagAnchorMin, _bagAnchorMax, _bagPivot, _bagPosition;
+        Vector3 _bagScale;
 
         static Sprite D(string name) => string.IsNullOrEmpty(name) ? null : VcoUi.Sprites.Draw(name.Trim());
 
@@ -337,12 +338,10 @@ namespace OpenVCO.UI
         {
             var w = UiKit.Panel("characterSheet", null, SheetW, SheetH, 675, 96, false);
             Measure070(w.transform);
-            if (_wide > 0)
-            {
-                var wrt = (RectTransform)w.transform;
-                wrt.sizeDelta = new Vector2(W070, wrt.sizeDelta.y);
-                wrt.anchoredPosition -= new Vector2(_wide, 0);
-            }
+            var wrt = (RectTransform)w.transform;
+            wrt.anchorMin = wrt.anchorMax = wrt.pivot = Vector2.one;
+            wrt.anchoredPosition = new Vector2(-1, -110); // leave the top-right HP and SP bars clear
+            wrt.sizeDelta = new Vector2(W070, SheetH);
             var own = w.GetComponent<Image>();
             if (own != null) own.color = new Color(0, 0, 0, 0.001f); // the art is the frame; keep the window hit area
             SheetArt(w.transform, sheet);
@@ -430,6 +429,7 @@ namespace OpenVCO.UI
         void WireEquip(ItemSlot cell, int i)
         {
             cell.View = ViewId.Equipped;
+            cell.ShowDurability = true;
             cell.Index = i + 1;
             cell.RightClick = s => { if (s.HasItem) Client?.Unequip(s.Index); };
             cell.DoubleClick = cell.RightClick;
@@ -504,7 +504,7 @@ namespace OpenVCO.UI
                 name.raycastTarget = false;
                 var lv = UiKit.Label(back.transform, 4 + _skillName[c] + 7, 4, 26, 14, "", 12, SkillLevelColor, TextAnchor.UpperLeft, "level");
                 lv.raycastTarget = false;
-                UiTooltip.Attach(back, () => full);
+                UiTooltip.Attach(back, () => SkillProgress(key, full));
                 _skills070.Add((name, lv));
                 _skillKeys070.Add(key);
             }
@@ -591,39 +591,61 @@ namespace OpenVCO.UI
             _titleValue.text = title.Length > 0 ? UiText.Get(title) : Common(10, "Title");
         }
 
-        /// <summary>0.70: the sheet sits at (675, 96) and the bag page right under it (y 420, the bag alone opens at 429). A sheet
-        /// widened for whole captions keeps the bag's right edge and reaches further left.</summary>
-        void Dock070()
+        static string SkillProgress(string key, string name)
         {
-            var bag = Ui.Panel<InventoryPanel>().Window;
-            if (Window == null || bag == null) return;
-            var brt = (RectTransform)bag.transform;
-            if (_shiftedBag != brt)
-            {
-                _shiftedBag = brt;
-                _bagShift = DockLift;
-                brt.anchoredPosition += new Vector2(0, _bagShift);
-            }
-            var rt = (RectTransform)Window.transform;
-            if (rt.parent != brt.parent) rt.SetParent(brt.parent, false);
-            rt.anchorMin = brt.anchorMin;
-            rt.anchorMax = brt.anchorMax;
-            var corners = new Vector3[4];
-            brt.GetWorldCorners(corners); // 0 bottom-left, 1 top-left, 2 top-right
-            rt.pivot = new Vector2(1, 0);
-            rt.position = corners[2];
+            var table = UiData.Table("Skill");
+            if (table != null)
+                foreach (var row in table.Rows)
+                    if (UiData.Cell(row, table, "Name") == key)
+                        return $"{name}\nEXP {UiData.CellInt(row, table, "Exp")} / {UiData.CellInt(row, table, "ExpMax")}";
+            return name;
         }
 
-        /// <summary>How far the docked pair is raised from the bag's own place: 0.70 raised it 9 (sheet at y 96), but there the
-        /// sheet's rope and rod covered the bottom of the HP / SP bars at the top right, so OpenVCO leaves the bag where it opens
-        /// alone and the sheet stands on it.</summary>
-        const float DockLift = 0;
+        // The sheet owns dragging, stacking and closing. Keep the bag's standalone canvas
+        // layout for callers such as the booth that need only the grid.
+        void Dock070()
+        {
+            if (_dockedBag != null) return;
+            var inventory = Ui.Panel<InventoryPanel>();
+            if (!inventory.IsOpen) inventory.Show();
+            var bag = inventory.Window;
+            if (bag == null) return;
+            var brt = _dockedBag = (RectTransform)bag.transform;
+            _bagAnchorMin = brt.anchorMin;
+            _bagAnchorMax = brt.anchorMax;
+            _bagPivot = brt.pivot;
+            _bagPosition = brt.anchoredPosition;
+            _bagScale = brt.localScale;
+
+            var rt = (RectTransform)Window.transform;
+            if (rt.parent != brt.parent) rt.SetParent(brt.parent, false);
+            // Scale the painted grid and its hit targets together, keeping the icons square.
+            float scale = W070 / brt.rect.width;
+            brt.SetParent(rt, false);
+            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(1, 1);
+            brt.anchoredPosition = new Vector2(0, -SheetH);
+            brt.localScale = Vector3.one * scale;
+            bag.enabled = false;
+            rt.sizeDelta = new Vector2(W070, SheetH + 208 * scale);
+            rt.SetAsLastSibling();
+            UiDragHandle.Clamp(rt);
+        }
 
         void Undock070()
         {
-            if (_shiftedBag != null) _shiftedBag.anchoredPosition -= new Vector2(0, _bagShift);
-            _shiftedBag = null;
-            _bagShift = 0;
+            if (_dockedBag == null) return;
+            var brt = _dockedBag;
+            _dockedBag = null;
+            var rt = (RectTransform)Window.transform;
+            brt.SetParent(rt.parent, false);
+            brt.anchorMin = _bagAnchorMin;
+            brt.anchorMax = _bagAnchorMax;
+            brt.pivot = _bagPivot;
+            brt.anchoredPosition = _bagPosition;
+            brt.localScale = _bagScale;
+            brt.GetComponent<VcoWindow>().enabled = true;
+            rt.sizeDelta = new Vector2(W070, SheetH);
+            Ui.Panel<InventoryPanel>().Hide();
         }
 
         // ---- paper doll ---------------------------------------------------------------------------------------------
@@ -819,7 +841,7 @@ namespace OpenVCO.UI
         public override void Refresh()
         {
             if (Window == null) return;
-            Dock();
+            if (!_v070) Dock();
             var self = UiData.Self;
             if (self == null) return;
             var eq = UiData.View(ViewId.Equipped);
@@ -912,24 +934,30 @@ namespace OpenVCO.UI
 
         public static PaperDoll Create() => Create(168, 480);
 
-        public static PaperDoll Create(int width, int height)
+        public int PetModel { get; set; }
+        bool _pet;
+        public static PaperDoll Create(int width, int height, bool pet = false)
         {
             var go = new GameObject("[PaperDoll]");
             DontDestroyOnLoad(go);
-            go.transform.position = Origin;
+            go.transform.position = pet ? Origin + Vector3.down * 400 : Origin;
             var d = go.AddComponent<PaperDoll>();
-            var format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float) ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.RGB565;
+            d._pet = pet;
+            if (pet) d._yaw = -42;
+            // Pet previews are composited over the animated window backdrop.
+            var format = pet ? RenderTextureFormat.ARGB32 :
+                SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float) ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.RGB565;
             d.Texture = new RenderTexture(width, height, 24, format) { name = "paperdoll" };
             var camGo = new GameObject("dollCamera");
             camGo.transform.SetParent(go.transform, false);
             d._cam = camGo.AddComponent<Camera>();
             d._cam.targetTexture = d.Texture;
             d._cam.clearFlags = CameraClearFlags.SolidColor;
-            d._cam.backgroundColor = Backdrop;
+            d._cam.backgroundColor = pet ? Color.clear : Backdrop;
             d._cam.cullingMask = 1 << Layer;
             d._cam.fieldOfView = 24f;
             d._cam.nearClipPlane = 0.1f;
-            d._cam.farClipPlane = 30f;
+            d._cam.farClipPlane = pet ? 300f : 30f;
             d._cam.transform.localPosition = new Vector3(0, 0.95f, 5.2f);
             d._cam.transform.localRotation = Quaternion.Euler(2, 180, 0);
             if (Camera.main != null) Camera.main.cullingMask &= ~(1 << Layer);
@@ -941,11 +969,11 @@ namespace OpenVCO.UI
             var self = UiData.Self;
             if (self == null) return;
             var props = new Dictionary<string, int>();
-            foreach (string n in ActorFactory.AppearanceProperties)
+            if (!_pet) foreach (string n in ActorFactory.AppearanceProperties)
                 if (self.Properties.TryGetValue(n, out object value))
                     try { props[n] = System.Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture); } catch (System.Exception) { }
-            int model = EntityView.ModelOf(self);
-            string pack = PackAvatar.PackIdOf(self.Properties);
+            int model = _pet ? PetModel : EntityView.ModelOf(self);
+            string pack = _pet ? null : PackAvatar.PackIdOf(self.Properties);
             if (pack != null && CharacterPacks.Find(pack) == null) pack = null;
             string key = model + "|" + ActorFactory.AppearanceKey(props) + "|" + pack;
             if (key != _key && !_building && model != 0 && !ShipFactory.IsShipModel(model)) Build(model, props, key, pack);
@@ -962,7 +990,7 @@ namespace OpenVCO.UI
         void Fit()
         {
             var keep = _model.transform.localRotation;
-            _model.transform.localRotation = Quaternion.Euler(0, Front, 0);
+            _model.transform.localRotation = Quaternion.Euler(0, _pet ? -42 : Front, 0);
             var toDoll = transform.worldToLocalMatrix;
             bool any = false;
             Vector3 min = Vector3.zero, max = Vector3.zero;
@@ -996,8 +1024,8 @@ namespace OpenVCO.UI
             float halfH = (max.y - min.y) * 0.5f / (1f - 2f * Margin);
             float distV = halfH / tanV;
             float halfW = Mathf.Max(Mathf.Abs(min.x), Mathf.Abs(max.x));
-            float distW = halfW / (FreeWidth * tanH);
-            float dist = Mathf.Max(distV, Mathf.Min(distW, distV / MinScale));
+            float distW = halfW / ((_pet ? 0.88f : FreeWidth) * tanH);
+            float dist = _pet ? Mathf.Max(distV, distW) : Mathf.Max(distV, Mathf.Min(distW, distV / MinScale));
             // the front of the model (its +Z extent) is what the camera sees first
             _cam.transform.localPosition = new Vector3(0, (min.y + max.y) * 0.5f, max.z + dist);
             _cam.transform.localRotation = Quaternion.Euler(0, 180, 0);

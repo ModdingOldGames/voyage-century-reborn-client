@@ -6,6 +6,13 @@ A Unity 6 (6000.4.3f1, URP) remake of the **Voyage Century Online** client, aimi
 [Mikael/vco-server-emulator](https://github.com/Mikael/vco-server-emulator)). Project direction (a slow journey, no
 shortcuts, era rules for data): see `AGENTS.md`.
 
+## Start here
+
+- [Install and play on Windows, Linux or macOS](docs/setup.md) covers the original game path, optional HD textures, local server, controls for startup and save locations.
+- [Make your own player model](docs/custom-player-models.md) describes the GLB and outfit formats. No custom model ships with the client.
+- [Build installers and the live data handbook](docs/releasing.md) explains the pinned server revision, local build and release checks.
+- [Captain’s Handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/) will be available after the first Pages deployment.
+
 ## What is (and is not) in this repository
 
 - **No proprietary game assets.** No models, textures, sounds, maps, fonts, UI art or text from Voyage Century Online or
@@ -19,7 +26,7 @@ shortcuts, era rules for data): see `AGENTS.md`.
 - The only images are the project logo (`Assets/OpenVCO/Branding/Resources/reborn-logo.png`) and a generated coin icon
   (`Assets/OpenVCO/Resources/MarketCoins.png`).
 
-## Requirements and build
+## Developer requirements and build
 
 1. Unity **6000.4.3f1** with the Windows build support module.
 2. Your own **Voyage Century Online 0.70** client install (the `voyage` folder). On first start the client looks for
@@ -44,7 +51,7 @@ is not affiliated with or endorsed by them.
 - Original game assets are **read at runtime** from your own client install (`ClientPath`,
   saved in `%USERPROFILE%/AppData/LocalLow/<company>/<product>/openvco.json`). Nothing from the
   original client is committed here.
-- Shared engine-agnostic libraries live in the server repo (`vco-server-emulator`, branch `openvco`):
+- Shared engine-agnostic libraries live in the server repo (`vco-server-emulator`, branch `main`):
   OpenVCO.Formats, OpenVCO.Protocol, OpenVCO.Client, OpenVCO.Bots. Rebuild + copy them into
   `Assets/Plugins/OpenVCO` with `bash tools/sync-unity.sh` in that repo.
 - **How to play offline (2026-12-05): run `Start-Server.cmd` (next to OpenVCO2007.exe), wait for "Ready", then start
@@ -348,7 +355,7 @@ booth0`, `slot dlgBuyGoods cell0`), `held [cancel | outside]`.
 
 ## Character packs (alternative player models; openvco.json `CharacterPacksPath`, `MaxPackAvatars`)
 
-Alternative female models are separate downloads, not part of the game: drop a pack folder into `Models/` next to
+To install an optional female model you created or have permission to use, drop a pack folder into `Models/` next to
 OpenVCO2007.exe (or list extra folders in `CharacterPacksPath`, ';'-separated). A pack is `model.json` + a rigged glTF-Binary
 model + its fits of the stock outfits (format: emulator docs/models.md section 9). Character creation lists **Model**:
 Original + the installed packs (women); a pack brings its own face and hair, so those rows lock. The choice is remembered per

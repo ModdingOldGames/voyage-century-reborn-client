@@ -9,10 +9,12 @@ using UnityEngine.UI;
 namespace OpenVCO.UI
 {
     /// <summary>
-    /// World map (DlgBigMap.xml: full screen map with the zoom/switch control in the corner): the high-seas chart
-    /// (map 1000001 with its port marks from ini/window/map/1000001.ini) under a fog of war that clears where the player
-    /// has sailed and around the ports visited (kept per character), or the current scene's own map. Player marker,
-    /// zoom in/out, switch chart/local.
+    /// World map (DlgBigMap.xml: full screen map with the 0.70 control cluster in the corner): the high-seas chart of the
+    /// ocean the player is on (1000001 / 1000003 with their port marks from ini/window/map/&lt;id&gt;.ini; the west chart
+    /// 1000001 elsewhere) under a fog of war that clears where the player has sailed and around the ports visited (kept per
+    /// character). Player ship, btn_bigmapswitch (the red X) closes, + / - zoom in doublings up to the chart's MaxScale (4)
+    /// around the player, BBO's "my position" goes back to him (BigMapArt). OpenVCO: the wheel zooms about the cursor and
+    /// a left drag pans a zoomed chart.
     /// </summary>
     public sealed class WorldMapPanel : UiPanel, IUiInit
     {
@@ -29,7 +31,9 @@ namespace OpenVCO.UI
         Action<string, int, float, float> _pick;
         int _pickMap;
         int _shownMap = -1;
-        bool _local;
+        int _level, _maxLevel = 2;
+        bool _follow = true;
+        Vector2 _centreUv = new Vector2(0.5f, 0.5f);
         float _zoom = 1f;
         float _cx, _cz, _w = 1, _h = 1;
         float _ocx, _ocz, _ow = 1, _oh = 1;
@@ -57,6 +61,10 @@ namespace OpenVCO.UI
             _view = UiKit.Stretch(w.transform, "viewport");
             _view.SetSiblingIndex(1);
             _view.gameObject.AddComponent<RectMask2D>();
+            UiKit.Paint(_view.gameObject, UiStyle.White, new Color(0, 0, 0, 0.001f), true);
+            var input = _view.gameObject.AddComponent<BigMapInput>();
+            input.Wheel = OnWheel;
+            input.Drag = OnDrag;
             _content = UiKit.Node(_view, "chart", 0, 0, 760, 760);
             _content.anchorMin = _content.anchorMax = new Vector2(0.5f, 0.5f);
             _content.pivot = new Vector2(0.5f, 0.5f);
@@ -65,24 +73,29 @@ namespace OpenVCO.UI
             _fogImage = UiKit.Stretch(_content, "fog").gameObject.AddComponent<RawImage>();
             _fogImage.raycastTarget = false;
             if (_fog != null) _fogImage.texture = _fog;
-            _self = UiKit.Image(_content, "self", 0, 0, 12, 12, UiStyle.Circle, new Color(0.3f, 1f, 0.4f));
+            // [publicmap] OT_OCEANROLE part9 185,131-194,155: the green ship, turned with the heading
+            var ship = VcoUi.Sprites.Sub("part9", 185, 131, 194, 155);
+            _self = ship != null ? UiKit.Image(_content, "self", 0, 0, 9, 24, ship, Color.white)
+                : UiKit.Image(_content, "self", 0, 0, 12, 12, UiStyle.Circle, new Color(0.3f, 1f, 0.4f));
             _self.rectTransform.anchorMin = _self.rectTransform.anchorMax = Vector2.zero;
             _self.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             var op = w.Find("wndOperate");
             if (op != null) op.SetAsLastSibling();
-            w.On("btn_bigmapadd", () => { _zoom = Mathf.Min(4f, _zoom * 1.5f); });
-            w.On("btn_bigmapsub", () => { _zoom = Mathf.Max(1f, _zoom / 1.5f); });
-            w.On("btn_bigmapswitch", () => { _local = !_local; _shownMap = -1; });
+            else op = BigMapArt.Cluster(w.transform, () => w.RequestClose(), () => Zoom(+1), () => Zoom(-1), () => _follow = true);
+            // btn_bigmapswitch is the red X: it closes the map (0.70 / BBO); + / - one doubling around the player
+            w.On("btn_bigmapadd", () => Zoom(+1));
+            w.On("btn_bigmapsub", () => Zoom(-1));
+            w.On("btn_bigmapswitch", () => w.RequestClose());
+            if (op.Find("btn_bigmapmypos") == null) BigMapArt.AddMyPosition(op, () => _follow = true);
+            foreach (var (n, tip) in new[] { ("btn_bigmapswitch", "Close the map"), ("btn_bigmapadd", "Zoom in"), ("btn_bigmapsub", "Zoom out") })
+            {
+                var b = w.Find(n);
+                if (b != null) UiTooltip.AttachIfNone(b, () => "<color=" + UiTooltip.Yellow + ">" + tip + "</color>");
+            }
             _title = UiKit.Label(w.transform, 0, 10, 1024, 20, "", 16, UiStyle.Gold, TextAnchor.UpperCenter, "title");
             _title.rectTransform.anchorMin = new Vector2(0, 1);
             _title.rectTransform.anchorMax = new Vector2(1, 1);
             _title.rectTransform.sizeDelta = new Vector2(0, 20);
-            var close = UiKit.IconButton(w.transform, 0, 0, 22, 21, VcoUi.Sprites.Draw("BTN_OUT_CLOSEWINDOW") ?? UiStyle.Close, () => w.RequestClose(), "btnClose");
-            var crt = (RectTransform)close.transform;
-            crt.anchorMin = crt.anchorMax = new Vector2(1, 1);
-            crt.pivot = new Vector2(1, 1);
-            crt.anchoredPosition = new Vector2(-10, -10);
-            UiKit.Label(w.transform, 150, 40, 400, 16, "M: close    +/-: zoom    switch: chart / local map", 11, UiStyle.TextDim);
             return w;
         }
 
@@ -92,7 +105,6 @@ namespace OpenVCO.UI
         {
             _pick = onPick;
             _pickMap = scene / 1000 == 1000 && UiText.IniOf("map/" + scene + ".ini") != null ? scene : OceanMap;
-            _local = false;
             _shownMap = -1;
             Show();
         }
@@ -113,7 +125,8 @@ namespace OpenVCO.UI
             if (_pick != null) return _pickMap;
             var c = Client;
             int scene = c?.World.SceneId ?? 0;
-            if (_local && scene != 0 && UiText.IniOf("map/" + scene + ".ini") != null) return scene;
+            // on the high seas the chart of that ocean (1000003 east of 1000001)
+            if (scene / 1000 == 1000 && UiText.IniOf("map/" + scene + ".ini") != null) return scene;
             return OceanMap;
         }
 
@@ -164,6 +177,46 @@ namespace OpenVCO.UI
                 _markUv.Add(uv);
             }
             _fogImage.enabled = id == OceanMap;
+            _maxLevel = BigMapArt.MaxLevel(id);
+            _level = Mathf.Min(_level, _maxLevel);
+        }
+
+        /// <summary>+ / -: one doubling (1x, 2x, 4x up to the chart's MaxScale), around the player, who is then followed.</summary>
+        void Zoom(int step)
+        {
+            _level = Mathf.Clamp(_level + step, 0, _maxLevel);
+            _follow = true;
+        }
+
+        bool ToUv(Vector2 screen, out Vector2 uv)
+        {
+            uv = default;
+            var canvas = _content.GetComponentInParent<Canvas>();
+            var cam = canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_content, screen, cam, out var local)) return false;
+            var size = _content.rect.size;
+            if (size.x < 1f || size.y < 1f) return false;
+            uv = new Vector2(local.x / size.x + 0.5f, local.y / size.y + 0.5f);
+            return true;
+        }
+
+        /// <summary>Wheel (OpenVCO): one step in or out about the cursor.</summary>
+        void OnWheel(Vector2 screen, float dir)
+        {
+            int to = Mathf.Clamp(_level + (dir > 0 ? 1 : -1), 0, _maxLevel);
+            if (to == _level || !ToUv(screen, out var uv)) return;
+            float from = 1 << _level, next = 1 << to;
+            _centreUv = uv - (uv - _centreUv) * (from / next);
+            _level = to;
+            _follow = false;
+        }
+
+        /// <summary>Left drag (OpenVCO): pans a zoomed chart.</summary>
+        void OnDrag(Vector2 a, Vector2 b)
+        {
+            if (_level == 0 || !ToUv(a, out var ua) || !ToUv(b, out var ub)) return;
+            _centreUv -= ub - ua;
+            _follow = false;
         }
 
         /// <summary>Port names that would overprint an earlier one are hidden (the Mediterranean marks sit a few pixels
@@ -304,6 +357,7 @@ namespace OpenVCO.UI
             int want = WantedMap();
             if (want != _shownMap) LoadMap(want);
             Track();
+            _zoom = 1 << _level;
             float size = Mathf.Min(_view.rect.width, _view.rect.height) - 40;
             _content.sizeDelta = new Vector2(size * _zoom, size * _zoom);
             var (x, z) = c.World.Self.PositionAt(GameClient.Now);
@@ -319,11 +373,19 @@ namespace OpenVCO.UI
             _self.enabled = onChart;
             float s = size * _zoom;
             _self.rectTransform.anchoredPosition = new Vector2(selfUv.x * s, selfUv.y * s);
+            var selfView = OpenVCO.Game.WorldController.Instance != null ? OpenVCO.Game.WorldController.Instance.ViewOf(c.World.Self.Id) : null;
+            _self.rectTransform.localEulerAngles = new Vector3(0, 0, selfView != null ? 180f - selfView.transform.eulerAngles.y : 0f);
             _self.rectTransform.SetAsLastSibling();
             for (int i = 0; i < _marks.Count; i++) _marks[i].anchoredPosition = new Vector2(_markUv[i].x * s, _markUv[i].y * s);
             DeclutterLabels();
-            var centre = _zoom > 1.01f && onChart ? new Vector2((0.5f - selfUv.x) * s, (0.5f - selfUv.y) * s) : Vector2.zero;
-            _content.anchoredPosition = centre;
+            if (_level == 0) _centreUv = new Vector2(0.5f, 0.5f);
+            else
+            {
+                if (_follow) _centreUv = onChart ? selfUv : new Vector2(0.5f, 0.5f);
+                float m = 0.5f / _zoom;
+                _centreUv = new Vector2(Mathf.Clamp(_centreUv.x, m, 1f - m), Mathf.Clamp(_centreUv.y, m, 1f - m));
+            }
+            _content.anchoredPosition = new Vector2((0.5f - _centreUv.x) * s, (0.5f - _centreUv.y) * s);
             _title.text = _pick != null ? "Auto Navigate: click a port to sail there" : want == OceanMap ? "Sea chart" : UiData.SceneName(want);
         }
     }

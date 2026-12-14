@@ -22,6 +22,7 @@ Shader "OpenVCO/SceneUnlit"
         _ZWrite ("Z write", Float) = 1
         _AlphaFactor ("Alpha factor (tfactor alpha)", Float) = 1
         // corpse removal (EntityView): 0 = drawn, 1 = dithered away; set per renderer by a MaterialPropertyBlock
+        [HideInInspector] _VcoModelFade ("Whole model fade", Float) = -1
         _VcoDissolve ("Dissolve", Range(0, 1)) = 0
     }
     SubShader
@@ -55,7 +56,7 @@ Shader "OpenVCO/SceneUnlit"
             TEXTURE2D(_SkinMask); SAMPLER(sampler_SkinMask);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
-                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float4 _SkinGain;
+                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
                 float _AlphaFactor;
             CBUFFER_END
             // Time-of-day tint for geometry without baked light (actors, ships), set by SceneEnvironment.
@@ -233,7 +234,7 @@ Shader "OpenVCO/SceneUnlit"
             {
                 half4 t = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
                 clip(t.a - _Cutoff);
-                VcoFadeClip(i.world, i.pos.xy);
+                VcoFadeClip(i.world, i.pos.xy, _VcoModelFade);
                 VcoDissolveClip(i.pos.xy, _VcoDissolve);
                 // detail layer: D3D8 ADDSIGNED in gamma space (fixed-function stages clamp to 0..1); alpha stays the base's
                 // (stage 1+ alpha ops are disabled). The terrain colour maps are ~4 texels/m, the detail ~60 texels/m.
@@ -306,7 +307,7 @@ Shader "OpenVCO/SceneUnlit"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
-                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float4 _SkinGain;
+                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
                 float _AlphaFactor;
             CBUFFER_END
             #include "VcoFade.hlsl"
@@ -357,7 +358,7 @@ Shader "OpenVCO/SceneUnlit"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
-                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float4 _SkinGain;
+                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
                 float _AlphaFactor;
             CBUFFER_END
             #include "VcoFade.hlsl"
@@ -365,7 +366,7 @@ Shader "OpenVCO/SceneUnlit"
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; };
             V vert(A i) { V o; o.pos = TransformObjectToHClip(i.pos.xyz); o.uv = TRANSFORM_TEX(i.uv, _BaseMap); o.world = TransformObjectToWorld(i.pos.xyz); return o; }
-            half frag(V i) : SV_Target { clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).a - _Cutoff); if (_SkinGain.w > 1.5) clip(0.5 - SAMPLE_TEXTURE2D(_SkinMask, sampler_SkinMask, i.uv).a); VcoFadeClip(i.world, i.pos.xy); VcoDissolveClip(i.pos.xy, _VcoDissolve); return 0; }
+            half frag(V i) : SV_Target { clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).a - _Cutoff); if (_SkinGain.w > 1.5) clip(0.5 - SAMPLE_TEXTURE2D(_SkinMask, sampler_SkinMask, i.uv).a); VcoFadeClip(i.world, i.pos.xy, _VcoModelFade); VcoDissolveClip(i.pos.xy, _VcoDissolve); return 0; }
             ENDHLSL
         }
         // SSAO (PC_Renderer, source Depth Normals) makes URP fill _CameraDepthTexture from a DepthNormals prepass instead of
@@ -384,7 +385,7 @@ Shader "OpenVCO/SceneUnlit"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
-                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float4 _SkinGain;
+                float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
                 float _AlphaFactor;
             CBUFFER_END
             #include "VcoFade.hlsl"
@@ -396,7 +397,7 @@ Shader "OpenVCO/SceneUnlit"
             {
                 clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).a - _Cutoff);
                 if (_SkinGain.w > 1.5) clip(0.5 - SAMPLE_TEXTURE2D(_SkinMask, sampler_SkinMask, i.uv).a);
-                VcoFadeClip(i.world, i.pos.xy);
+                VcoFadeClip(i.world, i.pos.xy, _VcoModelFade);
                 VcoDissolveClip(i.pos.xy, _VcoDissolve);
                 float3 n = normalize(i.n + 1e-5) * (front ? 1.0 : -1.0);
                 #if defined(_GBUFFER_NORMALS_OCT)

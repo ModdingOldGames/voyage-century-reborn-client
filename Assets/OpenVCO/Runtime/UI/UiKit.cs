@@ -392,41 +392,31 @@ namespace OpenVCO.UI
             return ItemSlot.Create(rt, frame);
         }
 
-        /// <summary>
-        /// Full-screen picture behind a screen (loading picture, login backdrop), scaled to cover the screen without
-        /// distortion; cropBottom hides that fraction at the bottom (the "LOADING" strip of the scenepic pictures).
-        /// </summary>
-        public static RawImage Backdrop(Transform parent, Sprite sprite, Color? tint = null, float cropBottom = 0f)
+        /// <summary>Fit all artwork inside the actual parent. Startup uses a pixel canvas,
+        /// while scene loading uses the scaled UI canvas. Both resize with the window.</summary>
+        public static RawImage Backdrop(Transform parent, Sprite sprite, Color? tint = null)
         {
             var holder = Stretch(parent, "backdrop");
             holder.SetAsFirstSibling();
-            // cover the whole screen even when the parent is the centred 4:3 screen holder
-            float canvasWidth = ((RectTransform)VcoUi.Canvas.transform).rect.width;
-            holder.anchorMin = new Vector2(0.5f, 0f);
-            holder.anchorMax = new Vector2(0.5f, 1f);
-            holder.pivot = new Vector2(0.5f, 0.5f);
-            holder.sizeDelta = new Vector2(Mathf.Max(canvasWidth, VcoUiBuilder.ReferenceWidth) + 4, 0);
-            holder.anchoredPosition = Vector2.zero;
             var black = holder.gameObject.AddComponent<Image>();
-            black.sprite = UiStyle.White;
             black.color = Color.black;
-            holder.gameObject.AddComponent<RectMask2D>();
+            black.raycastTarget = false;
             var rt = Stretch(holder, "picture");
             rt.pivot = new Vector2(0.5f, 0.5f);
             var img = rt.gameObject.AddComponent<RawImage>();
             img.raycastTarget = false;
-            SetBackdrop(img, sprite, tint ?? Color.white, cropBottom);
+            SetBackdrop(img, sprite, tint ?? Color.white);
             return img;
         }
 
-        public static void SetBackdrop(RawImage img, Sprite sprite, Color tint, float cropBottom = 0f)
+        public static void SetBackdrop(RawImage img, Sprite sprite, Color tint)
         {
             img.texture = sprite != null ? sprite.texture : null;
             img.color = sprite != null ? tint : Color.black;
-            img.uvRect = new Rect(0, cropBottom, 1, 1 - cropBottom);
+            img.uvRect = new Rect(0, 0, 1, 1);
             var fitter = img.GetComponent<AspectRatioFitter>() ?? img.gameObject.AddComponent<AspectRatioFitter>();
-            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            fitter.aspectRatio = sprite != null ? sprite.texture.width / (sprite.texture.height * (1 - cropBottom)) : 4f / 3f;
+            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fitter.aspectRatio = sprite != null ? (float)sprite.texture.width / sprite.texture.height : 4f / 3f;
             // the 0.70 loading pictures' painted-in title gives way to the Reborn logo
             LoadingRebrand.Apply(img, sprite);
         }

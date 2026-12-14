@@ -128,6 +128,9 @@ namespace OpenVCO.UI
                 i = close + 1;
                 bool has = item.TryGetValue(prop, out object v) && v != null;
                 if (prop.StartsWith("/", StringComparison.Ordinal)) has = false;
+                // suspend_goods.ini appends a separately coloured, optional forge bonus to the base stat.
+                // An absent or zero bonus must not suppress the whole Attack / Defense / Damage line.
+                if (props > 0 && prop.EndsWith("_f", StringComparison.Ordinal) && (!has || IsZero(v))) continue;
                 props++;
                 if (!has)
                 {

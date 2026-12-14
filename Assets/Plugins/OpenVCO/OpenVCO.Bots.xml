@@ -1011,6 +1011,46 @@
         <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.AmmunitionView">
             <summary>The ship's ammunition view (SeaPackets.AmmunitionView).</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Behaviours.IChatComposer">
+            <summary>Rephrases a bot's chat line through a language model on this machine (host-provided; null = templates only).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.IChatComposer.TimeoutSeconds">
+            <summary>Seconds the bot waits for an answer before it says the template line.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.IChatComposer.ComposeAsync(OpenVCO.Bots.Behaviours.ChatPrompt)">
+            <summary>The model's line, or null (busy, timed out, failed). Must not block: the bot loop only polls the task.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ChatPrompt">
+            <summary>
+            Everything the local model is told for one line, and nothing else: the bot's name, persona, level, what it is doing and
+            where, the player's name and words, what the bot remembers of that player, and the facts of the answer (the template
+            reply built from the game data). docs/bots.md lists these fields as the data that goes to the endpoint.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.ChatPrompt.Memory">
+            <summary>What the bot remembers of the player ("talked 3 times, last asked about WhereBuy"), empty for a stranger.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.ChatPrompt.Facts">
+            <summary>The answer to say, from the game data (the template line): the model only rephrases it.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.ChatPrompt.AskedIfBot">
+            <summary>The player asked whether the bot is a bot (the persona rule: deny it, jokingly).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.ChatPrompt.CacheKey">
+            <summary>Cache key: the same answer in the same situation gets the cached line.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatPrompt.SystemText">
+            <summary>The system message.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatPrompt.UserText">
+            <summary>The user message.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ChatFilter">
+            <summary>Checks a model's line before a bot says it (anything that fails: the template line is said instead).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatFilter.Accept(System.String,OpenVCO.Bots.Behaviours.ChatPrompt)">
+            <summary>The line to say, or null to fall back to the template.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Behaviours.Fighting.ShotReach">
             <summary>Reach of a gun (the server lets a shot land from 12; a gunner keeps some way off, as players do).</summary>
         </member>
@@ -1057,6 +1097,174 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.FollowBehaviour.ExitTaken(OpenVCO.Bots.BotContext)">
             <summary>The exit the leader most likely took: the scene link nearest to where he was last seen (within reach).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ChatIntent">
+            <summary>What a line said near a bot is about.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ChatRead">
+            <summary>A heard line, read: its intent, the thing it is about (an item key, a monster name, a place), whether it names the bot.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.ChatRead.Subject">
+            <summary>Item key (WhereBuy, Price), monster name (WhereHunt) or place (HowToGo); empty when none was recognised.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.ChatRead.Text">
+            <summary>The normalised text (lower case, shorthand expanded).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.ChatRead.AboutTheGame">
+            <summary>A question about the game a bot can answer from what it knows.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ChatParser">
+            <summary>Reads chat lines the way a player skims them: shorthand, keywords, and the names of things in the game.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatParser.Normalise(System.String)">
+            <summary>Lower case, punctuation to spaces (a question mark kept as a word), shorthand expanded, spaces collapsed.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ChatIndex">
+            <summary>The names of things players ask about, from the world atlas: articles some shop sells, trade goods, monsters, places.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatIndex.Find(System.String,System.Collections.Generic.List{System.ValueTuple{System.String,System.String}})">
+            <summary>The longest name said in full (plurals too); failing that, a name whose last word (4+ letters) was said.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.BotKnowledge">
+            <summary>
+            What a player of the time would tell another from experience: where a shop sells something, where a monster lives, which
+            way a port lies, what a good costs and where it is cheap, who has work. Everything comes from the world atlas (the
+            server's own data: shops, spawns, quests, the trade-goods markets) and the host's market ledger, so answers are true.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotKnowledge.WhereToBuy(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.String,System.Func{System.String,System.Int64})">
+            <summary>Where to buy an article: a shop of this port first, else the nearest port that has one; trade goods: the
+            cheapest trader. Null when no shop in the data sells it.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotKnowledge.PriceOf(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.String,System.Func{System.String,System.Int64})">
+            <summary>What a good or article costs: trade goods at their producers, articles in the shop and on the market.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotKnowledge.WhereToHunt(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.String)">
+            <summary>Where a monster lives (this port first), with its level.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotKnowledge.WhereToLevel(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Int32)">
+            <summary>A hunting ground for someone of this total level (the grind rule: monsters up to total level / 6) near here.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotKnowledge.HowToGet(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.String)">
+            <summary>Which way a port lies from here (world map positions of the markets).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotKnowledge.Quests(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Random)">
+            <summary>Quests on offer at this port (quest givers of the atlas quest book), not the gated ones.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.Voice">
+            <summary>
+            How a bot types. Lines are written in the casual chat of a 2007 MMO (lower case, "u", "lol", "np"); the persona sets the
+            tone (grinders terse, socialites friendly, traders talk numbers, pirates gruff) and about one bot in four types properly
+            (capitals, full words), a fixed draw per name.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Voice.Proper(System.String)">
+            <summary>Types properly (capitals, "you" not "u"): a fixed draw per bot name.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Voice.Style(OpenVCO.Bots.BotContext,System.String)">
+            <summary>The line as this bot would type it.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Voice.Pick(OpenVCO.Bots.BotContext,System.String[])">
+            <summary>One of the options, avoiding the bot's last few lines.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.Acquaintances">
+            <summary>
+            What a bot remembers of the players it talked to: when, about what, how friendly it went. Shared by the bots of one
+            process (keyed by bot and player), so a population bot that is demoted and promoted again still knows you. Players who
+            keep the bot on their friend list are remembered for <see cref="P:OpenVCO.Bots.Behaviours.Acquaintances.FriendDays"/>, others for <see cref="P:OpenVCO.Bots.Behaviours.Acquaintances.MemoryDays"/>.
+            The population host saves them with its store (<see cref="M:OpenVCO.Bots.Behaviours.Acquaintances.Export(System.Func{System.String,System.Boolean})"/> / <see cref="M:OpenVCO.Bots.Behaviours.Acquaintances.Import(System.Collections.Generic.IEnumerable{OpenVCO.Bots.Behaviours.Acquaintances.Memory})"/>), so a restart remembers.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.Acquaintances.Memory.Bot">
+            <summary>The bot that remembers (saved with the population store).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.Acquaintances.Memory.Friendliness">
+            <summary>-5 (grudge) .. +5 (good friend).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.Acquaintances.Memory.LastGreeted">
+            <summary>The bot greeted this player by name at this time.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Acquaintances.Recall(System.String,System.String)">
+            <summary>The bot's memory of the player, null when it never met him or forgot.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Acquaintances.Remember(System.String,System.String,System.String,System.String,System.Double,System.Boolean)">
+            <summary>Notes a talk: topic, subject and the change in friendliness.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Acquaintances.Export(System.Func{System.String,System.Boolean})">
+            <summary>The memories to save (the bots <paramref name="keep"/> selects), expired ones left out: the population store
+            keeps them across server restarts.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Acquaintances.Import(System.Collections.Generic.IEnumerable{OpenVCO.Bots.Behaviours.Acquaintances.Memory})">
+            <summary>Loads saved memories (expired ones dropped; a newer one in memory wins). Returns how many were taken.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ChatBoard">
+            <summary>
+            Chat limits shared by the bots of one process, so bots sound like a few players and not a chat channel: a bot speaks at
+            most every <see cref="P:OpenVCO.Bots.Behaviours.ChatBoard.BotGapSeconds"/> and <see cref="P:OpenVCO.Bots.Behaviours.ChatBoard.BotLinesPerMinute"/> times a minute; all bots together say at
+            most <see cref="P:OpenVCO.Bots.Behaviours.ChatBoard.AreaLinesPerMinute"/> lines a minute within <see cref="P:OpenVCO.Bots.Behaviours.ChatBoard.AreaRadius"/> m of a spot; one line said near
+            several bots is answered by one of them (the best bid in <see cref="P:OpenVCO.Bots.Behaviours.ChatBoard.BidSeconds"/>: whoever was named, else the nearest),
+            and a reaction to one event (a level-up, a knock-out) comes from one bot.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatBoard.MaySpeak(System.String,System.Int32,System.Single,System.Single)">
+            <summary>Whether the bot may say a line here now (no state change).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatBoard.TrySpeak(System.String,System.Int32,System.Single,System.Single)">
+            <summary>Claims a line for the bot at this spot (true = say it); counts it against the limits.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatBoard.Bid(System.String,System.String,System.Double)">
+            <summary>Bids to answer a line (lower priority wins); the bidding stays open <see cref="P:OpenVCO.Bots.Behaviours.ChatBoard.BidSeconds"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatBoard.Won(System.String,System.String)">
+            <summary>The bidding for a line is over (null: still open) and whether this bot won it.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ChatBoard.Claim(System.String,System.Double)">
+            <summary>Claims an event for one reaction across all bots for the given seconds (true = this bot reacts).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.Conversation">
+            <summary>
+            A bot's side of conversations with players: lines said near it ("say") and whispers. Lines that name the bot are always
+            answered (a short guard against name spam); greetings, questions about the game, party and trade asks are answered by
+            one bot in earshot (<see cref="T:OpenVCO.Bots.Behaviours.ChatBoard"/> bids), if its persona feels like it; small talk only when named or right next
+            to the speaker. Replies come after a typing delay, face the speaker, use the game data and remember the player.
+            Other bots of the process are never answered (no echo loops); they talk among themselves in <see cref="T:OpenVCO.Bots.Behaviours.GroupTalk"/>.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.Conversation.Enabled">
+            <summary>Off: lines said near the bot are not answered (whispers still are, by SocialReflex).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.Conversation.HearRange">
+            <summary>Metres within which a bot hears a line said nearby (the server's say range is larger).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.Conversation.Pending.Rewrite">
+            <summary>The local model's rephrasing (null: none asked), its prompt and how long the bot waits for it.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.Conversation.ModelLines">
+            <summary>Lines the local model wrote that were said / its answers rejected or too late (diagnostics, tests).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.Conversation.OpenTrade">
+            <summary>Opens a trade with a player (SocialReflex's trade window handling).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Conversation.OnSaid(OpenVCO.Bots.BotContext,OpenVCO.Bots.Perception.HeardLine)">
+            <summary>A line said near the bot.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Conversation.Whispered(OpenVCO.Bots.BotContext,OpenVCO.Bots.Perception.HeardLine)">
+            <summary>A whisper the social reflex did not treat as a command: always answered, privately, after a short pause.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Conversation.Tick(OpenVCO.Bots.BotContext)">
+            <summary>Decides bids and sends replies whose typing time is over; call every tick.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Conversation.Compose(OpenVCO.Bots.BotContext,OpenVCO.Bots.Perception.HeardLine,OpenVCO.Bots.Behaviours.ChatRead,System.Action@,System.Boolean)">
+            <summary>The reply (empty: say nothing) and what to do once it is said (a party invite, a trade).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Conversation.PromptFor(OpenVCO.Bots.BotContext,OpenVCO.Bots.Perception.HeardLine,OpenVCO.Bots.Behaviours.ChatRead,System.String)">
+            <summary>The local model's prompt for a reply: the bot's own facts, the player's words, the memory and the answer.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Conversation.FollowUp(OpenVCO.Bots.BotContext,OpenVCO.Bots.Behaviours.Acquaintances.Memory)">
+            <summary>A follow-up about what the player asked last time ("did you find the sabre?").</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Conversation.Doing(OpenVCO.Bots.BotContext)">
+            <summary>What the bot is doing, in a few words.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.ErrandBehaviour">
             <summary>
@@ -1172,6 +1380,81 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.StallBehaviour.Listing(OpenVCO.Bots.BotContext)">
             <summary>Articles in the stall view and how many of each sold.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.ActionCodes">
+            <summary>
+            The action codes behind the wire action index of 0x11 PlayAction: ActGroup.ini [prior] of the 0.70 install (index ->
+            code: 216 wave, 220 bow, 301 pick up / fish, 302 gather, 303 plant, 401 sit down ...). Empty without the install.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ActionCodes.Answer(System.String,System.Boolean)">
+            <summary>The emote a bot answers an emote with (wave for a wave, bow for a bow ...); null: none.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ActionCodes.IsWork(System.String)">
+            <summary>Working a node: 301 pick up (fishing), 302 gather / dig, 303 plant.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.BotDiary">
+            <summary>
+            What the bot did lately, in its own words, for small talk: kills, trade runs, crafts, finds, level-ups, voyages
+            (written by <see cref="T:OpenVCO.Bots.Behaviours.EventReflex"/> from its perception), plus the story lines the population host passes from the
+            abstract tier's history (Memory <see cref="F:OpenVCO.Bots.Behaviours.BotDiary.StoriesKey"/>: "kind|text").
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotDiary.StoriesKey">
+            <summary>Memory key: list of "kind|text" story lines from the abstract simulation (host-provided).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotDiary.Add(OpenVCO.Bots.BotContext,System.String,System.String,System.String,System.Int64)">
+            <summary>Adds a fact; one of the same kind and subject in the last half hour is updated instead.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotDiary.Latest(OpenVCO.Bots.BotContext)">
+            <summary>The newest fact of the last hour, null when none.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotDiary.Story(OpenVCO.Bots.BotContext)">
+            <summary>A story to tell: a fresh diary entry (least told first), else a line of the abstract history.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.GroupTalk">
+            <summary>
+            Bots in a gathering (LoiterBehaviour's chat circle) talk about what they did: one tells a story from its diary
+            ("made 420 on a silk run to Venice"), another answers a few seconds later ("nice, what did silk go for?"). The board is
+            shared by the bots of one process; lines still go through <see cref="T:OpenVCO.Bots.Behaviours.ChatBoard"/>.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.GroupTalk.Tell(OpenVCO.Bots.BotContext,System.Int32)">
+            <summary>The bot's next line in the circle: a story when it has one, else small talk; leaves a cue for an answer.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.GroupTalk.Answer(OpenVCO.Bots.BotContext,System.Int32)">
+            <summary>An answer to another member's story once it is 2.5 s old (one answer per story), null when none is due.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.EventReflex">
+            <summary>
+            Reacts to what happens around the bot (docs/bots.md "Interactivity"): emotes back at a player who emotes at it, says gz
+            to a level-up, rip to a knock-out, comments on a ship going down, a stall opening, someone gathering next to it, warns of
+            a strong aggressive monster, brags about its own finds and level-ups, says something when it comes ashore, answers a
+            player who attacks it, thanks a player who helped it kill what was attacking it, greets players it knows by name, and
+            keeps its diary for small talk. One bot reacts to one event (<see cref="M:OpenVCO.Bots.Behaviours.ChatBoard.Claim(System.String,System.Double)"/>), every line goes through
+            the chat limits, and say lines are only spent when a real player is within <see cref="F:OpenVCO.Bots.Behaviours.EventReflex.AudienceRange"/> m.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.EventReflex.Enabled">
+            <summary>Off: no reactions (the diary is still kept).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.EventReflex.RareValue">
+            <summary>Base price from which a looted article is worth a brag.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.EventReflex.Speak(OpenVCO.Bots.BotContext,System.String,System.Boolean)">
+            <summary>Queues a line (typed after a short delay) if the limits allow; team lines need no audience.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.EventReflex.WatchAttackers(OpenVCO.Bots.BotContext)">
+            <summary>A player attacking the bot; a monster that was attacking it killed by someone else (help).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.EventReflex.WatchWeather(OpenVCO.Bots.BotContext)">
+            <summary>A storm catching the ship (WeatherType 5 at sea).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.EventReflex.GreetKnown(OpenVCO.Bots.BotContext)">
+            <summary>Players the bot talked to before get a hello by name when they come near again (friends more often).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.EventReflex.WarnOfMonsters(OpenVCO.Bots.BotContext)">
+            <summary>A strong monster that attacks on sight, close to a player: one warning per kind of monster and scene.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.GatherSpots">
             <summary>
@@ -1453,9 +1736,25 @@
         <member name="T:OpenVCO.Bots.Behaviours.PartyReflex">
             <summary>
             Party membership and party chat. When the bot is in a team led by someone else it becomes a party member
-            (<see cref="P:OpenVCO.Bots.BotOrders.PartyLeader"/>) and obeys commands said on the team channel by any member: follow, stay,
+            (<see cref="P:OpenVCO.Bots.BotOrders.PartyLeader"/>) and obeys commands from the leader on the team channel: follow, stay,
             attack, assist, loot me|you|share, leave, status, help. Runs before <see cref="T:OpenVCO.Bots.Behaviours.SocialReflex"/>, which ignores team lines.
             </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PartyReflex._summonAsked">
+            <summary>"summon" heard while fighting: the time it was asked (bot time); NaN = none.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PartyReflex.SummonFightLimitSeconds">
+            <summary>Longest a fight delays a summon.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.PartyReflex.InFight(OpenVCO.Bots.BotContext)">
+            <summary>
+            Fighting: hit in the last seconds (perception's attack memory), or a living monster in melee reach while a fight
+            behaviour runs. A summon waits for the end of it (docs/bots.md "Party summon").
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.PartyReflex.Summon(OpenVCO.Bots.BotContext)">
+            <summary>The "summon" order: the host places the bot next to the leader (BotContext.SummonToLeader); without a host
+            that can, the bot follows on foot.</summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.PartyReflex.HpKey">
             <summary>Remembered monster HP per id (shared by the party behaviour to read the leader's target).</summary>
@@ -1468,6 +1767,9 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PartyReflex.ObserveMonsters(OpenVCO.Bots.BotContext)">
             <summary>Updates the HP memory: a monster whose HP fell since the last look is marked with the time it fell.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.PartyFormation">
+            <summary>Shared by walking, sailing and summons. The captain is row zero in the team table.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.PartyBehaviour">
             <summary>
@@ -1483,11 +1785,7 @@
         <member name="M:OpenVCO.Bots.Behaviours.PartyBehaviour.Target(OpenVCO.Bots.BotContext)">
             <summary>Order of targets: the one the party was told to attack, the leader's, whatever attacks the bot.</summary>
         </member>
-        <member name="M:OpenVCO.Bots.Behaviours.PartyBehaviour.HoldBlow(OpenVCO.Bots.BotContext,OpenVCO.Client.World.Entity)">
-            <summary>Loot rule "you" (and every other kill under "share"): stop swinging at a monster that is nearly dead so the
-            leader lands the killing blow and takes the spoils.</summary>
-        </member>
-        <member name="M:OpenVCO.Bots.Behaviours.PartyBehaviour.KeepSlot(OpenVCO.Bots.BotContext,OpenVCO.Client.World.Entity,System.Single)">
+        <member name="M:OpenVCO.Bots.Behaviours.PartyBehaviour.KeepSlot(OpenVCO.Bots.BotContext,OpenVCO.Client.World.Entity,System.Boolean)">
             <summary>Stand (or sail) in this bot's formation slot: behind the leader, offset by its place in the team.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PartyBehaviour.FindLeader(OpenVCO.Bots.BotContext,System.String)">
@@ -1508,6 +1806,47 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.CombatStunts.Heal(OpenVCO.Bots.BotContext)">
             <summary>A potion when hurt (BotCombatSkills.Sustain).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.BotPets">
+            <summary>
+            Pets for the headless bots, under the players' rules (docs/pets.md, docs/bots.md "Pets"): what a bot knows of its own
+            pet from what the client sees (the whistles in its bag, scPetShow / scPetHide, the pet object's gorge, health and
+            fealty), and how interested each persona is.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotPets.Defaults">
+            <summary>Persona interest in keeping pets (0 = never) and how many it keeps [server].</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotPets.State.PetId">
+            <summary>Object id of the own pet while it is out (scPetShow), 0 when none.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotPets.Whistles(OpenVCO.Bots.BotContext)">
+            <summary>The whistles in the bag that hold a pet (the server names them IDName_call####).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotPets.Spot(OpenVCO.Bots.BotContext,System.Int32)">
+            <summary>The nearest tame place by the atlas route whose species suits the bot's level [server: tier 1 + level / 20].</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.PetCareReflex">
+            <summary>
+            Keeps the pet as a player does (always on): calls it with its whistle on land, sets the auto-recover thresholds of
+            dlgPetRecover, feeds it (PetCmd Pet_Feed) and doses it with first-aid kits and loyalty paste when the pet object shows
+            low satiation, health or loyalty, teaches it the skill books it carries and puts the skills on the pet bar, and
+            switches its mode with the bot's activity: Defend while fighting, Follow otherwise.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PetCareReflex.Fighting">
+            <summary>Behaviours in which the pet guards (attacks what attacks the owner).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PetCareReflex.Books">
+            <summary>Skill books and the pet bar slot each goes to (Frenzy, Alert, Yelling, Treasure Hunting).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.PetTameBehaviour">
+            <summary>
+            Tames a pet as a player does: buys the species' favourite food (and a first-aid kit, a skill book when it can spare
+            the silver) from a Pet Merchant, travels to the tame place of the client guide, walks up to a "Tamable ..." animal,
+            right-clicks the food and uses it on the animal, stands still through the capture and tries again when it breaks
+            free. Keeps up to the persona's number of pets (BotPets.Keep).
+            </summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.PursuitInterest">
             <summary>
@@ -1716,7 +2055,9 @@
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.Prey(OpenVCO.Bots.BotContext,OpenVCO.Client.World.Entity)">
-            <summary>A sea NPC worth attacking: afloat, not far above the bot's level, and a boss only on a sound hull.</summary>
+            <summary>A sea NPC worth attacking: afloat, not far above the bot's level, and a boss only on a sound hull. Ambient
+            traffic: a nation's navy is never prey (notoriety, amity, and every patrol after the bot); its merchants only for the
+            pirate persona, who raids them for their cargo (amity with their nation falls, the pirates' rises).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.PlayerPrey(OpenVCO.Bots.BotContext)">
             <summary>A player ship to attack: only for personas allowed to (host config PlayerBots.AttackPlayers, off by
@@ -1734,7 +2075,8 @@
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.SeaEvadeBehaviour.Threat(OpenVCO.Bots.BotContext,System.Single)">
-            <summary>The nearest NPC ship within range that is too strong for the bot now.</summary>
+            <summary>The nearest NPC ship within range that is too strong for the bot now, or a navy ship (patrol, frigate) while
+            the bot has notoriety: they hunt notorious captains (server SeaWorld.Traffic).</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour">
             <summary>
@@ -1790,6 +2132,9 @@
             trade, duel, status, where, assist; anything else gets a chatty reply), answers lines said near it that name it,
             accepts team invitations and trade requests (persona permitting) and completes the trade.
             </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.SocialReflex.Conversation">
+            <summary>Conversations with players nearby (docs/bots.md "Interactivity").</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.SocialReflex.AcceptsParty(OpenVCO.Bots.BotContext,System.String)">
             <summary>
@@ -2007,6 +2352,9 @@
         <member name="P:OpenVCO.Bots.BotStats.Emotes">
             <summary>Emotes played (idle spells, gatherings, greetings) and players greeted with one.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.BotStats.Summoned">
+            <summary>Times the party "summon" order placed the bot next to its leader.</summary>
+        </member>
         <member name="P:OpenVCO.Bots.BotStats.StartMoney">
             <summary>Money and experience score when the bot entered the world.</summary>
         </member>
@@ -2077,6 +2425,25 @@
             guess the exit from where the leader was last seen.
             </summary>
         </member>
+        <member name="P:OpenVCO.Bots.BotContext.MarketPrice">
+            <summary>
+            Optional host hint: the market price of an article key lately (the server's market ledger, what the 0.70 market
+            window shows a player; 0 = unknown). Bots answer "how much is X" with it.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.BotContext.FriendOf">
+            <summary>
+            Optional host hint: whether the named player has this bot on its friend list (the population host reads the
+            player's friend list). Friends are remembered longer and greeted warmer (docs/bots.md "Interactivity").
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.BotContext.SummonToLeader">
+            <summary>Host hint for the party "summon" order: places the bot next to its party leader and returns "placed",
+            "near" (already close) or why not. Null when the host can't teleport (the bot then follows on foot).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.BotContext.ChatComposer">
+            <summary>Optional local-model voice for chat replies (docs/bots.md "Local model option"; null = template lines only).</summary>
+        </member>
         <member name="M:OpenVCO.Bots.BotContext.TeamSay(System.String)">
             <summary>Say a line on the team channel (queued and paced like <see cref="M:OpenVCO.Bots.BotContext.Say(System.String)"/>).</summary>
         </member>
@@ -2112,10 +2479,6 @@
         </member>
         <member name="P:OpenVCO.Bots.BotOrders.PartyTarget">
             <summary>Monster the leader told the party to attack (0 = pick the leader's target).</summary>
-        </member>
-        <member name="P:OpenVCO.Bots.BotOrders.PartyLoot">
-            <summary>Party loot rule: "me" (the bot takes its kills), "you" (it leaves killing blows, and so the loot, to the
-            leader), "share" (every other kill).</summary>
         </member>
         <member name="T:OpenVCO.Bots.IPersonaBrain">
             <summary>A brain that plays a persona; BotRunner copies it to <see cref="P:OpenVCO.Bots.BotContext.Persona"/>.</summary>
@@ -2279,6 +2642,17 @@
             gives a number: an OpenVCO choice inside the 15-25 % range the design asked for.
             </summary>
         </member>
+        <member name="F:OpenVCO.Bots.Knowledge.MarketPriceRules.GatherablePremium">
+            <summary>
+            [estimate] Gatherable premium: the most a bot asks or pays for a gatherable (ore, logs, smelted metal, timber, fish,
+            plants: no NPC shop sells them, OpenVCO design 2026-12-13) over its reference value: +100 %, so the cap is twice
+            the base price. With no merchant to fall back on, a shortage may push the price up to that and no further, so a
+            newbie smith is never priced out by a bot. The market price itself is held under it too.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.GatherableCap(System.Int64)">
+            <summary>The most a bot asks or pays for a gatherable of base price <paramref name="reference"/>.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Knowledge.MarketPriceRules.MaxUndercut">
             <summary>[estimate] Undercut per 6 hours a listing stays unsold, by personality (fraction of the market price).</summary>
         </member>
@@ -2338,6 +2712,13 @@
         <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.ProfitDrive(OpenVCO.Bots.Knowledge.TraderKind)">
             <summary>[estimate] How strongly a personality chases a profitable article when choosing work (0 = never).</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Knowledge.TrafficShips">
+            <summary>
+            The ambient sea traffic by its ship names (server SeaWorld.Traffic, docs/sea-combat.md 4d): a nation's merchant
+            (trading ships, armed merchant convoys), its navy (patrols, cruisers, frigates) or a pirate smuggler. Attacking a
+            merchant or navy ship costs amity with its nation, a navy ship also notoriety; navy ships hunt notorious captains.
+            </summary>
+        </member>
         <member name="T:OpenVCO.Bots.Knowledge.SceneKind">
             <summary>Scene kinds as the content pipeline names them (see docs/content-sources.md).</summary>
         </member>
@@ -2346,6 +2727,9 @@
         </member>
         <member name="P:OpenVCO.Bots.Knowledge.AtlasLink.Sail">
             <summary>Sail link: taken by asking the docker to sail off, not by walking into it.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Knowledge.AtlasTameSpot">
+            <summary>A tame place: a species of the client guide, where its marked animals live and the food that tames it.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Options">
             <summary>Dialogue option names ("Trade", "Sail", "Bank", ...).</summary>
@@ -2362,6 +2746,10 @@
         <member name="P:OpenVCO.Bots.Knowledge.AtlasSeaGround.MinLevel">
             <summary>Sea Battle level the server asks for at the edge of the waters.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasSeaGround.EntranceMap">
+            <summary>A sea battlefield (seacombat.json "Battlefields"): Scene is the battlefield's sea scene, reached only by
+            stopping in the entrance's anchor mark at (EntranceX, EntranceZ) on the world map EntranceMap; 0 for an instance.</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Knowledge.AtlasNode">
             <summary>A gathering district (mining, timber, agriculture) or fishing ground.</summary>
         </member>
@@ -2376,6 +2764,13 @@
         </member>
         <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.ReturnTo">
             <summary>Where the quest is handed in: the giver for Kill/Visit/Earn/Skill/Rank, else the target (the server's ReturnTo).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Knowledge.AtlasMarket">
+            <summary>A port's trade-goods market (economy.json): produced goods with their local buy price, world-map position.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasMarket.Map">
+            <summary>World map the position is on (1000001 west: Europe, Africa, Atlantic; 1000003 east: Asia, Pacific). On the
+            west map +X is west and -Z is north (London lies at larger X and smaller Z than Athens).</summary>
         </member>
         <member name="T:OpenVCO.Bots.Knowledge.RouteStep">
             <summary>One step of a route: be in Scene, then take Link (null on the last step).</summary>
@@ -2446,6 +2841,16 @@
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.IsTradeGood(System.String)">
             <summary>A good some port's trader sells (shelf 21, trade goods).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.DisplayName(System.String)">
+            <summary>The display name of an item, NPC or skill key (strings.json); the key itself when unknown.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.WorldAtlas.Markets">
+            <summary>Trade-goods markets of the ports (generated economy.json): where each good is produced and its local buy
+            price, and the port's place on the world map.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.MarketOf(System.Int32)">
+            <summary>The market of a port group (Athens = 1024), null when the port has no trader.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.KeysNamed(System.String)">
             <summary>Every item key with this display name (several articles share a name: the namelist repeats them).</summary>
         </member>
@@ -2454,6 +2859,18 @@
             The item key behind a name the server shows (MIRes material labels: display text with 0x03 for spaces). Keys pass
             through; among several keys with that name the one some shop sells wins.
             </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.WorldAtlas.TameSpots">
+            <summary>The tame places of the client guide (one per species) and their capture foods.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.WorldAtlas.PetGoods">
+            <summary>Pet goods by key: kind (food, kit, medicine, manual, bagslot, equipment, whistle) and the manual's skill.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.LoadPets(System.String)">
+            <summary>The Pet Merchants the server installs (PetCatalog.Install): their shelf is the pet goods with a price.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.IsBattlefieldScene(System.Int32)">
+            <summary>The sea scene of a battlefield (entered through a world-map anchor mark, left with the Leave button).</summary>
         </member>
         <member name="T:OpenVCO.Bots.Navigation.Navigator">
             <summary>
@@ -2707,6 +3124,22 @@
         <member name="P:OpenVCO.Bots.Perception.HeardLine.Team">
             <summary>Said on the team channel (party chat): party commands come this way.</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Perception.Sighting">
+            <summary>
+            Something a player would notice around them (docs/bots.md "Interactivity"): another character's emote, level-up glow,
+            knock-out, stall or work animation, a ship going down, the bot's own finds and level-ups, coming ashore after a voyage.
+            Read by the event reflex (Behaviours/EventReactions.cs) with <see cref="M:OpenVCO.Bots.Perception.BotPerception.TakeSightings"/>.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.Sighting.Who">
+            <summary>The character it is about (empty for the bot's own finds).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.Sighting.Number">
+            <summary>Action: the wire action index; Received: the amount; SelfLevelUp: the level; Arrived: seconds at sea.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.Sighting.Detail">
+            <summary>Sank: "player" or "npc"; Treasure / Received: the item name; Arrived: the place sailed from.</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Perception.PendingQuestion">
             <summary>A yes/no question box the server asked (team invitations): the commands answer it.</summary>
         </member>
@@ -2811,6 +3244,15 @@
         </member>
         <member name="M:OpenVCO.Bots.Perception.BotPerception.NoteWhisperSent(System.String,System.String)">
             <summary>Remember a whisper the bot sent, so its server echo is not mistaken for an incoming one.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.Sightings">
+            <summary>Things noticed around the bot since the event reflex last looked, oldest first.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Perception.BotPerception._health">
+            <summary>Other players' health as they see it: last RatioHP, when it was last low, when they were last wounded.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.LastPort">
+            <summary>The last land place the bot was in before this scene (for "back from X").</summary>
         </member>
         <member name="T:OpenVCO.Bots.Personas.Persona">
             <summary>

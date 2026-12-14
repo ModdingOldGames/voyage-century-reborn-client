@@ -23,10 +23,10 @@ namespace OpenVCO.UI
     /// List text: ST12, wrapped by character at the list's text width (the scroll bar column, 20 px, excluded), paged by
     /// the list's own scroll arrows.
     /// </summary>
-    public sealed class QuestLogPanel : UiPanel, IUiInit
+    public sealed class VoyageArchivePanel : UiPanel, IUiInit
     {
         public override bool RightSlot => true;
-        int _tab = 2, _page, _picked = -1, _findingCategory = 1, _findingLevel;
+        int _tab = 0, _page, _picked = -1, _findingCategory = 1, _findingLevel;
         static readonly string[] FindingRadios = { "rbtnNatural", "rbtnAnimal", "rbtnPlant", "rbtnFerly", "rbtnConch" };
         readonly List<FindingEntry> _shownFindings = new List<FindingEntry>();
         static readonly Color Ink = new Color32(58, 34, 14, 255);

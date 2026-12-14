@@ -31,7 +31,7 @@ namespace OpenVCO.Core
         public string LastServer = "";
         /// <summary>Server exe for offline mode; empty = auto (see <see cref="ResolveServerExecutable"/>).</summary>
         public string ServerExecutable = "";
-        public string Password = "player";
+        [NonSerialized] public string Password = "player";
         public string ServerHost = "127.0.0.1";
         public int ListPort = 3000;
         public int GamePort = 3001;
@@ -106,6 +106,12 @@ namespace OpenVCO.Core
         public bool HdTextures = true;
         public const string DefaultHdTexturePath = @"C:\Games\OpenVCO-HD";
         public string HdTexturePath = DefaultHdTexturePath;
+
+        /// <summary>A Bounty Bay Online 1.9 install's "voyage" folder with loose RESOURCE files (not the packed BBO-client copy),
+        /// read only for the few pictures the 0.70 install lacks (docs/proprietary-assets.md section B, e.g. the big map's
+        /// "my position" button). Empty or missing: those extras are left out.</summary>
+        public const string DefaultBboPath = "";
+        public string BboPath = DefaultBboPath;
 
         /// <summary>Character packs (alternative player models, separate downloads): besides the Models folder next to the game,
         /// these folders (';'-separated) are scanned for &lt;pack&gt;/model.json. Empty = only the Models folder.</summary>
@@ -208,7 +214,10 @@ namespace OpenVCO.Core
             return v == OpenVCO.Formats.ClientVersion.V070 ? "0.70" : v == OpenVCO.Formats.ClientVersion.V121 ? "beta 1.21" : "unknown";
         }
 
-        static string FilePath => Path.Combine(Application.persistentDataPath, "openvco.json");
+        // Installed releases keep their profile and generated world together. An editor or
+        // standalone development build still has the original per-user Unity preferences.
+        static string FilePath => Path.Combine(!Application.isEditor && File.Exists(Path.Combine(AppFolder, "installed.local"))
+            ? AppFolder : Application.persistentDataPath, "openvco.json");
         public static string FilePathForDisplay => FilePath;
 
         static ClientConfig _current;
@@ -282,10 +291,23 @@ namespace OpenVCO.Core
 
         /// <summary>Developer publish output (dotnet publish src/VoyageCentury.Server -p:PublishProfile=win-x64).</summary>
         public const string DevServerExecutable = @"..\vco-server-emulator\publish\win-x64\VoyageCentury.Server.exe";
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         public const string ServerExeName = "VoyageCentury.Server.exe";
+#else
+        public const string ServerExeName = "VoyageCentury.Server";
+#endif
 
         /// <summary>Folder of the player exe (the project folder in the editor).</summary>
-        public static string AppFolder => Path.GetDirectoryName(Application.dataPath);
+        public static string AppFolder
+        {
+            get
+            {
+                string dir = Path.GetDirectoryName(Application.dataPath);
+                if (Application.platform == RuntimePlatform.OSXPlayer && dir.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+                    return Path.GetDirectoryName(dir);
+                return dir;
+            }
+        }
 
         /// <summary>The server exe offline mode starts: an explicitly configured one, else the one bundled next to the player
         /// (Server/ beside OpenVCO2007.exe, copied by the build), else the developer publish output. Null when none exists;

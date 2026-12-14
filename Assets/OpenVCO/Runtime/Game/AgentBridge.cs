@@ -443,6 +443,36 @@ namespace OpenVCO.Game
                     UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.endDragHandler);
                     return "dragged " + NodePath(target.transform) + " from " + before + " to " + (rt != null ? F(rt.position.x) + " " + F(rt.position.y) : "-");
                 }
+                case "leftclick":
+                case "rightclick":
+                case "scroll":
+                {
+                    // leftclick/rightclick x y: dispatch to the top UI hit, including buttons inside the map.
+                    // scroll x y [up|down]: one synthetic mouse-wheel step at that client pixel (top-left origin) through the
+                    // event system, e.g. the big map's wheel zoom
+                    var p = rest.Split(' ');
+                    var es = UnityEngine.EventSystems.EventSystem.current;
+                    if (es == null || p.Length < 2) return verb == "scroll" ? "scroll x y [up|down]" : verb + " x y";
+                    var at = new Vector2(float.Parse(p[0], CultureInfo.InvariantCulture), UnityEngine.Screen.height - float.Parse(p[1], CultureInfo.InvariantCulture));
+                    var ped = new UnityEngine.EventSystems.PointerEventData(es) { position = at, scrollDelta = new Vector2(0, p.Length > 2 && p[2] == "down" ? -1f : 1f) };
+                    var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+                    es.RaycastAll(ped, hits);
+                    if (hits.Count == 0) return "nothing under " + p[0] + " " + p[1];
+                    ped.pointerCurrentRaycast = hits[0];
+                    if (verb != "scroll")
+                    {
+                        ped.button = verb == "rightclick" ? UnityEngine.EventSystems.PointerEventData.InputButton.Right
+                            : UnityEngine.EventSystems.PointerEventData.InputButton.Left;
+                        ped.eligibleForClick = true;
+                        ped.pressPosition = at;
+                        var clicked = UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, ped, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+                        return clicked != null ? verb + " " + NodePath(clicked.transform) : "no click handler under " + NodePath(hits[0].gameObject.transform);
+                    }
+                    var target = UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IScrollHandler>(hits[0].gameObject);
+                    if (target == null) return "no scroll handler under " + NodePath(hits[0].gameObject.transform);
+                    UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
+                    return "scrolled " + NodePath(target.transform);
+                }
                 case "mouse":
                 {
                     var m = UnityEngine.InputSystem.Mouse.current;

@@ -167,7 +167,7 @@ namespace OpenVCO.Rendering
         /// <summary>Folders scanned for packs: Models next to the game, then the configured paths (';'-separated).</summary>
         public static IEnumerable<string> Roots()
         {
-            string game = System.IO.Path.GetDirectoryName(Application.dataPath);
+            string game = Core.ClientConfig.AppFolder;
             if (!string.IsNullOrEmpty(game)) yield return System.IO.Path.Combine(game, "Models");
             string extra = Core.ClientConfig.Current.CharacterPacksPath;
             if (!string.IsNullOrWhiteSpace(extra))
