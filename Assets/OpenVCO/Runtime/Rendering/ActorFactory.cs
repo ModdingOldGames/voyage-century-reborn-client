@@ -36,6 +36,7 @@ namespace OpenVCO.Rendering
             public Material[] Materials;
             public bool Skinned;
             public bool UsesAttachmentSocket;
+            public bool IsHandItem => (Part.Source ?? "").Replace('\\', '/').IndexOf("/weapon/", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public sealed class ActorData
@@ -586,6 +587,7 @@ namespace OpenVCO.Rendering
             var root = new GameObject("Model " + data.Recipe.ObjectId);
             root.transform.SetParent(parent, false);
             Transform[] bones = null;
+            ActorAnimator animator = null;
             var sk = data.Skeleton?.Skeleton;
             if (sk != null)
             {
@@ -602,11 +604,14 @@ namespace OpenVCO.Rendering
                     int p = sk.Parents[i];
                     bones[i].SetParent(p >= 0 && p < bones.Length && p != i ? bones[p] : root.transform, false);
                 }
-                var animator = root.AddComponent<ActorAnimator>();
+                animator = root.AddComponent<ActorAnimator>();
                 animator.Init(data.Skeleton, bones);
             }
             foreach (var part in data.Parts)
-                InstantiatePart(part, root.transform, bones);
+            {
+                var obj = InstantiatePart(part, root.transform, bones);
+                if (animator != null && part.IsHandItem) animator.RegisterHandItem(obj);
+            }
             return root;
         }
 

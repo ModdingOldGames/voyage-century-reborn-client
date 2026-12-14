@@ -148,8 +148,7 @@ namespace OpenVCO.World
                 if (part == null) continue;
                 string source = (part.Part.Source ?? "").Replace('\\', '/');
                 bool hat = source.IndexOf("/hat/", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool weapon = source.IndexOf("/weapon/", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (weapon) { Socket(renderer, part, model, bones); continue; }
+                if (part.IsHandItem) { Socket(renderer, part, model, bones); continue; }
                 if (hat) { if (renderer is SkinnedMeshRenderer h) hats.Add(h); continue; }
                 bool garment = int.TryParse(Path.GetFileNameWithoutExtension(source), out int id) && id == outfit;
                 if (garment && part.Skinned && !part.UsesAttachmentSocket)

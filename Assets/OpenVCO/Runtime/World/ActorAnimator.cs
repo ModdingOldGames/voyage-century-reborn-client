@@ -2,6 +2,7 @@
 // src/libs/animation/src/action_player_imp.cpp (Execute, MoveNormal/Reverse/Pingpong/RPingpong, CheckEvents),
 // src/libs/animation/src/action_info.cpp (CheckEvent), src/libs/animation/src/animation_service_imp.cpp (.ani keys), GPL-3.0
 using System;
+using System.Collections.Generic;
 using OpenVCO.Formats.Animation;
 using OpenVCO.Rendering;
 using UnityEngine;
@@ -63,6 +64,19 @@ namespace OpenVCO.World
         Quaternion[] _scratch;
         Vector3 _scratchRoot;
 
+        // Track the actual hand meshes on this instance. Pack avatars redirect their bones to
+        // new wrists but keep these objects. Leave equipment, stats and renderer fade state alone.
+        List<GameObject> _handItems;
+        bool _handsFree;
+        internal void RegisterHandItem(GameObject item) => (_handItems ??= new List<GameObject>()).Add(item);
+
+        void SetHandsFree(bool free)
+        {
+            if (_handItems == null || free == _handsFree) return;
+            _handsFree = free;
+            foreach (var item in _handItems) if (item) item.SetActive(!free);
+        }
+
         public float Speed = 1f;
         /// <summary>.ani events ("step09", "t, 58, s_weapon", "asuba0_1" ...) as the current clip passes their frame.</summary>
         public event Action<AnimationEvent> EventFired;
@@ -109,6 +123,7 @@ namespace OpenVCO.World
             {
                 var clip = _clips.Find(n);
                 if (clip == null) continue;
+                SetHandsFree(false);
                 if (_current.Clip == clip) return clip.Name;
                 _previous = _current;
                 _current = Start(clip, loop);
@@ -130,7 +145,9 @@ namespace OpenVCO.World
 
         /// <summary>Plays the first existing clip once from its start (restarting it if current) and holds its last frame.
         /// Returns (clip name, length in seconds), or (null, 0) when none exists.</summary>
-        public (string Name, float Length) PlayOnce(params string[] names)
+        public (string Name, float Length) PlayOnce(params string[] names) => PlayOnce(false, names);
+
+        internal (string Name, float Length) PlayOnce(bool handsFree, params string[] names)
         {
             if (_clips == null) return (null, 0f);
             foreach (string n in names)
@@ -138,6 +155,7 @@ namespace OpenVCO.World
                 if (string.IsNullOrEmpty(n)) continue;
                 var clip = _clips.Find(n);
                 if (clip == null) continue;
+                SetHandsFree(handsFree);
                 _previous = _current;
                 _current = Start(clip, false);
                 _fade = _previous.Clip != null ? 0f : 1f;
@@ -157,6 +175,7 @@ namespace OpenVCO.World
                 if (string.IsNullOrEmpty(n)) continue;
                 var clip = _clips.Find(n);
                 if (clip == null) continue;
+                SetHandsFree(false);
                 _previous = default;
                 _current = Start(clip, false);
                 // where a played-out pass stops: normal / rpingpong at the end, reverse / pingpong back at the start
