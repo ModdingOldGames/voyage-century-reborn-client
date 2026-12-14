@@ -1052,10 +1052,13 @@ namespace OpenVCO.Game
                 var ev = h.collider.GetComponentInParent<EntityView>();
                 if (ev != null)
                 {
-                    // SelectState outside 1..32 makes an object unpickable (MouseShape.ini sections, wn_3dwnd)
-                    // (players carry SelectState 0 and stay clickable: a click selects them, the server answers 3DCO)
-                    int sel = ev.Entity.Int("SelectState", 1);
-                    if ((sel < 1 || sel > 32) && ev.Entity.Category != EntityCategory.Player) continue;
+                    // Player ships inherit SelectState 0 from their captains, but share the
+                    // Ship category with NPCs and flotsam. Only allow zero for the player kinds.
+                    var entity = ev.Entity;
+                    int sel = entity.Int("SelectState", 1);
+                    bool playerShip = entity.Kind == ObjectKind.SeaPlayer || entity.Kind == ObjectKind.OceanPlayer;
+                    if ((sel < 1 || sel > 32) && entity.Category != EntityCategory.Player
+                        && !(playerShip && sel == 0 && entity.Int("Dead") == 0)) continue;
                     // a corpse (Dead, lying) is not picked: no attack cursor or name plate, the click walks to the ground
                     if (ev.IsCorpse) continue;
                     if (ev.Entity.Id != c.World.Self.Id && h.distance < best) { best = h.distance; target = ev; }
