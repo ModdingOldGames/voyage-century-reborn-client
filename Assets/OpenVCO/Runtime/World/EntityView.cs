@@ -465,9 +465,17 @@ namespace OpenVCO.World
             if (!IsShip && Entity.Int("Dead") != 0) { CorpseTick(true); return; }
             string code = ActGroup.Code(action);
             if (IsLocomotion(code) && !attack) return;
+            // ActGroup.ini 201..251 are body language (including bots' salute 210).
+            // Talking starts at 252. Use the same empty-handed clip as the local preview.
+            if (!attack && int.TryParse(code, out int id) && id >= 201 && id <= 251)
+            {
+                string gesture = ActGroup.ClipForCode(code, 0);
+                if (gesture != null && !(State == "action" && LastAction == gesture && Time.time < _actionUntil))
+                    PlayGesture(gesture);
+                return;
+            }
             int set = Entity.Int("ActionSet");
             string clip = ActGroup.ClipForCode(code, set);
-            // already playing it (an emote started locally before the server's echo arrived)
             if (!attack && clip != null && clip == LastAction && State == "action" && Time.time < _actionUntil) return;
             // A special skill's clip (skill<set>_<n>) plays out: the server's next plain swing (every 0.75 s while the fight
             // goes on) does not cut it short. Its effect event comes part way through (skill4_2 Critical Stab: zskill4_2 17 of
@@ -485,9 +493,6 @@ namespace OpenVCO.World
                 string a = ActGroup.ClipForCode(_strikeToggle ? "307" : "308", set), b = ActGroup.ClipForCode(_strikeToggle ? "308" : "307", set);
                 strike = a != null && _anim.HasClip(a) ? a : b != null && _anim.HasClip(b) ? b : null;
             }
-            // A body-language action of another set whose clip the model lacks (0.70 mainman.ani has no salute1..11 /
-            // tease1..11 for armed characters and almost none of set 7) plays the unarmed set 0 clip, as a local emote
-            // does (PlayEmote), so a bot's or player's bow with a sword in hand is still seen.
             var played = attack
                 ? _anim.PlayOnce(strike, clip, "attack0_1", "attacking0", "attack0_2")
                 : _anim.PlayOnce(clip, set != 0 ? ActGroup.ClipForCode(code, 0) : null);
@@ -498,17 +503,19 @@ namespace OpenVCO.World
         }
 
         /// <summary>Body-language emote by its Action.ini name (wave_1, salute ...): the action set 0 animation is the name
-        /// with "0" before the variant (wave0_1, salute0), mapped through ActGroup.ini to this entity's action set.</summary>
+        /// with "0" before the variant (wave0_1, salute0).</summary>
         public bool PlayEmote(string name)
         {
             if (_anim == null || _dying || _corpse || string.IsNullOrEmpty(name)) return false;
             string lower = name.ToLowerInvariant();
             int split = lower.IndexOf('_');
             string anim0 = split < 0 ? lower + "0" : lower.Substring(0, split) + "0" + lower.Substring(split);
-            string code = ActGroup.CodeOfClip(anim0);
-            int set = Entity.Int("ActionSet");
-            string clip = code != null ? ActGroup.ClipForCode(code, set) : null;
-            var played = _anim.PlayOnce(clip ?? anim0, anim0, lower);
+            return PlayGesture(anim0, lower);
+        }
+
+        bool PlayGesture(string clip, string fallback = null)
+        {
+            var played = _anim.PlayOnce(true, clip, fallback);
             if (played.Name == null) return false;
             LastAction = played.Name;
             _actionUntil = Time.time + Mathf.Clamp(played.Length, 0.2f, 8f);
