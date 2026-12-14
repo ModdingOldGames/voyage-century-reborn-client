@@ -186,7 +186,7 @@ namespace OpenVCO.UI
             if (option == (int)DialogueAction.Bye) Hide();
         }
 
-        bool InRange(int id)
+        internal bool InRange(int id)
         {
             var c = Client;
             var npc = c?.World.Find(id);
