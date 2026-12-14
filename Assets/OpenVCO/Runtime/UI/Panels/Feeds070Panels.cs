@@ -242,10 +242,13 @@ namespace OpenVCO.UI
     public abstract class RouteWindowPanel : UiPanel, IFeedPanel
     {
         protected abstract string Xml { get; }
-        sealed class Cell { public string Key, Button, Label; public int Max; }
+        sealed class Cell
+        {
+            public string Key, Button, DimButton, Label;
+            public int Page, Max, Pending;
+        }
         readonly List<Cell> _cells = new List<Cell>();
-        readonly Dictionary<string, int> _pending = new Dictionary<string, int>();
-        readonly List<string> _pages = new List<string>();
+        static readonly string[] Pages = { "SeaWnd", "LandWnd", "ProduceWnd" };
         int _page;
         static readonly string[] PagePoints = { "SeaPoints", "LandPoints", "MakePoints" };
 
@@ -270,7 +273,7 @@ namespace OpenVCO.UI
                 string tip = SuspendTips.Render(s);
                 if (tip == null) continue;
                 string plain = Regex.Replace(tip, "<[^>]+>", "").Replace('\u0003', ' ');
-                var m = Regex.Match(plain, @"[Hh]ighest\s*[Ll]evel\s*[:：]?\s*(\d+)");
+                var m = Regex.Match(plain, @"[Hh]ighest\s*[Ll]evel\s*[:ï¼š]?\s*(\d+)");
                 if (m.Success) return int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
                 foreach (Match lv in Regex.Matches(plain, @"\bLevel\s*(\d+)\s*:"))
                     table = Math.Max(table, int.Parse(lv.Groups[1].Value, CultureInfo.InvariantCulture));
@@ -284,26 +287,42 @@ namespace OpenVCO.UI
             var w = Feeds.Open(Xml);
             Feeds.Centre(w);
             if (w == null) return null;
+            _cells.Clear();
             foreach (var e in Feeds.Elements(w))
             {
-                if (e.Kind == UiControlKind.Window && e.Parent == w.Definition && !string.IsNullOrEmpty(e.Name) && e.Name.EndsWith("Wnd", StringComparison.Ordinal)) _pages.Add(e.Name);
                 if (string.IsNullOrEmpty(e.Name) || !e.Name.StartsWith("btnSkill_", StringComparison.Ordinal) || e.Name.Contains("_b_")) continue;
+                int page = Array.IndexOf(Pages, e.Parent?.Name);
                 string suspend = e.Get("suspend");
                 string key = KeyOf(suspend);
-                if (key == null) continue;
-                var cell = new Cell { Key = key, Button = e.Name, Label = "lbl" + e.Name.Substring(3), Max = MaxOf(key, suspend) };
+                if (key == null || page < 0) continue;
+                // 0.70 stacks a grey button directly over the coloured one, e.g.
+                // btnSkill_1_b_22 and btnSkill_1_22. Both represent the same skill.
+                var cell = new Cell { Key = key, Page = page, Button = e.Name, DimButton = e.Name.Insert(e.Name.LastIndexOf('_'), "_b"),
+                    Label = "lbl" + e.Name.Substring(3), Max = MaxOf(key, suspend) };
                 _cells.Add(cell);
-                w.On(e.Name, () => Add(cell));
+                w.On(cell.Button, () => Add(cell));
+                w.On(cell.DimButton, () => Add(cell));
             }
-            for (int i = 0; i < 3; i++) { int p = i; w.On("btnPage" + i, () => { _page = p; Refresh(); }); }
+            // The original translated caption overlaps the number at the XML width.
+            w.SetText("CreditRestInfo", "Points");
+            for (int i = 0; i < Pages.Length; i++) { int p = i; w.On("btnPage" + i, () => { _page = p; Refresh(); }); }
             w.On("btnSure", Commit);
-            w.On("btnCancel", () => { _pending.Clear(); Refresh(); });
+            w.On("btnCancel", () => { ClearPending(); Refresh(); });
             w.Gameobject().AddComponent<FeedTicker>().Panel = this;
             return w;
         }
 
-        // the original closes Profession Selection (dlgSelectWork) when the route window opens (audit 74.3)
-        protected override void OnShow() => Ui.Panel<SelectWorkPanel>().Hide();
+        protected override void OnShow()
+        {
+            Ui.Panel<SelectWorkPanel>().Hide();
+            if (Remaining(_page) == 0)
+                for (int i = 0; i < Pages.Length; i++)
+                    if (Remaining(i) > 0) { _page = i; break; }
+        }
+
+        protected override void OnHide() => ClearPending();
+
+        void ClearPending() { foreach (var cell in _cells) cell.Pending = 0; }
 
         int Level(string key)
         {
@@ -316,37 +335,53 @@ namespace OpenVCO.UI
             return 0;
         }
 
-        int Spent() { int n = 0; foreach (var v in _pending.Values) n += v; return n; }
+        int Remaining(int page)
+        {
+            int free = Feeds.SelfInt(PagePoints[page]);
+            foreach (var c in _cells) if (c.Page == page) free -= c.Pending;
+            return Math.Max(0, free);
+        }
 
         void Add(Cell c)
         {
-            int have = Level(c.Key) + (_pending.TryGetValue(c.Key, out int p) ? p : 0);
-            if (c.Max > 0 && have >= c.Max) return;
-            if (Feeds.SelfInt(PagePoints[_page]) - Spent() <= 0) { Ui.Panel<MessageBoxPanel>().Info("You have no free points left on this page."); return; }
-            _pending[c.Key] = p + 1;
+            if (c.Page != _page || Level(c.Key) + c.Pending >= c.Max) return;
+            if (Remaining(c.Page) == 0) { Ui.Panel<MessageBoxPanel>().Info("You have no free points left on this page."); return; }
+            c.Pending++;
             Refresh();
         }
 
         void Commit()
         {
-            if (_pending.Count == 0) return;
             var sb = new System.Text.StringBuilder("WorkUSKill");
-            foreach (var kv in _pending) sb.Append(' ').Append(kv.Key).Append(' ').Append(kv.Value);
+            foreach (var c in _cells)
+                if (c.Pending > 0) sb.Append(' ').Append(c.Key).Append(' ').Append(c.Pending);
+            if (sb.Length == "WorkUSKill".Length) return;
             Feeds.Send(sb.ToString());
-            _pending.Clear();
+            ClearPending();
+            Refresh();
         }
 
         public override void Refresh()
         {
             if (Window == null) return;
-            for (int i = 0; i < _pages.Count; i++) Window.SetVisible(_pages[i], i == _page);
+            for (int i = 0; i < Pages.Length; i++)
+            {
+                Window.SetVisible(Pages[i], i == _page);
+                var tab = Window.Find("btnPage" + i);
+                if (tab != null) Interact.Select(tab, i == _page);
+            }
             foreach (var c in _cells)
             {
-                int lv = Level(c.Key);
-                int add = _pending.TryGetValue(c.Key, out int p) ? p : 0;
-                Window.SetText(c.Label, (add > 0 ? lv + "+" + add : lv.ToString(CultureInfo.InvariantCulture)) + "/" + (c.Max > 0 ? c.Max.ToString(CultureInfo.InvariantCulture) : "?"));
+                if (c.Page != _page) continue;
+                int level = Level(c.Key) + c.Pending;
+                bool dim = level == 0 && Window.Find(c.DimButton) != null;
+                Window.SetVisible(c.Button, !dim);
+                Window.SetVisible(c.DimButton, dim);
+                Window.SetText(c.Label, level + "/" + c.Max);
+                var label = Window.Get<Text>(c.Label);
+                if (label != null) label.color = c.Pending > 0 ? Color.green : new Color32(255, 128, 0, 255);
             }
-            Window.SetText("CreditRest", (Feeds.SelfInt(PagePoints[_page]) - Spent()).ToString(CultureInfo.InvariantCulture));
+            Window.SetText("CreditRest", Remaining(_page).ToString(CultureInfo.InvariantCulture));
         }
     }
 
