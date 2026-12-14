@@ -269,6 +269,7 @@ namespace OpenVCO.UI
         readonly List<Text> _goodsName = new List<Text>(), _goodsBuy = new List<Text>(), _goodsPrice = new List<Text>();
         readonly List<Text> _cabinName = new List<Text>(), _cabinBuy = new List<Text>(), _cabinCost = new List<Text>();
 
+        internal RectTransform ShopFrame => MarketOnly && _market != null ? _market : (RectTransform)Window.transform;
         bool MarketOnly => _views.Count > 0 && _views.TrueForAll(v => v == ViewId.TradeGoods);
 
         /// <summary>Goods column header (39 px): wraps at spaces only ("Oil / Painting"), a single word too wide is cut with
