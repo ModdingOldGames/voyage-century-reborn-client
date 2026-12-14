@@ -356,13 +356,20 @@ namespace OpenVCO.UI
             var nav = _w.Find("btnNavigation");
             if (nav != null) nav.gameObject.AddComponent<GuideFlash>();
             // "Teleport Back" (wn_3dwnd: control.ini template Other_00000550, draws Other_00000551 / 552 from part12, at the
-            // minimap's right edge + 10, y 0): shown while the own object is Dead (a sunk ship); the click sends GoHome
-            // [RE; the click word is inferred, the server answers it with the respawn in the last port]
-            var tb = VcoUi.Sprites.Draw("Other_00000551");
-            if (tb != null)
+            // minimap's right edge + 10, y 0). The extra word distinguishes a late click
+            // after revival from the ordinary Return home menu command.
             {
-                var rt = Place("btnTeleportBack", 190, 0, 47, 45);
-                var b = UiKit.IconButton(rt, 0, 0, 47, 45, tb, () => { Audio.VcoAudio.Click("SE3018"); Client?.Command("GoHome"); }, "btnTeleportBack");
+                var tb = VcoUi.Sprites.Draw("Other_00000551");
+                var rt = Place("btnTeleportBack", 190, 0, tb != null ? 47 : 108, 45);
+                void ReturnToPort()
+                {
+                    if (UiData.Self?.Int("Dead") != 1) return;
+                    Audio.VcoAudio.Click("SE3018");
+                    Client?.Command("GoHome Dead");
+                }
+                var b = tb != null ? UiKit.IconButton(rt, 0, 0, 47, 45, tb, ReturnToPort, "btnTeleportBack")
+                    : UiKit.Button(rt, 0, 0, 108, 24, "Teleport Back", ReturnToPort, "btnTeleportBack");
+                UiTooltip.Attach(b, "Teleport Back to the last port you visited.");
                 var over = VcoUi.Sprites.Draw("Other_00000552");
                 if (over != null)
                 {
