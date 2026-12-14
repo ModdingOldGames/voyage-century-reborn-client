@@ -4,6 +4,7 @@ using OpenVCO.Client.World;
 using OpenVCO.Protocol;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace OpenVCO.UI
 {
@@ -30,7 +31,7 @@ namespace OpenVCO.UI
         bool _sell, _buy, _repair;
         readonly List<ItemSlot> _cells = new List<ItemSlot>();
         Text _status;
-        Transform _shelfBar;
+        GridPager _shelfBar;
         RectTransform _cargo;
         readonly List<ItemSlot> _cargoCells = new List<ItemSlot>();
         readonly Dictionary<int, int> _goodsPrices = new Dictionary<int, int>();
@@ -189,8 +190,7 @@ namespace OpenVCO.UI
                 bar.gameObject.SetActive(false);
                 if (_shelfBar == null)
                 {
-                    _shelfBar = bar;
-                    GridPager.Hook(bar, () => { _scrollRow = Mathf.Max(0, _scrollRow - 1); Refresh(); }, () => { _scrollRow++; Refresh(); });
+                    _shelfBar = GridPager.Hook(w, bar, row => { _scrollRow = row; Refresh(); });
                 }
             }
             var toolsTab = w.Find("btnTools");
@@ -635,7 +635,7 @@ namespace OpenVCO.UI
                 }
                 else cell.Clear();
             }
-            if (_shelfBar != null) _shelfBar.gameObject.SetActive(items.Count > _cells.Count);
+            if (_shelfBar != null) _shelfBar.Sync(_scrollRow, maxRow);
             // the original shows the mode cursor only over the cells the mode acts on (live 0.70, audit 101): Buy over the
             // shelf (empty cells too), Sell / Repair over your own items (bag, worn, cargo); elsewhere the quill
             VcoCursor.Mode = _buy ? 15 : _sell ? 16 : _repair ? 17 : (int?)null;
@@ -760,22 +760,93 @@ namespace OpenVCO.UI
         }
     }
 
-    /// <summary>Geometry and paging of the original Grid/GridItems (ui/type/grid.xml): 6 x 3 cells over viewrect 6,30-270,154,
-    /// a 44 x 41.33 px pitch, the 36 px wells 8 px in from the grid's left edge and 30 px down; its template scrollbar
-    /// (btn_sub / btn_add) pages the rows.</summary>
-    internal static class GridPager
+    /// <summary>Row scrolling for the original item grids and the docked ships list.</summary>
+    internal sealed class GridPager : MonoBehaviour, IScrollHandler
     {
         public static float ItemsX(int col) => 8 + 44 * col;
         public static float ItemsY(int row) => 30 + Mathf.Round(124f / 3f * row);
 
-        /// <summary>Wires the template scrollbar's arrow buttons (made by VcoUiBuilder) to page up / down.</summary>
-        public static void Hook(Transform bar, System.Action up, System.Action down)
+        Transform _bar;
+        RectTransform _thumb;
+        float _top, _travel;
+        int _row, _last;
+        System.Action<int> _change;
+
+        public static GridPager Hook(VcoWindow window, Transform bar, System.Action<int> change)
         {
-            foreach (var b in bar.GetComponentsInChildren<Button>(true))
+            // Listen for the wheel on the window: the cells and the XML grid are siblings.
+            var pager = window.gameObject.AddComponent<GridPager>();
+            pager._bar = bar;
+            pager._change = change;
+            var up = bar.Find("btn_sub") as RectTransform;
+            var down = bar.Find("btn_add") as RectTransform;
+            var thumb = bar.Find("btn_track") as RectTransform;
+            if (up != null) up.GetComponent<Button>()?.onClick.AddListener(() => pager.Move(pager._row - 1));
+            if (down != null) down.GetComponent<Button>()?.onClick.AddListener(() => pager.Move(pager._row + 1));
+            if (up != null && down != null && thumb != null)
             {
-                if (b.name == "btn_sub") b.onClick.AddListener(() => up());
-                else if (b.name == "btn_add") b.onClick.AddListener(() => down());
+                float top = -up.anchoredPosition.y + up.rect.height;
+                float height = -down.anchoredPosition.y - top;
+                if (height > thumb.rect.height)
+                {
+                    pager._thumb = thumb;
+                    pager._top = top;
+                    pager._travel = height - thumb.rect.height;
+                    // One hit area over both the diamond and the bare track. Keep the two
+                    // arrow buttons outside it and keep drags away from VcoWindow.
+                    var hit = UiKit.Node(bar, "scrollTrack", 0, top, ((RectTransform)bar).rect.width, height);
+                    hit.gameObject.AddComponent<Image>().color = Color.clear;
+                    hit.gameObject.AddComponent<GridTrack>().Pager = pager;
+                }
             }
+            return pager;
+        }
+
+        public void Sync(int row, int last)
+        {
+            _row = row;
+            _last = last;
+            _bar.gameObject.SetActive(last > 0);
+            if (_thumb != null && last > 0)
+                _thumb.anchoredPosition = new Vector2(_thumb.anchoredPosition.x, -_top - _travel * row / last);
+        }
+
+        void Move(int row)
+        {
+            row = Mathf.Clamp(row, 0, _last);
+            if (row != _row) _change(row);
+        }
+
+        public void OnScroll(PointerEventData e)
+        {
+            if (_last == 0 || e.scrollDelta.y == 0) return;
+            Move(_row + (e.scrollDelta.y > 0 ? -1 : 1));
+            e.Use();
+        }
+
+        public float Grab(float y)
+        {
+            float offset = y - (-_thumb.anchoredPosition.y - _top);
+            return offset >= 0 && offset <= _thumb.rect.height ? offset : _thumb.rect.height * 0.5f;
+        }
+
+        public void Seek(float y) => Move(Mathf.RoundToInt(Mathf.Clamp01(y / _travel) * _last));
+    }
+
+    internal sealed class GridTrack : MonoBehaviour, IPointerDownHandler, IDragHandler
+    {
+        public GridPager Pager;
+        float _grab;
+
+        public void OnPointerDown(PointerEventData e) => Seek(e, true);
+        public void OnDrag(PointerEventData e) => Seek(e, false);
+
+        void Seek(PointerEventData e, bool pressed)
+        {
+            if (e.button != PointerEventData.InputButton.Left ||
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform, e.position, e.pressEventCamera, out var local)) return;
+            if (pressed) _grab = Pager.Grab(-local.y);
+            Pager.Seek(-local.y - _grab);
         }
     }
 }
