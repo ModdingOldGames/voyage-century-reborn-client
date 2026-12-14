@@ -1,0 +1,154 @@
+using System.Diagnostics;
+
+// Runs from the NEW package, never from the files it is replacing.
+internal static class InstallUpdate
+{
+    static void Require(bool ok, string error)
+    {
+        if (!ok) throw new InvalidDataException(error);
+    }
+
+    static void CheckStopped(string root)
+    {
+        var prefix = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                string? exe;
+                try { exe = process.MainModule?.FileName; }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                { continue; }
+                Require(exe?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) != true,
+                    "Close the game, local server and HD generator before updating.");
+            }
+        }
+    }
+
+    public static async Task Run(string root, string payload, Func<string,string,Task> generate, Action<string> log)
+    {
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        string server = Path.Combine(root, "Server");
+        string voyage = Path.Combine(root, "GameData", "voyage");
+        string exe = OperatingSystem.IsWindows() ? "VoyageCentury.Server.exe" : "VoyageCentury.Server";
+        string player = OperatingSystem.IsWindows() ? "OpenVCO2007.exe" :
+                        OperatingSystem.IsMacOS() ? "OpenVCO2007.app" : "OpenVCO2007.x86_64";
+        Require(File.Exists(Path.Combine(root,"installed.local")) && File.ReadAllText(Path.Combine(root,"installed.local")).Trim() == "0.70"
+            && Path.Exists(Path.Combine(root,player)) && File.Exists(Path.Combine(server,exe))
+            && File.Exists(Path.Combine(root,"openvco.json")) && File.Exists(Path.Combine(server,"config","emulator.json"))
+            && Directory.Exists(Path.Combine(voyage,"resource","animation_new"))
+            && File.Exists(Path.Combine(server,"data","game","generated","summary.json")),
+            "Select a complete Reborn installation for this platform.");
+        Require(!Path.GetFullPath(root).Equals(payload, StringComparison.OrdinalIgnoreCase)
+            && Path.Exists(Path.Combine(payload,player)) && File.Exists(Path.Combine(payload,"Server",exe)),
+            "Run the updater from a separate setup package.");
+        CheckStopped(root);
+
+        // Only packaged program files, game definitions and generated tables can change.
+        // Never install a default config over the player's settings or write to the save tree.
+        string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8];
+        string backup = Path.Combine(root,"Backups",stamp);
+        string stage = Path.Combine(root,".update-" + stamp);
+        string game = Path.Combine("Server","data","game");
+        string tables = Path.Combine(stage,game,"generated");
+        string config = Path.Combine("Server","config","emulator.json");
+        var files = new List<string>();
+        var replaced = new Stack<string>();
+        bool rollbackFailed = false;
+        Require(!new DirectoryInfo(Path.Combine(root,"Backups")).Exists ||
+                !File.GetAttributes(Path.Combine(root,"Backups")).HasFlag(FileAttributes.ReparsePoint),
+            "Use a local Backups folder.");
+        try
+        {
+            log("Preparing the update and rebuilding world data...");
+            foreach (var file in Directory.EnumerateFiles(payload,"*",SearchOption.AllDirectories))
+            {
+                string name = Path.GetRelativePath(payload,file);
+                if (name == config) continue;
+                string[] parts = name.Split(Path.DirectorySeparatorChar);
+                Require(parts[0] == "Server" ? name == Path.Combine("Server",exe) ||
+                        name.StartsWith(game + Path.DirectorySeparatorChar, StringComparison.Ordinal) :
+                        parts[0] is "Tools" or "D3D12" or "MonoBleedingEdge" or "OpenVCO2007_Data" or "OpenVCO2007.app"
+                        || (parts.Length == 1 && (name == player || name is "UnityCrashHandler64.exe" or "UnityCrashHandler64"
+                            or "UnityPlayer.dll" or "UnityPlayer.so" or "dstorage.dll" or "dstoragecore.dll" or "libdecor-0.so.0"
+                            or "libdecor-cairo.so" or "HD-NOTICES.txt" or "LICENSE-client.txt")),
+                    "Unexpected file in package: " + name);
+                Copy(file,Path.Combine(stage,name));
+            }
+            await generate(voyage,tables);
+            foreach (string source in Directory.EnumerateFiles(stage,"*",SearchOption.AllDirectories))
+            {
+                string name = Path.GetRelativePath(stage,source);
+                string target = root;
+                foreach (string part in name.Split(Path.DirectorySeparatorChar))
+                {
+                    target = Path.Combine(target,part);
+                    if (Path.Exists(target))
+                        Require(!File.GetAttributes(target).HasFlag(FileAttributes.ReparsePoint),
+                            "Linked program file or folder in destination: " + name);
+                }
+                files.Add(name);
+            }
+
+            CheckStopped(root);
+            using var guard = new FileStream(Path.Combine(root,".update.lock"), FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            log("Backing up saves and settings in Backups/" + stamp);
+            foreach (var name in new[] { "openvco.json", "installed.local", config })
+                Copy(Path.Combine(root,name),Path.Combine(backup,name));
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(server,"data")))
+                Copy(file,Path.Combine(backup,"Server","data",Path.GetFileName(file)));
+
+            CheckStopped(root);
+            log("Installing the new player and server...");
+            try
+            {
+                foreach (string name in files)
+                {
+                    string target = Path.Combine(root,name);
+                    string old = Path.Combine(backup,name);
+                    string next = Path.Combine(stage,name);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    if (File.Exists(target))
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+                        File.Replace(next,target,old);
+                    }
+                    else File.Move(next,target);
+                    replaced.Push(name);
+                }
+            }
+            catch
+            {
+                foreach (string name in replaced)
+                {
+                    string target = Path.Combine(root,name);
+                    string old = Path.Combine(backup,name);
+                    try
+                    {
+                        if (File.Exists(old)) File.Move(old,target,true);
+                        else File.Delete(target);
+                    }
+                    catch (Exception e)
+                    {
+                        rollbackFailed = true;
+                        log("Unable to restore " + name + " " + e.Message);
+                    }
+                }
+                if (rollbackFailed) log("Keep the backup in Backups/" + stamp + " for manual recovery.");
+                throw;
+            }
+            log("Updated. Your saves, settings, models and imported textures are unchanged.");
+        }
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage,true);
+        }
+    }
+
+    static void Copy(string from,string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(from,to);
+    }
+}
