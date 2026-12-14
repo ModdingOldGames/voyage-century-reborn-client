@@ -15,7 +15,7 @@ namespace OpenVCO.UI
     {
         readonly List<ItemSlot> _cells = new List<ItemSlot>();
         int _view = ViewId.Warehouse, _row;
-        Transform _bar;
+        GridPager _bar;
 
         public void Init()
         {
@@ -42,12 +42,8 @@ namespace OpenVCO.UI
                 title.sprite = full;
                 title.rectTransform.sizeDelta = new Vector2(59, 15);
             }
-            _bar = w.Find("gridItems")?.Find("scrollbar");
-            if (_bar != null)
-            {
-                _bar.gameObject.SetActive(false);
-                GridPager.Hook(_bar, () => { _row = Mathf.Max(0, _row - 1); Refresh(); }, () => { _row++; Refresh(); });
-            }
+            var bar = w.Find("gridItems")?.Find("scrollbar");
+            if (bar != null) _bar = GridPager.Hook(w, bar, row => { _row = row; Refresh(); });
             // gridItems (Grid/GridItems) at 35,40: the wells of its art
             var holder = UiKit.Node(w.transform, "cells", 35, 40, 302, 160);
             for (int i = 0; i < 18; i++)
@@ -68,7 +64,8 @@ namespace OpenVCO.UI
             if (Window == null) return;
             var view = UiData.View(_view);
             var items = UiData.Items(_view);
-            _row = Mathf.Clamp(_row, 0, Mathf.Max(0, (items.Count - 1) / 6 - 2));
+            int maxRow = Mathf.Max(0, (items.Count - 1) / 6 - 2);
+            _row = Mathf.Clamp(_row, 0, maxRow);
             for (int i = 0; i < _cells.Count; i++)
             {
                 int k = _row * 6 + i;
@@ -81,7 +78,7 @@ namespace OpenVCO.UI
                 }
                 else cell.Clear();
             }
-            if (_bar != null) _bar.gameObject.SetActive(items.Count > _cells.Count);
+            if (_bar != null) _bar.Sync(_row, maxRow);
             // labLoad: "Load:" and "%d/%d" of the player's BoxLoad / BoxMaxLoad (UILogic_Main dlgDepot; 1.21 audit "Load:100/500")
             var self = UiData.Self;
             Window.SetText("labLoad", self != null ? "Load:" + (int)UiText.Float(self.Properties, "BoxLoad") + "/" + (int)UiText.Float(self.Properties, "BoxMaxLoad") : "");

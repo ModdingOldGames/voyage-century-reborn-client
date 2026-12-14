@@ -27,6 +27,7 @@ namespace OpenVCO.UI
         readonly List<ItemSlot> _slots = new List<ItemSlot>();
         readonly List<Text> _texts = new List<Text>();
         int _scroll, _selected;
+        GridPager _dockBar;
 
         public void Init()
         {
@@ -63,7 +64,7 @@ namespace OpenVCO.UI
                 _texts.Add(t);
             }
             var bar = w.Find("scroll_dock");
-            if (bar != null) GridPager.Hook(bar, () => { _scroll = Mathf.Max(0, _scroll - 1); Refresh(); }, () => { _scroll++; Refresh(); });
+            if (bar != null) _dockBar = GridPager.Hook(w, bar, row => { _scroll = row; Refresh(); });
             w.On("btnPopShip", TakeOut);
             w.On("btnClose", Hide);
             return w;
@@ -108,7 +109,9 @@ namespace OpenVCO.UI
             if (flag != null) { _current.Set(UiData.ItemIcon(flag), 0, flag, Lines(flag, true)); _currentText.text = Lines(flag, true); }
             else { _current.Clear(); _currentText.text = ""; }
             var docked = Docked();
-            _scroll = Mathf.Clamp(_scroll, 0, Mathf.Max(0, docked.Count - Rows));
+            int maxRow = Mathf.Max(0, docked.Count - Rows);
+            _scroll = Mathf.Clamp(_scroll, 0, maxRow);
+            if (_dockBar != null) _dockBar.Sync(_scroll, maxRow);
             if (docked.FindIndex(p => p.Key == _selected) < 0) _selected = 0;
             int selRow = -1;
             for (int r = 0; r < Rows; r++)
