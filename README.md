@@ -277,8 +277,9 @@ Automation (script eval): `WorldController.Instance.DevSail()`, `DevSailTo(x, z)
   -money 1000000` together with `-account` / `-bots N`. No `-autologin` needed.
 - How: the login, server choice and character choice run automatically (a missing character is created), then the client sends
   the server's `/devstate scene= pos=x,z sea= hour= weather= level= money= repair=` once (only to the offline server it
-  spawned), which applies everything in one scene entry. The emulator has no admin accounts: its GM commands are open, so
-  the local account needs no extra rights.
+  spawned), which applies everything in one scene entry. `/devstate` is a GM command: the server only accepts it from
+  an admin account (`Admin.Accounts` or `"AllAccountsAreAdmins": true` in `Server/config/emulator.json`, see the
+  server's docs/gm-commands.md). Neither the client nor its auto-started local server turns GM rights on by itself.
 - Not done: a toolbar dropdown (the menu window replaces it), gear/item kits per preset, client-version switch per preset
   (the install path in openvco.json decides 0.70 / 1.21).
 
