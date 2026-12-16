@@ -31,7 +31,7 @@ namespace OpenVCO.UI
 
         public void Init()
         {
-            Ui.Items += v => { if (IsOpen && (v.Id == 1 || v.Id == 2 || (v.Id >= ViewId.ShipArticle && v.Id <= 11))) Refresh(); };
+            Ui.Items += v => { if (IsOpen && (v.Id == 1 || v.Id == 2 || (v.Id >= ViewId.ShipEquip && v.Id <= 11))) Refresh(); };
             Ui.Stats += s => { if (IsOpen && _v070 && (s.ContainsKey("Money") || s.ContainsKey("NumSailor"))) Refresh(); };
         }
 
@@ -96,7 +96,9 @@ namespace OpenVCO.UI
         static readonly string[] LevelExp = { "ExpMove", "ExpFight", "ExpLoad" };
         static readonly string[] LevelExpMax = { "ExpMaxMove", "ExpMaxFight", "ExpMaxLoad" };
         static readonly string[] TabNames = { "option0", "option1", "option2", "option3", "option4" };
-        static readonly int[] TabViews = { ViewId.BagEquip, ViewId.BagArticle, ViewId.Cargo, 9, ViewId.Ship };
+        // the ship's own pages (Soldier96 rc6 SHIP-02: Equip and Article showed the character's bag): Equip 6, Article 7
+        // (supplies), Goods 8 (the cabin), Ammunition 9, Ship 11
+        static readonly int[] TabViews = { ViewId.ShipEquip, ViewId.ShipArticle, ViewId.Cargo, 9, ViewId.Ship };
 
         readonly List<ItemSlot> _arms = new List<ItemSlot>();
         readonly List<(ItemSlot Cell, Image Fill)> _armBars = new List<(ItemSlot, Image)>();
@@ -379,14 +381,18 @@ namespace OpenVCO.UI
                     var cell = UiKit.Slot(_bagHolder, Mathf.Round(19 + c * 325f / 9), Mathf.Round(31 + r * 150f / 4), 34, false, "cell" + (r * 9 + c));
                     cell.ShowDurability = true;
                     cell.Index = r * 9 + c + 1;
-                    cell.RightClick = s =>
+                    // right-click: the stack goes into the bag (provisions stay aboard: the server says so)
+                    cell.RightClick = s => { if (s.HasItem) Client?.MoveShipItem(s.View, s.Index, 0); };
+                    cell.DoubleClick = cell.RightClick;
+                    // a stack dragged from the bag is stowed aboard (SHIP-03; the server checks the ship's load and the room);
+                    // a fitted ram / hook dragged back onto the page is taken off into the bag
+                    cell.Accepts = (target, source) => source.HasItem && (source.View == 10 || source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems);
+                    cell.Dropped = (target, source) =>
                     {
-                        if (s.HasItem && !UiText.IsProvision(s.Payload as IDictionary<string, object>))
-                            Client?.UseItem(s.View, s.Index);
+                        if (!source.HasItem) return;
+                        if (source.View == 10) Client?.UseItem(10, source.Index);
+                        else if (source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems) Client?.MoveShipItem(source.View, source.Index, target.View);
                     };
-                    // a fitted ram / hook dragged back onto the bag is taken off
-                    cell.Accepts = (target, source) => source.HasItem && source.View == 10;
-                    cell.Dropped = (target, source) => { if (source.HasItem && source.View == 10) Client?.UseItem(10, source.Index); };
                     _bagCells.Add(cell);
                     var lockMark = UiKit.Image(cell.transform, "locked", 0, 0, 34, 34, UiStyle.White, new Color(0, 0, 0, 0.5f));
                     lockMark.gameObject.SetActive(false);
@@ -502,20 +508,16 @@ namespace OpenVCO.UI
             int tabView = TabViews[_tab];
             if (bag)
             {
-                // The ship's Article page also shows the original shared articles (e.g. logbooks).
-                // Keep each item's actual view and slot for actions when the supply stack changes.
-                var supplies = tabView == ViewId.BagArticle ? UiData.Items(ViewId.ShipArticle) : null;
-                int count = supplies?.Count ?? 0;
+                // the ship's own Equip (6) / Article (7) page, its slots as the server numbers them
                 var v = UiData.View(tabView);
                 int capacity = v != null && v.Capacity > 0 ? v.Capacity : ViewId.BagSlots;
                 for (int k = 0; k < _bagCells.Count; k++)
                 {
                     var cell = _bagCells[k];
-                    bool supply = k < count;
-                    cell.View = supply ? ViewId.ShipArticle : tabView;
-                    cell.Index = supply ? supplies[k].Key : k - count + 1;
-                    cell.Draggable = !supply;
-                    bool locked = !supply && cell.Index > capacity;
+                    cell.View = tabView;
+                    cell.Index = k + 1;
+                    bool locked = cell.Index > capacity;
+                    cell.Draggable = !locked;
                     _bagLocks[k].SetActive(locked);
                     cell.enabled = !locked;
                     var item = locked ? null : UiData.Item(cell.View, cell.Index);
