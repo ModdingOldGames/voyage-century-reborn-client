@@ -65,13 +65,16 @@ namespace OpenVCO.UI
                     cell.RightClick = Use;
                     cell.DroppedOutside = Discard;
                     // equipment -> bag unequips, warehouse -> bag takes out (both modes); another bag cell puts it back
-                    cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || source.View == PetPanel.Head || WarehousePanel.IsStore(source.View));
+                    // ... and a stack from the ship's Equip / Article page (Ship Property) is taken off the ship (SHIP-03)
+                    cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || source.View == PetPanel.Head || WarehousePanel.IsStore(source.View)
+                        || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle);
                     cell.Dropped = (target, source) =>
                     {
                         if (!source.HasItem) return;
                         if (source.View == PetPanel.Head) Feeds.Send("PetRoster take " + PetPanel.Id(source));
                         else if (source.View == ViewId.Equipped) Client?.Unequip(source.Index);
                         else if (WarehousePanel.IsStore(source.View)) Ui.Panel<WarehousePanel>().Take(source);
+                        else if (source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle) Client?.MoveShipItem(source.View, source.Index, View);
                     };
                     // sticky mode: Sell mode and the mail window still act on the click (no cell to drop on there)
                     cell.ClickFirst = ClickActs;

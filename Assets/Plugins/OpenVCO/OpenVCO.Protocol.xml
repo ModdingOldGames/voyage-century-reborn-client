@@ -231,10 +231,13 @@
             <summary>Codes of <see cref="F:OpenVCO.Protocol.ServerMsg.Result"/> (login / character screen refusals).</summary>
         </member>
         <member name="F:OpenVCO.Protocol.SystemMessageKind.Gain">
-            <summary>window/systeminfo.ini 5 / 7 "[Gain]": item obtained (pale yellow, notice box, SE3004).</summary>
+            <summary>window/systeminfo.ini 5 "[Gain]": item obtained (pale yellow, notice box, SE3004).</summary>
         </member>
         <member name="F:OpenVCO.Protocol.SystemMessageKind.Lose">
             <summary>window/systeminfo.ini 6 / 8 "[Lose]": item lost (pale yellow, SE3005 for 6).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.SystemMessageKind.SaleGain">
+            <summary>Reborn uses the second [Gain] notice for silver credited from a sale (transaction sound SE3006).</summary>
         </member>
         <member name="F:OpenVCO.Protocol.SystemMessageKind.Battle">
             <summary>window/systeminfo.ini 53 "[Battle]" (red).</summary>
@@ -260,6 +263,13 @@
         </member>
         <member name="T:OpenVCO.Protocol.ViewId">
             <summary>Item container ("view") ids.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ViewId.ShipEquip">
+            <summary>The ship's own Equipment page (Ship Property "Equip" tab, 0.70 dlgShipGoods grid_Arms): gear stowed aboard.
+            [inference: the unused id between Hand and the ship's Article page; Soldier96 rc6 SHIP-02]</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ViewId.ShipEquipSlots">
+            <summary>The ship's Equipment page: the 9 x 4 page of 0.70 dlgShipGoods grid_Arms.</summary>
         </member>
         <member name="T:OpenVCO.Protocol.WorldMapSpeed">
             <summary>High-seas display speed and movement use different scales. The coordinate rate was measured from the
