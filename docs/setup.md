@@ -9,7 +9,7 @@ Voyage Century Reborn runs a Unity player and a separate local server. One machi
 3. Choose **Update an older version** (option **2** on Linux and macOS). Select the **existing Reborn installation** containing `installed.local`, `openvco.json`, `GameData` and `Server`. On Windows this is the folder containing `OpenVCO2007.exe`.
 4. Wait for setup to rebuild the world tables from the installed game data. Start the game from the same directory and log in with the same account.
 
-Setup keeps accounts, characters, bots, guilds, market data, settings, model packs and installed HD textures. It backs up save files, settings and replaced program files in a dated folder under `Backups`. Keep that folder private. Back up any manual edits to shipped files in `Server/data/game` separately. Those definitions are updated with the server.
+Setup keeps accounts, characters, bots, guilds, market data, settings, model packs and installed HD textures. It backs up save files, settings and replaced program files in a dated folder under `Backups`. Keep that folder private. Back up any manual edits to shipped files in `Server/data/game` separately. Those definitions are updated with the server. Your `Server/config/emulator.json` is kept as it is: setup only adds settings introduced by the new version and leaves every existing value unchanged.
 
 You do not need to import 0.70 again. This option is for complete installer-based copies on the same platform. For a development checkout, an incomplete installation or a different platform, use a separate new installation. If an update fails, read `update.log` and keep the backup before retrying.
 
