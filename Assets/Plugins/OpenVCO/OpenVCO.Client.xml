@@ -31,6 +31,9 @@
         <member name="M:OpenVCO.Client.ClientCommands.SendLetter(OpenVCO.Client.GameClient,System.Int32,System.Int32,System.String,System.String)">
             <summary>Send a letter written on a paper item (view/index of the paper; 0 0 when none is needed).</summary>
         </member>
+        <member name="M:OpenVCO.Client.ClientCommands.MoveShipItem(OpenVCO.Client.GameClient,System.Int32,System.Int32,System.Int32)">
+            <summary>A stack between the bag (views 1..3; 0 = wherever it belongs) and the ship's Equip / Article pages (6 / 7).</summary>
+        </member>
         <member name="M:OpenVCO.Client.ClientCommands.WatchQuest(OpenVCO.Client.GameClient,System.Int32)">
             <summary>Mark an accepted quest as the watched one (property SeeRw_ListNum).</summary>
         </member>
