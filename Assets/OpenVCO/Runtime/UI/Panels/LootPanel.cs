@@ -80,9 +80,11 @@ namespace OpenVCO.UI
 
         void TakeAll(GameClient c, ItemView view)
         {
+            bool sounded = false;
             foreach (var pair in view.Items.ToList())
             {
                 if (_asked.Contains(pair.Key)) continue;
+                if (!sounded) { Audio.ItemSounds.Play(pair.Value); sounded = true; }
                 _asked.Add(pair.Key); // once each: a full bag does not make it ask again and again
                 c.ClickItem(SpoilsView, pair.Key);
             }
@@ -134,6 +136,7 @@ namespace OpenVCO.UI
         void Take(ItemSlot cell)
         {
             if (!cell.HasItem) return;
+            Audio.ItemSounds.Play(cell.Payload);
             Client?.ClickItem(SpoilsView, cell.Index);
         }
     }
