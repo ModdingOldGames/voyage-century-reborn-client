@@ -1472,11 +1472,13 @@ namespace OpenVCO.UI
                 var slot = UiKit.Slot(panel, 83 + 39 * i, 103, 34, false, "hot" + i);
                 slot.Index = i;
                 slot.Key.text = "F" + (i + 1);
-                // a click uses the shortcut (as the F key); sticky mode picks it up with a drag gesture, then a click on
-                // another bar cell moves it, a click on the world removes it (ItemSlot / ItemPickup)
+                // a left click uses the shortcut (as the F key); a drag picks it up: released on another bar cell it moves
+                // there, released over the world it is removed (ItemSlot / ItemPickup.DragRelease); a right click removes it
+                // (Soldier96 rc6 SKILL-01: "skills cannot be removed from the F-key bar"; the right click used the skill,
+                // which repeated the weapon refusal)
                 slot.ClickUses = true;
                 slot.LeftClick = s => UseHot(s.Index);
-                slot.RightClick = s => UseHot(s.Index);
+                slot.RightClick = s => RemoveHotAbs(s.Tag);
                 slot.Accepts = HotAccepts;
                 slot.Dropped = OnHotDrop;
                 slot.DroppedOutside = s => RemoveHotAbs(s.Tag);
@@ -1556,13 +1558,14 @@ namespace OpenVCO.UI
                 if (kind == UiData.SkillKind)
                 {
                     slot.View = kind;
-                    slot.Set(UiData.SkillIcon(name), 0, name, "<color=#ffd66e><b>" + UiText.Skill(name) + "</b></color>\nSpecial skill");
+                    // the 0.70 Suspend.ini text with the level's effect (SKILL-03)
+                    slot.Set(UiData.SkillIcon(name), 0, name, SuspendTips.Special(name, SkillPanel.SpecialLevel(name)) + HotHint);
                 }
                 else if (kind == UiData.EmoteKind)
                 {
                     var emote = CommandPanel.Emotes.Find(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
                     slot.View = kind;
-                    slot.Set(emote?.Icon, 0, name, emote?.Caption ?? name);
+                    slot.Set(emote?.Icon, 0, name, (emote?.Caption ?? name) + HotHint);
                 }
                 else if (kind == PetPanel.Head)
                 {
@@ -1572,12 +1575,15 @@ namespace OpenVCO.UI
                 else if (kind == UiData.CommandKind && name == "PetWindow")
                 {
                     slot.View = kind;
-                    slot.Set(VcoUi.Sprites.PetPortrait(3320205), 0, name, "Pet management");
+                    slot.Set(VcoUi.Sprites.PetPortrait(3320205), 0, name, "Pet management" + HotHint);
                 }
-                else if (kind == UiData.CommandKind && name == CommandFunctions.Discovery)
+                else if (kind == UiData.CommandKind)
                 {
+                    // a Command window function (UI-01): its fun.ini icon and Suspend.ini tooltip
                     slot.View = kind;
-                    slot.Set(VcoUi.Sprites.File("TEXTURES/interface/function/explore.tga"), 0, name, "Discovery");
+                    var icon = CommandPanel.FunctionIcon(name, out string tip);
+                    if (icon == null && name == CommandFunctions.Discovery) icon = VcoUi.Sprites.File("TEXTURES/interface/function/explore.tga");
+                    slot.Set(icon, 0, name, tip + HotHint);
                 }
                 else
                 {
@@ -1601,8 +1607,10 @@ namespace OpenVCO.UI
             if (kind == PetPanel.Head) { Feeds.Send("PetRoster call " + name.Split(':')[0]); return; }
             if (kind == UiData.CommandKind && name == "PetWindow") { Feeds.Send("PetWindow"); return; }
             if (kind == UiData.CommandKind && name == CommandFunctions.Discovery) { CommandPanel.AskExplore(Ui); return; }
+            if (kind == UiData.CommandKind) { CommandPanel.UseFunction(Ui, name); return; }
             if (kind == UiData.SkillKind)
             {
+                if (SkillPanel.IsPassive(name)) { ShowPrompt(UiText.Skill(name) + " is passive: it works by itself."); return; }
                 var t = UiData.Table("UniqueSkill");
                 if (t == null) return;
                 for (int r = 0; r < t.Rows.Count; r++)
@@ -1619,9 +1627,10 @@ namespace OpenVCO.UI
 
         /// <summary>What the bar takes: its own shortcuts (moved), special skills, emotes, items of the three bag tabs.</summary>
         bool HotAccepts(ItemSlot target, ItemSlot source) =>
-            source.Payload != null && (IsHot(source) || (source.View == UiData.SkillKind && source.Payload is string) || (source.View == UiData.EmoteKind && source.Payload is string)
+            source.Payload != null && (IsHot(source) || (source.View == UiData.SkillKind && source.Payload is string skill && !SkillPanel.IsPassive(skill))
+                || (source.View == UiData.EmoteKind && source.Payload is string)
                 || (source.View == PetPanel.Head && source.Payload is string)
-                || (source.View == UiData.CommandKind && (Equals(source.Payload, CommandFunctions.Discovery) || Equals(source.Payload, "PetWindow")))
+                || (source.View == UiData.CommandKind && source.Payload is string name && name.Length > 0)
                 || (source.Payload is IDictionary<string, object> && source.View >= 1 && source.View <= 3));
 
         void OnHotDrop(ItemSlot target, ItemSlot source)
@@ -1639,17 +1648,21 @@ namespace OpenVCO.UI
                 return;
             }
             if (source.View == PetPanel.Head && source.Payload is string pet) { c.AddShortcut(abs, PetPanel.Head, pet); return; }
-            if (source.View == UiData.CommandKind && Equals(source.Payload, "PetWindow")) { c.AddShortcut(abs, UiData.CommandKind, "PetWindow"); return; }
-            if (source.View == UiData.SkillKind && source.Payload is string skill) { c.AddShortcut(abs, UiData.SkillKind, skill); return; }
-            if (source.View == UiData.EmoteKind && source.Payload is string emote) { c.AddShortcut(abs, UiData.EmoteKind, emote); return; }
-            if (source.View == UiData.CommandKind && Equals(source.Payload, CommandFunctions.Discovery))
+            if (source.View == UiData.SkillKind && source.Payload is string skill)
             {
-                c.AddShortcut(abs, UiData.CommandKind, CommandFunctions.Discovery);
+                if (SkillPanel.IsPassive(skill)) { ShowPrompt(UiText.Skill(skill) + " is passive: it cannot go on the shortcut bar."); return; }
+                c.AddShortcut(abs, UiData.SkillKind, skill);
                 return;
             }
+            if (source.View == UiData.EmoteKind && source.Payload is string emote) { c.AddShortcut(abs, UiData.EmoteKind, emote); return; }
+            // Command window functions, Discovery and Pet management included (UI-01)
+            if (source.View == UiData.CommandKind && source.Payload is string function) { c.AddShortcut(abs, UiData.CommandKind, function); return; }
             if (source.Payload is IDictionary<string, object> item && source.View >= 1 && source.View <= 3)
                 c.AddShortcut(abs, source.View, UiText.Str(item, "Name"));
         }
+
+        /// <summary>The hover line under a shortcut: use, move, remove.</summary>
+        static string HotHint => "\n<color=#8a8070>Click / F key: use. Drag: move, or off the bar to remove. Right-click: remove.</color>";
 
         void RemoveHotAbs(int abs)
         {

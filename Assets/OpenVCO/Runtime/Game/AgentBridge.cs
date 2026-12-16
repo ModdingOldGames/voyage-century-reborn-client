@@ -444,6 +444,12 @@ namespace OpenVCO.Game
                     return "dragged " + NodePath(target.transform) + " from " + before + " to " + (rt != null ? F(rt.position.x) + " " + F(rt.position.y) : "-");
                 }
                 case "leftclick":
+                    // the release as the event system delivers it: the drop on what is under the end point (nothing over the
+                    // 3D world), and the end of the drag with that raycast (an icon dragged onto another cell or off the bar)
+                    var endHits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+                    es.RaycastAll(ped, endHits);
+                    ped.pointerCurrentRaycast = endHits.Count > 0 ? endHits[0] : default;
+                    if (endHits.Count > 0) UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(endHits[0].gameObject, ped, UnityEngine.EventSystems.ExecuteEvents.dropHandler);
                 case "rightclick":
                 case "scroll":
                 {
@@ -741,10 +747,12 @@ namespace OpenVCO.Game
                 case "hover":
                 {
                     // hover <UI node name>: a pointer-enter on the first active node of that name, so its tooltip shows (QA
-                    // screenshots of hover texts without moving the real mouse)
+                    // screenshots of hover texts without moving the real mouse); "hover imgFoundry/icon" matches the end of
+                    // the node path, for the many nodes that share a name
                     foreach (var rt in UnityEngine.Object.FindObjectsByType<RectTransform>())
                     {
-                        if (!rt.gameObject.activeInHierarchy || rt.name != rest) continue;
+                        if (!rt.gameObject.activeInHierarchy) continue;
+                        if (rest.Contains('/') ? !NodePath(rt).EndsWith("/" + rest, StringComparison.Ordinal) : rt.name != rest) continue;
                         UnityEngine.EventSystems.ExecuteEvents.Execute(rt.gameObject, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current), UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
                         return "hovered " + NodePath(rt);
                     }

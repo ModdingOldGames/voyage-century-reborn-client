@@ -77,6 +77,8 @@ namespace OpenVCO.UI
 
         readonly List<(string Key, int Price)> _learn = new List<(string, int)>();
         readonly List<(string Key, int Price)> _promote = new List<(string, int)>();
+        /// <summary>laSkillNeed: the skill (or "*" any battle skill) and level a lesson builds on (SKILL-04).</summary>
+        readonly Dictionary<string, (string Skill, int Level)> _needs = new Dictionary<string, (string, int)>();
         readonly List<Stunt> _stunts = new List<Stunt>();
         readonly Dictionary<string, (string Title, int Fee, int Level)> _titles = new Dictionary<string, (string, int, int)>();
         readonly Dictionary<string, SlotView>[] _slots = { new Dictionary<string, SlotView>(), new Dictionary<string, SlotView>(), new Dictionary<string, SlotView>() };
@@ -100,9 +102,16 @@ namespace OpenVCO.UI
                         // the original server closes the NPC menu first (CloseMenu); the tutor takes its place
                         Ui.Panel<NpcDialogPanel>().Hide();
                         Show();
+                        // the tutor's window closes when the player walks away from the tutor, as the menu did (UI-03)
+                        TieToDialogueNpc();
                         break;
                     case "laSkill":
                         Pairs(cmd, _learn);
+                        if (IsOpen) Refresh();
+                        break;
+                    case "laSkillNeed":
+                        _needs.Clear();
+                        for (int i = 0; i + 2 < cmd.Words.Length; i += 3) _needs[cmd.Words[i]] = (cmd.Words[i + 1], cmd.Int(i + 2));
                         if (IsOpen) Refresh();
                         break;
                     case "laAdvSkill":
@@ -375,7 +384,9 @@ namespace OpenVCO.UI
             if (key == null) { info.text = _skillInfoDefault; return; }
             int learn = Price(_learn, key), promote = Price(_promote, key);
             int level = levels.TryGetValue(key, out int l) ? l : 0;
-            if (learn >= 0) info.text = Fmt("StudySkill", UiText.Skill(key), learn.ToString(CultureInfo.InvariantCulture));
+            string missing = learn >= 0 && level <= 0 ? MissingRequirement(key, levels) : null;
+            if (missing != null) info.text = "<color=#ff8060>" + missing + "</color>";
+            else if (learn >= 0) info.text = Fmt("StudySkill", UiText.Skill(key), learn.ToString(CultureInfo.InvariantCulture));
             else if (level <= 0) info.text = UiText.Skill(key) + ": this tutor cannot teach it.";
             else if (promote >= 0) info.text = Fmt("StudySkillAdv", UiText.Skill(key), promote.ToString(CultureInfo.InvariantCulture));
             else if (level < 31) info.text = Num("SkillTutor_SKILL", 1);
@@ -452,6 +463,9 @@ namespace OpenVCO.UI
             {
                 int price = Price(_learn, key);
                 if (price < 0) { Say(name + ": this tutor cannot teach it."); return; }
+                // a requirement not met is said at once, instead of a question the server would refuse (SKILL-04)
+                string missing = MissingRequirement(key, SkillLevels());
+                if (missing != null) { Ui.Panel<MessageBoxPanel>().Info(missing); return; }
                 Ui.Panel<MessageBoxPanel>().Ask(Fmt("StudySkill", name, price.ToString(CultureInfo.InvariantCulture)), () => Client?.TutorSkill(1, key));
             }
             else if (kind == 2)
@@ -541,13 +555,45 @@ namespace OpenVCO.UI
             return sb.ToString();
         }
 
+        static Dictionary<string, int> SkillLevels()
+        {
+            var levels = new Dictionary<string, int>();
+            var t = UiData.Table("Skill");
+            if (t != null) foreach (var row in t.Rows) levels[UiData.Cell(row, t, "Name")] = UiData.CellInt(row, t, "Level");
+            return levels;
+        }
+
+        static readonly string[] BattleSkills = { "SKILL_HAND", "SKILL_FALCHION", "SKILL_SWORD", "SKILL_AXE", "SKILL_SHOT" };
+
+        /// <summary>What the lesson builds on and the player lacks (server laSkillNeed), null when nothing blocks it.</summary>
+        string MissingRequirement(string key, Dictionary<string, int> levels)
+        {
+            if (!_needs.TryGetValue(key, out var need) || need.Level <= 0) return null;
+            if (need.Skill == "*")
+            {
+                foreach (string s in BattleSkills) if (levels.TryGetValue(s, out int l) && l >= need.Level) return null;
+                return UiText.Skill(key) + " needs a battle skill at Level " + need.Level + " first.";
+            }
+            int have = levels.TryGetValue(need.Skill, out int lv) ? lv : 0;
+            return have >= need.Level ? null
+                : UiText.Skill(key) + " needs " + UiText.Skill(need.Skill) + " Level " + need.Level + " first (yours: " + have + ").";
+        }
+
         string SkillTip(string key)
         {
             var t = UiData.Table("Skill");
             int level = 0;
             if (t != null) foreach (var row in t.Rows) if (UiData.Cell(row, t, "Name") == key) level = UiData.CellInt(row, t, "Level");
-            string tip = "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(key) + "</color>" + (level > 0 ? "  Level " + level : "");
-            if (_tab == SkillPage && level <= 0 && Price(_learn, key) is int learn && learn >= 0) tip += "\nLearning costs " + UiText.Money(learn) + " silver.";
+            // name, level and the 0.70 Suspend.ini description of the skill (SKILL-03)
+            string tip = SuspendTips.Skill(key, level);
+            if (_tab == SkillPage && level <= 0 && Price(_learn, key) is int learn && learn >= 0)
+            {
+                tip += "\nLearning costs " + UiText.Money(learn) + " silver.";
+                string missing = MissingRequirement(key, SkillLevels());
+                if (missing != null) tip += "\n<color=#ff8060>" + missing + "</color>";
+                else if (_needs.TryGetValue(key, out var need) && need.Level > 0)
+                    tip += "\nNeeds " + (need.Skill == "*" ? "a battle skill" : UiText.Skill(need.Skill)) + " Level " + need.Level + ".";
+            }
             if (_tab == TitlePage && _titles.TryGetValue(key, out var next) && next.Title.Length > 0)
                 tip += "\nNext title: [" + next.Title + "] at Level " + next.Level + ", " + UiText.Money(next.Fee) + " silver.";
             return tip;
@@ -555,8 +601,8 @@ namespace OpenVCO.UI
 
         static string StuntTip(Stunt s)
         {
-            string tip = SuspendTips.Render(s.Key, SuspendTips.SelfProp) ?? "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(s.Key) + "</color>";
-            tip += "\n" + (s.Level > 0 ? "Level " + s.Level + " / " + s.Top : "Not learned");
+            // the 0.70 text with what this level and the next do (SKILL-03)
+            string tip = SuspendTips.Special(s.Key, s.Level, s.Top);
             if (s.Level < s.Top)
                 tip += "\n" + (s.Level > 0 ? "Upgrading" : "Learning") + " costs " + UiText.Money(s.Cost) + " silver and 1 stunt point; it needs "
                        + UiText.Skill(s.Skill) + " Level " + s.Needs + ".";
