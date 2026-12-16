@@ -23,6 +23,9 @@ namespace OpenVCO.World
         int _talkIndex;
         // Start with talking0_2's visible hand gesture before the quieter takes.
         static readonly string[] TalkCodes = { "253", "254", "255", "256", "257", "113", "252" };
+        /// <summary>The player's own talk take: talking&lt;set&gt; (ActGroup 113) of mainman.ani / mainwoman.ani, which the 0.70 rigs
+        /// carry for every action set (talking0..talking12), not the townspeople's talkingN_1..6 variations (Soldier96 ANIM-01).</summary>
+        static readonly string[] SelfTalkCodes = { "113" };
         float _y;
         GameObject _model;
         ActorAnimator _anim;
@@ -708,10 +711,11 @@ namespace OpenVCO.World
         // some specialist rigs only have the base take. Never borrow another rig's clips.
         void NextTalkClip(int set)
         {
-            for (int i = 0; i < TalkCodes.Length; i++)
+            string[] codes = IsSelf ? SelfTalkCodes : TalkCodes;
+            for (int i = 0; i < codes.Length; i++)
             {
-                string code = TalkCodes[_talkIndex];
-                _talkIndex = (_talkIndex + 1) % TalkCodes.Length;
+                string code = codes[_talkIndex % codes.Length];
+                _talkIndex = (_talkIndex + 1) % codes.Length;
                 string clip = ActGroup.ClipForCode(code, set);
                 if (set != 0 && (clip == null || !_anim.HasClip(clip))) clip = ActGroup.ClipForCode(code, 0);
                 if (clip == null || !_anim.HasClip(clip)) continue;
