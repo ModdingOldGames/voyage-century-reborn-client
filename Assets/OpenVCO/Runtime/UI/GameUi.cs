@@ -225,6 +225,8 @@ namespace OpenVCO.UI
             foreach (var p in _order)
             {
                 if (!p.IsOpen) continue;
+                try { if (p.CloseIfOutOfReach()) continue; }
+                catch (Exception e) { Debug.LogException(e); }
                 try { p.Tick(); }
                 catch (Exception e) { Debug.LogException(e); }
             }

@@ -44,6 +44,8 @@ namespace OpenVCO.UI
         static Image _ghost;
         static ItemSlot _held;
         static bool _swallowRight;
+        /// <summary>Sticky mode: the cell whose drag gesture picked up the held item (its release drops it, ItemPickup.DragRelease).</summary>
+        static ItemSlot _stickyDrag;
 
         public bool HasItem => Payload != null;
         /// <summary>The item carried by the cursor: dragged (drag-and-drop) or picked up (sticky).</summary>
@@ -187,6 +189,7 @@ namespace OpenVCO.UI
         /// changing under it). True when something was held.</summary>
         public static bool CancelHeld()
         {
+            _stickyDrag = null;
             if (_held == null || _held.Payload == null) return false;
             var origin = _held.Origin;
             _held.Payload = null;
@@ -341,7 +344,7 @@ namespace OpenVCO.UI
             {
                 // the original has no drag: a drag gesture picks the item up like a click (the shortcut bar's only way, as
                 // its click uses the shortcut); the release does not drop it, the next click does
-                if (ItemPickup.DragStart(Held != null, HasItem, Draggable) == PickupAction.PickUp) PickUp();
+                if (ItemPickup.DragStart(Held != null, HasItem, Draggable) == PickupAction.PickUp) { PickUp(); _stickyDrag = this; }
                 return;
             }
             if (!HasItem || !Draggable) return;
@@ -361,6 +364,20 @@ namespace OpenVCO.UI
 
         public void OnEndDrag(PointerEventData e)
         {
+            if (Sticky && _stickyDrag == this)
+            {
+                _stickyDrag = null;
+                var held = Held;
+                if (held == null || held.Origin != this) return;
+                var under = e.pointerCurrentRaycast.gameObject;
+                var target = under != null ? under.GetComponentInParent<ItemSlot>() : null;
+                switch (ItemPickup.DragRelease(true, under != null, target == this, target != null && target.AcceptsDrop(held)))
+                {
+                    case PickupAction.Drop: target.DropHeldHere(); break;
+                    case PickupAction.Outside: DropHeldOutside(); break;
+                }
+                return;
+            }
             if (_dragging != this) return;
             DestroyGhost();
             bool overUi = e.pointerCurrentRaycast.gameObject != null;
