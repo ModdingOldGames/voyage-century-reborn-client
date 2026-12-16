@@ -291,6 +291,8 @@ namespace OpenVCO.UI
             // letter paper: right-click opens the "Message" scroll (second audit section 20)
             if (cell.Payload is IDictionary<string, object> item && MailPanel.IsPaper(item)) { Ui.Panel<MailPanel>().Compose(""); return; }
             if (PetPanel.Register(cell)) return;
+            // a right-click equip sounds as the drag and drop does (viewsound.ini; Soldier96 AUDIO-01)
+            if (UiText.Wearable(cell.Payload as IDictionary<string, object>)) Audio.ItemSounds.Play(cell.Payload);
             Client?.UseItem(cell.View, cell.Index);
         }
 
@@ -304,7 +306,10 @@ namespace OpenVCO.UI
             {
                 // A sale, swap or stack change while the confirmation is up invalidates it.
                 if (ReferenceEquals(UiData.Item(view, index), item) && UiText.Int(item, "Amount", 1) == amount)
+                {
+                    Audio.ItemSounds.Play(item);
                     Client?.DiscardItem(view, index);
+                }
             });
         }
     }
