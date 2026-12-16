@@ -29,6 +29,12 @@ namespace OpenVCO.Core
         public bool RecordServer = true;
         /// <summary>Name of the last server entered (0.70 server list field).</summary>
         public string LastServer = "";
+        /// <summary>Game option "Enable cheats (local game only)" (Control Panel GAME FUNCTIONS, default No): the server this
+        /// computer runs for offline play (auto-started by the client or Start-Server.cmd) is started with --local-cheats-file
+        /// pointing at this file and, while this is true, lets the players on this computer use its GM commands (/money, /go,
+        /// /devstate ...; the server's docs/gm-commands.md). Read by the server live. Never sent to any server: a remote server's
+        /// owners decide who may use GM commands there.</summary>
+        public bool EnableCheats = false;
         /// <summary>Server exe for offline mode; empty = auto (see <see cref="ResolveServerExecutable"/>).</summary>
         public string ServerExecutable = "";
         [NonSerialized] public string Password = "player";
