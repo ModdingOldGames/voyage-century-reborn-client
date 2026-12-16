@@ -235,6 +235,57 @@ namespace OpenVCO.UI
         static readonly HashSet<string> Seen = new HashSet<string>();
         static float _nextLoop;
 
+        /// <summary>The seasonal weather buffs (server EventBuffs) and the value of the 0.70 player state SnowflakeID they
+        /// stand for: ini/objects/zt.ini [SnowflakeID] includes ini/objects/effect/&lt;value&gt;/5000032.ini, whose MODEL
+        /// object\patel (1), object\rain (2), object\wySnow (3), object\Yinhua (4) carries "particles" labels naming the
+        /// particles.ini systems (nonstopemit, 20 m round the s_body point). Soldier96 EVENT-01: no snow with the buff.</summary>
+        static readonly Dictionary<string, string> Weather = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["VIP001"] = "patel", ["VIP003"] = "wySnow", ["VIP004"] = "Yinhua",
+        };
+        static readonly Dictionary<string, List<GameObject>> WeatherLive = new Dictionary<string, List<GameObject>>();
+        static readonly Dictionary<string, OpenVCO.Formats.Models.GmLabel[]> WeatherLabels = new Dictionary<string, OpenVCO.Formats.Models.GmLabel[]>();
+
+        static OpenVCO.Formats.Models.GmLabel[] WeatherModel(string model)
+        {
+            if (WeatherLabels.TryGetValue(model, out var labels)) return labels;
+            labels = new OpenVCO.Formats.Models.GmLabel[0];
+            try
+            {
+                string file = Rendering.VcoAssets.Instance?.Locator?.FindModel("object/" + model + ".gm");
+                if (file != null) labels = OpenVCO.Formats.Models.GmModel.Load(file).Labels ?? labels;
+            }
+            catch (Exception e) { Debug.LogWarning("weather fx " + model + ": " + e.Message); }
+            return WeatherLabels[model] = labels;
+        }
+
+        /// <summary>Starts the weather systems of a seasonal buff on its owner; they run until the buff row goes.</summary>
+        static void StartWeather(string id, string model, OpenVCO.World.EntityView view)
+        {
+            var live = new List<GameObject>();
+            foreach (var label in WeatherModel(model))
+            {
+                if (label.Group != "particles" || !OpenVCO.World.ParticleFx.Exists(label.Name)) continue;
+                var p = label.Position;
+                var go = OpenVCO.World.ParticleFx.Spawn(label.Name, view.transform.TransformPoint(p.X, p.Y, p.Z) + Vector3.up * BodyHeight(view),
+                    Quaternion.identity, 1f, view.transform, 1e6f);
+                if (go != null) live.Add(go);
+            }
+            // a model without labels: the system named after it (particles.ini [wySnow] ...)
+            if (live.Count == 0 && OpenVCO.World.ParticleFx.Spawn(model, view.transform.position + Vector3.up * BodyHeight(view),
+                    Quaternion.identity, 1f, view.transform, 1e6f) is GameObject one) live.Add(one);
+            WeatherLive[id] = live;
+        }
+
+        static float BodyHeight(OpenVCO.World.EntityView view) => Mathf.Max(0.8f, view.LabelHeight * 0.55f);
+
+        static void StopWeather(string id)
+        {
+            if (!WeatherLive.TryGetValue(id, out var live)) return;
+            foreach (var go in live) if (go != null) UnityEngine.Object.Destroy(go);
+            WeatherLive.Remove(id);
+        }
+
         enum Kind { None, Toxic, Heal, Excite }
 
         static Kind Of(string key)
@@ -265,6 +316,12 @@ namespace OpenVCO.UI
                     alive.Add(id);
                     Kind kind = Of(row.Key);
                     bool fresh = Seen.Add(id);
+                    if (Weather.TryGetValue(row.Key, out string model)
+                        && (fresh || !WeatherLive.TryGetValue(id, out var running) || running.TrueForAll(go => go == null)))
+                    {
+                        StopWeather(id);
+                        StartWeather(id, model, view);
+                    }
                     switch (kind)
                     {
                         case Kind.Toxic:
@@ -283,6 +340,7 @@ namespace OpenVCO.UI
                 }
             }
             Seen.IntersectWith(alive);
+            foreach (string gone in new List<string>(WeatherLive.Keys)) if (!alive.Contains(gone)) StopWeather(gone);
         }
     }
 }
