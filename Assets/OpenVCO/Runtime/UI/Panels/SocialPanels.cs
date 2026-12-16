@@ -377,10 +377,31 @@ namespace OpenVCO.UI
             return w;
         }
 
+        /// <summary>The profile block of any player in the world, friend or not (a click on the target window's portrait):
+        /// the same GetPlayerInfo answer the 0.70 page shows for a friend, so a playerbot's profession and level can be read
+        /// too (Soldier96 BOTS-01). The 0.70 target window itself prints only the name.</summary>
+        public void Inspect(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            Show();
+            if (Window == null) return;
+            if (_black) { _black = false; Refresh(); }
+            _inspected = name;
+            _selected = name;
+            ShowProfile(true);
+            Refresh();
+        }
+
+        string _inspected;
+
+        /// <summary>The name shown in the profile block (QA).</summary>
+        public string Profile => IsOpen ? _selected : null;
+
         void Pick(int slot)
         {
             int i = _top + slot;
             if (i >= _rows.Count) return;
+            _inspected = null;
             _selected = _rows[i].Name;
             ShowProfile(_rows[i].Online);
             Refresh();
@@ -406,6 +427,7 @@ namespace OpenVCO.UI
         protected override void OnHide()
         {
             _selected = null;
+            _inspected = null;
             _online = false;
         }
 
@@ -436,7 +458,8 @@ namespace OpenVCO.UI
                 }
             _dirty = false;
             int picked = _selected == null ? -1 : _rows.FindIndex(row => row.Name == _selected);
-            if (picked < 0) { _selected = null; ShowProfile(false); }
+            if (picked < 0 && _selected != null && _selected == _inspected) { }
+            else if (picked < 0) { _selected = null; ShowProfile(false); }
             else if (_rows[picked].Online != _online) ShowProfile(_rows[picked].Online);
             _top = Mathf.Clamp(_top, 0, Mathf.Max(0, _rows.Count - 10));
             int online = 0;
