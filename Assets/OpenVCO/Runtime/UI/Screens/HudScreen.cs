@@ -2578,7 +2578,15 @@ namespace OpenVCO.UI
             var hole = UiKit.Node(_targetWin, "photoWindow", 50, 8, 44, 45);
             hole.gameObject.AddComponent<RectMask2D>();
             _targetPhoto = Pic(hole, "photo", -5, -4, 54, 54, null);
-            Pic(_targetWin, "back", 0, 0, W, 58, P3(1, 1, 143, 59));
+            var targetBack = Pic(_targetWin, "back", 0, 0, W, 58, P3(1, 1, 143, 59));
+            // a click on the window of a selected player (or playerbot) opens his profile on the Interact Friend-making page:
+            // nationality, rank, total skill level, profession and level (Soldier96 BOTS-01; the 0.70 window shows the name only)
+            targetBack.raycastTarget = true;
+            targetBack.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                var picked = Ui.TargetId != 0 ? Client?.World.Find(Ui.TargetId) : null;
+                if (picked != null && picked.Category == EntityCategory.Player) Ui.Panel<FriendsPanel>().Inspect(picked.Name);
+            });
             _targetNameBack = Pic(_targetWin, "nameBack", 0, 56, 10, 16, UiStyle.White);
             _targetNameBack.color = new Color(0, 0, 0, 0.78f); // 50 % black in the original's gamma-space blend
             _targetName = UiKit.Label(_targetWin, 0, 56, W, 16, "", 12, Color.white, TextAnchor.MiddleCenter, "name");
