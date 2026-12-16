@@ -431,7 +431,7 @@ namespace OpenVCO.UI
             cell.View = ViewId.Equipped;
             cell.ShowDurability = true;
             cell.Index = i + 1;
-            cell.RightClick = s => { if (s.HasItem) Client?.Unequip(s.Index); };
+            cell.RightClick = s => { if (s.HasItem) { Audio.ItemSounds.Play(s.Payload); Client?.Unequip(s.Index); } };
             cell.DoubleClick = cell.RightClick;
             cell.Accepts = (target, source) => source.HasItem && source.View >= 1 && source.View <= 3 && UiText.Wearable(source.Payload as IDictionary<string, object>);
             cell.Dropped = (target, source) =>
@@ -692,7 +692,7 @@ namespace OpenVCO.UI
                 if (pic != null) { cell.Frame.sprite = pic; cell.Frame.type = Image.Type.Simple; }
                 cell.View = ViewId.Equipped;
                 cell.Index = i + 1;
-                cell.RightClick = s => { if (s.HasItem) Client?.Unequip(s.Index); };
+                cell.RightClick = s => { if (s.HasItem) { Audio.ItemSounds.Play(s.Payload); Client?.Unequip(s.Index); } };
                 cell.DoubleClick = cell.RightClick;
                 // a bag item (picked up or dragged) onto an equipment cell is worn (the server swaps what was there);
                 // only gear: a potion or a material dropped there used to be drunk or taken from the bag
