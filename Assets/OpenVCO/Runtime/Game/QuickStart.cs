@@ -207,7 +207,14 @@ namespace OpenVCO.Game
             {
                 _applied = true;
                 string cmd = preset.DevStateCommand();
-                if (cmd != null && Core.ClientConfig.Current.OfflineMode) { c.Say(cmd); Debug.Log("[OpenVCO] quick start: " + cmd); }
+                if (cmd != null && Core.ClientConfig.Current.OfflineMode)
+                {
+                    c.Say(cmd);
+                    Debug.Log("[OpenVCO] quick start: " + cmd);
+                    // /devstate is a GM command: the local server takes it with Options "Enable cheats (local game only)" on
+                    if (!Core.ClientConfig.Current.EnableCheats)
+                        Debug.LogWarning("[OpenVCO] quick start: cheats are off (Control Panel > GAME FUNCTIONS > Enable cheats), the server may refuse /devstate");
+                }
                 else if (cmd != null) Debug.LogWarning("[OpenVCO] quick start: not offline, /devstate not sent");
             }
             var self = c.World.Self;

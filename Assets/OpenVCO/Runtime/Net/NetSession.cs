@@ -55,7 +55,9 @@ namespace OpenVCO.Net
                         ClientPath = cfg.ClientPath,
                         Bots = 0,                                        // legacy scripted BotDirector off
                         StartTimeout = TimeSpan.FromMinutes(3), // safety margin: the server reports Ready in seconds now (population warms up after it)
-                    ExtraArguments = "--playerbots " + cfg.BotCount + " --population " + cfg.Population + " --full-bots " + cfg.FullBots, // OpenVCO.Bots playerbots hosted by the server
+                    ExtraArguments = "--playerbots " + cfg.BotCount + " --population " + cfg.Population + " --full-bots " + cfg.FullBots // OpenVCO.Bots playerbots hosted by the server
+                        // Options "Enable cheats (local game only)": this local server reads EnableCheats from openvco.json, live
+                        + " --local-cheats-file \"" + ClientConfig.FilePathForDisplay + "\"",
                     });
                 }
                 catch (Exception e)

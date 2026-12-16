@@ -82,6 +82,15 @@ is not affiliated with or endorsed by them.
   guilds, logs or pdbs) into `Builds/Win64/Server/` (Editor/OpenVCOServerBundle, override the source with
   `OPENVCO_SERVER_PUBLISH`), so the build is self-contained apart from the user's own client install. A failed start shows
   the reason and the server's last lines; the full output goes to persistentDataPath/server-start.log.
+  The build keeps an existing `Builds/Win64/Server/config/emulator.json` (the player's settings: Admin, ClientPath,
+  ports) and only adds settings it lacks from the new default (OpenVCOServerBundle.MergeConfig; if that fails the
+  file stays as it was and the new default is written beside it as `emulator.default.json`).
+- **Cheats (GM commands such as `/money`, `/go`, `/devstate`)**: Control Panel (Ctrl+Q) > GAME FUNCTIONS > "Enable
+  cheats (local game only)", default No (openvco.json `EnableCheats`). The client never sends it to a server: the local
+  server it auto-starts, and the one `Start-Server.cmd` starts, get `--local-cheats-file <openvco.json>` on their command
+  line and read the switch live, for players connected from this computer only (not bots). Remote and public servers
+  decide for themselves (their `Admin` block). A local server from an older build ignores the switch until restarted
+  with the current scripts. Details: the server's docs/gm-commands.md.
 - First run: when ClientPath holds no usable install a setup screen lists the installs found, 0.70 first, each tagged
   with its version (next to the exe, Program Files, drive roots, Games) and takes a typed path (the `voyage` folder or
   its parent). Default ClientPath: ...\Voyage Century Online 0.70\voyage; an openvco.json without ConfigVersion that
@@ -277,9 +286,10 @@ Automation (script eval): `WorldController.Instance.DevSail()`, `DevSailTo(x, z)
   -money 1000000` together with `-account` / `-bots N`. No `-autologin` needed.
 - How: the login, server choice and character choice run automatically (a missing character is created), then the client sends
   the server's `/devstate scene= pos=x,z sea= hour= weather= level= money= repair=` once (only to the offline server it
-  spawned), which applies everything in one scene entry. `/devstate` is a GM command: the server only accepts it from
-  an admin account (`Admin.Accounts` or `"AllAccountsAreAdmins": true` in `Server/config/emulator.json`, see the
-  server's docs/gm-commands.md). Neither the client nor its auto-started local server turns GM rights on by itself.
+  spawned), which applies everything in one scene entry. `/devstate` is a GM command: turn on Control Panel > GAME
+  FUNCTIONS > "Enable cheats (local game only)" (openvco.json `EnableCheats`) once, or list the account in the server's
+  `Admin` block (`Server/config/emulator.json`, the server's docs/gm-commands.md). With cheats off the server refuses
+  it and the client logs a warning.
 - Not done: a toolbar dropdown (the menu window replaces it), gear/item kits per preset, client-version switch per preset
   (the install path in openvco.json decides 0.70 / 1.21).
 
