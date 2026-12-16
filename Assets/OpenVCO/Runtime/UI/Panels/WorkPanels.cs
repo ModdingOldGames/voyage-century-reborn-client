@@ -281,14 +281,24 @@ namespace OpenVCO.UI
         /// <summary>Sell mode: a bag click sells to this stall (InventoryPanel).</summary>
         public bool SellMode => IsOpen && _mode == 1;
 
+        /// <summary>The player walked away from this stall: its view is still there until the server's walk-away check
+        /// deletes it (once a second), and an update meanwhile must not bring the window back.</summary>
+        bool _walkedAway;
+
         public void Init() => Ui.Items += v =>
         {
             if (v.Id != OpenVCO.Protocol.ViewId.Booth) return;
             var c = Client;
-            if (c == null || !c.World.Views.ContainsKey(OpenVCO.Protocol.ViewId.Booth)) { if (IsOpen) Hide(); return; }
-            if (!IsOpen) { _mode = 0; Show(); }
-            else Refresh();
+            if (c == null || !c.World.Views.ContainsKey(OpenVCO.Protocol.ViewId.Booth)) { _walkedAway = false; TiedTo = 0; if (IsOpen) Hide(); return; }
+            // the stall owner (the server's OwnerId; else the player just clicked): the window closes when the player walks
+            // away from the stall, like an NPC's shop (Soldier96 rc6 UI-03: GretaOrtiz's stall stayed open across Athens)
+            int owner = UiText.Int(UiData.View(OpenVCO.Protocol.ViewId.Booth)?.Properties, "OwnerId");
+            if (_walkedAway) return;
+            if (!IsOpen) { _mode = 0; TiedTo = owner != 0 ? owner : Ui.TargetId; Show(); }
+            else { if (owner != 0) TiedTo = owner; Refresh(); }
         };
+
+        protected override void OnWalkedAway() => _walkedAway = true;
 
         protected override VcoWindow Build()
         {

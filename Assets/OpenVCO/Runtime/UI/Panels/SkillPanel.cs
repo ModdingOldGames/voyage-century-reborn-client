@@ -87,29 +87,67 @@ namespace OpenVCO.UI
                 bar.fillAmount = max > 0 ? Mathf.Clamp01((float)exp / max) : 0;
                 label.text = "";
                 bar.transform.parent.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                // what the skill does, from the 0.70 Suspend.ini (Soldier96 rc6 SKILL-03)
+                string skill = key;
+                int lv = level;
+                UiTooltip.Attach(line.transform.parent, () => SuspendTips.Skill(skill, lv));
             }
         }
 
         void Specials()
         {
             var t = UiData.Table("UniqueSkill");
-            _info.text = "Click a special skill to use it, or drag it onto the shortcut bar.";
+            _info.text = "Click a special skill to use it, or drag it onto the shortcut bar. Passive skills work by themselves.";
             if (t == null || t.Rows.Count == 0) { UiKit.Row(_list, "<color=#8a8070>You haven't learned any special skill yet.</color>"); return; }
             for (int r = 0; r < t.Rows.Count; r++)
             {
                 var row = t.Rows[r];
                 string key = UiData.Cell(row, t, "Name");
                 int index = r;
-                var line = UiKit.Row(_list, "          <color=#ffd66e>" + UiText.Skill(key) + "</color>   Lv " + UiData.CellInt(row, t, "Level")
-                    + "   <color=#b2ad8a>" + UiText.Skill(UiData.Cell(row, t, "Skill")) + "</color>", () => Ui.CastSkill(index), UiStyle.Text, 12, 40);
+                int level = UiData.CellInt(row, t, "Level");
+                // passive skills (command grid 0) are marked and cannot be used or put on the shortcut bar (SKILL-02)
+                bool passive = UiData.CellInt(row, t, "Value") == 0;
+                var line = UiKit.Row(_list, "          <color=#ffd66e>" + UiText.Skill(key) + "</color>   Lv " + level
+                    + (passive ? "   <color=#8fc8ff>(Passive)</color>" : "")
+                    + "   <color=#b2ad8a>" + UiText.Skill(UiData.Cell(row, t, "Skill")) + "</color>", passive ? (System.Action)null : () => Ui.CastSkill(index), UiStyle.Text, 12, 40);
                 var slot = UiKit.Slot(line.transform.parent, 3, 2, 36, true, "icon");
                 slot.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 slot.View = UiData.SkillKind;
-                slot.Set(UiData.SkillIcon(key), 0, key, "<color=#ffd66e><b>" + UiText.Skill(key) + "</b></color>" + (ItemSlot.Sticky ? "\nClick to pick it up, then click the shortcut bar" : "\nDrag to the shortcut bar"));
-                slot.LeftClick = s => Ui.CastSkill(index);
-                // sticky item move: a left click picks the icon up for the shortcut bar, a right click (or the row) uses it
-                slot.RightClick = s => Ui.CastSkill(index);
+                slot.Draggable = !passive;
+                slot.ClickUses = true;
+                string tip = SuspendTips.Special(key, level) + "\n" + UiTooltip.Left + (passive
+                    ? "<color=#8fc8ff>Passive: it works by itself and cannot go on the shortcut bar.</color>"
+                    : "<color=" + UiTooltip.Green + ">Click: use it. Drag it onto the shortcut bar (F1-F12).</color>");
+                slot.Set(UiData.SkillIcon(key), 0, key, tip);
+                slot.LeftClick = passive ? (System.Action<ItemSlot>)null : s => Ui.CastSkill(index);
+                slot.RightClick = passive ? (System.Action<ItemSlot>)null : s => Ui.CastSkill(index);
             }
+        }
+
+        /// <summary>The UniqueSkill row of a special skill, -1 when not learned.</summary>
+        public static int SpecialRow(string key)
+        {
+            var t = UiData.Table("UniqueSkill");
+            if (t == null || string.IsNullOrEmpty(key)) return -1;
+            for (int r = 0; r < t.Rows.Count; r++) if (UiData.Cell(t.Rows[r], t, "Name") == key) return r;
+            return -1;
+        }
+
+        /// <summary>A learned special skill that works without being used: the server's command grid (UniqueSkill Value)
+        /// 0, the skills the Command window leaves out. It has no place on the shortcut bar (Soldier96 rc6 SKILL-02).</summary>
+        public static bool IsPassive(string key)
+        {
+            var t = UiData.Table("UniqueSkill");
+            int r = SpecialRow(key);
+            return r >= 0 && UiData.CellInt(t.Rows[r], t, "Value") == 0;
+        }
+
+        /// <summary>The player's level of a learned special skill (0 = not learned).</summary>
+        public static int SpecialLevel(string key)
+        {
+            var t = UiData.Table("UniqueSkill");
+            int r = SpecialRow(key);
+            return r >= 0 ? UiData.CellInt(t.Rows[r], t, "Level") : 0;
         }
 
         void Crafting()

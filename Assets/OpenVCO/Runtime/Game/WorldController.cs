@@ -827,7 +827,8 @@ namespace OpenVCO.Game
             var held = VcoInput.Button(mouse, _pressButton);
             if (held != null && held.isPressed)
             {
-                if (_pressButton == camBtn && _cam != null)
+                // no camera turn while an icon is on the cursor (Soldier96 rc6 SKILL-01: dragging icons rotated the camera)
+                if (_pressButton == camBtn && _cam != null && UI.ItemSlot.Dragging == null)
                 {
                     if (!_dragging && (pos - _pressPos).sqrMagnitude > 16f) { _dragging = true; LockOrbitCursor(); }
                     if (_dragging) _cam.Orbit(mouse.delta.ReadValue());

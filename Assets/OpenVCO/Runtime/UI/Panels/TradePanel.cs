@@ -26,10 +26,15 @@ namespace OpenVCO.UI
                 if (v.Id != ViewId.TradeMine && v.Id != ViewId.TradeTheirs) return;
                 var c = Client;
                 bool open = c != null && (c.World.Views.ContainsKey(ViewId.TradeMine) || c.World.Views.ContainsKey(ViewId.TradeTheirs));
-                if (open) { Show(); GameUi.ShowCharacter(Ui); }
-                else { _locked = false; Hide(); }
+                // the partner (the server's PartnerId on their view): the trade window closes and the trade is cancelled
+                // when the two walk apart (Soldier96 rc6 UI-03)
+                int partner = UiText.Int(UiData.View(ViewId.TradeTheirs)?.Properties, "PartnerId");
+                if (open) { if (partner != 0) TiedTo = partner; Show(); GameUi.ShowCharacter(Ui); }
+                else { _locked = false; TiedTo = 0; Hide(); }
             };
         }
+
+        protected override void OnWalkedAway() => Client?.CancelTrade();
 
         protected override VcoWindow Build()
         {

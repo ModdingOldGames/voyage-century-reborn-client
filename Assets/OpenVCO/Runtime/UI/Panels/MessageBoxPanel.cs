@@ -169,6 +169,9 @@ namespace OpenVCO.UI
 
         void Enqueue(Request r)
         {
+            // a request still "current" while the window is not on screen (destroyed with a scene, hidden before OnHide
+            // answered it) would hold every later box back: it is dropped (SKILL-04/05)
+            if (_current != null && !_busy && !IsOpen) _current = null;
             _queue.Enqueue(r);
             if (_current == null && !_busy) Next();
         }
@@ -207,6 +210,25 @@ namespace OpenVCO.UI
                 _text.rectTransform.sizeDelta = new Vector2(273, 30);
             }
             else _text.rectTransform.sizeDelta = new Vector2(273, 70);
+        }
+
+        /// <summary>
+        /// The box was closed from outside (Esc / CloseTopmost, its close button, a scene change): the question on screen
+        /// counts as cancelled. Without this the request stayed "current" behind a hidden window and every later box only
+        /// queued behind it, so the Skill Tutor's Learn / Upgrade questions never appeared (Soldier96 rc6 SKILL-04/05).
+        /// </summary>
+        protected override void OnHide()
+        {
+            var r = _current;
+            _current = null;
+            _busy = false;
+            if (r != null)
+            {
+                try { if (r.Input) r.No?.Invoke(); else if (r.Question || r.Retry) r.No?.Invoke(); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+            // the next queued box comes up in its place
+            if (_queue.Count > 0) Next();
         }
 
         void Answer(bool yes)

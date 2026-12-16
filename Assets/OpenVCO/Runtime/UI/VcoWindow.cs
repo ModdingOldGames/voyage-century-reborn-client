@@ -151,8 +151,11 @@ namespace OpenVCO.UI
             if (!_moving)
             {
                 // the original passes mouse drags through its windows to the 3D view (second audit section 28)
+                // ... but not while an icon is carried, nor from an icon cell (SKILL-01: dragging icons turned the camera)
+                var from = eventData.pointerPressRaycast.gameObject;
                 _orbiting = Game.WorldController.Instance != null && GameUi.Instance != null && GameUi.Instance.Screen is HudScreen
-                    && ButtonIndex(eventData.button) == Core.VcoInput.CameraButton;
+                    && ButtonIndex(eventData.button) == Core.VcoInput.CameraButton
+                    && ItemSlot.Dragging == null && (from == null || from.GetComponentInParent<ItemSlot>() == null);
                 if (_orbiting) Game.WorldController.SetCameraDragging(true);
                 return;
             }
