@@ -36,6 +36,10 @@ namespace OpenVCO.Editor
                     m.Invoke(null, new object[] { w, h, "agent " + w + "x" + h });
                 else Debug.LogWarning("[OpenVCO] agent play mode: cannot set size " + word);
             }
+            // "refresh": import and compile changed scripts without entering play mode
+            else if (word == "refresh") AssetDatabase.Refresh();
+            // "build <exe path>": a test player in a folder of the agent's own (OpenVCOBuild.BuildWindowsTo), not Builds/Win64
+            else if (word.StartsWith("build ") && !EditorApplication.isPlaying) OpenVCO.EditorTools.OpenVCOBuild.BuildWindowsTo(word.Substring(6).Trim());
             else if (word == "play" && !EditorApplication.isPlaying) EditorApplication.EnterPlaymode();
             else if (word == "stop" && EditorApplication.isPlaying) EditorApplication.ExitPlaymode();
         }

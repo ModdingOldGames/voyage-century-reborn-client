@@ -239,6 +239,9 @@ namespace OpenVCO.Core
             var args = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(args, "-account");
             if (i >= 0 && i + 1 < args.Length) c.Account = args[i + 1];
+            // -listport N: the list server of this run (an agent's own test server), the saved ListPort is untouched
+            int lp = Array.IndexOf(args, "-listport");
+            if (lp >= 0 && lp + 1 < args.Length && int.TryParse(args[lp + 1], out int listPort) && listPort > 0) c.ListPort = listPort;
             // -bots N: playerbots hosted by the local server for this run (QA playthroughs), the saved BotCount is untouched
             int b = Array.IndexOf(args, "-bots");
             if (b >= 0 && b + 1 < args.Length && int.TryParse(args[b + 1], out int bots) && bots >= 0) c.BotCount = bots;
