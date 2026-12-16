@@ -302,6 +302,14 @@ namespace OpenVCO.UI
                 _cells.Add(cell);
                 w.On(cell.Button, () => Add(cell));
                 w.On(cell.DimButton, () => Add(cell));
+                // hover: the 0.70 Suspend.ini text (requirement, highest level, type, per-level table) with what the current
+                // and the next level do (Soldier96 rc6 SKILL-03: the route windows showed no effect at all)
+                foreach (string button in new[] { cell.Button, cell.DimButton })
+                {
+                    var rt = w.Find(button);
+                    if (rt != null) UiTooltip.Attach(rt, () => SuspendTips.Special(cell.Key, Level(cell.Key) + cell.Pending, cell.Max, suspend)
+                        + "\n" + UiTooltip.Left + "<color=#8a8070>Click: add a point (" + PagePointsName(cell.Page) + "), OK: learn.</color>");
+                }
             }
             // The original translated caption overlaps the number at the XML width.
             w.SetText("CreditRestInfo", "Points");
@@ -323,6 +331,8 @@ namespace OpenVCO.UI
         protected override void OnHide() => ClearPending();
 
         void ClearPending() { foreach (var cell in _cells) cell.Pending = 0; }
+
+        static string PagePointsName(int page) => page == 0 ? "sea points" : page == 1 ? "land points" : "production points";
 
         int Level(string key)
         {

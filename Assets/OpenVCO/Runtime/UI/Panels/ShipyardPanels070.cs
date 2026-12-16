@@ -37,10 +37,13 @@ namespace OpenVCO.UI
                 var c = Client;
                 if (c == null) return;
                 if (!c.World.Views.ContainsKey(View)) { Hide(); return; }
-                if (!IsOpen) { _scroll = 0; _selected = 0; Ui.Panel<RebuildPanel>().Hide(); Show(); }
+                if (!IsOpen) { _scroll = 0; _selected = 0; Ui.Panel<RebuildPanel>().Hide(); TieToDialogueNpc(); Show(); }
                 else Refresh();
             };
         }
+
+        /// <summary>Walked away from the docker: Goodbye, so the server deletes the dock view too (UI-03).</summary>
+        protected override void OnWalkedAway() => ByeToTiedNpc();
 
         protected override VcoWindow Build()
         {
@@ -188,6 +191,7 @@ namespace OpenVCO.UI
                         // both windows stand at 0,185 (the NPC menu's place): the rebuild window replaces the dock
                         Ui.Panel<DockPanel>().Hide();
                         _npc = Ui.Panel<NpcDialogPanel>().NpcId;
+                        TieToDialogueNpc();
                         Show();
                         break;
                     case "RebuildShipEffect":
@@ -318,6 +322,9 @@ namespace OpenVCO.UI
         {
             if (_doll != null) _doll.Active = false;
         }
+
+        /// <summary>Walked away from the shipwright: Goodbye, so the server deletes the rebuild list too (UI-03).</summary>
+        protected override void OnWalkedAway() => ByeToTiedNpc();
 
         List<KeyValuePair<int, Dictionary<string, object>>> Offers()
         {

@@ -129,6 +129,58 @@ namespace OpenVCO.UI
 
         static string Escape(string s) => s.Replace("<", "\u2039").Replace(">", "\u203a");
 
+        static readonly System.Text.RegularExpressions.Regex Markup = new System.Text.RegularExpressions.Regex("<[^>]+>|[\u0002\u0004]");
+        static readonly System.Text.RegularExpressions.Regex LevelLine = new System.Text.RegularExpressions.Regex(@"^\s*Level\s*(\d+)\s*[:\uff1a]\s*(.+)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Hover text of a special skill (stunt or profession skill), Soldier96 rc6 SKILL-03: its 0.70 Suspend.ini text (for a
+        /// profession skill the route window's KEY1 variant first: requirement, highest level, type, the per-level table),
+        /// then the player's level and, from that table, what the current and the next level do. <paramref name="level"/>
+        /// -1 leaves the level lines out; <paramref name="max"/> 0 = not known.
+        /// </summary>
+        public static string Special(string key, int level = -1, int max = 0, string section = null)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            string tip = key.StartsWith("WORK_USKILL_", StringComparison.Ordinal) ? Render(key + "1", SelfProp) : null;
+            if (tip == null && !string.IsNullOrEmpty(section)) tip = Render(section, SelfProp);
+            tip = tip ?? Render(key, SelfProp);
+            var sb = new StringBuilder(tip ?? "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(key) + "</color>");
+            if (level < 0) return sb.ToString();
+            var levels = Levels(tip);
+            sb.Append('\n').Append(UiTooltip.Left).Append("<color=").Append(UiTooltip.Bright).Append('>')
+              .Append(level > 0 ? "Your level: " + level + (max > 0 ? " / " + max : "") : "Not learned yet").Append("</color>");
+            if (level > 0 && levels.TryGetValue(level, out string now))
+                sb.Append('\n').Append(UiTooltip.Left).Append("Now: <color=").Append(UiTooltip.Green).Append('>').Append(now).Append("</color>");
+            if (levels.TryGetValue(level + 1, out string next))
+                sb.Append('\n').Append(UiTooltip.Left).Append(level > 0 ? "Next level: " : "Level 1: ").Append("<color=").Append(UiTooltip.Green).Append('>').Append(next).Append("</color>");
+            else if (level > 0 && max > 0 && level >= max)
+                sb.Append('\n').Append(UiTooltip.Left).Append("Highest level reached.");
+            return sb.ToString();
+        }
+
+        /// <summary>The "Level n: effect" lines of a rendered tip (the profession skills' per-level table), by level.</summary>
+        public static Dictionary<int, string> Levels(string tip)
+        {
+            var levels = new Dictionary<int, string>();
+            if (string.IsNullOrEmpty(tip)) return levels;
+            foreach (string line in tip.Split('\n'))
+            {
+                var m = LevelLine.Match(Markup.Replace(line, "").Trim());
+                if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) levels[n] = m.Groups[2].Value.Trim();
+            }
+            return levels;
+        }
+
+        /// <summary>Hover text of a skill (SKILL_*): its name and level, then its 0.70 Suspend.ini description.</summary>
+        public static string Skill(string key, int level = -1)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            string head = UiTooltip.Center + "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(key) + "</color>" + (level > 0 ? "  Level " + level : level == 0 ? "  (not learned)" : "");
+            string body = Render(key, SelfProp);
+            return string.IsNullOrEmpty(body) ? head : head + "\n" + body;
+        }
+
         /// <summary>A property reader over the player (and their ship view for S/ names) for tooltip substitution.</summary>
         public static string SelfProp(string name)
         {

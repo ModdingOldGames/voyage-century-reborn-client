@@ -23,7 +23,13 @@ namespace OpenVCO.UI
             {
                 if (v.Id != ViewId.Warehouse && v.Id != ViewId.KeepingBox) return;
                 var c = Client;
-                if (c != null && c.World.Views.ContainsKey(v.Id)) { _view = v.Id; Show(); Ui.Panel<InventoryPanel>().Show(); }
+                if (c != null && c.World.Views.ContainsKey(v.Id))
+                {
+                    if (!IsOpen) TieToDialogueNpc();
+                    _view = v.Id;
+                    Show();
+                    Ui.Panel<InventoryPanel>().Show();
+                }
                 else if (v.Id == _view) Hide();
             };
         }
@@ -83,6 +89,9 @@ namespace OpenVCO.UI
             var self = UiData.Self;
             Window.SetText("labLoad", self != null ? "Load:" + (int)UiText.Float(self.Properties, "BoxLoad") + "/" + (int)UiText.Float(self.Properties, "BoxMaxLoad") : "");
         }
+
+        /// <summary>Walked away from the storekeeper: Goodbye, so the server deletes the storage view too (UI-03).</summary>
+        protected override void OnWalkedAway() => ByeToTiedNpc();
 
         /// <summary>A warehouse view this large is the account's shared storage (server EconomyRules.SharedStorageSlots 240).</summary>
         const int SharedStorageMinSlots = 100;

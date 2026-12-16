@@ -105,6 +105,43 @@ namespace OpenVCO.UI
         protected virtual string OpenSound => "SE3003";
         protected virtual string CloseSound => "SE3024";
 
+        /// <summary>
+        /// The world object this window belongs to (an NPC's shop / tutor / dock, a player's stall, a trade partner); 0 = none.
+        /// While it is open GameUi closes it once the player is out of reach of that object, as the NPC menu does
+        /// (NpcDialogPanel.InRange: the NPC's talk distance, 30 units for others; Soldier96 rc6 UI-03).
+        /// </summary>
+        public int TiedTo { get; protected set; }
+
+        /// <summary>The window closed because the player walked away from <see cref="TiedTo"/> (tell the server, if it needs to know).</summary>
+        protected virtual void OnWalkedAway() { }
+
+        /// <summary>Ties the window to the NPC whose menu opened it (the NPC menu's object, when it is within reach: a stale
+        /// menu of an NPC elsewhere ties nothing).</summary>
+        protected void TieToDialogueNpc()
+        {
+            var menu = Ui?.Panel<NpcDialogPanel>();
+            int npc = menu != null ? menu.NpcId : 0;
+            TiedTo = npc != 0 && menu.InRange(npc) ? npc : 0;
+        }
+
+        /// <summary>Walked away from the NPC this window belongs to: say Goodbye for the player, so the server also closes
+        /// the menu and deletes its shelves / storage views (ClientSession.CloseMenu), as the shop does.</summary>
+        protected void ByeToTiedNpc()
+        {
+            if (TiedTo != 0 && Ui != null && Ui.Panel<NpcDialogPanel>().NpcId == TiedTo) Client?.ChooseOption(TiedTo, OpenVCO.Protocol.DialogueAction.Bye);
+        }
+
+        /// <summary>Closes the window when the player is out of reach of the object it belongs to; true when it closed.</summary>
+        internal bool CloseIfOutOfReach()
+        {
+            if (TiedTo == 0 || !IsOpen || Ui == null || Ui.Panel<NpcDialogPanel>().InRange(TiedTo)) return false;
+            int was = TiedTo;
+            Hide();
+            try { OnWalkedAway(); }
+            finally { if (TiedTo == was) TiedTo = 0; }
+            return true;
+        }
+
         public virtual void Refresh() { }
         public virtual void Tick() { }
         protected virtual void OnShow() { }

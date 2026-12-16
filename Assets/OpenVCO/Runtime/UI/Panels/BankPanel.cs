@@ -18,9 +18,15 @@ namespace OpenVCO.UI
             Ui.Dialogue += m =>
             {
                 foreach (var e in m.Entries)
-                    if (e.Type == DialogueEntry.Option && (e.Number == (int)DialogueAction.Deposit || e.Number == (int)DialogueAction.Withdraw)) { Show(); return; }
+                    if (e.Type == DialogueEntry.Option && (e.Number == (int)DialogueAction.Deposit || e.Number == (int)DialogueAction.Withdraw))
+                    {
+                        Show();
+                        // the bank closes when the player walks away from the banker, as the menu does (UI-03)
+                        TiedTo = m.ObjectId;
+                        return;
+                    }
             };
-            Ui.Script += (cmd, m) => { if (cmd.Verb == "BankMoneyInfo") Show(); };
+            Ui.Script += (cmd, m) => { if (cmd.Verb == "BankMoneyInfo") { if (!IsOpen) TieToDialogueNpc(); Show(); } };
             Ui.Stats += s => { if (IsOpen && (s.ContainsKey("BankMoney") || s.ContainsKey("Money"))) Refresh(); };
         }
 

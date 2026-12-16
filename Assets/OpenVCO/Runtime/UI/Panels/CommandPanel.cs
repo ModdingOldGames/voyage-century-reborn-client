@@ -169,7 +169,7 @@ namespace OpenVCO.UI
                 var img = _w.Find(tabs[i])?.GetComponent<Image>();
                 if (img != null) img.color = i == tab ? Color.white : new Color(0.6f, 0.6f, 0.6f);
             }
-            var actions = new List<(Sprite, string, Action, string)>();
+            var actions = new List<(Sprite, string, Action, string, bool)>();
             var disabled = new HashSet<int>();
             // the rows, icons, tooltips and enabled states of the original (fun.ini + UILogic_Main FunctionState RE, live 0.70
             // 2026-12-06, see CommandFunctions); a disabled icon is drawn red and does nothing
@@ -182,20 +182,22 @@ namespace OpenVCO.UI
                 var icon = toggled && f.Photo2 != null ? CommandFunctions.Icon(f.Photo2, f.Rect2) : CommandFunctions.Icon(f.Photo, f.Rect);
                 string tip = CommandFunctions.Tooltip(toggled && f.Suspend2 != null ? f.Suspend2 : f.Suspend, UiText.Get(f.Name));
                 if (!on) disabled.Add(actions.Count);
-                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => { }, f.Name == CommandFunctions.Discovery ? f.Name : null));
+                // every function can go onto the shortcut bar (Soldier96 rc6 UI-01); Discovery's left click used it already
+                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => { }, f.Name, f.Name == CommandFunctions.Discovery));
             }
-            if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow"));
+            if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow", true));
             for (int i = 0; i < _actions.Count; i++)
             {
                 var slot = _actions[i];
                 if (i >= actions.Count) { slot.Clear(); slot.LeftClick = null; slot.RightClick = null; continue; }
-                var (icon, caption, act, shortcut) = actions[i];
-                slot.View = shortcut != null ? UiData.CommandKind : -1;
-                slot.Draggable = shortcut != null;
-                slot.ClickUses = shortcut != null;
-                slot.Set(icon, 0, shortcut ?? caption, caption);
+                var (icon, caption, act, shortcut, leftUses) = actions[i];
+                // a drag puts the function on the shortcut bar (F1-F12); a left click does not pick it up, a right click uses it
+                slot.View = UiData.CommandKind;
+                slot.Draggable = true;
+                slot.ClickUses = true;
+                slot.Set(icon, 0, shortcut, caption + DragHint);
                 if (disabled.Contains(i) && slot.Icon != null) slot.Icon.color = DisabledTint;
-                slot.LeftClick = shortcut != null ? _ => act() : null;
+                slot.LeftClick = leftUses ? _ => act() : null;
                 slot.RightClick = s => act();
             }
             _signature = Signature();
@@ -203,6 +205,37 @@ namespace OpenVCO.UI
         }
 
         bool _autoAim;
+
+        /// <summary>The hover line under a function / skill / emote: how it gets onto the shortcut bar.</summary>
+        static string DragHint => "\n<color=" + UiTooltip.Green + ">Drag it onto the shortcut bar (F1-F12).</color>";
+
+        /// <summary>The function of that fun.ini name (the first row that has it), null when the install has none.</summary>
+        public static CommandFunctions.Function FunctionNamed(string name)
+        {
+            foreach (var f in CommandFunctions.All) if (f.Name == name) return f;
+            return null;
+        }
+
+        /// <summary>Icon and hover text of a function on the shortcut bar, as the Command window shows it.</summary>
+        public static Sprite FunctionIcon(string name, out string tooltip)
+        {
+            var f = FunctionNamed(name);
+            if (f == null) { tooltip = UiText.Get(name); return null; }
+            tooltip = CommandFunctions.Tooltip(f.Suspend, UiText.Get(f.Name));
+            return CommandFunctions.Icon(f.Photo, f.Rect);
+        }
+
+        /// <summary>A function used from the shortcut bar (F key or click): the Command window's action, with its enabled
+        /// state and the compose icons' production skill checked first.</summary>
+        public static void UseFunction(GameUi ui, string name)
+        {
+            var f = FunctionNamed(name);
+            var hud = ui.Screen as HudScreen;
+            if (f == null) { hud?.ShowPrompt(UiText.Get(name) + ": not available."); return; }
+            if (f.Compose && !CommandFunctions.ComposeLearned(f)) { hud?.ShowPrompt("You have not learned " + UiText.Skill(f.Command) + "."); return; }
+            if (!CommandFunctions.Enabled(f)) { hud?.ShowPrompt(UiText.Get(f.Name) + " cannot be used now."); return; }
+            ui.Panel<CommandPanel>().ActionOf(f, CommandFunctions.Icon(f.Photo, f.Rect))();
+        }
 
         /// <summary>What a function icon does (funN.command; the client-side ones as the original handles them).</summary>
         Action ActionOf(CommandFunctions.Function f, Sprite icon)
@@ -272,7 +305,7 @@ namespace OpenVCO.UI
                     int row = i;
                     var slot = _skills[used++];
                     slot.View = UiData.SkillKind;
-                    slot.Set(UiData.SkillIcon(name), 0, name, "<color=#f0d060>" + UiText.Skill(name) + "</color>\nSpecial skill");
+                    slot.Set(UiData.SkillIcon(name), 0, name, SuspendTips.Special(name, UiData.CellInt(t.Rows[i], t, "Level")) + DragHint);
                     slot.RightClick = s => GameUi.Instance?.CastSkill(row);
                 }
             }
