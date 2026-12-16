@@ -20,14 +20,21 @@ namespace OpenVCO.UI
         static readonly Color32 BodyColor = new Color32(178, 173, 138, 255), OptionColor = new Color32(223, 185, 67, 255);
         static readonly Color32 SelectBar = new Color32(82, 112, 117, 51);
         NpcDialogueMessage _dialogue;
-        World.EntityView _speaker;
+        World.EntityView _speaker, _self;
 
         void SetSpeaker(World.EntityView speaker)
         {
             if (_speaker == speaker) return;
             if (_speaker != null) _speaker.Listener = null;
+            if (_self != null) _self.Listener = null;
             _speaker = speaker;
-            if (_speaker != null) _speaker.Listener = Client.World.Self;
+            _self = null;
+            if (_speaker == null) return;
+            _speaker.Listener = Client.World.Self;
+            // the player talks too, with his own take (EntityView.SelfTalkCodes; Soldier96 ANIM-01)
+            var world = Game.WorldController.Instance;
+            _self = world != null && Client?.World?.Self != null ? world.ViewOf(Client.World.Self.Id) : null;
+            if (_self != null) _self.Listener = _speaker.Entity;
         }
 
         protected override void OnHide() => SetSpeaker(null);
