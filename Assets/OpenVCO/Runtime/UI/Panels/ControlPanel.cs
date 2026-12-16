@@ -127,7 +127,7 @@ namespace OpenVCO.UI
             if (ok == null) return;
             float bottom = 0f;
             foreach (Transform t in page)
-                if (t is RectTransform rt && t != ok && t.name.StartsWith("cbx", StringComparison.Ordinal))
+                if (t is RectTransform rt && t != ok && (t.name.StartsWith("cbx", StringComparison.Ordinal) || t.name.StartsWith("note", StringComparison.Ordinal)))
                     bottom = Mathf.Max(bottom, -rt.anchoredPosition.y + rt.sizeDelta.y);
             // the gap between a row and the Yes button: about one row pitch less the box (the original 0.70 rows are 30 apart)
             _gameExtra = Mathf.Max(0f, bottom + 21f - (-ok.anchoredPosition.y));
@@ -161,6 +161,24 @@ namespace OpenVCO.UI
         {
             foreach (var kv in _baseHeights)
                 if (kv.Key != null) kv.Key.sizeDelta = new Vector2(kv.Key.sizeDelta.x, kv.Value + extra);
+            KeepOnScreen();
+        }
+
+        float _lifted;
+
+        /// <summary>The lengthened GAME FUNCTIONS page (OpenVCO rows under the 0.70 ones) ran past the bottom of the screen with
+        /// its Yes button: the window moves up as far as needed (not above the top edge) while a long page is open and goes
+        /// back to its place for the others.</summary>
+        void KeepOnScreen()
+        {
+            var dock = _w != null ? _w.transform as RectTransform : null;
+            var parent = dock != null ? dock.parent as RectTransform : null;
+            if (parent == null) return;
+            float top = -dock.anchoredPosition.y + _lifted; // where the window sits when not lifted
+            float room = parent.rect.height - dock.sizeDelta.y - 4f;
+            float wanted = Mathf.Max(0f, Mathf.Min(top, room));
+            _lifted = top - wanted;
+            dock.anchoredPosition = new Vector2(dock.anchoredPosition.x, -wanted);
         }
 
         void Apply()
@@ -487,6 +505,7 @@ namespace OpenVCO.UI
             AutoLootRow(r);
             FiringArcsRow(r);
             MarketPriceRow(r);
+            CheatsRow(r);
             YesNo(r, "wnd_gamefun/cbxTeamAsk", () => c.AllowTeam, v => c.AllowTeam = v);
             YesNo(r, "wnd_gamefun/cbxBuyAsk", () => c.AllowTrade, v => c.AllowTrade = v);
             YesNo(r, "wnd_gamefun/cbxRetort", () => c.CounterAttack, v => c.CounterAttack = v);
@@ -668,6 +687,37 @@ namespace OpenVCO.UI
             caption.raycastTarget = false;
             YesNo(r, "wnd_gamefun/cbxMarketPrice", () => c.MarketPriceInTooltips, v => c.MarketPriceInTooltips = v);
             UiTooltip.Attach(copy, "<color=" + UiTooltip.Yellow + ">Market price in tooltips</color>\nItem tips end with the article's market price: what it traded for at\nbooths, stalls and the auction lately (OpenVCO Market Prices).");
+        }
+
+        /// <summary>OpenVCO option on GAME FUNCTIONS under "Market price in tooltips": "Enable cheats (local game only)  Yes / No"
+        /// (openvco.json EnableCheats, default No) with a one-line note under it. The local server the game starts (and
+        /// Start-Server.cmd) reads the switch from openvco.json (--local-cheats-file) and, while it is Yes, lets the players on
+        /// this computer use its GM commands (/money, /go, /devstate ...), from the next command on. Nothing is sent to a
+        /// server: other servers' owners decide (their Admin config). Not in 0.70.</summary>
+        void CheatsRow(Transform r)
+        {
+            var page = r.Find("wnd_gamefun");
+            if (page == null) return;
+            var c = ClientConfig.Current;
+            var anchor = page.Find("cbxMarketPrice") as RectTransform;
+            if (anchor == null) return;
+            var copy = (RectTransform)UnityEngine.Object.Instantiate(anchor.gameObject, page).transform;
+            copy.name = "cbxCheats";
+            var wired = copy.Find("hit");
+            if (wired != null) UnityEngine.Object.DestroyImmediate(wired.gameObject);
+            copy.anchoredPosition = anchor.anchoredPosition - new Vector2(0f, 30f);
+            float y = -copy.anchoredPosition.y;
+            var caption = UiKit.Label(page, 20, y + 2, 220, 16, "Enable cheats (local game only)", 12, Color.white, TextAnchor.MiddleLeft, "lblCheats");
+            caption.raycastTarget = false;
+            // the explanation in the sheet's muted caption colour (as the OPERATION camera rows), one line under the row
+            var note = UiKit.Label(page, 20, y + 22, 300, 14, "GM commands (/money, /go ...) on the server this PC runs", 11,
+                new Color32(178, 173, 138, 255), TextAnchor.MiddleLeft, "noteCheats");
+            note.raycastTarget = false;
+            YesNo(r, "wnd_gamefun/cbxCheats", () => c.EnableCheats, v => c.EnableCheats = v);
+            UiTooltip.Attach(copy, "<color=" + UiTooltip.Yellow + ">Enable cheats (local game only)</color>\n" +
+                "Yes: the GM commands (/money, /go, /skill, /give ... and the Quick Start presets)\n" +
+                "work in your own offline game, on the server this computer starts. From your next command on.\n" +
+                "Other servers never get this switch: their owners decide who may use GM commands.\nNot in the original.");
         }
 
         void BuildOperation(Transform r)
