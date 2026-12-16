@@ -138,11 +138,45 @@ internal static class InstallUpdate
                 if (rollbackFailed) log("Keep the backup in Backups/" + stamp + " for manual recovery.");
                 throw;
             }
+            MergeSettings(Path.Combine(server,exe), Path.Combine(payload,config), Path.Combine(root,config), log);
             log("Updated. Your saves, settings, models and imported textures are unchanged.");
         }
         finally
         {
             if (Directory.Exists(stage)) Directory.Delete(stage,true);
+        }
+    }
+
+    // The player's emulator.json is never replaced. The new server adds the settings it lacks from the packaged
+    // default and keeps every existing value (VoyageCentury.Server --merge-config). A failure leaves the file as it was:
+    // the server then uses built-in defaults for the missing settings.
+    static void MergeSettings(string serverExe, string defaults, string target, Action<string> log)
+    {
+        try
+        {
+            var info = new ProcessStartInfo(serverExe)
+            {
+                WorkingDirectory = Path.GetDirectoryName(serverExe)!,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            foreach (string arg in new[] { "--merge-config", defaults, target }) info.ArgumentList.Add(arg);
+            using var process = Process.Start(info) ?? throw new InvalidOperationException("The server did not start.");
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(60_000))
+            {
+                process.Kill(true);
+                throw new TimeoutException("The settings merge did not finish in time.");
+            }
+            log(process.ExitCode == 0 ? "Server settings: " + output.Result.Trim()
+                : "Server settings kept unchanged; new settings use their defaults. " + error.Result.Trim());
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or TimeoutException)
+        {
+            log("Server settings kept unchanged; new settings use their defaults. " + e.Message);
         }
     }
 
