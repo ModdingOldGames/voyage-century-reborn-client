@@ -444,16 +444,16 @@ namespace OpenVCO.Game
                         ped.position = at;
                         UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.dragHandler);
                     }
-                    UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.endDragHandler);
-                    return "dragged " + NodePath(target.transform) + " from " + before + " to " + (rt != null ? F(rt.position.x) + " " + F(rt.position.y) : "-");
-                }
-                case "leftclick":
                     // the release as the event system delivers it: the drop on what is under the end point (nothing over the
                     // 3D world), and the end of the drag with that raycast (an icon dragged onto another cell or off the bar)
                     var endHits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
                     es.RaycastAll(ped, endHits);
                     ped.pointerCurrentRaycast = endHits.Count > 0 ? endHits[0] : default;
                     if (endHits.Count > 0) UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(endHits[0].gameObject, ped, UnityEngine.EventSystems.ExecuteEvents.dropHandler);
+                    UnityEngine.EventSystems.ExecuteEvents.Execute(target, ped, UnityEngine.EventSystems.ExecuteEvents.endDragHandler);
+                    return "dragged " + NodePath(target.transform) + " from " + before + " to " + (rt != null ? F(rt.position.x) + " " + F(rt.position.y) : "-");
+                }
+                case "leftclick":
                 case "rightclick":
                 case "scroll":
                 {
