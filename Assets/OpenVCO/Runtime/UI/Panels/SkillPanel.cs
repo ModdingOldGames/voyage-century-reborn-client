@@ -107,9 +107,16 @@ namespace OpenVCO.UI
                 int level = UiData.CellInt(row, t, "Level");
                 // passive skills (command grid 0) are marked and cannot be used or put on the shortcut bar (SKILL-02)
                 bool passive = UiData.CellInt(row, t, "Value") == 0;
-                var line = UiKit.Row(_list, "          <color=#ffd66e>" + UiText.Skill(key) + "</color>   Lv " + level
-                    + (passive ? "   <color=#8fc8ff>(Passive)</color>" : "")
-                    + "   <color=#b2ad8a>" + UiText.Skill(UiData.Cell(row, t, "Skill")) + "</color>", passive ? (System.Action)null : () => Ui.CastSkill(index), UiStyle.Text, 12, 40);
+                // the line starts right of the 36 px icon (it was indented with spaces and the icon hid the start of the
+                // name) and stays within the row: a line too long ends in ".." with the full text on hover (FitText)
+                var line = UiKit.Row(_list, "<color=#ffd66e>" + UiText.Skill(key) + "</color>  Lv " + level
+                    + (passive ? "  <color=#8fc8ff>(Passive)</color>" : "")
+                    + "  <color=#b2ad8a>" + UiText.Skill(UiData.Cell(row, t, "Skill")) + "</color>", passive ? (System.Action)null : () => Ui.CastSkill(index), UiStyle.Text, 12, 40);
+                const int textLeft = 3 + 36 + 6;
+                var rowLayout = line.transform.parent.GetComponent<HorizontalLayoutGroup>();
+                if (rowLayout != null) rowLayout.padding = new RectOffset(textLeft, 3, 1, 1);
+                line.horizontalOverflow = HorizontalWrapMode.Overflow;
+                FitText.Apply(line, _list.rect.width - textLeft - 3);
                 var slot = UiKit.Slot(line.transform.parent, 3, 2, 36, true, "icon");
                 slot.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 slot.View = UiData.SkillKind;
