@@ -153,6 +153,12 @@ namespace OpenVCO.UI
         /// <summary>Scene map (TEXTURES/interface/map/&lt;scene&gt;.bmp) for the minimap and the world map.</summary>
         public Sprite Map(int sceneId) => File("TEXTURES/interface/map/" + sceneId + ".bmp") ?? File("TEXTURES/interface/map/" + sceneId + ".tga");
 
+        /// <summary>The scene whose minimap (picture and window/map ini square) a scene shows: itself, or for a stand-in
+        /// tavern / church with no picture of its own (OpenVCO.Formats.Scenes.SceneStandIns, our addition) the template
+        /// room it is built from; the stand-in's own map ini describes a room 0.70 never shipped.</summary>
+        public int MapSceneOf(int sceneId) =>
+            OpenVCO.Formats.Scenes.SceneStandIns.IsStandIn(sceneId) && Map(sceneId) == null ? OpenVCO.Formats.Scenes.SceneStandIns.FilesOf(sceneId) : sceneId;
+
         /// <summary>
         /// Front-end art whose alpha is made to blend as the original's: D3D8 blends in gamma space, this project renders in
         /// linear space, where a dark near-opaque panel (LoginInServerList's map: alpha 246) lets a bright scene show through

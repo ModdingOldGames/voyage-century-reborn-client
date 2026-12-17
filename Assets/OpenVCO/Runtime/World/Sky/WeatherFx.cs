@@ -107,7 +107,7 @@ namespace OpenVCO.World
             string rainId = rain <= 0 ? null : rain <= 4 ? "SE2003" : rain <= 8 ? "SE2004" : "SE2005";
             int wind = Mathf.RoundToInt(Mathf.Clamp(_wind, 0f, 4f) * 3f); // server WindLevel 0..4 -> WeatherSound 0..12
             if (_profile != null && _profile.Storm) wind = Mathf.Max(wind, 10);
-            bool windLoops = Core.ClientConfig.Current.ExtendedWeather || (_profile != null && _profile.Storm);
+            bool windLoops = (Core.ClientConfig.Current.ExtendedWeather || (_profile != null && _profile.Storm)) && !(_profile != null && _profile.NoWeather);
             string windId = !windLoops ? null : wind >= 10 ? "SE2007" : wind >= 7 ? "SE2006" : null;
             if (rainId != _rainId) { a.StopLoop(_rainLoop); _rainLoop = rainId != null ? a.PlayLoop(rainId) : null; _rainId = rainId; }
             if (windId != _windId) { a.StopLoop(_windLoop); _windLoop = windId != null ? a.PlayLoop(windId) : null; _windId = windId; }
