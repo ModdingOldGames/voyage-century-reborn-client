@@ -172,6 +172,7 @@ namespace OpenVCO.UI
             Ui.Items += OnItems;
             WorldController.Selected += OnSelected;
             WorldController.AutoFireCancelled += OnAutoFireOff;
+            Ui.Script += OnSeaToggleScript;
             FillChat();
             _requestedPage = -1;
             RefreshHotbar();
@@ -192,6 +193,7 @@ namespace OpenVCO.UI
             Ui.Items -= OnItems;
             WorldController.Selected -= OnSelected;
             WorldController.AutoFireCancelled -= OnAutoFireOff;
+            Ui.Script -= OnSeaToggleScript;
             VcoUi.Close("hud");
         }
 
@@ -409,6 +411,9 @@ namespace OpenVCO.UI
         /// <summary>The original hover text of a status element (Suspend.ini, e.g. Other_00000566 HP: value + how it recovers);
         /// null when the install has no such section or a property it names is unknown (the caller's short text is used).</summary>
         static string Tip(string section) => SuspendTips.Render(section, SuspendTips.SelfProp);
+
+        /// <summary>The sea toggles on the bar (Auto fire / Pick Up) redraw when the server flips them.</summary>
+        void OnSeaToggleScript(ScriptCommand cmd, ScriptMessage m) { if (CommandPanel.ReadSeaToggles(cmd)) RefreshHotbar(); }
 
         void OnAutoFireOff() => AddLine("<color=#ffff00>[Prompt]Close automatically fire</color>");
 
@@ -1606,6 +1611,7 @@ namespace OpenVCO.UI
                     var icon = CommandPanel.FunctionIcon(name, out string tip);
                     if (icon == null && name == CommandFunctions.Discovery) icon = VcoUi.Sprites.File("TEXTURES/interface/function/explore.tga");
                     slot.Set(icon, 0, name, tip + HotHint);
+                    if (slot.Icon != null) slot.Icon.color = CommandPanel.ToggleTint(name);
                 }
                 else
                 {
