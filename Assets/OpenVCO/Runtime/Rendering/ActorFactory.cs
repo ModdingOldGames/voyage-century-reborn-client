@@ -83,10 +83,14 @@ namespace OpenVCO.Rendering
         /// - short gun (set 5) on s_weapon: the barrel runs along the model's +X, which the bare hand label points back up the
         ///   forearm; turned, it leads from the fist: at the target in the shot frames (attack5_1 / skill5_1 frame 6425,
         ///   skill5_3 frame 18034), at the ground in the idle hand (standing5), as BBO 1.9 shows it on its own clips;
-        /// - falchions (sets 2 / 9) on s_weapon: every falchion model (4000045, 4000048, 4000209, 4001320) curves its tip
-        ///   towards -X, so its edge (the convex side) is +X. On the bare label that edge faces up at rest (standing2,
-        ///   running2) and trails the cut in attack2_1 (the fist sweeps down to the actor's left at "asuba2_1"); turned, it
-        ///   is down at rest and leads the cut. Straight swords (sets 4 / 10 / 11) are symmetric in X and stay bare.
+        /// - one-handed blades (falchion sets 2 / 9, sword and cutlass sets 4 / 10 / 11) on s_weapon whose cutting edge lies
+        ///   on the model's +X (see <see cref="BladeEdgeSide"/>): on the bare label that edge faces up at rest (standing2 /
+        ///   standing4, running2) and trails the cut in attack2_1 / attack4_1 (the fist sweeps down to the actor's left at
+        ///   "asuba2_1"); turned, it is down at rest and leads the cut. Measured on the s_weapon label through every frame of
+        ///   mainman.ani and mainwoman.ani (bare +X edge against world down; against the tip's path where the tip moves
+        ///   fastest): standing / walking / running 2 and 4 -0.74 to -0.96 (up), attack2_1 -0.42, attack4_1 -0.25, attack4_6
+        ///   -0.70 (trailing); the same clips serve both sexes and both stances. A blade with its edge on -X, or with no
+        ///   edge side (straight double-edged swords, no knuckle bow), stays bare.
         /// Mirror across X for the two-handed weapons on s_weapon2 (axe 1 / 8, long gun 6) whose bulk (axe blade, gun stock)
         /// lies on +X: the left-hand label is the right-hand one mirrored (Bip01 L Hand's X axis flipped), and these models
         /// are built for the right. Mirrored, the other fist sits on the haft or stock: 1 cm on average over stand / walk /
@@ -95,7 +99,8 @@ namespace OpenVCO.Rendering
         /// its side. 4001310 (blade on -X) and the double axe 4001300 fit bare (1-3 cm).</summary>
         static SN.Matrix4x4 CarriedTurn(int actionSet, GmModel model)
         {
-            if (actionSet == 5 || actionSet == 2 || actionSet == 9) return SN.Matrix4x4.CreateRotationZ(MathF.PI);
+            if (actionSet == 5) return SN.Matrix4x4.CreateRotationZ(MathF.PI);
+            if (BladeSet(actionSet)) return BladeEdgeSide(model) > 0 ? SN.Matrix4x4.CreateRotationZ(MathF.PI) : SN.Matrix4x4.Identity;
             if (actionSet != 1 && actionSet != 6 && actionSet != 8) return SN.Matrix4x4.Identity;
             float minX = float.MaxValue, maxX = float.MinValue;
             foreach (var obj in model.Objects)
@@ -110,6 +115,85 @@ namespace OpenVCO.Rendering
                 }
             }
             return maxX > -minX + 0.02f ? SN.Matrix4x4.CreateScale(-1f, 1f, 1f) : SN.Matrix4x4.Identity;
+        }
+
+        /// <summary>The one-handed blade stances: falchion 2 / 9, sword and cutlass 4 / 10 / 11 (ActGroup.ini).</summary>
+        static bool BladeSet(int actionSet) => actionSet == 2 || actionSet == 4 || actionSet == 9 || actionSet == 10 || actionSet == 11;
+
+        /// <summary>Which side of a blade model its cutting edge lies on, read from the geometry: +1 on +X, -1 on -X, 0 none
+        /// found. The 0.70 blades lie along the model's +Z (hilt at the origin, tip at the far end), flat in X / Z. In the
+        /// blade (the far 75% of the length, 12 slices across Z), in this order:
+        /// - spine: a single-edged blade is modelled with a thick back (both Y faces) and the edge on one vertex (Y = 0);
+        ///   the side that is thin in at least twice as many slices as the other (three slices or more) is the edge.
+        ///   4000041 (Cutlass family), 4000045, 4000047, 4000048, 4001320 (recurved, edge on its concave side), 4001321;
+        /// - curve: else a sabre's edge is its convex side (the centre line bows away from the chord base-tip by 5 mm or
+        ///   more on average): 4000209 (sabre), 4000221, 4001322;
+        /// - knuckle bow: else the guard bow covers the fingers on the edge side (hilt 3 cm or more wider on that side):
+        ///   4000040, 4000044, 4000208 (rapier family);
+        /// - else 0: straight double-edged swords with a cross guard (4000039, 4000042, 4000043, 4000046, 4000049, 4000819).
+        /// Every 0.70 blade that shows a side has it on +X.</summary>
+        static int BladeEdgeSide(GmModel model)
+        {
+            var pts = new List<SN.Vector3>();
+            float zMax = float.MinValue;
+            foreach (var obj in model.Objects)
+            {
+                if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
+                var b = model.Buffers[obj.BufferIndex];
+                for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++)
+                {
+                    pts.Add(b.Positions[v]);
+                    if (b.Positions[v].Z > zMax) zMax = b.Positions[v].Z;
+                }
+            }
+            if (zMax < 0.3f) return 0;
+            const int slices = 12;
+            float bladeBase = 0.25f * zMax, step = (zMax - bladeBase) / slices;
+            var minX = new float[slices]; var maxX = new float[slices]; var minY = new float[slices]; var maxY = new float[slices];
+            for (int i = 0; i < slices; i++) { minX[i] = minY[i] = float.MaxValue; maxX[i] = maxY[i] = float.MinValue; }
+            float hiltMin = 0f, hiltMax = 0f;
+            foreach (var p in pts)
+            {
+                if (p.Z < 0.02f) { hiltMin = MathF.Min(hiltMin, p.X); hiltMax = MathF.Max(hiltMax, p.X); }
+                if (p.Z <= bladeBase) continue;
+                int i = Math.Min(slices - 1, (int)((p.Z - bladeBase) / step));
+                minX[i] = MathF.Min(minX[i], p.X); maxX[i] = MathF.Max(maxX[i], p.X);
+                minY[i] = MathF.Min(minY[i], p.Y); maxY[i] = MathF.Max(maxY[i], p.Y);
+            }
+            int thinPlus = 0, thinMinus = 0;
+            var centres = new List<(float Z, float X)>();
+            for (int i = 0; i < slices; i++)
+            {
+                if (minX[i] > maxX[i]) continue;
+                centres.Add((bladeBase + (i + 0.5f) * step, (minX[i] + maxX[i]) / 2f));
+                float w = maxX[i] - minX[i];
+                if (w < 0.002f) continue;
+                float yc = (minY[i] + maxY[i]) / 2f, tPlus = 0f, tMinus = 0f;
+                foreach (var p in pts)
+                {
+                    if (p.Z <= bladeBase || Math.Min(slices - 1, (int)((p.Z - bladeBase) / step)) != i) continue;
+                    if (p.X > maxX[i] - 0.2f * w) tPlus = MathF.Max(tPlus, MathF.Abs(p.Y - yc));
+                    if (p.X < minX[i] + 0.2f * w) tMinus = MathF.Max(tMinus, MathF.Abs(p.Y - yc));
+                }
+                float thick = MathF.Max(tPlus, tMinus);
+                if (thick > 0.0005f && MathF.Min(tPlus, tMinus) < 0.3f * thick) { if (tPlus < tMinus) thinPlus++; else thinMinus++; }
+            }
+            if (thinPlus + thinMinus >= 3)
+            {
+                if (thinPlus >= 2 * thinMinus) return 1;
+                if (thinMinus >= 2 * thinPlus) return -1;
+            }
+            if (centres.Count >= 3)
+            {
+                var (z0, x0) = centres[0]; var (z1, x1) = centres[centres.Count - 1];
+                float dev = 0f;
+                foreach (var (z, x) in centres) dev += x - (x0 + (x1 - x0) * (z - z0) / (z1 - z0));
+                dev /= centres.Count;
+                if (MathF.Abs(dev) > 0.005f) return dev > 0 ? 1 : -1;
+            }
+            float bow = hiltMax + hiltMin;
+            if (MathF.Abs(bow) > 0.03f) return bow > 0 ? 1 : -1;
+            return 0;
         }
 
         /// <summary>How far the visible body's fist lies from the skeleton's hand point, in the bind pose: the body model's
