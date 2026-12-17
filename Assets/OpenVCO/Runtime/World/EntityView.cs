@@ -674,6 +674,11 @@ namespace OpenVCO.World
             if (_anim == null || _corpse) return;
             double now = GameClient.Now;
             bool moving = Entity.IsMoving(now);
+            // a routed walk arrives leg by leg (the server sends the next leg as one ends): keep the run / walk clip over the
+            // few milliseconds between two legs instead of blending into the standing clip and out again at every corner
+            // (Soldier96 rc8 MOVE-01); a real stop shows LegGapGrace later
+            if (moving) _movingAt = now;
+            else if ((State == "run" || State == "walk") && now - _movingAt < LegGapGrace) return;
             if (State == "action" && Time.time < _actionUntil && !moving) return;
             string state;
             // a held state of the placement (0x2a action): 105 "sitting" after the 401 sitdown of AskSit (the server holds
@@ -727,6 +732,10 @@ namespace OpenVCO.World
         }
 
         int _locomotionSet;
+        /// <summary>Clock time the entity was last moving (MOVE-01).</summary>
+        double _movingAt = double.MinValue;
+        /// <summary>Seconds a stopped walker keeps its locomotion clip, waiting for a route's next leg.</summary>
+        const double LegGapGrace = 0.12;
 
         // Both views use the original ActGroup idle for the current weapon or gathering tool.
         internal static void PlayStanding(ActorAnimator animator, int set)

@@ -119,7 +119,7 @@ namespace OpenVCO.Game
 
         static QuickStartPreset Resolve()
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = OpenVCO.Core.ClientArgs.All;
             var file = Arg(args, "-quickstart-file") is string fp ? LoadFile(fp) : null;
             if (Arg(args, "-quickstart") is string name)
             {
