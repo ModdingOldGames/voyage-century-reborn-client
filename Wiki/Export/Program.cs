@@ -54,6 +54,11 @@ Table("Professions","Profession XP is tracked separately from skill XP. These ar
 Table("Characters","NPCs and where they stand (map X, Z), with how sure that position is. Open an NPC for the quests it gives.",
     ["NPC","Area","Where","ID"],data.Npcs.Values.OrderBy(n=>n.Name).Select(n=>new object[]{new Cell(Name(n.Name),$"#npc/{n.Id}"),Scene(n.Scene),
         book.NpcPlace(n.Id).On($"{n.X:0.#}, {n.Z:0.#}", $"#npc/{n.Id}"),n.Id}));
+// Skills & Stunts and the Skill Tutors (Skills.cs); "#skill/<KEY>" (site/skills.js) opens the table searched for one skill.
+Table("Skills & Stunts","Every skill, special skill (stunt) and development-route stunt by family: what each level does, the skill level it needs, SP, cooldown and price. Lessons are taught by the Skill Tutors (next section); special-skill levels are bought there with stunt points, up to the tutor's limit.",
+    HandbookSkills.Fields,HandbookSkills.Rows(settings,data,Name));
+Table("Skill Tutors","NPCs who teach skills and special skills, and the highest special-skill level each one teaches.",
+    HandbookSkills.TutorFields,HandbookSkills.Tutors(data,Name,Scene));
 ItemCatalog.Load(settings);
 var gathered = HandbookItems.Gathered(settings);
 var kinds = new Dictionary<string, HandbookItems.Kind>(StringComparer.Ordinal);

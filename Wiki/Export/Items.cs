@@ -140,7 +140,10 @@ public static class HandbookItems
         int? sex = ItemCatalog.NeedSex(key);
         sources.TryGetValue(key, out string? source);
         var item = Provenance.Of(source, AnyTopic) is { } o ? o.On(name(key), "#item/" + Uri.EscapeDataString(key)) : new Cell(name(key), "#item/" + Uri.EscapeDataString(key));
-        object level = Provenance.Of(source, LevelTopic) is { } l ? l.On(kind.Level) : kind.Level;
+        // a weapon's or tool's level is its skill level: it links to the skill (Skills.cs, "#skill/<KEY>")
+        string need = ItemCatalog.Text(key, "NeedSkill");
+        string? skillHref = need.StartsWith("SKILL_", StringComparison.Ordinal) ? "#skill/" + need : null;
+        object level = Provenance.Of(source, LevelTopic) is { } l ? l.On(kind.Level, skillHref) : skillHref != null ? new Cell(kind.Level, skillHref) : kind.Level;
         return ["", item, kind.Category, kind.Group, level,
             Slots.TryGetValue(prop, out string? slot) ? slot : "", sex == ItemSex.Male ? "Men" : sex == ItemSex.Female ? "Women" : "", "", key];
     }
