@@ -238,6 +238,8 @@ namespace OpenVCO.Game
             yield return null;
             _cell = _bag.Window != null ? _bag.Window.transform.Find("cells/cell" + BagCell)?.GetComponent<ItemSlot>() : null;
             if (_cell == null) Debug.LogWarning("[OpenVCO] item capture: no bag window, bag pictures skipped");
+            // a handbook picture shows the item, not whether this capture character could use it: no red "cannot use" mask
+            else _cell.ShowUnusable = false;
             int n = 0;
             foreach (var row in rows)
             {
