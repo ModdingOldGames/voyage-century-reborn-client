@@ -174,7 +174,8 @@ namespace OpenVCO.UI
             WorldController.AutoFireCancelled += OnAutoFireOff;
             Ui.Script += OnSeaToggleScript;
             FillChat();
-            _requestedPage = -1;
+            _localPage = -1;
+            _seenServerPage = -1;
             RefreshHotbar();
             WorldLabels.Ensure();
             VcoCursor.Ensure();
@@ -1530,7 +1531,8 @@ namespace OpenVCO.UI
             // Soldier96 rc8 SKILL-06: the bar redrew only when the Shortcut table changed, so an empty page never showed (its
             // number and blank slots) and the next PageUp/PageDown counted on from a page the player had not seen. The turn is
             // shown at once and the server's ShortcutPage (saved with the character) follows.
-            _requestedPage = page;
+            _localPage = page;
+            _turnedAt = Time.unscaledTime;
             Client?.SetShortcutPage(page);
             RefreshHotbar();
         }
@@ -1539,8 +1541,18 @@ namespace OpenVCO.UI
 
         /// <summary>Pages of the F1..F12 bar (0.70 shows 0..3 beside the arrows).</summary>
         const int PageCount = 4;
-        /// <summary>The page last asked for, until the server's ShortcutPage agrees (-1: none pending).</summary>
-        int _requestedPage = -1;
+        /// <summary>The page the bar shows (-1: take the server's). The player's turns set it at once; the server's ShortcutPage
+        /// replaces it only when it changes by itself (login, the land / sea bar swap), not while the echoes of quick turns
+        /// arrive: player bug report 2026-12-17 "I click the up or down arrow ... and it won't move" (an older echo turned the
+        /// bar back to a page the player had already left).</summary>
+        int _localPage = -1;
+        /// <summary>The server's ShortcutPage when last looked at (-1: none yet).</summary>
+        int _seenServerPage = -1;
+        int _pageScene;
+        /// <summary>When the player last turned the page (unscaled time).</summary>
+        float _turnedAt = -10f;
+        /// <summary>Echoes of the player's own turns arrive within this many seconds.</summary>
+        const float TurnEchoSeconds = 2f;
         /// <summary>The page the bar shows now (-1: not drawn yet).</summary>
         int _shownPage = -1;
 
@@ -1550,8 +1562,17 @@ namespace OpenVCO.UI
         {
             get
             {
-                if (_requestedPage >= 0 && ServerPage == _requestedPage) _requestedPage = -1;
-                return _requestedPage >= 0 ? _requestedPage : ServerPage;
+                int server = ServerPage;
+                // a new scene (sailing off, coming ashore): the server's page of the bar it swapped in counts at once
+                int scene = Client?.World.SceneId ?? 0;
+                if (scene != _pageScene) { _pageScene = scene; _turnedAt = -10f; }
+                if (server != _seenServerPage)
+                {
+                    _seenServerPage = server;
+                    if (_localPage < 0 || Time.unscaledTime - _turnedAt > TurnEchoSeconds) _localPage = server;
+                }
+                if (_localPage < 0 || _localPage >= PageCount) _localPage = Mathf.Clamp(server, 0, PageCount - 1);
+                return _localPage;
             }
         }
 
