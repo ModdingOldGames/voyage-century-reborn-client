@@ -228,6 +228,8 @@ namespace OpenVCO.Game
         async void OnSceneEntered(int sceneId)
         {
             HideMoveMarker();
+            // AUDIO-02: a new scene starts on its peace track; the server sends "BattleMusic 1" again if the battle goes on
+            _scriptBattle = false;
             if (sceneId == _loadedScene && _sceneRoot != null) return;
             int seq = ++_sceneLoadSeq;
             Loading = true;
