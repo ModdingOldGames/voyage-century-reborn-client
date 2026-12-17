@@ -1,0 +1,73 @@
+# Captain's Handbook generator
+
+`Export` loads the release server's data (GameData, QuestBook, ShipCatalog, the generated content files) and writes
+`data.js`; `site/` is the static page that reads it. `Installer/build.ps1 -WikiOnly` runs both (see docs/releasing.md).
+Run it by hand against any server checkout or data copy:
+
+```powershell
+dotnet run --project Wiki/Export -c Release "-p:ServerRoot=<server checkout>" -- <server root with data/game> <out folder> <version> <server sha>
+Copy-Item Wiki/site/* <out folder>
+```
+
+## Sections and routes
+
+| Route | Built by | Shows |
+|---|---|---|
+| `#Quests` | Export/Quests.cs -> `quests.sections`, site/quests.js | every quest grouped by section (getting started, profession and guide lines, storylines, the three alliances, labour, guilds/fleets/colonies, daily and instance quests, patch sets 1.9-1.15, festivals) and by chain (steps linked by Prerequisites / Next, in order); single tasks grouped by the giver's port |
+| `#quest/<id>` | `quests.pages` | giver and start location (scene and map X, Z), turn-in NPC, requirements, ordered steps with targets and where they live, rewards with item links, previous / next steps and the whole chain, repeat rule, season |
+| `#npc/<id>` | `npcs` | where the NPC stands and how sure that is, quests it gives or takes back |
+| `#item/<key>` | `questItems` | the quest side of an item: base price, quests that reward, need or carry it (the Items table is Export/Items.cs) |
+| `#Sources` | site/quests.js | the legend of the provenance markers |
+| `#<table title>` | `tables`, site/wiki.js | the sortable, searchable tables (Bestiary, Ships, Skill XP, Professions, Characters, Items) |
+
+## Provenance markers
+
+Every value can say where it comes from. Four kinds, shown as a small badge after the value (hover or focus it for the
+exact source; a guide badge with a link opens the guide):
+
+| Kind | Badge | Meaning |
+|---|---|---|
+| `game` | 0.70 | read from the original 0.70 client files, or parsed from their text |
+| `bbo` | BBO | from the Bounty Bay Online client (the later continuation): only where 0.70 has no value or BBO kept it unchanged |
+| `guide` | Guide | a period (2007-2009) guide, fan site or research table, with its link when the source has one |
+| `est` | Est. | an estimate or a rule chosen for the server; the value is also set in italics with a dotted underline |
+
+### In data.js
+
+A table cell, list entry or fact is either a plain string / number (no marker) or a **cell object**:
+
+```json
+{"t": "2,000 silver coins", "h": "#item/EspRes001079", "p": "game", "n": "NewTask.idres [1-750] ... [high]", "u": "https://..."}
+```
+
+`t` text or number (required), `h` link, `p` kind, `n` source note (tooltip), `u` source link. `site/provenance.js` renders
+it: `VOYAGE_FILL(element, value)` writes the text (as a link when `h` is set) and the badge, `VOYAGE_TEXT(value)` gives the
+plain text for searching and sorting, `VOYAGE_MARK(element, value)` writes a badge alone. `wiki.js` tables already use
+them, so any table column can hold cell objects.
+
+### In Export
+
+`Export/Provenance.cs`: `Cell` is the record above. The server keeps a free-text `Source` on every generated quest, NPC,
+monster spawn and item (`items.json` `Sources[key]`); its `; `- or ` | `-separated segments end in a confidence mark
+(`[high]`, `[medium]`, `[low]`, `[server]`, `[estimate]`, `[deviation]`, `[gap]`, `[bbo-1.9 client, low]`; see the server's
+docs/content-sources.md).
+
+* `Provenance.Classify(segment)` turns one segment into an `Origin(Kind, Note, Url)`: a BBO segment is `bbo`; `[high]` /
+  `[medium]` is `guide` when the segment cites research, a wiki, a forum, a video or a URL, else `game`; every other mark
+  is `est`.
+* `Provenance.Of(source, topicRegex, fallback, skip)` picks the **last** segment about one field (later generator passes
+  append their corrections), e.g. the rewards: `Provenance.Of(q.Source, new Regex("reward|silver|EXP"), ...)`.
+* `Provenance.Primary(source, fallback)` is the record's first marked segment.
+* `origin.On(value, href)` makes the cell.
+
+To mark another section, read its records' Source (the runtime model drops it for NPCs, monsters and items: read the
+generated JSON as Quests.cs does with `npcs.json`), pick a topic per column and emit `origin.On(value)` instead of the bare
+value. Example, the Bestiary HP column:
+
+```csharp
+var hp = Provenance.Of(spawnSource, new Regex(@"\bHP\b|land fit|documented"), Provenance.Primary(spawnSource, fallback));
+row[3] = hp!.On(m.Hp);
+```
+
+Hand-made records (data/game/*.json without a Source) are `est` with the note "hand-made server content". A value without
+any marked segment falls back to the record's main source, or to `est` "no source recorded".

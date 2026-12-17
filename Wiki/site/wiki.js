@@ -15,11 +15,11 @@ function node(parent, name, text) {
 function draw() {
   const words = input.value.toLowerCase().trim().split(/\s+/);
   const rows = section.rows.filter(row => {
-    const line = row.join(' ').toLowerCase();
+    const line = row.map(window.VOYAGE_TEXT).join(' ').toLowerCase();
     return words.every(w=>line.includes(w));
   });
   const col = new Intl.Collator('en',{numeric:true});
-  if (order >= 0) rows.sort((a,b)=>direction*col.compare(a[order],b[order]));
+  if (order >= 0) rows.sort((a,b)=>direction*col.compare(window.VOYAGE_TEXT(a[order]),window.VOYAGE_TEXT(b[order])));
   $('thead').replaceChildren();
   const head = node($('thead'),'tr');
   section.fields.forEach((field,i)=>{
@@ -35,8 +35,8 @@ function draw() {
   rows.slice(from,to).forEach(row=>{
     const tr=node($('tbody'),'tr');
     row.forEach(value=>{
-      const numeric=typeof value==='number';
-      const cell=node(tr,'td',value===''?'—':value);
+      const numeric=typeof (value&&typeof value==='object'?value.t:value)==='number';
+      const cell=window.VOYAGE_FILL(node(tr,'td'),value);
       if (numeric) cell.className='number';
     });
   });
@@ -46,9 +46,11 @@ function draw() {
   $('.scroll').scrollTop=0;
 }
 function change(){
+  // Quest, NPC and item pages and the Sources legend (quests.js) take their own routes.
+  if (window.VOYAGE_ROUTE && window.VOYAGE_ROUTE(location.hash)) return;
   section=tables.find(t=>'#'+encodeURIComponent(t.title)===location.hash)||tables[0];
-  document.querySelectorAll('nav a').forEach((a,i)=>{
-    if(tables[i]===section)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+  document.querySelectorAll('nav a').forEach(a=>{
+    if(a.getAttribute('href')==='#'+encodeURIComponent(section.title))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   });
   $('h2').textContent=section.title;
   $('#caption').textContent=section.caption;
