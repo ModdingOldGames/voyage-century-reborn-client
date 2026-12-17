@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using OpenVCO.Protocol;
+using UnityEngine;
+
+namespace OpenVCO.UI
+{
+    /// <summary>
+    /// The red "cannot use" mask on item cells. The 0.70 grid (wn_3dwnd grid.cpp [RE]) reads two keys from each grid's ini
+    /// section: "DrawDisable", default draw.ini [Other_00000865_Other_00000909] (interface/part14.tga 384,23-418,58, a 34 x 35
+    /// soft-edged red square, RGB 201,7,7 at about 47 % opacity inside), and "disable_color", default 0x88FF0000; BBO 1.9
+    /// shop screenshots (BBO-Wiki assistant panels, Blacksmith "Bargains" Equipment tab) show the same square over the whole
+    /// cell, the icon visible through it, next to usable items without it. A cell carries the mask while the character (skill
+    /// level, sex, noble rank) or the active ship (ship level) does not meet the item's requirement; the rules mirror the
+    /// server's ClientSession.MayWear / FitShipFitting / ShipArmRefusal. The mask follows the player: skills, look, rank and
+    /// ship are polled and every cell is re-evaluated when they change.
+    /// </summary>
+    public static class ItemUsability
+    {
+        /// <summary>A snapshot of what the requirements are checked against.</summary>
+        public sealed class State
+        {
+            public readonly Dictionary<string, int> Skills = new Dictionary<string, int>(StringComparer.Ordinal);
+            /// <summary>Null while unknown (no Face / BodyType yet): the sex rule is skipped.</summary>
+            public bool? Female;
+            public int Rank;
+            /// <summary>Level (tier) of the active ship, -1 while unknown: the ship-level rule is skipped.</summary>
+            public int ShipLevel = -1;
+
+            public int SkillLevel(string key) => key != null && Skills.TryGetValue(key, out int level) ? level : 0;
+        }
+
+        static State _state = new State();
+        static string _signature = "";
+        static float _nextPoll;
+
+        /// <summary>The player state the cells are drawn for.</summary>
+        public static State Current => _state;
+
+        /// <summary>
+        /// True when the item has a requirement that <paramref name="s"/> does not meet. Requirement properties (sent by the
+        /// server from its item catalogue): NeedSkill + NeedSkillLevel (at least level 1), NeedAnySkill (comma list) +
+        /// NeedAnySkillLevel, NeedSex (0 male, 1 female), NeedRank (noble title), NeedShipLevel (level of the active ship; for
+        /// a cannon its grade, which also needs the Cannon Fight stunt).
+        /// </summary>
+        public static bool Unusable(IDictionary<string, object> item, State s)
+        {
+            if (item == null || s == null) return false;
+            string skill = UiText.Str(item, "NeedSkill");
+            if (skill.Length > 0 && s.SkillLevel(skill) < Math.Max(1, UiText.Int(item, "NeedSkillLevel"))) return true;
+            string any = UiText.Str(item, "NeedAnySkill");
+            if (any.Length > 0)
+            {
+                int need = Math.Max(1, UiText.Int(item, "NeedAnySkillLevel"));
+                bool met = false;
+                foreach (string key in any.Split(','))
+                    if (s.SkillLevel(key.Trim()) >= need) { met = true; break; }
+                if (!met) return true;
+            }
+            if (s.Female.HasValue && item.TryGetValue("NeedSex", out object sex) && sex != null && !(sex is string))
+            {
+                int need = Convert.ToInt32(sex, CultureInfo.InvariantCulture);
+                if (need != (s.Female.Value ? 1 : 0)) return true;
+            }
+            int rank = UiText.Int(item, "NeedRank");
+            if (rank > 0 && s.Rank < rank) return true;
+            int shipLevel = UiText.Int(item, "NeedShipLevel");
+            if (shipLevel > 0 && IsCannon(item))
+            {
+                // ClientSession.Shipyard: a cannon of grade N needs a ship of level N and the Cannon Fight stunt (US_CANNON)
+                // at level N, both counted as at least 1 (a level-0 starter ship carries grade-1 guns)
+                if (s.ShipLevel >= 0 && Math.Max(1, s.ShipLevel) < shipLevel) return true;
+                if (Math.Max(1, s.SkillLevel("US_CANNON")) < shipLevel) return true;
+            }
+            else if (shipLevel > 0 && s.ShipLevel >= 0 && s.ShipLevel < shipLevel) return true;
+            return false;
+        }
+
+        public static bool Unusable(IDictionary<string, object> item) => Unusable(item, _state);
+
+        static bool IsCannon(IDictionary<string, object> item) => UiText.Str(item, "GoodsType") == "Cannon" || UiText.Int(item, "ShipArmType") == 6;
+
+        /// <summary>Per frame (ItemUsabilityRunner): at most four times a second, reads the player state; when it changed,
+        /// every live cell redraws its mask (a level-up, a learnt skill, another ship, a new title).</summary>
+        public static void Poll()
+        {
+            if (Time.unscaledTime < _nextPoll) return;
+            _nextPoll = Time.unscaledTime + 0.25f;
+            var next = Read();
+            string signature = Signature(next);
+            if (signature == _signature) return;
+            _signature = signature;
+            _state = next;
+            ItemSlot.RefreshUnusableAll();
+        }
+
+        static State Read()
+        {
+            var s = new State();
+            // skills (SKILL_*) and special skills / stunts (US_*, the UniqueSkill table) share one map: the keys differ
+            foreach (var table in new[] { UiData.Table("Skill"), UiData.Table("UniqueSkill") })
+            {
+                if (table == null) continue;
+                int name = table.ColumnIndex("Name"), level = table.ColumnIndex("Level");
+                if (name >= 0 && level >= 0)
+                    foreach (object[] row in table.Rows)
+                    {
+                        if (row == null || name >= row.Length || level >= row.Length || row[name] == null) continue;
+                        string key = Convert.ToString(row[name], CultureInfo.InvariantCulture);
+                        int lv = 0;
+                        try { lv = Convert.ToInt32(row[level], CultureInfo.InvariantCulture); } catch (Exception) { }
+                        if (!string.IsNullOrEmpty(key)) s.Skills[key] = Math.Max(lv, s.SkillLevel(key));
+                    }
+            }
+            var self = UiData.Self;
+            if (self != null)
+            {
+                // the server's CharacterSex.IsFemale: an even Face is a female head; without a Face an even BodyType
+                int face = self.Int("Face"), body = self.Int("BodyType");
+                if (face != 0) s.Female = face % 2 == 0;
+                else if (body != 0) s.Female = body % 2 == 0;
+                s.Rank = self.Int("Rank");
+            }
+            var ship = UiData.Item(ViewId.Ship, 1);
+            if (ship != null && ship.ContainsKey("S/Level")) s.ShipLevel = UiText.Int(ship, "S/Level");
+            return s;
+        }
+
+        static string Signature(State s)
+        {
+            var sb = new StringBuilder();
+            sb.Append(s.Female.HasValue ? (s.Female.Value ? "F" : "M") : "?").Append('|').Append(s.Rank).Append('|').Append(s.ShipLevel);
+            var keys = new List<string>(s.Skills.Keys);
+            keys.Sort(StringComparer.Ordinal);
+            foreach (string k in keys) sb.Append('|').Append(k).Append('=').Append(s.Skills[k]);
+            return sb.ToString();
+        }
+
+        static Sprite _mask;
+        static bool _maskTried;
+
+        /// <summary>The 0.70 grid's DrawDisable picture, read from the install; a drawn stand-in of the same look without it.</summary>
+        public static Sprite Mask
+        {
+            get
+            {
+                if (_mask != null) return _mask;
+                if (!_maskTried)
+                {
+                    _maskTried = true;
+                    try { _mask = VcoUi.Sprites.Draw("Other_00000865_Other_00000909"); }
+                    catch (Exception e) { Debug.LogWarning("[OpenVCO.UI] unusable mask: " + e.Message); }
+                    if (_mask != null) return _mask;
+                }
+                return _mask = Drawn();
+            }
+        }
+
+        /// <summary>34 x 35 red square (201,7,7), about 47 % opaque inside, fading over the outer three pixels (the look
+        /// of part14.tga's mask).</summary>
+        static Sprite Drawn()
+        {
+            const int w = 34, h = 35;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "vco-unusable", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int edge = Math.Min(Math.Min(x, w - 1 - x), Math.Min(y, h - 1 - y));
+                    float a = 120f * Mathf.Clamp01((edge + 1) / 4f);
+                    px[y * w + x] = new Color32(201, 7, 7, (byte)a);
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        static ItemUsabilityRunner _runner;
+
+        /// <summary>Starts the per-frame poll (once, on the first item cell).</summary>
+        public static void EnsureRunner()
+        {
+            if (_runner != null || !Application.isPlaying) return;
+            var go = new GameObject("item-usability");
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            go.hideFlags = HideFlags.HideInHierarchy;
+            _runner = go.AddComponent<ItemUsabilityRunner>();
+        }
+    }
+
+    /// <summary>Drives <see cref="ItemUsability.Poll"/>.</summary>
+    public sealed class ItemUsabilityRunner : MonoBehaviour
+    {
+        void Update() => ItemUsability.Poll();
+    }
+}

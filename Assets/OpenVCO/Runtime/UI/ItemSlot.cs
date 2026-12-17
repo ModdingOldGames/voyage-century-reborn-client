@@ -29,6 +29,16 @@ namespace OpenVCO.UI
         public Text Count, Key;
         public bool ShowDurability;
         Image _durability;
+        /// <summary>Draws the red "cannot use" mask while the player does not meet the item's requirements
+        /// (<see cref="ItemUsability"/>); off for cells that only picture an item (the handbook capture).</summary>
+        public bool ShowUnusable
+        {
+            get => _showUnusable;
+            set { _showUnusable = value; RefreshUnusable(); }
+        }
+        bool _showUnusable = true;
+        Image _unusable;
+        static readonly System.Collections.Generic.List<ItemSlot> Live = new System.Collections.Generic.List<ItemSlot>();
         public Action<ItemSlot> LeftClick, RightClick, DoubleClick, DroppedOutside;
         /// <summary>(target, source): an item dragged from source was dropped on this cell.</summary>
         public Action<ItemSlot, ItemSlot> Dropped;
@@ -61,6 +71,8 @@ namespace OpenVCO.UI
         public static ItemSlot Create(RectTransform rt, bool frame)
         {
             var slot = rt.gameObject.AddComponent<ItemSlot>();
+            Live.Add(slot);
+            ItemUsability.EnsureRunner();
             var bg = UiKit.Paint(rt.gameObject, frame ? UiStyle.Slot : UiStyle.White, frame ? Color.white : new Color(0, 0, 0, 0.001f), true);
             slot.Frame = bg;
             var icon = UiKit.Stretch(rt, "icon", 2, 2, 2, 2);
@@ -105,6 +117,7 @@ namespace OpenVCO.UI
             }
             else Icon.color = Color.white;
             Count.text = count > 1 ? count.ToString() : "";
+            RefreshUnusable();
             if (IsHeldOrigin())
             {
                 // the held item changed under the cursor (used up elsewhere, replaced by the server): drop the hold
@@ -148,8 +161,42 @@ namespace OpenVCO.UI
             Icon.enabled = false;
             Count.text = "";
             Cooldown.fillAmount = 0;
+            RefreshUnusable();
             if (IsHeldOrigin()) CancelHeld();
         }
+
+        /// <summary>Shows or hides the red mask over the whole cell (above the icon, below cooldown, highlight and amount),
+        /// as the 0.70 grid draws its DrawDisable square.</summary>
+        public void RefreshUnusable()
+        {
+            bool on = _showUnusable && Payload is System.Collections.Generic.IDictionary<string, object> item && ItemUsability.Unusable(item);
+            if (!on)
+            {
+                if (_unusable != null) _unusable.enabled = false;
+                return;
+            }
+            if (_unusable == null)
+            {
+                var rt = UiKit.Stretch(transform, "unusable", 1, 1, 1, 1);
+                rt.SetSiblingIndex(Icon.transform.GetSiblingIndex() + 1);
+                _unusable = UiKit.Paint(rt.gameObject, ItemUsability.Mask, Color.white);
+                _unusable.type = Image.Type.Simple;
+            }
+            _unusable.enabled = true;
+        }
+
+        /// <summary>The player's skills, look, rank or ship changed: every cell redraws its mask.</summary>
+        public static void RefreshUnusableAll()
+        {
+            for (int i = Live.Count - 1; i >= 0; i--)
+            {
+                var s = Live[i];
+                if (s == null) { Live.RemoveAt(i); continue; }
+                s.RefreshUnusable();
+            }
+        }
+
+        void OnDestroy() => Live.Remove(this);
 
         public void SetCooldown(float fraction) => Cooldown.fillAmount = Mathf.Clamp01(fraction);
 
