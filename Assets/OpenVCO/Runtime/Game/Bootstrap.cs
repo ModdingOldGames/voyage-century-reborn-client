@@ -19,6 +19,11 @@ namespace OpenVCO.Game
                 new GameObject("Monster model audit").AddComponent<MonsterAudit>();
                 return;
             }
+            if (ItemCapture.Requested)
+            {
+                new GameObject("Handbook item capture").AddComponent<ItemCapture>();
+                return;
+            }
             if (Object.FindAnyObjectByType<GameFlow>() != null) return;
             var go = new GameObject("[OpenVCO]");
             Object.DontDestroyOnLoad(go);
