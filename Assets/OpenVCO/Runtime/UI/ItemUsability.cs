@@ -9,8 +9,8 @@ namespace OpenVCO.UI
 {
     /// <summary>
     /// The red "cannot use" mask on item cells. The 0.70 grid (wn_3dwnd grid.cpp [RE]) reads two keys from each grid's ini
-    /// section: "DrawDisable", default draw.ini [Other_00000865_Other_00000909] (interface/part14.tga 384,23-418,58, a 34 x 35
-    /// soft-edged red square, RGB 201,7,7 at about 47 % opacity inside), and "disable_color", default 0x88FF0000; BBO 1.9
+    /// section: "DrawDisable", default draw.ini [Other_00000865_Other_00000909] (interface/part14.tga 384,23-418,58: a 32 x 32
+    /// soft-edged red square at 384,24, RGB 201,7,7 at about 47 % opacity inside), and "disable_color", default 0x88FF0000; BBO 1.9
     /// shop screenshots (BBO-Wiki assistant panels, Blacksmith "Bargains" Equipment tab) show the same square over the whole
     /// cell, the icon visible through it, next to usable items without it. A cell carries the mask while the character (skill
     /// level, sex, noble rank) or the active ship (ship level) does not meet the item's requirement; the rules mirror the
@@ -150,7 +150,19 @@ namespace OpenVCO.UI
                 if (!_maskTried)
                 {
                     _maskTried = true;
-                    try { _mask = VcoUi.Sprites.Draw("Other_00000865_Other_00000909"); }
+                    try
+                    {
+                        // draw.ini's rect (384,23)-(418,58) runs past the red square, which is 32 x 32 at (384,24), into the
+                        // soft edge of the green square beside it: keep only the red square
+                        var draw = VcoUi.Sprites.Draw("Other_00000865_Other_00000909");
+                        if (draw != null && draw.texture != null)
+                        {
+                            var r = draw.rect;
+                            var red = r.width >= 34 && r.height >= 35 ? new Rect(r.x, r.y + r.height - 33, 32, 32) : r;
+                            _mask = Sprite.Create(draw.texture, red, new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+                            _mask.name = "unusable-mask";
+                        }
+                    }
                     catch (Exception e) { Debug.LogWarning("[OpenVCO.UI] unusable mask: " + e.Message); }
                     if (_mask != null) return _mask;
                 }
@@ -158,11 +170,11 @@ namespace OpenVCO.UI
             }
         }
 
-        /// <summary>34 x 35 red square (201,7,7), about 47 % opaque inside, fading over the outer three pixels (the look
+        /// <summary>32 x 32 red square (201,7,7), about 47 % opaque inside, fading over the outer three pixels (the look
         /// of part14.tga's mask).</summary>
         static Sprite Drawn()
         {
-            const int w = 34, h = 35;
+            const int w = 32, h = 32;
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "vco-unusable", wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[w * h];
             for (int y = 0; y < h; y++)
