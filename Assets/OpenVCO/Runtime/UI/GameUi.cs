@@ -317,7 +317,7 @@ namespace OpenVCO.UI
         }
 
         // ---- automation: "-autologin" on the command line presses the same buttons a player would ------------------
-        static readonly bool AutoLoginArg = Array.IndexOf(Environment.GetCommandLineArgs(), "-autologin") >= 0 || Array.IndexOf(Environment.GetCommandLineArgs(), "-autologin-select") >= 0;
+        static readonly bool AutoLoginArg = Array.IndexOf(ClientArgs.All, "-autologin") >= 0 || Array.IndexOf(ClientArgs.All, "-autologin-select") >= 0;
         /// <summary>"-autologin" or a Quick Start preset drives the login screens (they create a missing character themselves).</summary>
         public static bool Automating => AutoLoginArg || Game.QuickStart.Active != null;
         /// <summary>"-autologin-select": stop at character select (QA of the select and creation screens).</summary>
