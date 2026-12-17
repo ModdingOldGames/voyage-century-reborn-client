@@ -123,6 +123,16 @@ namespace OpenVCO.World.Town
         };
 
         /// <summary>The pool of a culture key; European for unknown ones.</summary>
+        /// <summary>Every model of every pool, once (QA: town.txt "posescan").</summary>
+        public static IEnumerable<int> AllModels()
+        {
+            var seen = new HashSet<int>();
+            foreach (var p in new[] { European, Levant, African, Indian, SouthEast, Chinese, Korean, Japanese })
+                foreach (var list in new[] { p.Men, p.Women, p.Workers, p.Gentry, p.Guards, p.Children, p.Dancers })
+                    foreach (int id in list)
+                        if (seen.Add(id)) yield return id;
+        }
+
         public static Pool Of(string culture)
         {
             switch (culture)
