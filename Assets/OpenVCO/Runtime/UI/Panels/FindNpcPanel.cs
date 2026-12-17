@@ -177,7 +177,7 @@ namespace OpenVCO.UI
         {
             var npc = n;
             string label = "   " + (n.QuestAvailable ? "! " : "") + UiText.Readable(n.Name)
-                + (n.Service.Length > 0 && n.Group != NpcGroup.QuestGivers && !string.Equals(n.Service, n.Name, StringComparison.OrdinalIgnoreCase) ? "  <size=10>(" + n.Service + ")</size>" : "");
+                + (n.Service.Length > 0 && n.Group != NpcGroup.QuestGivers && !string.Equals(n.Service, n.Name, StringComparison.OrdinalIgnoreCase) ? "  <color=#b2ad8a>(" + n.Service + ")</color>" : "");
             var color = ColorOf(n);
             var name = UiKit.Row(_list, label, () => Click(npc), color, 12, 18);
             name.supportRichText = true;
