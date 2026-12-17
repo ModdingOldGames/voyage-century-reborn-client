@@ -5,7 +5,8 @@ using VoyageCentury.Core.Configuration;
 if (args.Length is not (4 or 5)) throw new ArgumentException("Expected server root, output directory, version, server commit[, item capture manifest]");
 var settings = EmulatorSettings.Load(Path.GetFullPath(args[0]), null);
 var data = GameData.Load(settings);
-var quests = QuestBook.For(settings).Quests;
+// quests the server cannot let anyone finish are hidden (QuestCompletability, data/game/quest-hidden.csv): not in the book either
+var quests = QuestBook.For(settings).Quests.Where(q => !QuestBook.For(settings).IsHidden(q.Id)).ToList();
 var ships = ShipCatalog.Load(settings).Ships;
 var skills = data.Rules.Skills;
 var output = Path.GetFullPath(args[1]);
