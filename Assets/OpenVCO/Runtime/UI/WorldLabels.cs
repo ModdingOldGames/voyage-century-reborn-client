@@ -28,8 +28,8 @@ namespace OpenVCO.UI
         sealed class Plate
         {
             public RectTransform Root;
-            public Image Back, Back2, BarBack, Bar1, Bar1Back, Bar2, StallBack, NameBack, Marker;
-            public Text Name, Stall;
+            public Image Back, Back2, BarBack, Bar1, Bar1Back, Bar2, StallBack, NameBack, Marker, InfoBack;
+            public Text Name, Stall, Info;
         }
         readonly List<Plate> _plates = new List<Plate>();
         sealed class Floater
@@ -334,6 +334,16 @@ namespace OpenVCO.UI
             st.transform.SetParent(p.Root, false);
             p.Stall = UiKit.Text(st, "", 12, new Color(0.35f, 0.95f, 1f), TextAnchor.MiddleLeft);
             p.Stall.raycastTarget = false;
+            // profession and level of a hovered or selected player (Soldier96 rc8 BOTS-01): plain text on the half-black box
+            // of the head names, under the ribbon's HP bar
+            p.InfoBack = UiKit.Image(p.Root, "infoBack", 0, 0, 10, 14, null, NameBoxColor);
+            p.InfoBack.raycastTarget = false;
+            var it = new GameObject("info", typeof(RectTransform));
+            it.transform.SetParent(p.Root, false);
+            p.Info = UiKit.Text(it, "", 11, new Color32(236, 228, 200, 255), TextAnchor.MiddleCenter);
+            p.Info.raycastTarget = false;
+            p.Info.alignByGeometry = true;
+            Object.Destroy(it.GetComponent<Shadow>());
             return p;
         }
 
@@ -344,6 +354,19 @@ namespace OpenVCO.UI
             rt.pivot = new Vector2(0.5f, 0f);
             rt.anchoredPosition = new Vector2(x, y);
             rt.sizeDelta = new Vector2(w, h);
+        }
+
+        /// <summary>The five 0.70 professions, property WorkType 1-5 (research070 Professions, ebooktask EB040901-905).</summary>
+        static readonly string[] Professions = { "Royal Military Officer", "Empery Guardian", "Caribbean Pirate", "Treasure Hunter", "Armed Businessman" };
+
+        /// <summary>"Caribbean Pirate  Lv 57" for a player or playerbot: the profession (none before the route is chosen) and the
+        /// vocation level WorkLevel, the level the 0.70 HUD shows on the portrait (the total skill level before it arrives).</summary>
+        static string ProfessionLine(Entity e)
+        {
+            int work = e.Int("WorkType");
+            int level = e.Properties.ContainsKey("WorkLevel") ? e.Int("WorkLevel") : e.Int("Level");
+            string job = work >= 1 && work <= Professions.Length ? Professions[work - 1] : "No profession";
+            return level > 0 ? job + "  Lv " + level : job;
         }
 
         static bool IsPickup(Entity e)
@@ -367,6 +390,15 @@ namespace OpenVCO.UI
             p.Bar1Back.enabled = bars || ribbonBar;
             p.Bar1.enabled = bars || ribbonBar;
             p.Bar2.enabled = kind == PlateKind.NpcShip;
+            string info = kind == PlateKind.Ribbon && (marked || hovered) ? ProfessionLine(e) : "";
+            p.Info.enabled = p.InfoBack.enabled = info.Length > 0;
+            if (info.Length > 0)
+            {
+                p.Info.text = info;
+                float width = Mathf.Clamp(p.Info.preferredWidth + 8, 40, 240);
+                Place(p.InfoBack, 0, -24, width, 14);
+                Place(p.Info, 0, -24, width, 14);
+            }
             // a stall owner (SelectState 21 + StallInfo, ClientSession.StartStall) carries the stall's title above the ribbon
             string stall = kind == PlateKind.Ribbon && e.Int("SelectState") == 21 ? e.Text("StallInfo") : "";
             p.StallBack.enabled = p.Stall.enabled = stall.Length > 0;

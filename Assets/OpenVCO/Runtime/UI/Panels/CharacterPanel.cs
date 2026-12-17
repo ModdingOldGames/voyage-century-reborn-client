@@ -974,6 +974,9 @@ namespace OpenVCO.UI
                 if (self.Properties.TryGetValue(n, out object value))
                     try { props[n] = System.Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture); } catch (System.Exception) { }
             int model = _pet ? PetModel : EntityView.ModelOf(self);
+            // at sea the own object is the ship (Model = the hull): the sheet still shows the captain, from LandModel
+            // (Soldier96 rc8 UI-04: the paper doll was empty at sea)
+            if (!_pet && ShipFactory.IsShipModel(model)) model = self.Int("LandModel");
             string pack = _pet ? null : PackAvatar.PackIdOf(self.Properties);
             if (pack != null && CharacterPacks.Find(pack) == null) pack = null;
             string key = model + "|" + ActorFactory.AppearanceKey(props) + "|" + pack;

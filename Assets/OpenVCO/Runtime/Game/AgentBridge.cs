@@ -39,7 +39,7 @@ namespace OpenVCO.Game
         {
             // "-agentdir <folder>": a drop folder of this player's own, so several test players (agents in parallel) do not
             // read each other's cmd.txt in the shared persistentDataPath
-            var args = Environment.GetCommandLineArgs();
+            var args = OpenVCO.Core.ClientArgs.All;
             int at = Array.IndexOf(args, "-agentdir");
             _dir = at >= 0 && at + 1 < args.Length ? args[at + 1] : Path.Combine(Application.persistentDataPath, "agent");
             Directory.CreateDirectory(_dir);

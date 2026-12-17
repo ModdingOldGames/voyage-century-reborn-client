@@ -173,6 +173,7 @@ namespace OpenVCO.UI
             WorldController.Selected += OnSelected;
             WorldController.AutoFireCancelled += OnAutoFireOff;
             FillChat();
+            _requestedPage = -1;
             RefreshHotbar();
             WorldLabels.Ensure();
             VcoCursor.Ensure();
@@ -1518,13 +1519,34 @@ namespace OpenVCO.UI
 
         void TurnPage(int delta)
         {
-            int page = ((Page + delta) % 4 + 4) % 4;
+            int page = ((Page + delta) % PageCount + PageCount) % PageCount;
+            // Soldier96 rc8 SKILL-06: the bar redrew only when the Shortcut table changed, so an empty page never showed (its
+            // number and blank slots) and the next PageUp/PageDown counted on from a page the player had not seen. The turn is
+            // shown at once and the server's ShortcutPage (saved with the character) follows.
+            _requestedPage = page;
             Client?.SetShortcutPage(page);
+            RefreshHotbar();
         }
 
         public void PageKey(int delta) => TurnPage(delta);
 
-        int Page => UiData.Self?.Int("ShortcutPage") ?? 0;
+        /// <summary>Pages of the F1..F12 bar (0.70 shows 0..3 beside the arrows).</summary>
+        const int PageCount = 4;
+        /// <summary>The page last asked for, until the server's ShortcutPage agrees (-1: none pending).</summary>
+        int _requestedPage = -1;
+        /// <summary>The page the bar shows now (-1: not drawn yet).</summary>
+        int _shownPage = -1;
+
+        int ServerPage => UiData.Self?.Int("ShortcutPage") ?? 0;
+
+        int Page
+        {
+            get
+            {
+                if (_requestedPage >= 0 && ServerPage == _requestedPage) _requestedPage = -1;
+                return _requestedPage >= 0 ? _requestedPage : ServerPage;
+            }
+        }
 
         bool TryShortcut(int abs, out int kind, out string name, out int row)
         {
@@ -1597,6 +1619,7 @@ namespace OpenVCO.UI
                 }
             }
             if (_pageText != null) _pageText.text = page.ToString();
+            _shownPage = page;
         }
 
         void UseHot(int i)
@@ -1689,6 +1712,8 @@ namespace OpenVCO.UI
         {
             float now = Time.unscaledTime;
             int page = Page;
+            // a page change from the server (login, another client of the account) redraws the bar too
+            if (page != _shownPage) { RefreshHotbar(); page = Page; }
             for (int i = 0; i < 12; i++)
             {
                 var slot = _hot[i];
