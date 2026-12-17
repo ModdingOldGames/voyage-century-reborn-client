@@ -11,7 +11,11 @@ namespace OpenVCO.UI
     /// The original hover tip ("suspend" box, wn_3dwnd C3DSuspend). Box from ini/window/suspend/view/SuspendView.ini [public]
     /// (0.70: width 180, BackColor 200,25,25,25, BackLineColor 255,97,78,43, WidthOffset 4, HeightOffset 7, yoffset 3): a fixed
     /// width dark translucent box with a 1 px brown rim, 12 px text at a 15 px line pitch (font height + yoffset), 7 px above
-    /// the first and below the last line, 4 px at the sides. Lines are left-aligned unless centred one by one (Suspend.ini
+    /// the first and below the last line, 4 px at the sides. The box is read from the install's SuspendView.ini at run
+    /// time (constants below are the 0.70 values, used when the file is missing); its alpha is corrected for this linear
+    /// project the way the original's D3D8 gamma-space blend shows it (1 - (1 - a)^2.2: 200 -&gt; ~246), else the box looks
+    /// half see-through over bright scenes and windows. A tip taller than the screen widens (fewer wrapped lines) until it
+    /// fits. Lines are left-aligned unless centred one by one (Suspend.ini
     /// "n.Center"); a line starting with <see cref="Center"/> or <see cref="Left"/> sets its alignment, and the marker
     /// of the first line becomes the default of the lines without one (unmarked tips are centred, as the HUD tips are).
     /// Default text colour 0xFFFFFBE7 (wn_3dwnd). Item tips hang under the slot, centred on it (1.21 audit: shop and bag
@@ -19,8 +23,12 @@ namespace OpenVCO.UI
     /// </summary>
     public sealed class UiTooltip : MonoBehaviour
     {
-        public const int BoxWidth = 180, PadX = 4, PadY = 7, FontSize = 12, LinePitch = 15;
-        public static readonly Color32 Back = new Color32(25, 25, 25, 200), Rim = new Color32(97, 78, 43, 255), TextColor = new Color32(255, 251, 231, 255);
+        public const int FontSize = 12;
+        public static int BoxWidth = 180, PadX = 4, PadY = 7, LinePitch = 15;
+        public static Color32 Back = new Color32(25, 25, 25, 200), Rim = new Color32(97, 78, 43, 255);
+        public static readonly Color32 TextColor = new Color32(255, 251, 231, 255);
+        /// <summary>Gap kept between a tip and the screen edge.</summary>
+        const float Margin = 2f;
         /// <summary>Line alignment markers (first character of a line).</summary>
         public const string Center = "\u0002", Left = "\u0004";
 
@@ -88,17 +96,46 @@ namespace OpenVCO.UI
             get
             {
                 if (_skin != null) return _skin;
+                LoadView();
                 const int n = 8;
+                // gamma-space blend of the original (see summary); the rim is opaque
+                var back = Back;
+                back.a = (byte)Mathf.RoundToInt(255f * (1f - Mathf.Pow(1f - back.a / 255f, 2.2f)));
                 var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "vco-suspend", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
                 var px = new Color32[n * n];
                 for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
-                    px[y * n + x] = x == 0 || y == 0 || x == n - 1 || y == n - 1 ? Rim : Back;
+                    px[y * n + x] = x == 0 || y == 0 || x == n - 1 || y == n - 1 ? Rim : back;
                 tex.SetPixels32(px);
                 tex.Apply(false, true);
                 _skin = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(1, 1, 1, 1));
                 return _skin;
             }
+        }
+
+        /// <summary>ini/window/suspend/view/SuspendView.ini [public]: width, BackColor / BackLineColor (a,r,g,b), WidthOffset,
+        /// HeightOffset, yoffset (line pitch = 12 px font + yoffset).</summary>
+        static void LoadView()
+        {
+            var ini = World.VcoIni.Load("ini/window/suspend/view/SuspendView.ini");
+            var s = ini?.GetSection("public");
+            if (s == null) return;
+            BoxWidth = Mathf.Clamp(World.VcoIni.I(s, "width", BoxWidth), 100, 600);
+            PadX = Mathf.Clamp(World.VcoIni.I(s, "WidthOffset", PadX), 0, 40);
+            PadY = Mathf.Clamp(World.VcoIni.I(s, "HeightOffset", PadY), 0, 40);
+            LinePitch = Mathf.Clamp(FontSize + World.VcoIni.I(s, "yoffset", LinePitch - FontSize), FontSize, 40);
+            Back = Argb(s.Get("BackColor"), Back);
+            Rim = Argb(s.Get("BackLineColor"), Rim);
+        }
+
+        static Color32 Argb(string v, Color32 fallback)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return fallback;
+            var p = v.Split(',');
+            if (p.Length < 4) return fallback;
+            var c = new byte[4];
+            for (int i = 0; i < 4; i++) if (!byte.TryParse(p[i].Trim(), out c[i])) return fallback;
+            return new Color32(c[1], c[2], c[3], c[0]);
         }
 
         static UiTooltip Ensure()
@@ -115,8 +152,9 @@ namespace OpenVCO.UI
             canvas.overrideSorting = true;
             canvas.sortingOrder = 900;
             _instance = go.AddComponent<UiTooltip>();
+            var skin = Skin; // reads SuspendView.ini before the box takes its width
             var box = UiKit.Node(rt, "box", 0, 0, BoxWidth, 40);
-            var img = UiKit.Paint(box.gameObject, Skin, Color.white);
+            var img = UiKit.Paint(box.gameObject, skin, Color.white);
             img.type = Image.Type.Sliced;
             img.raycastTarget = false;
             _instance._box = box;
@@ -149,8 +187,19 @@ namespace OpenVCO.UI
             // item tips carry a marker line for the market price (MarketQuotes), expanded here and redrawn when quotes arrive
             _quotes = MarketQuotes.Version;
             string[] lines = MarketQuotes.Expand(text).Replace("\r", "").Split('\n');
+            // a tip taller than the screen (the per-level tables of the special skills) widens until it fits
+            float room = ((RectTransform)transform).rect.height - 2 * Margin;
+            float maxWidth = Mathf.Max(BoxWidth, ((RectTransform)transform).rect.width - 2 * Margin);
+            float width = BoxWidth;
+            while (Layout(lines, width) > room && width < maxWidth) width = Mathf.Min(maxWidth, width + BoxWidth / 2f);
+            Layout(lines, width);
+        }
+
+        /// <summary>Lays the lines out at a box width; returns the box height.</summary>
+        float Layout(string[] lines, float width)
+        {
             bool defCenter = !(lines.Length > 0 && lines[0].StartsWith(Left, StringComparison.Ordinal));
-            float inner = BoxWidth - 2 * PadX, y = PadY;
+            float inner = width - 2 * PadX, y = PadY;
             int used = 0;
             foreach (string raw in lines)
             {
@@ -176,7 +225,8 @@ namespace OpenVCO.UI
                 y += count * LinePitch;
             }
             for (int i = used; i < _rows.Count; i++) _rows[i].gameObject.SetActive(false);
-            _box.sizeDelta = new Vector2(BoxWidth, Mathf.Round(y + PadY));
+            _box.sizeDelta = new Vector2(width, Mathf.Round(y + PadY));
+            return _box.sizeDelta.y;
         }
 
         void LateUpdate()
@@ -224,8 +274,9 @@ namespace OpenVCO.UI
                 if (x + box.x > size.x) x = r.xMin - box.x + 1;
                 yTop = r.yMax + 2;
             }
-            x = Mathf.Clamp(x, 0, Mathf.Max(0, size.x - box.x));
-            yTop = Mathf.Clamp(yTop, Mathf.Min(box.y, size.y), size.y);
+            // stay on screen: a long tip near the bottom edge moves up, one near the right edge flips / moves left
+            x = Mathf.Clamp(x, Margin, Mathf.Max(Margin, size.x - box.x - Margin));
+            yTop = Mathf.Clamp(yTop, Mathf.Min(box.y + Margin, size.y), size.y - Margin);
             _box.anchoredPosition = new Vector2(Mathf.Round(x), Mathf.Round(-(size.y - yTop)));
         }
 
