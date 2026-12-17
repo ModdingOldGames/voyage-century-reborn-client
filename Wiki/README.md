@@ -17,6 +17,7 @@ Copy-Item Wiki/site/* <out folder>
 | `#quest/<id>` | `quests.pages` | giver and start location (scene and map X, Z), turn-in NPC, requirements, ordered steps with targets and where they live, rewards with item links, previous / next steps and the whole chain, repeat rule, season |
 | `#npc/<id>` | `npcs` | where the NPC stands and how sure that is, quests it gives or takes back |
 | `#item/<key>` | `questItems` | the quest side of an item: base price, quests that reward, need or carry it (the Items table is Export/Items.cs) |
+| `#Skills%20%26%20Stunts`, `#skill/<KEY>` | Export/Skills.cs -> tables "Skills & Stunts", "Skill Tutors"; site/skills.js | every skill (lesson fee, prerequisite), special skill (what each level does from the server's StuntEffects, skill level, SP, cooldown, price) and route stunt / knowledge (0.70 level lines); `#skill/<KEY>` opens the table searched for one skill (linked from weapon and tool levels and quest skill-EXP rewards) |
 | `#Sources` | site/quests.js | the legend of the provenance markers |
 | `#<table title>` | `tables`, site/wiki.js | the sortable, searchable tables (Bestiary, Ships, Skill XP, Professions, Characters, Items) |
 
