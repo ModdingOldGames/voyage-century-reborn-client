@@ -1,0 +1,1595 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Core;
+using OpenVCO.Formats.Navigation;
+using OpenVCO.Game;
+using OpenVCO.Protocol;
+using OpenVCO.Rendering;
+using OpenVCO.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using Random = UnityEngine.Random;
+
+namespace OpenVCO.World.Town
+{
+    /// <summary>
+    /// Ambient townsfolk in city, dock and tavern scenes (OpenVCO addition: 0.70 had walkers only on the login harbour,
+    /// 1001000.ini [NPCn]; docs/city-life.md). A client-side cosmetic crowd like that harbour's: every client draws its own,
+    /// the server knows nothing of them and carries no load. What the server gives: the lines they say ("TownLife Gossip":
+    /// gossip about real bots and players, market news, culture lines), the scene's seats ("TownLife Seats") and sitting on
+    /// one ("TownLife Sit n").
+    ///
+    /// People: 0.70 NPC models of the port's culture (<see cref="TownCultures"/>), in roles - walkers and couples, gentry,
+    /// children by day, guards on patrol, dock porters carrying between the Docker and the warehouses, shipwrights at the
+    /// Shipyard Boss, stall keepers by the shop NPCs; in taverns drinkers at the tables, patrons at the bar, a barmaid, a
+    /// singer and dancers. They walk on the scene's land grid (never through walls or water) along smoothed, jittered routes
+    /// with their own lane and pace, avoid one another, bots and players (predictive side-stepping, yielding, separation),
+    /// stop to look around, meet in pairs or threes to talk facing each other, and sit on free seats. Fewer at night. A
+    /// click on one turns them to the player with a short speech bubble; a click on a free seat walks the player there and
+    /// sits him down. Seated players and bots are lifted onto their seat.
+    /// </summary>
+    [DefaultExecutionOrder(-40)]
+    public sealed class TownLife : MonoBehaviour
+    {
+        public static TownLife Instance { get; private set; }
+
+        // ---- tuning knobs (docs/city-life.md "Tuning") --------------------------------------------------------------------
+        /// <summary>Off: no townsfolk at all.</summary>
+        public static bool Enabled = true;
+        /// <summary>Townsfolk by day per place; night (21-5 h) keeps <see cref="NightFactor"/> of them (taverns get more).</summary>
+        public static int CityCount = 20, DockCount = 16, TavernCount = 12, TavernCornerCount = 5;
+        public static float NightFactor = 0.4f;
+        /// <summary>Never more than this many in a scene (the performance budget).</summary>
+        public static int HardCap = 26;
+        /// <summary>New townsfolk appear this far from the player (m), out of view where possible; beyond DespawnRange they go.</summary>
+        public static float SpawnMin = 12f, SpawnMax = 45f, DespawnRange = 75f, ShowRange = 65f;
+        /// <summary>Pace (m/s) range of a walker; children run.</summary>
+        public static float MinPace = 1.0f, MaxPace = 1.45f;
+        /// <summary>The natural speed of walking0 / running0 (the clip is sped up or slowed to the pace).</summary>
+        public static float WalkClipSpeed = 1.4f, RunClipSpeed = 3.2f;
+        /// <summary>Body radius (m) for avoidance and separation.</summary>
+        public static float BodyRadius = 0.32f;
+        /// <summary>How far the model origin goes below the seat surface when seated (sitting0 is drawn from the hips).</summary>
+        public static float SeatDrop = 0.0f;
+        /// <summary>A townsperson says at most one line in this many seconds to the player.</summary>
+        public static float TalkCooldown = 6f;
+
+        enum Role { Walker, Gentry, Child, Guard, Porter, Shipwright, Merchant, Drinker, BarPatron, Barmaid, Dancer, Singer }
+        enum State { Idle, Walk, Chat, Work, Sit, Talk }
+
+        sealed class Seat
+        {
+            public int Index; public Vector3 Pos; public float Yaw; public string Kind; public Vector2 Stand; public bool Held;
+            public Folk By;
+        }
+
+        sealed class Folk
+        {
+            public int Id; public Role Role; public int Model; public bool Woman;
+            public GameObject Root; public ActorAnimator A; public bool Loaded, Failed;
+            public Vector2 P, Vel; public float Y, GroundY, Yaw, Face, NextGround = -1f, SitUntil;
+            public float Pace, Lane, Stride; public bool Runs;
+            public State State; public float Until, BlockedFor; public string Clip; public string[] LoopNames; public bool Loops, Moving;
+            public readonly List<Vector2> Route = new List<Vector2>(); public int RouteAt; public Vector2 Goal; public bool HasGoal;
+            public Action<Folk> Arrive;
+            public Folk Leader; public Vector2? Look; public bool Speaker;
+            public Seat Seat;
+            public Vector2 WorkA, WorkB; public int Step;
+            public float TalkedAt = -100f, LineAt = -100f;
+            public float Height => Role == Role.Child ? 1.4f : 2.0f;
+            public bool Busy => State == State.Talk || State == State.Sit || State == State.Work || Leader != null;
+        }
+
+        // scene
+        int _scene;
+        float _sceneAt;
+        string _place, _culture = "";
+        bool _gossipSeen;
+        Task<NavGrid> _gridTask;
+        NavGrid _grid;
+        TownCultures.Pool _pool;
+        readonly List<Folk> _folk = new List<Folk>();
+        readonly List<Seat> _seats = new List<Seat>();
+        readonly List<(string Kind, string Text)> _lines = new List<(string, string)>();
+        readonly HashSet<string> _said = new HashSet<string>();
+        float _linesAt = -100f, _seatsAt = -100f, _poiAt = -100f, _spawnAt, _chatterAt, _songAt, _logAt;
+        int _nextId;
+        Transform _holder;
+        GameClient _hooked;
+        Action<ScriptMessage> _onScript;
+
+        // points of interest (NPC entities of the scene)
+        Vector2? _keeper, _docker, _shipyard;
+        readonly List<Vector2> _shops = new List<Vector2>();
+        Vector2? _danceFloor, _stage;
+
+        // player interaction
+        Folk _hoverFolk; Seat _hoverSeat;
+        Folk _pressFolk; Seat _pressSeat;
+        bool _cursorSet, _overrideSet;
+        Seat _walkingToSeat; float _walkingToSeatAt;
+        static readonly Func<bool> Consume = () => true;
+
+        // own-entity positions for avoidance (players, bots, NPCs), refreshed per frame
+        readonly List<(Vector2 P, Vector2 V, bool Still)> _others = new List<(Vector2, Vector2, bool)>();
+
+        // QA
+        public static int Count => Instance != null ? Instance._folk.Count : 0;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Init()
+        {
+            if (Instance != null) return;
+            var go = new GameObject("[OpenVCO TownLife]");
+            DontDestroyOnLoad(go);
+            Instance = go.AddComponent<TownLife>();
+        }
+
+        static float Hour => SceneEnvironment.Instance != null ? SceneEnvironment.Instance.HourF : 12f;
+        static bool Night { get { float h = Hour; return h >= 21f || h < 5f; } }
+
+        GameClient Client => GameUi.Instance != null ? GameUi.Instance.Client : null;
+
+        // ---- scene lifecycle ------------------------------------------------------------------------------------------------
+
+        void Update()
+        {
+            QaPoll(); // first: "enable 1" must still get through while the townsfolk are off
+            var wc = WorldController.Instance;
+            var c = Client;
+            if (!Enabled || wc == null || c == null || c.World.Self == null)
+            {
+                if (_scene != 0) Clear();
+                return;
+            }
+            Hook(c);
+            if (wc.Loading || wc.LoadedScene == 0)
+            {
+                if (_scene != 0) Clear();
+                return;
+            }
+            if (wc.LoadedScene != _scene)
+            {
+                Clear();
+                Enter(c, wc.LoadedScene);
+            }
+            if (_place == null) return;
+            if (_grid == null)
+            {
+                if (_gridTask == null || !_gridTask.IsCompleted) return;
+                if (_gridTask.Status != TaskStatus.RanToCompletion || _gridTask.Result == null) { _place = null; return; }
+                _grid = _gridTask.Result;
+            }
+            if (!_gossipSeen && Time.time - _sceneAt < 4f) return;
+            if (_pool == null) _pool = TownCultures.Of(_culture);
+            if (Time.time - _poiAt > 4f) FindPoints(wc);
+            if ((_place == "tavern" || _keeper.HasValue) && Time.time - _seatsAt > 20f) { _seatsAt = Time.time; c.Command("TownLife Seats"); }
+            if (Time.time - _linesAt > 180f) { _linesAt = Time.time; c.Command("TownLife Gossip"); }
+
+            Vector2 me = SelfPos(c);
+            var selfView = wc.ViewOf(c.World.Self.Id);
+            if (selfView != null) _meY = selfView.transform.position.y;
+            GatherOthers(wc, c);
+            Populate(me);
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            for (int i = 0; i < _folk.Count; i++) Tick(_folk[i], me, dt);
+            Overheard(me);
+            Pointer(c, me);
+            SeatWalk(c, me);
+            if (Time.time - _logAt > 60f)
+            {
+                _logAt = Time.time;
+                Debug.Log("[OpenVCO] town life: scene " + _scene + " " + _place + " " + _culture + " folk " + _folk.Count + " seats " + _seats.Count + " lines " + _lines.Count);
+            }
+        }
+
+        void Enter(GameClient c, int scene)
+        {
+            _scene = scene;
+            _sceneAt = Time.time;
+            _gossipSeen = false;
+            _culture = "";
+            _pool = null;
+            switch (scene % 1000)
+            {
+                case 1: _place = "city"; break;
+                case 2: _place = "dock"; break;
+                default: _place = scene >= 1000000 && scene < 2000000 && scene % 1000 > 3 ? "interior" : null; break;
+            }
+            if (_place == null) return;
+            _holder = new GameObject("townsfolk " + scene).transform;
+            _holder.SetParent(transform, false);
+            string path = ClientConfig.Current.ClientPath;
+            _gridTask = Task.Run(() => SceneNavigation.ForLand(path, scene));
+            _linesAt = Time.time;
+            _seatsAt = Time.time;
+            c.Command("TownLife Gossip");
+            c.Command("TownLife Seats");
+        }
+
+        void Clear()
+        {
+            foreach (var f in _folk) if (f.Root != null) Destroy(f.Root);
+            _folk.Clear();
+            _seats.Clear();
+            _lines.Clear();
+            _said.Clear();
+            _shops.Clear();
+            _keeper = _docker = _shipyard = _danceFloor = _stage = null;
+            if (_holder != null) Destroy(_holder.gameObject);
+            _holder = null;
+            _grid = null;
+            _gridTask = null;
+            _scene = 0;
+            _place = null;
+            _walkingToSeat = null;
+            ReleasePointer();
+            TownBubbles.Clear();
+        }
+
+        void Hook(GameClient c)
+        {
+            if (_hooked == c) return;
+            if (_hooked != null && _onScript != null) _hooked.ScriptReceived -= _onScript;
+            _hooked = c;
+            _onScript = OnScript;
+            c.ScriptReceived += _onScript;
+        }
+
+        void OnDestroy()
+        {
+            if (_hooked != null && _onScript != null) _hooked.ScriptReceived -= _onScript;
+        }
+
+        static float F(string s) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
+
+        void OnScript(ScriptMessage m)
+        {
+            if (m == null || m.Text == null) return;
+            try
+            {
+                if (m.Command == "TownGossip") OnGossip(m.Text);
+                else if (m.Command == "TownSeats") OnSeats(m.Text);
+            }
+            catch (Exception e) { Debug.LogWarning("[OpenVCO] town life: " + m.Command + ": " + e.Message); }
+        }
+
+        void OnGossip(string text)
+        {
+            var w = text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (w.Length < 4) return;
+            _culture = ScriptText.Untoken(w[1]);
+            if (_culture == "-") _culture = "";
+            string place = w[2];
+            if (_scene != 0)
+            {
+                if (place == "tavern" || place == "city" || place == "dock") { if (_place != null) _place = place; }
+                else if (_place == "interior" && _keeper.HasValue) _place = "tavern";
+                else if (_place != null && _folk.Count == 0) _place = null;
+            }
+            _lines.Clear();
+            for (int i = 4; i + 1 < w.Length; i += 2) _lines.Add((w[i], ScriptText.Untoken(w[i + 1])));
+            _gossipSeen = true;
+            if (_pool == null || _folk.Count == 0) _pool = null;
+        }
+
+        void OnSeats(string text)
+        {
+            var w = text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (w.Length < 3 || int.Parse(w[1], CultureInfo.InvariantCulture) != _scene) return;
+            int count = int.Parse(w[2], CultureInfo.InvariantCulture);
+            bool fresh = _seats.Count != count;
+            if (fresh) { foreach (var s in _seats) if (s.By != null) StandUp(s.By); _seats.Clear(); }
+            for (int i = 0, k = 3; i < count && k + 7 < w.Length; i++, k += 8)
+            {
+                if (fresh)
+                    _seats.Add(new Seat
+                    {
+                        Index = i, Pos = new Vector3(F(w[k]), F(w[k + 1]), F(w[k + 2])), Yaw = int.Parse(w[k + 3], CultureInfo.InvariantCulture) / 10f,
+                        Kind = w[k + 4], Stand = new Vector2(F(w[k + 5]), F(w[k + 6])),
+                    });
+                var seat = _seats[i];
+                seat.Held = w[k + 7] == "1";
+                if (seat.Held && seat.By != null) StandUp(seat.By);
+            }
+        }
+
+        // ---- the world around ----------------------------------------------------------------------------------------------
+
+        static Vector2 XZ(Vector3 v) => new Vector2(v.x, v.z);
+
+        Vector2 SelfPos(GameClient c)
+        {
+            var (x, z) = c.World.Self.PositionAt(GameClient.Now);
+            return new Vector2(x, z);
+        }
+
+        void FindPoints(WorldController wc)
+        {
+            _poiAt = Time.time;
+            _shops.Clear();
+            foreach (var kv in wc.Views)
+            {
+                var v = kv.Value;
+                if (v == null || v.Entity == null || v.Entity.Category != EntityCategory.Npc) continue;
+                string name = v.Entity.Name ?? "";
+                var p = XZ(v.transform.position);
+                if (name.Equals("Tavern Keeper", StringComparison.OrdinalIgnoreCase)) _keeper = p;
+                else if (name.Equals("Docker", StringComparison.OrdinalIgnoreCase)) _docker = p;
+                else if (name.Equals("Shipyard Boss", StringComparison.OrdinalIgnoreCase)) _shipyard = p;
+                else if (_shops.Count < 12) _shops.Add(p);
+            }
+            if (_place == "tavern" && _grid != null && !_danceFloor.HasValue)
+            {
+                // the dance floor: the open cell nearest the middle of the room; the singer stands by the keeper's wall
+                Vector2 mid = Vector2.zero; int n = 0;
+                for (int cz = 0; cz < _grid.Height; cz++)
+                    for (int cx = 0; cx < _grid.Width; cx++)
+                        if (_grid.IsOpen(cx, cz)) { var (x, z) = _grid.Center(cx, cz); mid += new Vector2(x, z); n++; }
+                if (n > 0) mid /= n;
+                _danceFloor = OpenSpot(mid, 1.6f, 8f) ?? Near(mid, 0f, 3f);
+                Vector2 from = _keeper ?? mid;
+                _stage = Near(from, 3f, 7f);
+            }
+        }
+
+        /// <summary>A walkable point near p with every point within clear m of it walkable too, searching out to range.</summary>
+        Vector2? OpenSpot(Vector2 p, float clear, float range)
+        {
+            for (float r = 0; r <= range; r += 0.5f)
+                for (int a = 0; a < 12; a++)
+                {
+                    float ang = a * Mathf.PI / 6f;
+                    var q = p + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r;
+                    if (!_grid.IsWalkable(q.x, q.y)) continue;
+                    bool ok = true;
+                    for (int b = 0; b < 8 && ok; b++)
+                    {
+                        float bb = b * Mathf.PI / 4f;
+                        ok = _grid.IsWalkable(q.x + Mathf.Cos(bb) * clear, q.y + Mathf.Sin(bb) * clear);
+                    }
+                    if (ok) return q;
+                    if (r == 0) break;
+                }
+            return null;
+        }
+
+        /// <summary>A random walkable point between min and max m from p (null when none found in a few tries).</summary>
+        Vector2? Near(Vector2 p, float min, float max, int tries = 10)
+        {
+            for (int i = 0; i < tries; i++)
+            {
+                float ang = Random.value * Mathf.PI * 2f, r = Mathf.Lerp(min, max, Mathf.Sqrt(Random.value));
+                var q = p + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r;
+                var w = _grid.NearestWalkable(q.x, q.y, 3);
+                if (!w.HasValue) continue;
+                var s = new Vector2(w.Value.X, w.Value.Z);
+                float d = (s - p).magnitude;
+                if (d >= min * 0.8f && d <= max * 1.2f) return s;
+            }
+            return null;
+        }
+
+        void GatherOthers(WorldController wc, GameClient c)
+        {
+            _others.Clear();
+            double now = GameClient.Now;
+            foreach (var kv in wc.Views)
+            {
+                var v = kv.Value;
+                if (v == null || v.Entity == null || v.IsShip) continue;
+                var e = v.Entity;
+                if (e.Category == EntityCategory.Monster) continue;
+                var p = XZ(v.transform.position);
+                Vector2 vel = Vector2.zero;
+                bool moving = e.IsMoving(now);
+                if (moving)
+                {
+                    var d = new Vector2(e.DestX, e.DestZ) - p;
+                    if (d.sqrMagnitude > 1e-4f) vel = d.normalized * Mathf.Max(1f, e.Speed);
+                }
+                _others.Add((p, vel, !moving));
+            }
+        }
+
+        // ---- population -----------------------------------------------------------------------------------------------------
+
+        int Wanted()
+        {
+            int n;
+            switch (_place)
+            {
+                case "city": n = CityCount + (_keeper.HasValue ? TavernCornerCount : 0); break;
+                case "dock": n = DockCount; break;
+                case "tavern": n = TavernCount; break;
+                default: return 0;
+            }
+            if (Night) n = _place == "tavern" ? n + 3 : Mathf.RoundToInt(n * NightFactor) + (_keeper.HasValue ? TavernCornerCount : 0);
+            return Mathf.Min(n, HardCap);
+        }
+
+        void Populate(Vector2 me)
+        {
+            // gone: far away and out of view, or too many (night falls)
+            int wanted = Wanted();
+            for (int i = _folk.Count - 1; i >= 0; i--)
+            {
+                var f = _folk[i];
+                float d = (f.P - me).magnitude;
+                bool far = _place != "tavern" && d > DespawnRange && !InView(f.P, f.Y);
+                bool surplus = _folk.Count > wanted && d > 30f && !InView(f.P, f.Y) && f.Role != Role.Guard;
+                if (f.Failed || far || surplus) Remove(f);
+            }
+            if (_folk.Count >= wanted || Time.time < _spawnAt) return;
+            _spawnAt = Time.time + (_folk.Count < wanted / 2 && Time.time - _sceneAt < 15f ? 0.05f : 0.6f);
+            Spawn(me, Time.time - _sceneAt < 15f);
+        }
+
+        void Remove(Folk f)
+        {
+            if (f.Seat != null) { f.Seat.By = null; f.Seat = null; }
+            Unpair(f);
+            if (f.Root != null) Destroy(f.Root);
+            _folk.Remove(f);
+        }
+
+        bool InView(Vector2 p, float y)
+        {
+            var cam = Camera.main;
+            if (cam == null) return false;
+            var vp = cam.WorldToViewportPoint(new Vector3(p.x, y + 1f, p.y));
+            return vp.z > 0 && vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f && vp.z < ShowRange;
+        }
+
+        Role PickRole()
+        {
+            int count(Role r) { int n = 0; foreach (var f in _folk) if (f.Role == r) n++; return n; }
+            bool day = !Night;
+            if (_place == "tavern")
+            {
+                if (count(Role.Barmaid) == 0 && _keeper.HasValue) return Role.Barmaid;
+                if (count(Role.Singer) == 0 && _stage.HasValue) return Role.Singer;
+                if (count(Role.Dancer) < (Night ? 2 : 1) && _danceFloor.HasValue) return Role.Dancer;
+                if (count(Role.BarPatron) < 3 && _keeper.HasValue) return Role.BarPatron;
+                return FreeSeats() > 0 ? Role.Drinker : Role.BarPatron;
+            }
+            if (_keeper.HasValue && count(Role.Drinker) + count(Role.BarPatron) < TavernCornerCount)
+                return FreeSeats() > 0 && Random.value < 0.6f ? Role.Drinker : Role.BarPatron;
+            if (_place == "dock")
+            {
+                if (_docker.HasValue && count(Role.Porter) < (day ? 5 : 2)) return Role.Porter;
+                if (_shipyard.HasValue && count(Role.Shipwright) < (day ? 3 : 1)) return Role.Shipwright;
+                if (count(Role.Guard) < 1) return Role.Guard;
+            }
+            else
+            {
+                if (count(Role.Guard) < 2) return Role.Guard;
+                if (_shops.Count > 0 && count(Role.Merchant) < (day ? 3 : 1)) return Role.Merchant;
+                if (day && count(Role.Child) < 3 && Random.value < 0.3f) return Role.Child;
+                if (count(Role.Gentry) < 3 && Random.value < 0.3f) return Role.Gentry;
+            }
+            return Role.Walker;
+        }
+
+        int FreeSeats() { int n = 0; foreach (var s in _seats) if (!s.Held && s.By == null) n++; return n; }
+
+        int PickModel(Role role, out bool woman)
+        {
+            var p = _pool;
+            int[] list;
+            woman = false;
+            switch (role)
+            {
+                case Role.Child: list = p.Children; break;
+                case Role.Guard: list = p.Guards; break;
+                case Role.Porter: case Role.Shipwright: list = p.Workers; break;
+                case Role.Gentry: case Role.Merchant: list = Random.value < 0.7f ? p.Gentry : p.Men; break;
+                case Role.Dancer: list = p.Dancers; woman = true; break;
+                case Role.Barmaid: list = p.Women; woman = true; break;
+                case Role.Singer: list = p.Men; break;
+                default:
+                    woman = Random.value < 0.4f;
+                    list = woman ? p.Women : (Random.value < 0.3f ? p.Workers : p.Men);
+                    break;
+            }
+            if (list == null || list.Length == 0) list = p.Men;
+            return list[Random.Range(0, list.Length)];
+        }
+
+        void Spawn(Vector2 me, bool anywhere)
+        {
+            var role = PickRole();
+            Vector2? at = null;
+            switch (role)
+            {
+                case Role.Porter: at = Near(_docker.Value, 2f, 14f); break;
+                case Role.Shipwright: at = Near(_shipyard.Value, 3f, 10f); break;
+                case Role.Merchant: at = Near(_shops[Random.Range(0, _shops.Count)], 2f, 4f); break;
+                case Role.BarPatron: case Role.Barmaid: at = _keeper.HasValue ? Near(_keeper.Value, 1.5f, 4f) : null; break;
+                case Role.Dancer: at = Near(_danceFloor.Value, 0.5f, 2.5f); break;
+                case Role.Singer: at = _stage; break;
+                case Role.Drinker:
+                {
+                    var seat = FreeSeat(_keeper.HasValue && _place != "tavern" ? _keeper : null, 18f);
+                    if (seat != null) at = seat.Stand;
+                    else { role = Role.BarPatron; at = _keeper.HasValue ? Near(_keeper.Value, 1.5f, 4f) : null; }
+                    break;
+                }
+            }
+            if (!at.HasValue && _place == "tavern") at = Near(me, 1f, 12f);
+            if (!at.HasValue)
+            {
+                for (int i = 0; i < 8 && !at.HasValue; i++)
+                {
+                    var q = Near(me, anywhere ? 4f : SpawnMin, SpawnMax, 3);
+                    if (q.HasValue && (anywhere || !InView(q.Value, GroundAt(q.Value, _meY, true)) || (q.Value - me).magnitude > 35f)) at = q;
+                }
+            }
+            if (!at.HasValue) return;
+            var f = new Folk
+            {
+                Id = ++_nextId, Role = role, P = at.Value, Pace = Random.Range(MinPace, MaxPace), Lane = Random.Range(-0.6f, 0.6f),
+                Stride = Random.Range(2.5f, 4.5f), Yaw = Random.Range(0f, 360f),
+            };
+            f.Face = f.Yaw;
+            f.Model = PickModel(role, out f.Woman);
+            if (role == Role.Guard) f.Pace = Random.Range(0.85f, 1.05f);
+            if (role == Role.Child) { f.Pace = Random.Range(1.8f, 2.6f); f.Runs = true; }
+            if (role == Role.Gentry) f.Pace = Random.Range(0.9f, 1.15f);
+            f.Y = f.GroundY = GroundAt(f.P, _meY, true);
+            f.Root = new GameObject("folk " + f.Id + " " + role + " " + f.Model);
+            f.Root.transform.SetParent(_holder, false);
+            f.Root.transform.SetPositionAndRotation(new Vector3(f.P.x, f.Y, f.P.y), Quaternion.Euler(0, f.Yaw, 0));
+            _folk.Add(f);
+            _ = Load(f);
+            Begin(f, true);
+            // a couple out walking: a second one at the same spot follows
+            if ((role == Role.Walker || role == Role.Gentry) && _place != "tavern" && Random.value < 0.22f && _folk.Count < Wanted())
+            {
+                var g = new Folk
+                {
+                    Id = ++_nextId, Role = Role.Walker, P = f.P + new Vector2(0.8f, 0f), Pace = f.Pace, Lane = f.Lane, Stride = f.Stride, Yaw = f.Yaw,
+                };
+                g.Model = PickModel(Role.Walker, out g.Woman);
+                if (!_grid.IsWalkable(g.P.x, g.P.y)) g.P = f.P;
+                g.Y = g.GroundY = f.Y; g.Face = g.Yaw;
+                g.Root = new GameObject("folk " + g.Id + " companion " + g.Model);
+                g.Root.transform.SetParent(_holder, false);
+                g.Root.transform.SetPositionAndRotation(new Vector3(g.P.x, g.Y, g.P.y), Quaternion.Euler(0, g.Yaw, 0));
+                g.Leader = f;
+                g.State = State.Walk;
+                _folk.Add(g);
+                _ = Load(g);
+            }
+        }
+
+        async Task Load(Folk f)
+        {
+            ActorFactory.ActorData data = null;
+            try { data = await ActorFactory.Instance.GetAsync(f.Model, new Dictionary<string, int>()); }
+            catch (Exception) { }
+            if (f.Root == null) return;
+            if (data == null || !data.Drawable) { f.Failed = true; return; }
+            var go = ActorFactory.Instance.Instantiate(data, f.Root.transform);
+            go.name = "model " + f.Model;
+            f.A = go.GetComponent<ActorAnimator>();
+            f.Loaded = true;
+            f.Clip = null;
+            Animate(f);
+        }
+
+        // ---- behaviour ------------------------------------------------------------------------------------------------------
+
+        sealed class Talk
+        {
+            public readonly List<Folk> Members = new List<Folk>();
+            public Vector2 Center; public float Ends, NextTurn, GiveUp; public int Speaker; public bool Started;
+        }
+        readonly List<Talk> _talks = new List<Talk>();
+        readonly Dictionary<Folk, Talk> _talkOf = new Dictionary<Folk, Talk>();
+        readonly Dictionary<Folk, float> _pause = new Dictionary<Folk, float>();
+
+        static readonly string[] TalkClips = { "talking0", "talking0_1", "talking0_2", "talking0_3", "talking0_4", "talking0_5", "talking0_6" };
+        static readonly string[] Reactions = { "nod0", "shrug0", "hehe0", "think0", "shakehead0", "nod0" };
+        static readonly string[] DanceClips = { "sway0_1", "sway0_2", "stretch", "hehe0", "comeon", "sway0_1", "wave0" };
+
+        void Begin(Folk f, bool first)
+        {
+            if (f.Role == Role.Guard) { f.WorkA = f.P; f.WorkB = Near(f.P, 18f, 40f) ?? f.P; }
+            if (f.Role == Role.Porter && _docker.HasValue) { f.WorkA = Near(_docker.Value, 1.5f, 4f) ?? f.P; f.WorkB = Near(_docker.Value, 10f, 24f) ?? f.P; f.Step = Random.Range(0, 2); }
+            if (f.Role == Role.Drinker && first)
+            {
+                var seat = SeatAt(f.P);
+                if (seat != null && seat.By == null && !seat.Held) { seat.By = f; f.Seat = seat; SitOn(f); return; }
+            }
+            if (first && (f.Role == Role.Walker || f.Role == Role.Gentry) && Random.value < 0.3f && TryChat(f)) return;
+            Decide(f);
+        }
+
+        Seat SeatAt(Vector2 stand)
+        {
+            foreach (var s in _seats) if ((s.Stand - stand).sqrMagnitude < 0.01f) return s;
+            return null;
+        }
+
+        void Decide(Folk f)
+        {
+            f.State = State.Idle;
+            f.Speaker = false;
+            f.Look = null;
+            float r = Random.value;
+            switch (f.Role)
+            {
+                case Role.Child:
+                    if (r < 0.75f && Go(f, Near(f.P, 4f, 14f), g => Pause(g, Random.Range(1f, 3f), "lookaround0", "jump", "standing0"))) return;
+                    Pause(f, Random.Range(1.5f, 3f), "jump", "lookaround0", "standing0");
+                    return;
+                case Role.Guard:
+                {
+                    f.Step++;
+                    var to = f.Step % 2 == 0 ? f.WorkA : f.WorkB;
+                    if (Go(f, Near(to, 0f, 3f), g => Pause(g, Random.Range(4f, 9f), Random.value < 0.5f ? "lookaround0" : "overlook", "akimbo0", "standing0"))) return;
+                    Pause(f, 4f, "akimbo0", "standing0");
+                    return;
+                }
+                case Role.Porter:
+                {
+                    f.Step++;
+                    bool toShip = f.Step % 2 == 0;
+                    var to = Near(toShip ? f.WorkA : f.WorkB, 0f, 1.5f);
+                    if (Go(f, to, g => Work(g, Random.Range(0.3f, 1.2f), "pickup0", "load0", "gather0"))) return;
+                    Pause(f, 3f, "standing0");
+                    return;
+                }
+                case Role.Shipwright:
+                    if (r < 0.65f) { f.State = State.Work; f.Until = Time.time + Random.Range(8f, 16f); Loop(f, "gathering0", "gather0", "clean0_1"); return; }
+                    if (r < 0.8f) { Work(f, 3f, "search0", "lookaround0"); return; }
+                    if (_shipyard.HasValue && Go(f, Near(_shipyard.Value, 3f, 10f), null)) return;
+                    Pause(f, 3f, "standing0");
+                    return;
+                case Role.Merchant:
+                    if (r < 0.6f) { Pause(f, Random.Range(5f, 12f), "akimbo0", "standing0"); return; }
+                    if (r < 0.9f) { Work(f, 1f, "comeon", "indicate0_f", "wave0", "talking0_1"); return; }
+                    if (Go(f, Near(f.P, 1f, 3f), null)) return;
+                    Pause(f, 4f, "standing0");
+                    return;
+                case Role.BarPatron:
+                    if (_keeper.HasValue) f.Look = _keeper.Value;
+                    if (r < 0.15f && TryChat(f)) return;
+                    if (r < 0.25f && FreeSeats() > 0 && GoSit(f, FreeSeat(_place == "tavern" ? null : _keeper, 18f))) return;
+                    if (r < 0.5f) { Work(f, 1f, "wipe0", "hehe0"); return; }
+                    if (r < 0.7f) { Pause(f, Random.Range(3f, 6f), TalkClips[Random.Range(0, TalkClips.Length)], "talking0"); return; }
+                    if (r < 0.8f) { Work(f, 1f, "hehe0", "nod0"); return; }
+                    if (r < 0.88f && _keeper.HasValue && Go(f, Near(_keeper.Value, 1.5f, 4f), null)) return;
+                    Pause(f, Random.Range(3f, 7f), "standing0");
+                    return;
+                case Role.Barmaid:
+                {
+                    f.Step++;
+                    if (f.Step % 2 == 1 && _keeper.HasValue)
+                    {
+                        if (Go(f, Near(_keeper.Value, 1f, 2.5f), g => { g.Look = _keeper.Value; Work(g, Random.Range(1f, 3f), "pickup0", "wipe0"); })) return;
+                    }
+                    else
+                    {
+                        Seat target = null;
+                        foreach (var s in _seats) if ((s.By != null || s.Held) && Random.value < 0.5f) { target = s; break; }
+                        if (target == null && _seats.Count > 0) target = _seats[Random.Range(0, _seats.Count)];
+                        Vector2? to = target != null ? Near(target.Stand, 0.4f, 1.2f) : Near(f.P, 4f, 10f);
+                        if (Go(f, to, g => { if (target != null) g.Look = XZ(target.Pos); Work(g, Random.Range(1.5f, 3f), "clean0_1", "wipe0", "pickup0"); })) return;
+                    }
+                    Pause(f, 3f, "standing0");
+                    return;
+                }
+                case Role.Dancer:
+                    f.Face += Random.Range(-120f, 120f);
+                    Pause(f, Random.Range(3f, 7f), DanceClips[Random.Range(0, DanceClips.Length)], "sway0_1", "standing0");
+                    if (r < 0.2f && _danceFloor.HasValue && Go(f, Near(_danceFloor.Value, 0.3f, 2f), null)) return;
+                    return;
+                case Role.Singer:
+                    if (_danceFloor.HasValue) f.Look = _danceFloor.Value;
+                    if (r < 0.6f) Pause(f, Random.Range(3f, 6f), TalkClips[Random.Range(1, TalkClips.Length)], "talking0");
+                    else Work(f, 1f, "comeon", "wave0", "hehe0", "salute0");
+                    return;
+                case Role.Drinker:
+                    if (GoSit(f, FreeSeat(_place == "tavern" ? null : _keeper, 18f))) return;
+                    f.Role = Role.BarPatron;
+                    Pause(f, 2f, "standing0");
+                    return;
+                default:
+                {
+                    if (f.Leader != null) return;
+                    if (r < 0.22f && TryChat(f)) return;
+                    if (r < 0.35f) { Pause(f, Random.Range(2.5f, 6f), "lookaround0", "standing0"); return; }
+                    if (r < 0.42f && !HasFollower(f) && _seats.Count > 0 && GoSit(f, FreeSeat(f.P, 25f))) return;
+                    Vector2? to = _shops.Count > 0 && Random.value < 0.35f ? Near(_shops[Random.Range(0, _shops.Count)], 2f, 5f) : Near(f.P, 8f, 35f);
+                    if (Go(f, to, g => Pause(g, Random.Range(1.5f, 5f), Random.value < 0.5f ? "search0" : "lookaround0", "standing0"))) return;
+                    Pause(f, 3f, "standing0");
+                    return;
+                }
+            }
+        }
+
+        bool HasFollower(Folk f) { foreach (var g in _folk) if (g.Leader == f) return true; return false; }
+
+        void Pause(Folk f, float seconds, params string[] clips)
+        {
+            f.State = State.Idle;
+            f.Until = Time.time + seconds;
+            f.Loops = false;
+            Loop(f, clips);
+        }
+
+        /// <summary>A task clip: played once (or looped when Loops is set after the call) for at least seconds.</summary>
+        void Work(Folk f, float seconds, params string[] clips)
+        {
+            f.State = State.Work;
+            f.Loops = false;
+            float len = Once(f, clips);
+            f.Until = Time.time + Mathf.Max(seconds, len);
+            f.LoopNames = clips;
+        }
+
+        bool Go(Folk f, Vector2? to, Action<Folk> arrive)
+        {
+            if (!to.HasValue || !Plan(f, to.Value)) return false;
+            f.State = State.Walk;
+            f.Arrive = arrive;
+            f.BlockedFor = 0;
+            WalkClip(f);
+            return true;
+        }
+
+        Seat FreeSeat(Vector2? near, float range)
+        {
+            var free = new List<Seat>();
+            foreach (var s in _seats)
+            {
+                if (s.Held || s.By != null || RealNear(XZ(s.Pos), 0.5f)) continue;
+                if (near.HasValue && (XZ(s.Pos) - near.Value).sqrMagnitude > range * range) continue;
+                free.Add(s);
+            }
+            return free.Count > 0 ? free[Random.Range(0, free.Count)] : null;
+        }
+
+        bool RealNear(Vector2 p, float r)
+        {
+            foreach (var o in _others) if ((o.P - p).sqrMagnitude < r * r) return true;
+            return false;
+        }
+
+        bool GoSit(Folk f, Seat seat)
+        {
+            if (seat == null || seat.By != null || seat.Held) return false;
+            seat.By = f;
+            f.Seat = seat;
+            if (Go(f, seat.Stand, SitOn)) return true;
+            seat.By = null;
+            f.Seat = null;
+            return false;
+        }
+
+        void SitOn(Folk f)
+        {
+            var seat = f.Seat;
+            if (seat == null || seat.Held || RealNear(XZ(seat.Pos), 0.45f)) { if (seat != null) seat.By = null; f.Seat = null; Decide(f); return; }
+            f.State = State.Sit;
+            f.P = XZ(seat.Pos);
+            f.Y = seat.Pos.y + Drop;
+            f.Yaw = seat.Yaw;
+            f.Vel = Vector2.zero;
+            float len = Once(f, "sitdown0");
+            f.LoopNames = new[] { "sitting0", "standing0" };
+            f.Step = 0;
+            f.Until = Time.time + Mathf.Max(0.5f, len);
+            f.SitUntil = Time.time + (f.Role == Role.Drinker ? Random.Range(45f, 160f) : Random.Range(20f, 60f));
+            Place(f, true);
+        }
+
+        void StandUp(Folk f)
+        {
+            var seat = f.Seat;
+            if (seat != null) { seat.By = null; f.P = seat.Stand; }
+            f.Seat = null;
+            f.Y = GroundAt(f.P, f.Y, true);
+            f.State = State.Work;
+            f.LoopNames = new[] { "standing0" };
+            f.Until = Time.time + Mathf.Max(0.5f, Once(f, "standup0"));
+            if (f.Role == Role.Drinker && Random.value < 0.5f) f.Role = Role.BarPatron;
+            Place(f, true);
+        }
+
+        static float Drop
+        {
+            get
+            {
+                float g = Shader.GetGlobalFloat("_OpenVcoSeatDrop");
+                return Mathf.Abs(g) > 1e-4f ? g : SeatDrop;
+            }
+        }
+
+        // ---- conversation circles -------------------------------------------------------------------------------------------
+
+        bool TryChat(Folk f)
+        {
+            if (_talkOf.ContainsKey(f)) return false;
+            var mates = new List<Folk>();
+            foreach (var g in _folk)
+            {
+                if (g == f || g.Busy || _talkOf.ContainsKey(g) || g.State == State.Walk && g.Role != Role.Walker) continue;
+                if (g.Role != Role.Walker && g.Role != Role.Gentry && g.Role != Role.BarPatron && g.Role != Role.Porter) continue;
+                if ((g.P - f.P).sqrMagnitude > 12f * 12f) continue;
+                mates.Add(g);
+                if (mates.Count >= (Random.value < 0.35f ? 2 : 1)) break;
+            }
+            if (mates.Count == 0) return false;
+            var t = new Talk();
+            t.Members.Add(f);
+            t.Members.AddRange(mates);
+            foreach (var g in new List<Folk>(_folk)) if (g.Leader != null && t.Members.Contains(g.Leader) && !t.Members.Contains(g)) t.Members.Add(g);
+            Vector2 mid = Vector2.zero;
+            foreach (var m in t.Members) mid += m.P;
+            mid /= t.Members.Count;
+            var spot = OpenSpot(mid, 0.9f, 6f) ?? Near(mid, 0f, 3f);
+            if (!spot.HasValue) return false;
+            t.Center = spot.Value;
+            t.GiveUp = Time.time + 25f;
+            t.Ends = float.MaxValue;
+            float r = t.Members.Count == 2 ? 0.62f : 0.75f, a0 = Random.value * 360f;
+            _talks.Add(t);
+            for (int i = 0; i < t.Members.Count; i++)
+            {
+                var m = t.Members[i];
+                _talkOf[m] = t;
+                m.Leader = null;
+                float ang = (a0 + 360f * i / t.Members.Count) * Mathf.Deg2Rad;
+                var place = t.Center + new Vector2(Mathf.Sin(ang), Mathf.Cos(ang)) * r;
+                if (!_grid.IsWalkable(place.x, place.y)) place = t.Center + (m.P - t.Center).normalized * r;
+                m.Look = t.Center;
+                if (!Go(m, place, g => { if (!_talkOf.ContainsKey(g)) { Decide(g); return; } g.State = State.Chat; g.Until = float.MaxValue; g.Look = t.Center; Loop(g, "standing0"); }))
+                {
+                    m.State = State.Chat; m.Until = float.MaxValue; Loop(m, "standing0");
+                }
+            }
+            return true;
+        }
+
+        void TickTalk(Talk t)
+        {
+            bool all = true;
+            foreach (var m in t.Members) if (m.State != State.Chat && m.State != State.Talk) all = false;
+            if (!t.Started)
+            {
+                if (all) { t.Started = true; t.Ends = Time.time + Random.Range(12f, 32f); t.NextTurn = 0; t.Speaker = Random.Range(0, t.Members.Count); }
+                else if (Time.time > t.GiveUp) { EndTalk(t); return; }
+                else return;
+            }
+            if (Time.time > t.Ends || t.Members.Count < 2) { EndTalk(t); return; }
+            if (Time.time < t.NextTurn) return;
+            t.NextTurn = Time.time + Random.Range(2.5f, 5f);
+            t.Speaker = (t.Speaker + 1 + (t.Members.Count > 2 && Random.value < 0.4f ? 1 : 0)) % t.Members.Count;
+            for (int i = 0; i < t.Members.Count; i++)
+            {
+                var m = t.Members[i];
+                if (m.State == State.Talk) continue;
+                // the speaker faces the others' middle; listeners face the speaker
+                m.Look = i == t.Speaker ? t.Center : t.Members[t.Speaker].P;
+                m.Speaker = i == t.Speaker;
+                if (m.Speaker) Loop(m, TalkClips[Random.Range(0, TalkClips.Length)], "talking0", "standing0");
+                else if (Random.value < 0.35f) { Once(m, Reactions[Random.Range(0, Reactions.Length)]); m.LoopNames = new[] { "standing0" }; m.Until = Time.time + 1.6f; }
+                else Loop(m, "standing0");
+            }
+        }
+
+        void EndTalk(Talk t)
+        {
+            _talks.Remove(t);
+            foreach (var m in t.Members)
+            {
+                _talkOf.Remove(m);
+                if (m.State == State.Chat) { m.State = State.Idle; m.Until = Time.time + Random.Range(0.2f, 1.5f); Loop(m, "standing0"); }
+            }
+        }
+
+        void Unpair(Folk f)
+        {
+            if (_talkOf.TryGetValue(f, out var t)) { t.Members.Remove(f); _talkOf.Remove(f); if (t.Members.Count < 2) EndTalk(t); }
+            foreach (var g in _folk) if (g.Leader == f) g.Leader = null;
+            f.Leader = null;
+            _pause.Remove(f);
+        }
+
+        // ---- motion ---------------------------------------------------------------------------------------------------------
+
+        /// <summary>QA: straight grid paths without smoothing, lanes or avoidance (the "before" of docs/city-life.md).</summary>
+        public static bool Naive;
+        static readonly string[] WalkNames = { "walking0", "walk0", "running0", "standing0" };
+        static readonly string[] RunNames = { "running0", "walking0", "standing0" };
+        float _meY;
+
+        void Tick(Folk f, Vector2 me, float dt)
+        {
+            if (f.Root == null) return;
+            float dist = (f.P - me).magnitude;
+            bool show = f.Loaded && dist < ShowRange;
+            if (f.Root.activeSelf != show)
+            {
+                f.Root.SetActive(show);
+                if (show) Animate(f);
+            }
+            if (f.Leader != null)
+            {
+                Follow(f, dt);
+                Place(f, dt);
+                return;
+            }
+            switch (f.State)
+            {
+                case State.Walk:
+                {
+                    if (_pause.TryGetValue(f, out float until))
+                    {
+                        if (Time.time < until) break;
+                        _pause.Remove(f);
+                        WalkClip(f);
+                    }
+                    if (!Naive && (f.Role == Role.Walker || f.Role == Role.Gentry) && !_talkOf.ContainsKey(f) && Random.value < dt * 0.02f)
+                    {
+                        _pause[f] = Time.time + Random.Range(1.2f, 3f);
+                        f.Vel = Vector2.zero;
+                        Loop(f, "lookaround0", "standing0");
+                        f.LoopNames = WalkNames;
+                        break;
+                    }
+                    if (FollowRoute(f, dt))
+                    {
+                        var a = f.Arrive;
+                        f.Arrive = null;
+                        f.State = State.Idle;
+                        f.Vel = Vector2.zero;
+                        f.Until = Time.time + Random.Range(0.3f, 1.2f);
+                        Loop(f, "standing0");
+                        a?.Invoke(f);
+                    }
+                    break;
+                }
+                case State.Sit:
+                    if (f.Step == 0 && Time.time >= f.Until) { f.Step = 1; Loop(f, "sitting0", "standing0"); }
+                    if (Time.time >= f.SitUntil) StandUp(f);
+                    break;
+                case State.Chat:
+                    if (!_talkOf.ContainsKey(f)) { Decide(f); break; }
+                    Separate(f, dt, 0.5f);
+                    break;
+                case State.Talk:
+                    if (Time.time < f.Until) break;
+                    if (_talkOf.ContainsKey(f)) { f.State = State.Chat; f.Until = float.MaxValue; Loop(f, "standing0"); }
+                    else Decide(f);
+                    break;
+                case State.Work:
+                    if (Time.time >= f.Until) Decide(f);
+                    break;
+                default:
+                    Separate(f, dt, 1f);
+                    if (Time.time >= f.Until) Decide(f);
+                    break;
+            }
+            Place(f, dt);
+        }
+
+        bool FollowRoute(Folk f, float dt)
+        {
+            if (f.Route.Count == 0) return true;
+            while (f.RouteAt < f.Route.Count - 1 && (f.Route[f.RouteAt] - f.P).sqrMagnitude < 0.36f) f.RouteAt++;
+            var to = f.Route[f.RouteAt] - f.P;
+            float d = to.magnitude;
+            bool last = f.RouteAt == f.Route.Count - 1;
+            if (last && d < 0.2f) return true;
+            float speed = f.Pace * (last ? Mathf.Clamp(d / 0.8f, 0.35f, 1f) : 1f);
+            var desired = to / Mathf.Max(d, 1e-3f) * speed;
+            float moved = Steer(f, desired, dt, null);
+            f.BlockedFor = moved < speed * 0.25f * dt ? f.BlockedFor + dt : Mathf.Max(0f, f.BlockedFor - dt);
+            if (f.BlockedFor > 3f)
+            {
+                f.BlockedFor = 0f;
+                if (last && d < 1.5f) return true;
+                if (!Plan(f, f.Goal)) return true;
+            }
+            if (f.A != null && f.Loaded) f.A.Speed = Mathf.Clamp(f.Vel.magnitude / (f.Runs ? RunClipSpeed : WalkClipSpeed), 0.45f, 1.6f);
+            return false;
+        }
+
+        void Follow(Folk f, float dt)
+        {
+            var l = f.Leader;
+            if (!_folk.Contains(l) || l.State == State.Sit) { f.Leader = null; Decide(f); return; }
+            if (_talkOf.ContainsKey(f)) { f.Leader = null; return; }
+            float yaw = l.Yaw * Mathf.Deg2Rad;
+            var fwd = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+            var right = new Vector2(fwd.y, -fwd.x);
+            var target = l.P + right * 0.75f - fwd * 0.1f;
+            if (!_grid.IsWalkable(target.x, target.y)) target = l.P - fwd * 0.9f;
+            var to = target - f.P;
+            float d = to.magnitude;
+            bool walking = l.State == State.Walk && !_pause.ContainsKey(l);
+            if (d > 0.25f && (walking || d > 0.6f))
+            {
+                float speed = Mathf.Clamp(l.Pace * (0.85f + d * 0.4f), 0.4f, l.Pace * 1.35f);
+                if (!f.Moving) { f.Moving = true; WalkClip(f); }
+                Steer(f, to / d * speed, dt, l);
+                if (f.A != null && f.Loaded) f.A.Speed = Mathf.Clamp(f.Vel.magnitude / WalkClipSpeed, 0.45f, 1.6f);
+            }
+            else
+            {
+                f.Vel = Vector2.zero;
+                if (f.Moving) { f.Moving = false; Loop(f, l.State == State.Walk ? "standing0" : "lookaround0", "standing0"); }
+                f.Look = l.Look ?? l.P + fwd * 3f;
+            }
+        }
+
+        /// <summary>Moves along desired with predictive avoidance of townsfolk, players, bots and NPCs; returns the distance moved.</summary>
+        float Steer(Folk f, Vector2 desired, float dt, Folk mate)
+        {
+            Vector2 want = desired;
+            if (!Naive)
+            {
+                float pace = desired.magnitude;
+                var fwd = pace > 1e-3f ? desired / pace : Vector2.up;
+                var right = new Vector2(fwd.y, -fwd.x);
+                Vector2 sep = Vector2.zero, side = Vector2.zero;
+                float slow = 1f, min = BodyRadius * 2f + 0.1f;
+                void Consider(Vector2 op, Vector2 ov, bool still)
+                {
+                    var rel = op - f.P;
+                    float d = rel.magnitude;
+                    if (d > 4.5f || d < 1e-3f) return;
+                    if (d < min + 0.3f) sep -= rel / d * (min + 0.3f - d) * 3f;
+                    var rv = desired - ov;
+                    float rv2 = rv.sqrMagnitude;
+                    if (rv2 < 1e-3f) return;
+                    float t = Vector2.Dot(rel, rv) / rv2;
+                    if (t <= 0f || t > 2.5f) return;
+                    var closest = rel - rv * t;
+                    float miss = closest.magnitude;
+                    if (miss > min + 0.3f) return;
+                    float urgency = (1f - t / 2.5f) * (1f - miss / (min + 0.3f));
+                    // pass on the right (both step the same way, head-on walkers miss each other); left when the other is there
+                    float s = Vector2.Dot(closest, right) > 0.08f ? -1f : 1f;
+                    side += right * s * (0.4f + urgency) * 1.3f;
+                    if (d < 1.5f && Vector2.Dot(rel / d, fwd) > 0.75f) slow = Mathf.Min(slow, still ? 0.55f : 0.3f);
+                }
+                foreach (var g in _folk)
+                {
+                    if (g == f || g.State == State.Sit) continue;
+                    if (g == mate || g.Leader == f || f.Leader == g)
+                    {
+                        // a companion walks at one's side: no dodging, but bodies never overlap
+                        var rel = g.P - f.P;
+                        float dm = rel.magnitude;
+                        if (dm < min + 0.05f && dm > 1e-3f) sep -= rel / dm * (min + 0.05f - dm) * 4f;
+                        continue;
+                    }
+                    if ((g.P - f.P).sqrMagnitude > 20f) continue;
+                    Consider(g.P, g.State == State.Walk || g.Leader != null ? g.Vel : Vector2.zero, g.State != State.Walk && g.Leader == null);
+                }
+                foreach (var o in _others) if ((o.P - f.P).sqrMagnitude < 20f) Consider(o.P, o.V, o.Still);
+                want = desired * slow + side * pace + sep;
+                float max = Mathf.Max(pace, 0.3f) * 1.25f;
+                if (want.magnitude > max) want = want.normalized * max;
+            }
+            f.Vel = Vector2.Lerp(f.Vel, want, 1f - Mathf.Exp(-6f * dt));
+            var np = f.P + f.Vel * dt;
+            if (!_grid.IsWalkable(np.x, np.y))
+            {
+                var nx = new Vector2(np.x, f.P.y);
+                var nz = new Vector2(f.P.x, np.y);
+                if (_grid.IsWalkable(nx.x, nx.y)) np = nx;
+                else if (_grid.IsWalkable(nz.x, nz.y)) np = nz;
+                else { np = f.P; f.Vel *= 0.3f; }
+            }
+            if (!Naive)
+                foreach (var g in _folk)
+                {
+                    if (g == f || g.State == State.Sit) continue;
+                    var rel = np - g.P;
+                    float d = rel.magnitude, floor = BodyRadius * 2f;
+                    if (d < floor && d > 1e-3f)
+                    {
+                        var pushed = g.P + rel / d * floor;
+                        if (_grid.IsWalkable(pushed.x, pushed.y)) np = pushed;
+                    }
+                }
+            float moved = (np - f.P).magnitude;
+            f.P = np;
+            return moved;
+        }
+
+        /// <summary>A standing townsperson steps aside from someone walking into them.</summary>
+        void Separate(Folk f, float dt, float strength)
+        {
+            if (Naive) return;
+            Vector2 push = Vector2.zero;
+            float min = BodyRadius * 2f + 0.15f;
+            foreach (var g in _folk)
+            {
+                if (g == f || g.State == State.Sit) continue;
+                var rel = f.P - g.P;
+                float d = rel.magnitude;
+                if (d < min && d > 1e-3f) push += rel / d * (min - d);
+            }
+            foreach (var o in _others)
+            {
+                var rel = f.P - o.P;
+                float d = rel.magnitude;
+                if (d < min + 0.1f && d > 1e-3f) push += rel / d * (min + 0.1f - d);
+            }
+            if (push.sqrMagnitude < 1e-4f) return;
+            var step = Vector2.ClampMagnitude(push * 4f * strength, 0.9f) * dt;
+            var np = f.P + step;
+            if (_grid.IsWalkable(np.x, np.y)) f.P = np;
+        }
+
+        bool Plan(Folk f, Vector2 goal)
+        {
+            List<(float X, float Z)> path;
+            try { path = _grid.FindPath(f.P.x, f.P.y, goal.x, goal.y, 12000, 4); }
+            catch (Exception) { path = null; }
+            if (path == null || path.Count == 0) return false;
+            f.Goal = goal;
+            f.Route.Clear();
+            f.RouteAt = 0;
+            if (Naive)
+            {
+                foreach (var p in path) f.Route.Add(new Vector2(p.X, p.Z));
+                return true;
+            }
+            // control points every few metres along the grid path, pushed sideways by the walker's lane and a random
+            // wobble (only where the ground is walkable and the straight line to it is clear), then a Catmull-Rom curve
+            var ctrl = new List<Vector2> { f.P };
+            float acc = 0f;
+            var prev = f.P;
+            for (int i = 0; i < path.Count; i++)
+            {
+                var p = new Vector2(path[i].X, path[i].Z);
+                acc += (p - prev).magnitude;
+                prev = p;
+                bool lastPoint = i == path.Count - 1;
+                if (lastPoint) break;
+                var next = new Vector2(path[i + 1].X, path[i + 1].Z);
+                var from = ctrl[ctrl.Count - 1];
+                bool blocked = !_grid.LineOfSight(from.x, from.y, next.x, next.y);
+                if (acc < f.Stride && !blocked) continue;
+                acc = 0f;
+                var dir = (next - from).normalized;
+                var right = new Vector2(dir.y, -dir.x);
+                var q = p + right * (f.Lane + Random.Range(-0.45f, 0.45f));
+                if (_grid.IsWalkable(q.x, q.y) && _grid.LineOfSight(from.x, from.y, q.x, q.y) && _grid.LineOfSight(q.x, q.y, next.x, next.y)) ctrl.Add(q);
+                else ctrl.Add(p);
+            }
+            ctrl.Add(goal);
+            for (int i = 0; i < ctrl.Count - 1; i++)
+            {
+                Vector2 p0 = ctrl[Mathf.Max(i - 1, 0)], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[Mathf.Min(i + 2, ctrl.Count - 1)];
+                int steps = Mathf.Max(1, Mathf.CeilToInt((p2 - p1).magnitude / 0.5f));
+                for (int s = 1; s <= steps; s++)
+                {
+                    float t = s / (float)steps;
+                    var q = CatmullRom(p0, p1, p2, p3, t);
+                    if (!_grid.IsWalkable(q.x, q.y)) q = Vector2.Lerp(p1, p2, t);
+                    f.Route.Add(q);
+                }
+            }
+            return true;
+        }
+
+        static Vector2 CatmullRom(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
+        {
+            float t2 = t * t, t3 = t2 * t;
+            return 0.5f * (2f * p1 + (-p0 + p2) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+        }
+
+        static readonly RaycastHit[] Hits = new RaycastHit[32];
+
+        static float GroundAt(Vector2 p, float refY, bool wide)
+        {
+            float best = float.MaxValue, y = refY;
+            int n = Physics.RaycastNonAlloc(new Vector3(p.x, refY + 4f, p.y), Vector3.down, Hits, wide ? 60f : 12f);
+            for (int i = 0; i < n; i++)
+                if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; y = Hits[i].point.y; }
+            if (best < float.MaxValue || !wide) return y;
+            n = Physics.RaycastNonAlloc(new Vector3(p.x, 2000f, p.y), Vector3.down, Hits, 4000f);
+            for (int i = 0; i < n; i++)
+                if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; y = Hits[i].point.y; }
+            return y;
+        }
+
+        void Place(Folk f, float dt)
+        {
+            if (f.State != State.Sit && Time.time >= f.NextGround)
+            {
+                f.NextGround = Time.time + 0.2f;
+                f.GroundY = GroundAt(f.P, f.Y, false);
+            }
+            if (f.State != State.Sit) f.Y = dt <= 0f ? f.GroundY : Mathf.Lerp(f.Y, f.GroundY, 1f - Mathf.Exp(-12f * dt));
+            float target = f.Face;
+            if (f.State == State.Sit && f.Seat != null) target = f.Seat.Yaw;
+            else if (f.Vel.sqrMagnitude > 0.04f) target = f.Face = Mathf.Atan2(f.Vel.x, f.Vel.y) * Mathf.Rad2Deg;
+            else if (f.Look.HasValue && (f.Look.Value - f.P).sqrMagnitude > 0.01f && f.State != State.Walk)
+                target = Mathf.Atan2(f.Look.Value.x - f.P.x, f.Look.Value.y - f.P.y) * Mathf.Rad2Deg;
+            f.Yaw = dt <= 0f ? target : Mathf.MoveTowardsAngle(f.Yaw, target, 300f * dt);
+            f.Root.transform.SetPositionAndRotation(new Vector3(f.P.x, f.Y, f.P.y), Quaternion.Euler(0f, f.Yaw, 0f));
+        }
+
+        void Place(Folk f, bool snap) => Place(f, snap ? 0f : Time.deltaTime);
+
+        // ---- clips ----------------------------------------------------------------------------------------------------------
+
+        void Loop(Folk f, params string[] names)
+        {
+            f.LoopNames = names;
+            if (!f.Loaded || f.A == null) return;
+            f.A.Speed = 1f;
+            if (f.A.Play(true, names) == null) f.A.Play(true, "standing0");
+        }
+
+        float Once(Folk f, params string[] names)
+        {
+            if (!f.Loaded || f.A == null) return 1.5f;
+            f.A.Speed = 1f;
+            var (n, len) = f.A.PlayOnce(names);
+            if (n == null) { f.A.Play(true, "standing0"); return 1.5f; }
+            return Mathf.Max(0.6f, len);
+        }
+
+        void WalkClip(Folk f)
+        {
+            f.LoopNames = f.Runs ? RunNames : WalkNames;
+            if (!f.Loaded || f.A == null) return;
+            f.A.Play(true, f.LoopNames);
+        }
+
+        void Animate(Folk f)
+        {
+            if (f.State == State.Walk && !_pause.ContainsKey(f) || f.Leader != null && f.Moving) WalkClip(f);
+            else if (f.State == State.Sit) Loop(f, f.Step == 0 ? new[] { "sitting0", "standing0" } : new[] { "sitting0", "standing0" });
+            else Loop(f, f.LoopNames ?? new[] { "standing0" });
+        }
+
+        // ---- the player ---------------------------------------------------------------------------------------------------
+
+        void Pointer(GameClient c, Vector2 me)
+        {
+            var mouse = Mouse.current;
+            var cam = Camera.main;
+            _hoverFolk = null;
+            _hoverSeat = null;
+            if (mouse == null || cam == null) { ReleasePointer(); return; }
+            bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            Vector2 mp = mouse.position.ReadValue();
+            if (!overUi && WorldController.Hovered == null && !WorldController.CameraDragging)
+            {
+                float best = float.MaxValue;
+                foreach (var f in _folk)
+                {
+                    if (!f.Loaded || f.Root == null || !f.Root.activeSelf) continue;
+                    var pos = f.Root.transform.position;
+                    var foot = cam.WorldToScreenPoint(pos);
+                    if (foot.z < 0.5f || foot.z > 40f) continue;
+                    var head = cam.WorldToScreenPoint(pos + Vector3.up * (f.State == State.Sit ? f.Height * 0.7f : f.Height));
+                    float h = head.y - foot.y;
+                    if (h < 8f) continue;
+                    float w = Mathf.Max(10f, h * 0.32f);
+                    if (mp.x > foot.x - w / 2 && mp.x < foot.x + w / 2 && mp.y > foot.y && mp.y < head.y && foot.z < best) { best = foot.z; _hoverFolk = f; }
+                }
+                if (_hoverFolk == null)
+                    foreach (var s in _seats)
+                    {
+                        if (s.Held || (XZ(s.Pos) - me).sqrMagnitude > 20f * 20f || RealNear(XZ(s.Pos), 0.45f)) continue;
+                        var sp = cam.WorldToScreenPoint(s.Pos + Vector3.up * 0.15f);
+                        if (sp.z < 0.5f) continue;
+                        float r = Mathf.Clamp(600f / sp.z, 10f, 40f);
+                        if (((Vector2)sp - mp).sqrMagnitude < r * r && sp.z < best) { best = sp.z; _hoverSeat = s; }
+                    }
+            }
+            bool hover = _hoverFolk != null || _hoverSeat != null;
+            if (hover && (VcoCursor.Mode == null || _cursorSet)) { VcoCursor.Mode = _hoverFolk != null ? 23 : 5; _cursorSet = true; }
+            else if (!hover && _cursorSet) { VcoCursor.Mode = null; _cursorSet = false; }
+
+            var btn = VcoInput.Button(mouse, VcoInput.SelectButton);
+            if (btn == null) return;
+            if (btn.wasPressedThisFrame && hover && !overUi && WorldController.WorldClickOverride == null && WorldController.ClickSwitch == null && ItemSlot.Held == null)
+            {
+                _pressFolk = _hoverFolk;
+                _pressSeat = _hoverSeat;
+                WorldController.WorldClickOverride = Consume;
+                _overrideSet = true;
+            }
+            else if (btn.wasReleasedThisFrame && (_pressFolk != null || _pressSeat != null))
+            {
+                if (_pressFolk != null && _pressFolk == _hoverFolk) Interact(_pressFolk, me);
+                else if (_pressSeat != null && _pressSeat == _hoverSeat) ClickSeat(c, _pressSeat, me);
+                _pressFolk = null;
+                _pressSeat = null;
+                _releaseOverride = true;
+            }
+        }
+
+        bool _releaseOverride;
+
+        void ReleasePointer()
+        {
+            if (_cursorSet) { VcoCursor.Mode = null; _cursorSet = false; }
+            if (_overrideSet && WorldController.WorldClickOverride == Consume) WorldController.WorldClickOverride = null;
+            _overrideSet = false;
+            _pressFolk = null;
+            _pressSeat = null;
+        }
+
+        void Interact(Folk f, Vector2 me)
+        {
+            if (Time.time - f.TalkedAt < TalkCooldown) return;
+            f.TalkedAt = Time.time;
+            TownBubbles.Say(f.Root.transform, f.State == State.Sit ? f.Height * 0.75f : f.Height + 0.1f, PickLine(false), 5.5f);
+            if (f.State == State.Sit) return;
+            _pause.Remove(f);
+            f.State = State.Talk;
+            f.Vel = Vector2.zero;
+            f.Look = me;
+            f.Until = Time.time + 4.5f;
+            if (f.Leader != null) { var l = f.Leader; f.Leader = null; if (l.State == State.Walk) { l.State = State.Idle; l.Until = Time.time + 4.5f; l.Look = f.P; Loop(l, "standing0"); } }
+            Loop(f, TalkClips[Random.Range(0, TalkClips.Length)], "talking0", "standing0");
+        }
+
+        void ClickSeat(GameClient c, Seat s, Vector2 me)
+        {
+            if (s.Held) return;
+            if (s.By != null) StandUp(s.By);
+            s.Held = true;
+            if ((me - s.Stand).magnitude < 1.0f)
+            {
+                c.Command("TownLife Sit " + s.Index.ToString(CultureInfo.InvariantCulture));
+                return;
+            }
+            c.MoveTo(s.Stand.x, s.Stand.y);
+            _walkingToSeat = s;
+            _walkingToSeatAt = Time.time;
+        }
+
+        void SeatWalk(GameClient c, Vector2 me)
+        {
+            var s = _walkingToSeat;
+            if (s == null) return;
+            var self = c.World.Self;
+            bool moving = self.IsMoving(GameClient.Now);
+            if ((me - s.Stand).magnitude < 0.9f && !moving)
+            {
+                c.Command("TownLife Sit " + s.Index.ToString(CultureInfo.InvariantCulture));
+                _walkingToSeat = null;
+                return;
+            }
+            bool elsewhere = moving && (new Vector2(self.DestX, self.DestZ) - s.Stand).magnitude > 1.5f;
+            if (elsewhere || Time.time - _walkingToSeatAt > 25f) { s.Held = false; _walkingToSeat = null; }
+        }
+
+        string PickLine(bool overheard)
+        {
+            var byKind = new Dictionary<string, List<string>>();
+            foreach (var (k, t) in _lines)
+            {
+                if (!byKind.TryGetValue(k, out var l)) byKind[k] = l = new List<string>();
+                l.Add(t);
+            }
+            string here = _place == "tavern" || _keeper.HasValue && _place == "city" && Random.value < 0.3f ? "tavern" : _place == "dock" ? "dock" : "-";
+            var weights = new List<(string Kind, float W)>
+            {
+                ("gossip", 0.30f), ("market", 0.12f), ("culture", 0.18f), (here, 0.14f), ("common", 0.12f),
+            };
+            if (!overheard) weights.Add(("you", 0.10f));
+            if (Night) weights.Add(("night", 0.14f));
+            float sum = 0f;
+            foreach (var (k, w) in weights) if (byKind.ContainsKey(k)) sum += w;
+            if (sum <= 0f) return TownCultures.Fallback[Random.Range(0, TownCultures.Fallback.Length)];
+            float r = Random.value * sum;
+            string kind = null;
+            foreach (var (k, w) in weights)
+            {
+                if (!byKind.ContainsKey(k)) continue;
+                r -= w;
+                if (r <= 0f) { kind = k; break; }
+            }
+            if (kind == null) foreach (var (k, _) in weights) if (byKind.ContainsKey(k)) { kind = k; break; }
+            var list = byKind[kind];
+            var fresh = list.FindAll(t => !_said.Contains(t));
+            if (fresh.Count == 0) { foreach (var t in list) _said.Remove(t); fresh = list; }
+            string line = fresh[Random.Range(0, fresh.Count)];
+            _said.Add(line);
+            return line;
+        }
+
+        /// <summary>Now and then a townsperson in a conversation near the player is heard; the tavern singer sings.</summary>
+        void Overheard(Vector2 me)
+        {
+            for (int i = _talks.Count - 1; i >= 0; i--) TickTalk(_talks[i]);
+            if (Time.time > _chatterAt)
+            {
+                _chatterAt = Time.time + Random.Range(14f, 26f);
+                foreach (var t in _talks)
+                {
+                    if (!t.Started) continue;
+                    var s = t.Members[t.Speaker];
+                    if ((s.P - me).magnitude > 20f || !InView(s.P, s.Y) || s.Root == null) continue;
+                    TownBubbles.Say(s.Root.transform, s.Height + 0.1f, PickLine(true), 4.5f);
+                    break;
+                }
+            }
+            if (Time.time > _songAt)
+            {
+                _songAt = Time.time + Random.Range(16f, 26f);
+                foreach (var f in _folk)
+                    if (f.Role == Role.Singer && f.Root != null && (f.P - me).magnitude < 20f)
+                        TownBubbles.Say(f.Root.transform, f.Height + 0.1f, TownCultures.Songs[Random.Range(0, TownCultures.Songs.Length)], 6f);
+            }
+        }
+
+        void LateUpdate()
+        {
+            if (_releaseOverride)
+            {
+                _releaseOverride = false;
+                if (WorldController.WorldClickOverride == Consume) WorldController.WorldClickOverride = null;
+                _overrideSet = false;
+            }
+            // players and bots sitting on a seat (AskSit on the server put them on its spot): lift them onto it
+            var wc = WorldController.Instance;
+            if (wc == null || _seats.Count == 0) return;
+            float drop = Drop;
+            foreach (var kv in wc.Views)
+            {
+                var v = kv.Value;
+                if (v == null || v.IsShip || v.State != "sit") continue;
+                var pos = v.transform.position;
+                foreach (var s in _seats)
+                {
+                    float dx = s.Pos.x - pos.x, dz = s.Pos.z - pos.z;
+                    if (dx * dx + dz * dz > 0.16f) continue;
+                    v.transform.SetPositionAndRotation(new Vector3(pos.x, s.Pos.y + drop, pos.z), Quaternion.Euler(0f, s.Yaw, 0f));
+                    if (s.By != null) StandUp(s.By);
+                    break;
+                }
+            }
+        }
+
+        // ---- QA (editor play mode): Temp/openvco-agent/town.txt -> town-reply.txt --------------------------------------------
+
+        float _qaAt;
+        System.Text.StringBuilder _trace;
+        float _traceUntil, _traceNext;
+
+        void TraceTick()
+        {
+            if (_trace == null || Time.unscaledTime < _traceNext) return;
+            _traceNext = Time.unscaledTime + 0.25f;
+            foreach (var f in _folk)
+                _trace.Append(f.Id).Append(' ').Append(Time.unscaledTime.ToString("0.00", CultureInfo.InvariantCulture)).Append(' ')
+                    .Append(f.P.x.ToString("0.00", CultureInfo.InvariantCulture)).Append(' ').Append(f.P.y.ToString("0.00", CultureInfo.InvariantCulture))
+                    .Append(' ').Append(f.State).Append('\n');
+            if (Time.unscaledTime < _traceUntil) return;
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Temp", "openvco-agent");
+            try { File.WriteAllText(Path.Combine(dir, "town-trace.txt"), _trace.ToString()); } catch (IOException) { }
+            _trace = null;
+        }
+
+        void QaPoll()
+        {
+            if (!Application.isEditor) return;
+            TraceTick();
+            if (Time.unscaledTime < _qaAt) return;
+            _qaAt = Time.unscaledTime + 0.5f;
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Temp", "openvco-agent");
+            string cmd = Path.Combine(dir, "town.txt");
+            if (!File.Exists(cmd)) return;
+            string line;
+            try { line = File.ReadAllText(cmd).Trim(); File.Delete(cmd); }
+            catch (IOException) { return; }
+            string reply;
+            try { reply = Qa(line); }
+            catch (Exception e) { reply = "error " + e.Message; }
+            try { File.WriteAllText(Path.Combine(dir, "town-reply.txt"), reply); } catch (IOException) { }
+        }
+
+        string Qa(string line)
+        {
+            var w = line.Split(' ');
+            var c = Client;
+            Vector2 me = c != null && c.World.Self != null ? SelfPos(c) : Vector2.zero;
+            switch (w[0])
+            {
+                case "naive": Naive = w.Length > 1 && w[1] == "1"; return "naive " + Naive;
+                case "stats":
+                {
+                    // renderers the townsfolk add (each is at least one draw call; skinned, so not batched)
+                    int shown = 0, renderers = 0, tris = 0;
+                    foreach (var f in _folk)
+                    {
+                        if (f.Root == null || !f.Root.activeInHierarchy) continue;
+                        shown++;
+                        foreach (var r in f.Root.GetComponentsInChildren<SkinnedMeshRenderer>())
+                        {
+                            if (!r.enabled || !r.isVisible) continue;
+                            renderers++;
+                            if (r.sharedMesh != null) tris += r.sharedMesh.triangles.Length / 3;
+                        }
+                    }
+                    return "folk " + _folk.Count + " shown " + shown + " visible skinned renderers " + renderers + " tris " + tris + " enabled " + Enabled;
+                }
+                case "trace":
+                {
+                    // trace <seconds>: positions of every townsperson 4x a second into town-trace.txt (id t x z state)
+                    _trace = new System.Text.StringBuilder();
+                    _traceUntil = Time.unscaledTime + F(w[1]);
+                    _traceNext = 0f;
+                    return "tracing";
+                }
+                case "drop": Shader.SetGlobalFloat("_OpenVcoSeatDrop", F(w[1])); return "drop " + Drop;
+                case "enable": Enabled = w.Length < 2 || w[1] != "0"; return "enabled " + Enabled;
+                case "counts": CityCount = int.Parse(w[1]); DockCount = int.Parse(w[2]); TavernCount = int.Parse(w[3]); return "counts";
+                case "talk":
+                {
+                    var f = _folk.Find(x => x.Id == int.Parse(w[1]));
+                    if (f == null) return "no folk";
+                    f.TalkedAt = -100f;
+                    Interact(f, me);
+                    return "talked " + f.Id;
+                }
+                case "sit":
+                {
+                    int i = int.Parse(w[1]);
+                    if (i < 0 || i >= _seats.Count || c == null) return "no seat";
+                    ClickSeat(c, _seats[i], me);
+                    return "seat " + i + " stand " + _seats[i].Stand;
+                }
+                case "seats":
+                {
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < _seats.Count; i++)
+                    {
+                        var s = _seats[i];
+                        sb.Append(i).Append(' ').Append(s.Kind).Append(' ').Append(s.Pos.ToString("F2")).Append(" yaw ").Append(s.Yaw.ToString("F0"))
+                            .Append(" d ").Append((XZ(s.Pos) - me).magnitude.ToString("F1")).Append(s.Held ? " held" : "").Append(s.By != null ? " folk" + s.By.Id : "").Append('\n');
+                    }
+                    return sb.ToString();
+                }
+                default:
+                {
+                    var cam = Camera.main;
+                    var sb = new StringBuilder();
+                    sb.Append("scene ").Append(_scene).Append(' ').Append(_place).Append(" culture ").Append(_culture).Append(" grid ").Append(_grid != null)
+                        .Append(" folk ").Append(_folk.Count).Append(" wanted ").Append(Wanted()).Append(" seats ").Append(_seats.Count).Append(" lines ").Append(_lines.Count)
+                        .Append(" talks ").Append(_talks.Count).Append(" hour ").Append(Hour.ToString("F1")).Append(" naive ").Append(Naive)
+                        .Append(" keeper ").Append(_keeper.HasValue).Append(" docker ").Append(_docker.HasValue).Append(" shipyard ").Append(_shipyard.HasValue).Append('\n');
+                    foreach (var f in _folk)
+                    {
+                        string scr = "-";
+                        if (cam != null && f.Root != null)
+                        {
+                            var sp = cam.WorldToScreenPoint(f.Root.transform.position + Vector3.up * f.Height * 0.6f);
+                            if (sp.z > 0) scr = Mathf.RoundToInt(sp.x) + "," + Mathf.RoundToInt(Screen.height - sp.y);
+                        }
+                        sb.Append(f.Id).Append(' ').Append(f.Role).Append(' ').Append(f.State).Append(' ').Append(f.Model).Append(f.Loaded ? "" : " (loading)")
+                            .Append(" at ").Append(f.P.x.ToString("F1")).Append(',').Append(f.P.y.ToString("F1")).Append(" y ").Append(f.Y.ToString("F2"))
+                            .Append(" d ").Append((f.P - me).magnitude.ToString("F1")).Append(" screen ").Append(scr)
+                            .Append(" clip ").Append(f.A != null ? f.A.CurrentClip : "-").Append(f.Leader != null ? " follows " + f.Leader.Id : "").Append('\n');
+                    }
+                    return sb.ToString();
+                }
+            }
+        }
+    }
+}
