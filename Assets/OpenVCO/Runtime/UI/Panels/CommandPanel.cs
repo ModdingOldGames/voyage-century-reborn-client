@@ -102,6 +102,8 @@ namespace OpenVCO.UI
             // the server's 3DCO function list (Force Attack) and a new pick change which icons are enabled
             Game.WorldController.SelectionFunctionsChanged += RefreshFunctions;
             Game.WorldController.Selected += _ => RefreshFunctions();
+            // the sea toggles' state comes from the server (AutoCannon / AutoPickUp on the own object)
+            Ui.Script += (cmd, _) => { if (ReadSeaToggles(cmd) && IsOpen) RefreshFunctions(); };
             return _w;
         }
 
@@ -178,7 +180,7 @@ namespace OpenVCO.UI
                 if (f.Row != tab) continue;
                 if (f.Compose && !CommandFunctions.ComposeLearned(f)) continue;
                 bool on = CommandFunctions.Enabled(f);
-                bool toggled = (f.Name == "AutoCannon" && Game.WorldController.AutoFire) || (f.Name == "AutoAim" && _autoAim);
+                bool toggled = FunctionToggled(f.Name) || (f.Name == "AutoAim" && _autoAim);
                 var icon = toggled && f.Photo2 != null ? CommandFunctions.Icon(f.Photo2, f.Rect2) : CommandFunctions.Icon(f.Photo, f.Rect);
                 string tip = CommandFunctions.Tooltip(toggled && f.Suspend2 != null ? f.Suspend2 : f.Suspend, UiText.Get(f.Name));
                 if (!on) disabled.Add(actions.Count);
@@ -197,6 +199,7 @@ namespace OpenVCO.UI
                 slot.ClickUses = true;
                 slot.Set(icon, 0, shortcut, caption + DragHint);
                 if (disabled.Contains(i) && slot.Icon != null) slot.Icon.color = DisabledTint;
+                else if (slot.Icon != null) slot.Icon.color = ToggleTint(shortcut);
                 slot.LeftClick = leftUses ? _ => act() : null;
                 slot.RightClick = s => act();
             }
@@ -221,9 +224,34 @@ namespace OpenVCO.UI
         {
             var f = FunctionNamed(name);
             if (f == null) { tooltip = UiText.Get(name); return null; }
-            tooltip = CommandFunctions.Tooltip(f.Suspend, UiText.Get(f.Name));
-            return CommandFunctions.Icon(f.Photo, f.Rect);
+            bool toggled = FunctionToggled(f.Name);
+            tooltip = CommandFunctions.Tooltip(toggled && f.Suspend2 != null ? f.Suspend2 : f.Suspend, UiText.Get(f.Name));
+            return toggled && f.Photo2 != null ? CommandFunctions.Icon(f.Photo2, f.Rect2) : CommandFunctions.Icon(f.Photo, f.Rect);
         }
+
+        /// <summary>The sea toggles' state (server ClientSession.SeaToggles): Auto fire (0.70 fun21 AutoCannon, its own "close"
+        /// icon AutoCannonClose.tga while on; the client's auto battle fire counts too) and Pick Up (fun18, made a toggle).</summary>
+        public static bool FunctionToggled(string name)
+        {
+            if (name == "AutoCannon") return Game.WorldController.AutoFire || _seaAutoFire;
+            if (name == "Other_00000957") return _seaPickUp;
+            return false;
+        }
+
+        static bool _seaAutoFire, _seaPickUp;
+
+        /// <summary>Server script "SeaToggles &lt;autofire 0|1&gt; &lt;pickup 0|1&gt;"; true when it was one.</summary>
+        public static bool ReadSeaToggles(ScriptCommand cmd)
+        {
+            if (cmd.Verb != "SeaToggles" || cmd.Words.Length < 2) return false;
+            _seaAutoFire = cmd.Words[0] == "1";
+            _seaPickUp = cmd.Words[1] == "1";
+            return true;
+        }
+
+        /// <summary>Pick Up has one 0.70 icon only: while on it is drawn bright green-gold [OpenVCO].</summary>
+        public static Color ToggleTint(string name)
+            => name == "Other_00000957" && FunctionToggled(name) ? new Color(0.55f, 1f, 0.45f) : Color.white;
 
         /// <summary>A function used from the shortcut bar (F key or click): the Command window's action, with its enabled
         /// state and the compose icons' production skill checked first.</summary>
@@ -267,14 +295,14 @@ namespace OpenVCO.UI
                 case CommandFunctions.Discovery: return () => AskExplore(Ui);
                 case "scan": return () => Game.WorldController.BeginClickSwitch(icon, e => { c?.SearchHere(); return true; });
                 case "AutoCannon":
+                    // the auto-fire toggle (shortcut bar / Command window): the server fires each loaded battery at an enemy in
+                    // its arc, no selection needed (server ClientSession.SeaToggles; it says "Open / Close automatically fire").
+                    // Off also stops the client's own auto fire (auto battle), so one click always silences the guns.
                     return () =>
                     {
-                        bool on = !Game.WorldController.AutoFire;
-                        var target = Target();
-                        if (on && target == null) { Prompt("Please select an object first."); return; }
-                        wc?.SetAutoFire(on, target != null ? target.Id : 0);
-                        if (on && target != null) wc?.ForceAttack(target.Id);
-                        Info(on ? "Open automatically fire" : "Close automatically fire");
+                        bool on = !FunctionToggled("AutoCannon");
+                        if (!on && Game.WorldController.AutoFire) wc?.SetAutoFire(false, 0);
+                        c?.Command(on ? "AutoCannon 1" : "AutoCannon 0");
                         RefreshFunctions();
                     };
                 case "AutoAim": return () => { _autoAim = !_autoAim; c?.Command("AutoAim"); RefreshFunctions(); };
