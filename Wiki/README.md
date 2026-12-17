@@ -18,6 +18,8 @@ Copy-Item Wiki/site/* <out folder>
 | `#npc/<id>` | `npcs` | where the NPC stands and how sure that is, quests it gives or takes back |
 | `#item/<key>` | `questItems` | the quest side of an item: base price, quests that reward, need or carry it (the Items table is Export/Items.cs) |
 | `#Skills%20%26%20Stunts`, `#skill/<KEY>` | Export/Skills.cs -> tables "Skills & Stunts", "Skill Tutors"; site/skills.js | every skill (lesson fee, prerequisite), special skill (what each level does from the server's StuntEffects, skill level, SP, cooldown, price) and route stunt / knowledge (0.70 level lines); `#skill/<KEY>` opens the table searched for one skill (linked from weapon and tool levels and quest skill-EXP rewards) |
+| `#Crafting`, `#Crafting/<craft>` | Export/Crafting.cs -> `crafting`, site/crafting.js | every recipe by craft and skill level (1-10, 11-20, ...): product, materials, drawing, success, time, each linked to its item page |
+| `#item/<key>` (crafting side) | `craftPages`, site/crafting.js | a drawing: the recipes it teaches and where it comes from (shops with their port, quest rewards, monster loot, pirate and boss drops with their rate, marked); a product: the recipe that makes it; a material: the recipes that use it |
 | `#Sources` | site/quests.js | the legend of the provenance markers |
 | `#<table title>` | `tables`, site/wiki.js | the sortable, searchable tables (Bestiary, Ships, Skill XP, Professions, Characters, Items) |
 
