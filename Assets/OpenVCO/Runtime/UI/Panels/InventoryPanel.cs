@@ -17,6 +17,8 @@ namespace OpenVCO.UI
     /// </summary>
     public sealed class InventoryPanel : UiPanel, IUiInit
     {
+        /// <summary>The Ship Property equipment cells (FleetPanel, server SeaPackets.ShipEquipmentView).</summary>
+        const int ShipGearView = 10;
         public override bool RightSlot => true;
         protected override bool SharesSlotWith(UiPanel other) => other is CharacterPanel || other is BoothPanel;
         static readonly string[] Tabs = { "option0", "option1", "option2" };
@@ -67,7 +69,7 @@ namespace OpenVCO.UI
                     // equipment -> bag unequips, warehouse -> bag takes out (both modes); another bag cell puts it back
                     // ... and a stack from the ship's Equip / Article page (Ship Property) is taken off the ship (SHIP-03)
                     cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || source.View == PetPanel.Head || WarehousePanel.IsStore(source.View)
-                        || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle);
+                        || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle || source.View == ShipGearView);
                     cell.Dropped = (target, source) =>
                     {
                         if (!source.HasItem) return;
@@ -75,6 +77,8 @@ namespace OpenVCO.UI
                         else if (source.View == ViewId.Equipped) Client?.Unequip(source.Index);
                         else if (WarehousePanel.IsStore(source.View)) Ui.Panel<WarehousePanel>().Take(source);
                         else if (source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle) Client?.MoveShipItem(source.View, source.Index, View);
+                        // fitted ship gear (Ship Property cells, view 10) dropped on the bag comes off the ship
+                        else if (source.View == ShipGearView) Client?.UseItem(ShipGearView, source.Index);
                     };
                     // sticky mode: Sell mode and the mail window still act on the click (no cell to drop on there)
                     cell.ClickFirst = ClickActs;
