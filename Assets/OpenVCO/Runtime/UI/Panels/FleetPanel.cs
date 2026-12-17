@@ -28,6 +28,15 @@ namespace OpenVCO.UI
         const string FrameDraw = "Other_00000251_Other_00001263";
         // the goods page art (roleshipcommon 160,3..509,211) is 208 tall: 188 of window + the money footer below it
         const float SheetH = 324, GoodsH = 188, GoodsArtH = 208;
+        // the sheet's lower part (level boxes, attribute table) starts below the rule at y 205
+        const float LowerY = 209;
+
+        // BBO opens Ship's Attributes and Stats side by side as two windows of one size (BBO ScreenShot_0042/0069/0096). The
+        // 0.70 character sheet grows by its measured _wide (CharacterPanel.SheetWidth070) and scales its bag to the new width;
+        // this sheet grows by the same amount and scales its goods page the same way, so the outlines, mast headers, cells and
+        // footers of the two windows line up.
+        float _wide, _scale = 1;
+        float W => 348 + _wide;
 
         public void Init()
         {
@@ -134,16 +143,23 @@ namespace OpenVCO.UI
 
         VcoWindow Build070(Sprite frame)
         {
-            var w = UiKit.Panel("fleetSheet", null, 349, SheetH + GoodsArtH, 675, 105, false);
+            _wide = Ui != null ? Mathf.Max(0, Mathf.Round(Ui.Panel<CharacterPanel>().SheetWidth070() - 348)) : 0;
+            _scale = W / 349f;
+            var w = UiKit.Panel("fleetSheet", null, W, SheetH + GoodsArtH * _scale, 675, 110, false);
             var frameRect = (RectTransform)w.transform;
             frameRect.anchorMin = frameRect.anchorMax = frameRect.pivot = Vector2.one;
-            frameRect.anchoredPosition = new Vector2(-1, -105);
+            // the character sheet's place (CharacterPanel: -1, -110): the two mast headers stand at one height
+            frameRect.anchoredPosition = new Vector2(-1, -110);
+            frameRect.sizeDelta = new Vector2(W, SheetH + GoodsArtH * _scale);
             var own = w.GetComponent<Image>();
             if (own != null) own.color = new Color(0, 0, 0, 0.001f); // the art is the frame; keep the window hit area
-            UiKit.Image(w.transform, "sheet", 0, 0, 348, SheetH, frame, Color.white);
-            var title = UiKit.Label(w.transform, 0, 27, 348, 18, "Ship Property", 13, UiStyle.Gold, TextAnchor.UpperCenter, "lblTitle");
-            title.fontStyle = FontStyle.Bold;
-            var close = UiKit.IconButton(w.transform, 322, 25, 22, 21, VcoUi.Sprites.Draw("BTN_OUT_CLOSEWINDOW") ?? UiStyle.Close, () => w.RequestClose(), "btnClose");
+            SheetArt(w.transform, frame);
+            // title as the character sheet's "Stats" (BBO: both titles in the same italic gold)
+            var title = UiKit.Label(w.transform, 0, 29, W, 18, "Ship Property", 14, CharacterPanel.TitleColor, TextAnchor.UpperCenter, "lblTitle");
+            title.fontStyle = FontStyle.Italic;
+            var close = UiKit.IconButton(w.transform, W - 25, 26, 22, 21, VcoUi.Sprites.Draw("BTN_OUT_CLOSEWINDOW") ?? UiStyle.Close, () => w.RequestClose(), "btnClose");
+            var over = VcoUi.Sprites.Draw("BTN_INTO_CLOSEWINDOW");
+            if (over != null) { close.transition = Selectable.Transition.SpriteSwap; close.spriteState = new SpriteState { highlightedSprite = over, pressedSprite = VcoUi.Sprites.Draw("BTN_ENABLE_CLOSEWINDOW") ?? over }; }
             w.Add("btnClose", (RectTransform)close.transform);
 
             var ini = ShipIni;
@@ -156,13 +172,15 @@ namespace OpenVCO.UI
             mrt.anchorMin = mrt.anchorMax = new Vector2(0, 1);
             mrt.pivot = new Vector2(0, 1);
             mrt.anchoredPosition = new Vector2(48, -48);
-            mrt.sizeDelta = new Vector2(240, 92);
+            mrt.sizeDelta = new Vector2(240 + _wide, 92);
             // left-drag turns the ship (it does not turn by itself); each opening shows it at the three-quarter view again
             _model.raycastTarget = true;
             _model.color = new Color(1, 1, 1, 0);
             PreviewDrag.Attach(_model.gameObject, deg => { if (_dollRig != null) _dollRig.Turn(deg); });
-            _type = UiKit.Label(w.transform, 52, 50, 232, 14, "", 11, UiStyle.Value, TextAnchor.UpperCenter, "lblShipType");
-            _name = UiKit.Label(w.transform, 52, 63, 232, 14, "", 11, UiStyle.Text, TextAnchor.UpperCenter, "lblShipName");
+            _type = UiKit.Label(w.transform, 52, 50, 232 + _wide, 14, "", 11, UiStyle.Value, TextAnchor.UpperCenter, "lblShipType");
+            _name = UiKit.Label(w.transform, 52, 63, 232 + _wide, 14, "", 11, UiStyle.Text, TextAnchor.UpperCenter, "lblShipName");
+            FitText.Apply(_type, 230 + _wide);
+            FitText.Apply(_name, 230 + _wide);
 
             for (int i = 0; i < Saf.Length; i++)
             {
@@ -177,6 +195,8 @@ namespace OpenVCO.UI
             foreach (var a in Arms)
             {
                 float x = Num(ini, "SHIP_ARMPOS_" + a.Key + "_X", 50), y = Num(ini, "SHIP_ARMPOS_" + a.Key + "_Y", 116) + box;
+                // widened sheet: the right column moves with the frame, the bottom row spreads over the wider model box
+                x = x >= 290 ? x + _wide : Mathf.Round(50 + (x - 50) * (240 + _wide) / 240);
                 var cell = Cell(w.transform, x, y, "arm" + a.Slot, VcoUi.Sprites.Draw(a.Draw));
                 cell.View = 10;
                 cell.Index = a.Slot;
@@ -200,6 +220,50 @@ namespace OpenVCO.UI
             BuildAttribs(w.transform, ini);
             BuildGoods(w);
             return w;
+        }
+
+        /// <summary>
+        /// The ship.tga sheet, widened by _wide as the character sheet is (CharacterPanel.SheetArt): the upper part (mast header,
+        /// title band, model box) repeats the same plain band 215..295, so both mast headers look alike; the lower part widens
+        /// the two columns of the attribute table by half each (bands 200..240 and 300..335 of their own plain interior).
+        /// </summary>
+        void SheetArt(Transform w, Sprite sheet)
+        {
+            if (_wide <= 0) { UiKit.Image(w, "sheet", 0, 0, 348, SheetH, sheet, Color.white); return; }
+            float e1 = Mathf.Floor(_wide / 2);
+            SheetStrip(w, sheet, 0, LowerY, new[] { (215f, 295f, _wide) }, "sheetTop");
+            SheetStrip(w, sheet, LowerY, SheetH, new[] { (200f, 240f, e1), (300f, 335f, _wide - e1) }, "sheetLow");
+        }
+
+        /// <summary>The strip y0..y1 of the sheet in pieces: at each cut (From) the band From..To is repeated for Extra pixels
+        /// and the rest of the strip moves right.</summary>
+        static void SheetStrip(Transform w, Sprite sheet, float y0, float y1, (float From, float To, float Extra)[] cuts, string name)
+        {
+            float src = 0, at = 0;
+            int n = 0;
+            foreach (var c in cuts)
+            {
+                SheetPiece(w, sheet, src, c.From, y0, y1, at, name + n++);
+                at += c.From - src;
+                src = c.From;
+                for (float left = c.Extra; left > 0.01f;)
+                {
+                    float pw = Mathf.Min(c.To - c.From, left);
+                    SheetPiece(w, sheet, c.From, c.From + pw, y0, y1, at, name + n++);
+                    at += pw;
+                    left -= pw;
+                }
+            }
+            SheetPiece(w, sheet, src, 348, y0, y1, at, name + n);
+        }
+
+        static void SheetPiece(Transform w, Sprite sheet, float x0, float x1, float y0, float y1, float at, string name)
+        {
+            var r = sheet.textureRect;
+            float kx = r.width / 348f, ky = r.height / SheetH; // HD sheets are larger
+            // texture rects count from the bottom
+            var s = Sprite.Create(sheet.texture, new Rect(r.x + x0 * kx, r.y + r.height - y1 * ky, (x1 - x0) * kx, (y1 - y0) * ky), new Vector2(0, 1), sheet.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            UiKit.Image(w, name, at, y0, x1 - x0, y1 - y0, s, Color.white);
         }
 
         static ItemSlot Cell(Transform parent, float x, float y, string name, Sprite empty)
@@ -296,19 +360,22 @@ namespace OpenVCO.UI
             if (n == 0) return;
             int cols = Mathf.Max(1, Mathf.RoundToInt((344 - x0) / cw));
             int rows = (n + cols - 1) / cols;
+            // widened sheet (SheetArt): two columns grow by half of _wide each
+            float ColX(int c) => x0 + c * cw + (cols == 2 && c == 1 ? Mathf.Floor(_wide / 2) : 0);
+            float ColW(int c) => cw + (cols == 2 ? (c == 0 ? Mathf.Floor(_wide / 2) : _wide - Mathf.Floor(_wide / 2)) : 0);
             // the 0.70 table rows are 17.5 apart (212..317); keep the ini height when the rows would not fit
             float pitch = Mathf.Max(ch, (317 - (y0 - 2)) / rows);
             for (int i = 0; i < n; i++)
             {
                 string caption = Caption(ini.Get("ShipAttrib" + i + ".Caption") ?? "").TrimEnd(':', ' ');
                 string expr = ini.Get("ShipAttrib" + i + ".Value").Trim();
-                float x = x0 + (i % cols) * cw, y = y0 - 2 + (i / cols) * pitch + (pitch - 14) / 2;
-                var cap = UiKit.Label(w, x, y, cw - 30, 14, caption, 10, capColor, TextAnchor.MiddleLeft, "attrib" + i);
-                FitText.Apply(cap, cw - 32);
+                float x = ColX(i % cols), colW = ColW(i % cols), y = y0 - 2 + (i / cols) * pitch + (pitch - 14) / 2;
+                var cap = UiKit.Label(w, x, y, colW - 30, 14, caption, 10, capColor, TextAnchor.MiddleLeft, "attrib" + i);
+                FitText.Apply(cap, colW - 32);
                 UiTooltip.Attach(cap, () => expr == "S/Level"
                     ? caption + "\nHull tier changes at the shipyard. Sailing, combat and trade raise the three attributes separately."
                     : caption);
-                var v = UiKit.Label(w, x + cw - 32, y, 28, 14, "", 11, valColor, TextAnchor.MiddleRight, "value" + i);
+                var v = UiKit.Label(w, x + colW - 32, y, 28, 14, "", 11, valColor, TextAnchor.MiddleRight, "value" + i);
                 _attribs.Add((expr, v));
             }
         }
@@ -331,26 +398,29 @@ namespace OpenVCO.UI
         }
 
         /// <summary>
-        /// SHIP-07 (Soldier96 rc8: "there is no load cargo on the ship unlike the player character"): a load bar left of the
-        /// page tabs, drawn as the bag window's (track_manload2 with the roleshipcommon fill), with "load/max" on it. 0.70 shows
-        /// the ship's load only as the "Loading Capacity" figure; the bar is an OpenVCO addition from the bag's 0.70 art.
+        /// SHIP-07 (Soldier96 rc8: "there is no load cargo on the ship unlike the player character"): the ship's load bar in the
+        /// page footer, placed and drawn as the bag's (InventoryPanel.Footer070: picture at 50,182, track_manload2 at 75,185 with
+        /// the roleshipcommon fill) and as BBO's Ship's Attributes footer, with "load/max" on it. The picture is the ship one
+        /// beside the bag's in roleshipcommon (Other_00000427_Other_00000428152X36, 33,63..57,85). 0.70 shows the ship's load
+        /// only as the "Loading Capacity" figure (dlgShipGoods.xml keeps just the comment of a load bar); the bar is from BBO.
         /// </summary>
         void BuildCargoBar(Transform host)
         {
-            // left of the page tabs (the first tab starts at x 105)
-            const float x = 6, y = 4, w = 96, h = 14;
+            const float x = 75, y = 185;
+            var pic = VcoUi.Sprites.Draw("Other_00000427_Other_00000428152X36");
+            if (pic != null) UiKit.Image(host, "shipPicture", 50, 182, pic.rect.width, pic.rect.height, pic, Color.white);
             var track = VcoUi.Sprites.Draw("track_manload2");
             var bar = track != null
-                ? UiKit.Image(host, "cargoLoad", x, y, w, Mathf.Min(h, track.rect.height), track, Color.white, true)
-                : UiKit.Image(host, "cargoLoad", x, y, w, h, UiStyle.Frame, new Color(0.1f, 0.08f, 0.05f), true);
+                ? UiKit.Image(host, "cargoLoad", x, y, track.rect.width, track.rect.height, track, Color.white, true)
+                : UiKit.Image(host, "cargoLoad", x, y, 105, 14, UiStyle.Frame, new Color(0.1f, 0.08f, 0.05f), true);
             var fillSprite = VcoUi.Sprites.Sub("roleshipcommon", 9, 48, 106, 56);
             var rt = (RectTransform)bar.transform;
-            float fw = rt.sizeDelta.x - 6, fh = rt.sizeDelta.y - 6;
-            _cargoFill = UiKit.Image(bar.transform, "fill", 3, 3, fw, fh, fillSprite ?? UiStyle.White, fillSprite != null ? Color.white : new Color(0.8f, 0.1f, 0.1f));
+            _cargoFill = UiKit.Image(bar.transform, "fill", 3, 3, rt.sizeDelta.x - 8, rt.sizeDelta.y - 6, fillSprite ?? UiStyle.White, fillSprite != null ? Color.white : new Color(0.8f, 0.1f, 0.1f));
             _cargoFill.type = Image.Type.Filled;
             _cargoFill.fillMethod = Image.FillMethod.Horizontal;
             _cargoFill.fillAmount = 0;
-            _cargoText = UiKit.Label(host, x, y + rt.sizeDelta.y, rt.sizeDelta.x, 13, "", 10, UiStyle.Value, TextAnchor.UpperCenter, "lblCargoLoad");
+            _cargoText = UiKit.Label(bar.transform, 0, 0, rt.sizeDelta.x, rt.sizeDelta.y, "", 9, Color.white, TextAnchor.MiddleCenter, "lblCargoLoad");
+            _cargoText.raycastTarget = false;
             _cargoText.gameObject.AddComponent<Outline>().effectColor = Color.black;
             UiTooltip.Attach(bar, () =>
             {
@@ -364,7 +434,7 @@ namespace OpenVCO.UI
             if (_cargoFill == null) return;
             int load = ship != null ? UiText.Int(ship, "S/Load") : 0, max = ship != null ? UiText.Int(ship, "S/LoadMax") : 0;
             _cargoFill.fillAmount = max > 0 ? Mathf.Clamp01((float)load / max) : 0;
-            if (_cargoText != null) _cargoText.text = ship != null ? "Load " + load + "/" + max : "";
+            if (_cargoText != null) _cargoText.text = ship != null ? load + "/" + max : "";
         }
 
         /// <summary>The ship's bag, dlgShipGoods.xml (left 675 top 429 = right under the sheet), as part of this window.</summary>
@@ -380,6 +450,7 @@ namespace OpenVCO.UI
                 rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
                 rt.pivot = new Vector2(0, 1);
                 rt.anchoredPosition = new Vector2(0, -SheetH);
+                rt.localScale = Vector3.one * _scale; // as the character sheet scales its docked bag (CharacterPanel.Dock070)
                 for (int i = 0; i < TabNames.Length; i++)
                 {
                     int tab = i;
@@ -394,6 +465,7 @@ namespace OpenVCO.UI
             else
             {
                 var node = UiKit.Node(w.transform, "goods", 0, SheetH, 349, GoodsH);
+                node.localScale = Vector3.one * _scale;
                 var bg = VcoUi.Sprites.Draw("Other_00000259_Other_00001262");
                 UiKit.Image(node, "bg", 0, 0, 349, GoodsH, bg ?? UiStyle.Frame, Color.white);
                 string[] caps = { "Equip", "Article", "Goods", "Ammunition", "Ship" };
@@ -444,7 +516,8 @@ namespace OpenVCO.UI
 
             BuildCargoBar(host);
 
-            // shipyard services the sheet kept (the shipyard NPC offers them too)
+            // shipyard services the sheet kept (the shipyard NPC offers them too): a row under the equipment row of the model
+            // box (cells end at y 176, their bars at 184; the rule is at 205), so the footer stays the bag's (load bar, silver)
             var c2 = (System.Func<GameClient>)(() => Client);
             string[] labels = { "Repair", "Hire", "Dismiss", "Rename" };
             System.Action[] acts =
@@ -455,10 +528,10 @@ namespace OpenVCO.UI
                 () => Ui.Panel<MessageBoxPanel>().Prompt("Please name the ship:", "", n => { if (n.Trim().Length > 0) c2()?.RenameShip(n.Trim()); }),
             };
             string[] names = { "btnRepair", "btnHire", "btnDismiss", "btnRename" };
+            float bx = 50, span = 276 + _wide, bw = Mathf.Floor((span - 3 * 6) / 4);
             for (int i = 0; i < labels.Length; i++)
             {
-                // the footer strip (188..206) left of the silver
-                var b = UiKit.Button(host, 12 + i * 54, 189, 52, 16, labels[i], acts[i], names[i]);
+                var b = UiKit.Button(w.transform, bx + i * (bw + 6), 187, bw, 16, labels[i], acts[i], names[i]);
                 var t = b.GetComponentInChildren<Text>();
                 if (t != null) { t.fontSize = 10; FitText.Apply(t, 46); }
             }
