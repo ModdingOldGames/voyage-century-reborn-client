@@ -22,18 +22,31 @@ void Table(string title,string caption,string[] fields,IEnumerable<object[]> sou
     if(rows.Length==0 || rows.Any(r=>r.Length!=fields.Length)) throw new InvalidDataException(title);
     tables.Add(new {title,caption,fields,rows});
 }
-Table("Bestiary","One entry per distinct encounter. Kill XP is the base value. Damage-based awards also depend on damage dealt and the player's bonuses.",
-    ["Creature","Area","Level","HP","Kill XP","Loot table","Model"],
+// Tables with in-game pictures (Models.cs): images.js[pic + the row's key column] is the picture, "#route/key" its page.
+void Pictured(string title,string caption,string[] fields,IEnumerable<object[]> source,string key,string pic,string route)
+{
+    Table(title,caption,fields,source);
+    var t = tables[^1];
+    tables[^1] = new { title, caption, fields, rows=t.GetType().GetProperty("rows")!.GetValue(t), key, pic, route, media=new Dictionary<string,string>{["Picture"]="model"} };
+}
+Pictured("Bestiary","One entry per distinct encounter. Kill XP is the base value. Damage-based awards also depend on damage dealt and the player's bonuses. Pictures are in-game captures; select a creature for its page.",
+    ["Picture","Creature","Area","Level","HP","Kill XP","Loot table","Model"],
     data.Monsters.Values.GroupBy(m=>new {m.Name,m.Scene,m.Level,m.Hp,m.KillExp,m.Loot,m.Model})
         .Select(g=>g.Key).OrderBy(m=>m.Name).ThenBy(m=>m.Level)
-        .Select(m=>new object[]{Name(m.Name),m.Scene==VoyageCentury.Core.Sessions.InstanceDirectory.Vault?"Pirate Lair":Scene(m.Scene),m.Level,m.Hp,
-            m.KillExp>0?(object)m.KillExp:"Damage-based",m.Loot,m.Model}));
-Table("Ships",$"Sailing awards for an eligible {skills.VoyageExperienceSeconds}-second tick. Base hull and crew exclude upgrades.",
-    ["Ship","Class","Tier","Hull","Sail","Crew","Load","Cannons","Voyage XP","Maneuver XP","Model"],
+        .Select(m=>new object[]{"",new Cell(Name(m.Name),"#creature/"+HandbookModels.MonsterKey(m.Model)),m.Scene==VoyageCentury.Core.Sessions.InstanceDirectory.Vault?"Pirate Lair":Scene(m.Scene),m.Level,m.Hp,
+            m.KillExp>0?(object)m.KillExp:"Damage-based",m.Loot,m.Model}),"Model","monster/","creature");
+Pictured("Ships",$"Sailing awards for an eligible {skills.VoyageExperienceSeconds}-second tick. Base hull and crew exclude upgrades. Pictures are in-game captures (plain sails, no dye); select a ship for its page.",
+    ["Picture","Ship","Class","Tier","Hull","Sail","Crew","Load","Cannons","Voyage XP","Maneuver XP","Model","ID"],
     ships.OrderBy(s=>s.Kind).ThenBy(s=>s.Tier).Select(s=>{
         var xp=skills.SailingTick(s);
-        return new object[]{Name(s.Name),s.Kind switch { ShipRebuildRules.Adventure=>"Adventure", ShipRebuildRules.Merchant=>"Merchant", _=>"Battle" },
-            s.Tier,s.Hull,s.Sail,s.Sailors,s.Load,s.Cannons,xp.Voyage,xp.Maneuver,s.Model};}));
+        return new object[]{"",new Cell(Name(s.Name),"#ship/"+Uri.EscapeDataString(HandbookModels.ShipKey(s))),s.Kind switch { ShipRebuildRules.Adventure=>"Adventure", ShipRebuildRules.Merchant=>"Merchant", _=>"Battle" },
+            s.Tier,s.Hull,s.Sail,s.Sailors,s.Load,s.Cannons,xp.Voyage,xp.Maneuver,s.Model,HandbookModels.ShipKey(s)};}),"ID","ship/","ship");
+var sea = SeaNpcs.Load(settings).Ships;
+Pictured("Sea enemies","NPC ships at sea, one entry per distinct ship. Pictures are in-game captures; select a ship for its page.",
+    ["Picture","Ship","Area","Level","Hull","Sail","Crew","Cannons","Model","ID"],
+    sea.GroupBy(s=>new {s.Name,s.Scene,s.Level,s.Hull,s.Sail,s.Sailors,s.Cannons,s.Model,s.SailCloth}).Select(g=>g.First())
+        .OrderBy(s=>s.Level).ThenBy(s=>Name(s.Name))
+        .Select(s=>new object[]{"",new Cell(Name(s.Name),"#sea/"+HandbookModels.SeaKey(s)),Scene(s.Scene),s.Level,s.Hull,s.Sail,s.Sailors,s.Cannons,s.Model,HandbookModels.SeaKey(s)}),"ID","sea/","sea");
 Table("Skill XP","XP to advance from the indicated skill level. Promotion requirements and level caps still apply.",
     ["Level","Next level","XP needed"],Enumerable.Range(1,skills.PhaseTwoCap-1).Select(i=>new object[]{i,i+1,skills.ExperienceToNext(i)}));
 Table("Professions","Profession XP is tracked separately from skill XP. These are server rules for this release.",
@@ -42,10 +55,19 @@ Table("Characters","NPCs and where they stand (map X, Z), with how sure that pos
     ["NPC","Area","Where","ID"],data.Npcs.Values.OrderBy(n=>n.Name).Select(n=>new object[]{new Cell(Name(n.Name),$"#npc/{n.Id}"),Scene(n.Scene),
         book.NpcPlace(n.Id).On($"{n.X:0.#}, {n.Z:0.#}", $"#npc/{n.Id}"),n.Id}));
 ItemCatalog.Load(settings);
-var itemKeys = HandbookItems.Keys(settings, Name).ToList();
-tables.Add(new { title="Items", caption="Every article of the release server's item catalogue: its icon in the bag and, for clothes, hats, weapons and tools, how it looks worn. Pictures are in-game captures; select a row for the item page.",
-    fields=HandbookItems.Fields, rows=itemKeys.Select(k=>HandbookItems.Row(k,Name)).ToArray(), media=HandbookItems.Media, key="ID" });
-if (args.Length == 5) HandbookItems.WriteManifest(args[4], data, itemKeys);
+var gathered = HandbookItems.Gathered(settings);
+var kinds = new Dictionary<string, HandbookItems.Kind>(StringComparer.Ordinal);
+HandbookItems.Kind KindOf(string k) => kinds.TryGetValue(k, out var v) ? v : kinds[k] = HandbookItems.Classify(k, gathered, Name);
+var itemSources = HandbookItems.Sources(settings);
+var itemKeys = HandbookItems.Keys(settings, Name, KindOf).ToList();
+tables.Add(new { title="Items", caption="Every article of the release server's item catalogue by category and group, lowest level first: its icon in the bag and, for clothes, hats, weapons and tools, how it looks worn. Pictures are in-game captures; select an item for its page.",
+    fields=HandbookItems.Fields, rows=itemKeys.Select(k=>HandbookItems.Row(k,Name,KindOf(k),itemSources)).ToArray(), media=HandbookItems.Media, key="ID",
+    categories=HandbookItems.Categories.Where(c=>itemKeys.Any(k=>KindOf(k).Category==c)).ToArray() });
+if (args.Length == 5)
+{
+    HandbookItems.WriteManifest(args[4], data, itemKeys);
+    HandbookModels.Append(args[4], HandbookModels.Lines(ships, ShipCatalog.Load(settings).Rules, sea, data.Monsters.Values.Select(m=>m.Model)));
+}
 // the item pictures' index (Wiki/capture/package.py replaces it after a capture)
 File.WriteAllText(Path.Combine(output,"images.js"),"window.VOYAGE_IMAGES={};\n");
 var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items };
