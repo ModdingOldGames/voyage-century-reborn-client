@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
-Handbook item pictures: runs the item capture of a release player (OpenVCO.Game.ItemCapture) on the manifest that
-Wiki/Export wrote, then turns the captures into the handbook's WebP pictures and images.js (package.py).
+Handbook pictures: runs the item capture of a release player (OpenVCO.Game.ItemCapture) on the manifest that
+Wiki/Export wrote (items, ships, NPC ships, creatures), then turns the captures into the handbook's WebP pictures and
+images.js (package.py).
 
 .DESCRIPTION
 The player reads your own 0.70 install (-Voyage) and draws every item the way the game does: in a cell of the bag window

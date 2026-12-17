@@ -1,4 +1,5 @@
-/* Item pictures (items.js): bag cells at twice their in-game size, pixel for pixel; worn thumbnails and views. */
+/* In-game pictures and item groups (items.js): bag cells at twice their in-game size, pixel for pixel; worn, ship and
+   creature thumbnails and views. */
 td.pic{min-width:0;padding:4px 8px;white-space:nowrap}
 td.pic img{vertical-align:middle;margin-right:4px}
 img.bag{image-rendering:pixelated;width:62px;height:62px;border-radius:3px}
@@ -12,4 +13,13 @@ img.worn{border-radius:6px;background:#262832;max-width:100%;height:auto}
 .item-facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0 0 18px;font-size:15px}
 .item-facts dt{font-weight:600;color:#0b4555}.item-facts dd{margin:0}
 body.item-paged .pages,body.item-paged .scroll,body.item-paged .top label{display:none}
-@media(max-width:700px){img.worn{width:160px}img.bag.big{width:93px;height:93px}}
+img.model{border-radius:6px;background:#262832;max-width:100%;height:auto}
+.item-groups{margin:4px 0 10px}
+.item-groups p{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.item-groups a{padding:4px 10px;border:1px solid #b9c9cc;border-radius:14px;color:#07505b;text-decoration:none;font-size:14px;white-space:nowrap}
+.item-groups .subs a{font-size:13px;padding:3px 9px}
+.item-groups a[aria-current],.item-groups a:hover{background:#0b4555;border-color:#0b4555;color:#fff}
+.scroll-inline{overflow:auto;margin:0 0 12px}
+.scroll-inline th{color:#fff;padding:10px 14px;text-align:left;font-weight:600}
+.scroll-inline td{padding:8px 14px}
+@media(max-width:700px){img.worn{width:160px}img.bag.big{width:93px;height:93px}img.model{width:100%}}
