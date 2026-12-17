@@ -1090,10 +1090,21 @@ namespace OpenVCO.Game
             float best = float.MaxValue, bestGround = float.MaxValue, bestAny = float.MaxValue;
             Vector3 anyPoint = default;
             bool anyScenery = false;
+            EntityView doorBox = null;
+            ExitDoorPick doorPick = null;
+            float doorBoxDistance = float.MaxValue;
             for (int i = 0; i < n; i++)
             {
                 var h = PickHits[i];
                 var ev = h.collider.GetComponentInParent<EntityView>();
+                // a zone exit's invisible pick box (ExitDoors, e26fb09) is decided after the loop: it reaches over the floor,
+                // benches and townsfolk in front of the exit and must not turn those clicks into "walk through the door"
+                var boxPick = ev != null ? h.collider.GetComponent<ExitDoorPick>() : null;
+                if (boxPick != null)
+                {
+                    if (h.distance < doorBoxDistance) { doorBoxDistance = h.distance; doorBox = ev; doorPick = boxPick; }
+                    continue;
+                }
                 if (ev != null)
                 {
                     // Player ships inherit SelectState 0 from their captains, but share the
@@ -1117,6 +1128,19 @@ namespace OpenVCO.Game
                 if (h.collider.GetComponent<WalkSurface>() != null && h.distance < bestGround) { bestGround = h.distance; ground = h.point; }
             }
             blocked = ground == null || bestAny + 0.5f < bestGround;
+            // the door box counts only where the ray finds no floor, or meets the floor inside the box's own footprint
+            // (the doorway itself); a floor point in front of or beside the exit stays a walk
+            if (target == null && doorBox != null)
+            {
+                var box = doorPick.WorldBox;
+                bool inDoorway = ground is Vector3 g && g.x >= box.min.x - 0.3f && g.x <= box.max.x + 0.3f
+                                 && g.z >= box.min.z - 0.3f && g.z <= box.max.z + 0.3f;
+                if (ground == null || inDoorway)
+                {
+                    target = doorBox;
+                    blocked = false;
+                }
+            }
             // the first thing the ray meets is a wall, gate or house front beside a zone exit: that is the door (ExitDoors)
             if (target == null && anyScenery && (ground == null || bestAny + 0.05f < bestGround))
             {
