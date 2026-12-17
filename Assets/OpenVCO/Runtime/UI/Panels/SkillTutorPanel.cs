@@ -125,6 +125,11 @@ namespace OpenVCO.UI
                             _stunts.Add(new Stunt { Skill = cmd.Words[i], Key = cmd.Words[i + 1], Level = cmd.Int(i + 2), Cost = cmd.Int(i + 3), Top = cmd.Int(i + 4), Needs = cmd.Int(i + 5) });
                         if (IsOpen) Refresh();
                         break;
+                    case "usEffect":
+                        // what every level of a special skill does (server StuntEffects), for all stunt tooltips
+                        SuspendTips.ReadStunt(cmd.Words);
+                        if (IsOpen) Refresh();
+                        break;
                     case "laTitle":
                         _titles.Clear();
                         for (int i = 0; i + 3 < cmd.Words.Length; i += 4)

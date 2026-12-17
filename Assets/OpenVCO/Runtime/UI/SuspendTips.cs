@@ -150,12 +150,80 @@ namespace OpenVCO.UI
             var levels = Levels(tip);
             sb.Append('\n').Append(UiTooltip.Left).Append("<color=").Append(UiTooltip.Bright).Append('>')
               .Append(level > 0 ? "Your level: " + level + (max > 0 ? " / " + max : "") : "Not learned yet").Append("</color>");
+            // the 0.70 stunt texts name no numbers: the server's table of every level (StuntEffects) instead of now / next
+            string table = levels.Count == 0 ? StuntTable(key, level) : null;
+            if (table != null) return sb.Append('\n').Append(table).ToString();
             if (level > 0 && levels.TryGetValue(level, out string now))
                 sb.Append('\n').Append(UiTooltip.Left).Append("Now: <color=").Append(UiTooltip.Green).Append('>').Append(now).Append("</color>");
             if (levels.TryGetValue(level + 1, out string next))
                 sb.Append('\n').Append(UiTooltip.Left).Append(level > 0 ? "Next level: " : "Level 1: ").Append("<color=").Append(UiTooltip.Green).Append('>').Append(next).Append("</color>");
             else if (level > 0 && max > 0 && level >= max)
                 sb.Append('\n').Append(UiTooltip.Left).Append("Highest level reached.");
+            return sb.ToString();
+        }
+
+        /// <summary>A special skill's server data (usEffect): SP cost, cooldown in seconds (0 passive), highest level, and per
+        /// level the skill level it needs, its silver price and its effect.</summary>
+        public sealed class StuntLevels
+        {
+            public string Skill;
+            public int Sp, Cooldown, Max;
+            public int[] Needs = new int[0], Costs = new int[0];
+            public string[] Effects = new string[0];
+        }
+
+        static readonly Dictionary<string, StuntLevels> _stunts = new Dictionary<string, StuntLevels>();
+
+        /// <summary>The server's per-level table of a special skill, null before the server sent it.</summary>
+        public static StuntLevels Stunt(string key) => key != null && _stunts.TryGetValue(key, out var s) ? s : null;
+
+        /// <summary>Reads "usEffect key skill sp cooldown max needs,.. costs,.. effect1 .. effectN" (server ClientSession.Skills).</summary>
+        public static void ReadStunt(string[] w)
+        {
+            if (w == null || w.Length < 7) return;
+            var s = new StuntLevels { Skill = w[1] };
+            int.TryParse(w[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out s.Sp);
+            int.TryParse(w[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out s.Cooldown);
+            int.TryParse(w[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out s.Max);
+            s.Needs = Ints(w[5]);
+            s.Costs = Ints(w[6]);
+            var effects = new List<string>();
+            for (int i = 7; i < w.Length; i++) effects.Add(OpenVCO.Protocol.ScriptText.Untoken(w[i]));
+            s.Effects = effects.ToArray();
+            _stunts[w[0]] = s;
+        }
+
+        static int[] Ints(string csv)
+        {
+            var parts = (csv ?? "").Split(',');
+            var r = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++) int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out r[i]);
+            return r;
+        }
+
+        static string Seconds(int s) => s >= 60 && s % 60 == 0 ? (s / 60) + " min" : s + " s";
+
+        /// <summary>
+        /// The full per-level table of a special skill from the server (StuntEffects): SP and cooldown, then every level with the
+        /// skill level it needs and what it does; the player's level is marked. Null when the server sent none.
+        /// </summary>
+        public static string StuntTable(string key, int level)
+        {
+            var s = Stunt(key);
+            if (s == null || s.Effects.Length == 0) return null;
+            string skill = s.Skill;
+            var sb = new StringBuilder();
+            sb.Append(UiTooltip.Left).Append("<color=").Append(UiTooltip.Bright).Append('>')
+              .Append(s.Cooldown > 0 ? "Active: " + s.Sp + " SP, cooldown " + Seconds(s.Cooldown) : "Passive").Append("</color>");
+            for (int i = 0; i < s.Effects.Length; i++)
+            {
+                int lv = i + 1;
+                bool mine = lv == level;
+                string need = i < s.Needs.Length && s.Needs[i] > 0 ? " <color=#8a8070>(" + (!string.IsNullOrEmpty(skill) ? UiText.Skill(skill) + " " : "skill ") + s.Needs[i] + ")</color>" : "";
+                sb.Append('\n').Append(UiTooltip.Left)
+                  .Append(mine ? "<color=" + UiTooltip.Green + "><b>" : lv < level ? "<color=#b2ad8a>" : "<color=#d8d0b8>")
+                  .Append("Lv ").Append(lv).Append(mine ? "</b>" : "").Append(": ").Append(s.Effects[i]).Append("</color>").Append(need);
+            }
             return sb.ToString();
         }
 
