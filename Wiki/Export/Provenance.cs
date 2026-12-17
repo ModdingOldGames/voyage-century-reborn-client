@@ -29,7 +29,7 @@ public static class Provenance
 
     private static readonly Regex Mark = new(@"\[(high|medium-high|medium|low|server|estimate|estimated[^\]]*|deviation|gap|research|bbo[^\]]*)\b[^\]]*\]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Url = new(@"https?://[^\s)\],;]+", RegexOptions.Compiled);
-    private static readonly Regex GuideWords = new(@"research|fandom|wiki|https?://|\bIGG\b|guide|17173|forum|gamefaqs|vken85|youtube|video|tristan|strategywiki|sina|woniu|sfvc|quest-givers|fan ", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex GuideWords = new(@"research|fandom|wiki|https?://|\bIGG\b|guide|17173|forum|gamefaqs|vken85|youtube|video|tristan|strategywiki|sina|woniu|sfvc|quest-givers|fan |almanac", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex BboWords = new(@"\bbbo\b|bbo-1\.9|bounty bay", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>The "; "-separated segments of a Source string (separators inside brackets or parentheses are kept).</summary>
