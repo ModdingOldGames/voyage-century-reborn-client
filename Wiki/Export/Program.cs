@@ -5,8 +5,15 @@ using VoyageCentury.Core.Configuration;
 if (args.Length is not (4 or 5)) throw new ArgumentException("Expected server root, output directory, version, server commit[, item capture manifest]");
 var settings = EmulatorSettings.Load(Path.GetFullPath(args[0]), null);
 var data = GameData.Load(settings);
+// A wrong client path (VCO_CLIENT_PATH / ClientPath not at the 0.70 "voyage" folder) loads no scene: the server would then
+// hide every quest as uncompletable and the handbook would ship without a quest book. Stop the build instead.
+string sceneFolder = Path.Combine(settings.ResourcePath, "ini", "scenes");
+if (!Directory.Exists(sceneFolder) || !Directory.EnumerateFiles(sceneFolder, "*.ini").Any())
+    throw new InvalidOperationException($"No scene files under {settings.ResourcePath}: the client path is wrong (set VCO_CLIENT_PATH to the 0.70 \"voyage\" folder). The handbook is not exported.");
 // quests the server cannot let anyone finish are hidden (QuestCompletability, data/game/quest-hidden.csv): not in the book either
 var quests = QuestBook.For(settings).Quests.Where(q => !QuestBook.For(settings).IsHidden(q.Id)).ToList();
+if (quests.Count < QuestBook.For(settings).Quests.Count / 2)
+    throw new InvalidOperationException($"Only {quests.Count} of {QuestBook.For(settings).Quests.Count} quests are completable: check the client path and the generated data before exporting the handbook.");
 var ships = ShipCatalog.Load(settings).Ships;
 var skills = data.Rules.Skills;
 var output = Path.GetFullPath(args[1]);
