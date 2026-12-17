@@ -923,6 +923,7 @@ namespace OpenVCO.Game
                     WorldController.Instance?.ApplyCameraOptions();
                     return "collision " + cfg.CameraCollision + " fade " + cfg.CameraFade + " free " + cfg.FreeCamera + " follow " + cfg.CameraFollowBehind;
                 }
+                case "cine": return OpenVCO.CameraRig.CinematicCamera.Command(rest);
                 case "cam":
                 {
                     // cam [yaw [pitch [distance]]]: reads or sets the follow camera (QA comparisons at a fixed view)
