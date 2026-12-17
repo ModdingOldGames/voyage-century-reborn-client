@@ -46,6 +46,8 @@ public static class HandbookQuests
         var topicGiver = T(@"giver|turn-in|starts at|quest NPC|quest-givers|\bNPC\b");
         var topicGoal = T(@"objective|parsed|requirement|counts|\bdrops\b|\btarget|curated|\bkill\b|\bbring\b|\barticle");
         var topicReward = T(@"reward|silver|\bEXP\b|experience|payment|prize");
+        // A segment that estimates the EXP alone ("EXP estimate: ..."): it speaks for the EXP lines, not for silver or items.
+        var topicExpEstimate = T(@"EXP estimate:");
         var topicGate = T(@"level gate|level window|gate|Purchasing|minimum|level \d+");
         var topicChain = T(@"chain|next step|step \d|prerequisite|after any");
         var topicRepeat = T(@"repeatable|daily|every \d+ ?h|event window|festival|offered \d");
@@ -150,7 +152,9 @@ public static class HandbookQuests
         object QuestPage(QuestDefinition q)
         {
             var goal = QuestOrigin(q, topicGoal);
-            var reward = QuestOrigin(q, topicReward);
+            var reward = q.Source.Length == 0 ? QuestOrigin(q, topicReward)
+                : Provenance.Of(q.Source, topicReward, Provenance.Primary(q.Source, noRecord), topicExpEstimate.IsMatch)!;
+            var expReward = q.Source.Length == 0 ? reward : Provenance.Of(q.Source, topicExpEstimate, reward)!;
             var steps = new List<object>();
             steps.Add(QuestOrigin(q, topicGiver).On("Accept the task from " + (data.Npcs.TryGetValue(q.Giver, out var g) ? $"{Name(g.Name)} in {SceneName(g.Scene)}" : "the quest board"), q.Giver > 0 ? $"#npc/{q.Giver}" : null));
             void Step(string text, string? href = null) => steps.Add(goal.On(text, href));
@@ -181,8 +185,8 @@ public static class HandbookQuests
             if (q.Kind is not (QuestKind.Talk or QuestKind.Deliver) || q.ReturnTo != q.Target)
                 if (data.Npcs.TryGetValue(q.ReturnTo, out var back)) steps.Add(QuestOrigin(q, topicGiver).On($"Report to {Name(back.Name)} in {SceneName(back.Scene)}", $"#npc/{q.ReturnTo}"));
             var rewards = new List<object>();
-            if (q.Experience > 0) rewards.Add(reward.On($"{q.Experience:N0} {SkillName(q.Skill)} EXP"));
-            foreach (var (skill, xp) in q.SkillRewards.Where(p => p.Value > 0)) rewards.Add(reward.On($"{xp:N0} {SkillName(skill)} EXP"));
+            if (q.Experience > 0) rewards.Add(expReward.On($"{q.Experience:N0} {SkillName(q.Skill)} EXP"));
+            foreach (var (skill, xp) in q.SkillRewards.Where(p => p.Value > 0)) rewards.Add(expReward.On($"{xp:N0} {SkillName(skill)} EXP"));
             if (q.Gold > 0) rewards.Add(reward.On($"{q.Gold:N0} silver coins"));
             if (q.Reputation > 0) rewards.Add(reward.On($"{q.Reputation:N0} reputation"));
             if (q.Amity > 0) rewards.Add(reward.On($"{q.Amity:N0} amity"));
