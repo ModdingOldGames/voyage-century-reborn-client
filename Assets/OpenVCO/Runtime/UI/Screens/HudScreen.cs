@@ -358,7 +358,8 @@ namespace OpenVCO.UI
             Make("btnNavigation", 978, "btn_navigation_normal", "btn_navigation_into", UiTooltip.Caption("Quest Guide", "Ctrl+T"), () => Ui.Panel<TaskNavigationPanel>().Toggle());
             var nav = _w.Find("btnNavigation");
             if (nav != null) nav.gameObject.AddComponent<GuideFlash>();
-            // "Teleport Back" (wn_3dwnd: control.ini template Other_00000550, draws Other_00000551 / 552 from part12, at the
+            // "Return to Homeland" (0.70 tooltip "Click to return to Homeland", Suspend.ini; BBO calls it "Teleport Back")
+            // (wn_3dwnd: control.ini template Other_00000550, draws Other_00000551 / 552 from part12, at the
             // minimap's right edge + 10, y 0). The extra word distinguishes a late click
             // after revival from the ordinary Return home menu command.
             {
@@ -371,8 +372,8 @@ namespace OpenVCO.UI
                     Client?.Command("GoHome Dead");
                 }
                 var b = tb != null ? UiKit.IconButton(rt, 0, 0, 47, 45, tb, ReturnToPort, "btnTeleportBack")
-                    : UiKit.Button(rt, 0, 0, 108, 24, "Teleport Back", ReturnToPort, "btnTeleportBack");
-                UiTooltip.Attach(b, "Teleport Back to the last port you visited.");
+                    : UiKit.Button(rt, 0, 0, 108, 24, "Return to Homeland", ReturnToPort, "btnTeleportBack");
+                UiTooltip.Attach(b, "Click to return to Homeland (the last port you visited).");
                 var over = VcoUi.Sprites.Draw("Other_00000552");
                 if (over != null)
                 {
