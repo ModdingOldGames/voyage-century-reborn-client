@@ -1,0 +1,432 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using OpenVCO.Core;
+using OpenVCO.Rendering;
+using OpenVCO.UI;
+using OpenVCO.World;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace OpenVCO.Game
+{
+    /// <summary>
+    /// Handbook item pictures (the release checkout's Wiki/capture-items.ps1). For each row of a manifest written by the
+    /// handbook export (Wiki/Export) it makes, with the game's own code and the user's 0.70 install:
+    /// <list type="bullet">
+    /// <item>"bag": the item in a cell of the real bag window (<see cref="InventoryPanel"/>, 0.70 layout, the cell filled by
+    /// <see cref="ItemSlot.Set"/> from the property bag the server sends for that item), read back from the screen at the
+    /// original 1024 x 768 UI scale and cropped around the cell;</item>
+    /// <item>"wear": the player model wearing it (<see cref="ActorFactory.GetAsync"/> with the appearance properties the
+    /// server sends for it, the idle clip of its weapon stance as the character sheet's <see cref="PaperDoll"/> plays it),
+    /// rendered off screen with a fixed camera angle, framing rule and backdrop: the whole figure for clothes and held
+    /// items, head and shoulders for hats.</item>
+    /// </list>
+    /// Pictures with the same look (same icon and durability bar, same appearance) are made once. Started by
+    /// "-itemCapture &lt;manifest.tsv&gt; &lt;out dir&gt;" on the command line (optionally "-itemCaptureClient &lt;voyage dir&gt;"),
+    /// or in the Editor by Temp/openvco-agent/itemcapture.txt (lines "manifest=", "out=", "only=key,key", "limit=N",
+    /// "client=") before entering play mode. Writes &lt;out&gt;/bag/*.png, &lt;out&gt;/wear/*.png and &lt;out&gt;/capture.tsv
+    /// (key, picture, status, file), then done.txt; a player quits when done. Existing pictures are kept, so a
+    /// stopped run continues where it ended. Original textures only (HD overrides are off for the run; openvco.json is
+    /// not changed). No server, scene or game state.
+    /// </summary>
+    public sealed class ItemCapture : MonoBehaviour
+    {
+        const int Layer = 29;
+        static readonly Vector3 Origin = new Vector3(0, -3000, 0);
+        static readonly string[] Args = Environment.GetCommandLineArgs();
+        static string RequestFile => Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Temp", "openvco-agent", "itemcapture.txt");
+
+        public static bool Requested =>
+            Array.Exists(Args, a => string.Equals(a, "-itemCapture", StringComparison.OrdinalIgnoreCase))
+            || (Application.isEditor && File.Exists(RequestFile));
+
+        /// <summary>Picture size of a worn item (portrait, 3:4).</summary>
+        public const int WearWidth = 480, WearHeight = 640;
+        /// <summary>Backdrop of the worn pictures: the character sheet's dark model box (PaperDoll), a little lighter.</summary>
+        static readonly Color Backdrop = new Color32(38, 40, 50, 255);
+        /// <summary>The bag cell the item is put in (second row, second column of the 0.70 9 x 4 grid), so the crop shows
+        /// neighbouring cells on every side.</summary>
+        const int BagCell = 10;
+        /// <summary>Crop margin around the cell, in cell sizes (0.70: 34 px cells, about 36 x 37.5 px apart).</summary>
+        const float BagMargin = 0.42f;
+
+        sealed class Row
+        {
+            public string Key;
+            public Dictionary<string, object> Bag = new Dictionary<string, object>();
+            public List<Look> Looks = new List<Look>();
+        }
+
+        sealed class Look
+        {
+            public string Sex;          // "m" / "f"
+            public int Role;            // 3001001 / 3001002
+            public string Slot;         // WearProp: BodyType, Hat, LeftHand, RightHand
+            public Dictionary<string, int> Props = new Dictionary<string, int>();
+            public string Signature => Role + "|" + Slot + "|" + string.Join(",", Props.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
+        }
+
+        string _manifest, _out;
+        HashSet<string> _only;
+        int _limit;
+        Camera _cam;
+        RenderTexture _rt;
+        Texture2D _read;
+        Transform _stage;
+        InventoryPanel _bag;
+        ItemSlot _cell;
+        readonly StringBuilder _report = new StringBuilder("key\tpicture\tstatus\tfile\n");
+        readonly Dictionary<string, string> _doneBag = new Dictionary<string, string>();
+        readonly Dictionary<string, string> _doneWear = new Dictionary<string, string>();
+        int _ok, _failed;
+        bool _debug = Array.Exists(Args, a => string.Equals(a, "-itemCaptureDebug", StringComparison.OrdinalIgnoreCase));
+
+        static string Arg(string key, int offset = 1)
+        {
+            int i = Array.FindIndex(Args, a => string.Equals(a, key, StringComparison.OrdinalIgnoreCase));
+            return i >= 0 && i + offset < Args.Length && !Args[i + offset].StartsWith("-") ? Args[i + offset] : null;
+        }
+
+        void Start()
+        {
+            string req = null;
+            if (Application.isEditor && File.Exists(RequestFile))
+            {
+                try { req = File.ReadAllText(RequestFile); File.Delete(RequestFile); } catch (IOException) { }
+            }
+            _manifest = Arg("-itemCapture");
+            _out = Arg("-itemCapture", 2);
+            string client = Arg("-itemCaptureClient");
+            foreach (string line in (req ?? "").Split('\n'))
+            {
+                string l = line.Trim();
+                if (l.StartsWith("manifest=")) _manifest = l.Substring(9).Trim();
+                else if (l.StartsWith("out=")) _out = l.Substring(4).Trim();
+                else if (l.StartsWith("client=")) client = l.Substring(7).Trim();
+                else if (l.StartsWith("only=")) _only = new HashSet<string>(l.Substring(5).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0));
+                else if (l.StartsWith("limit=")) int.TryParse(l.Substring(6).Trim(), out _limit);
+                else if (l == "debug") _debug = true;
+            }
+            if (string.IsNullOrEmpty(_out)) _out = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Temp", "item-capture");
+            Directory.CreateDirectory(Path.Combine(_out, "bag"));
+            Directory.CreateDirectory(Path.Combine(_out, "wear"));
+            File.Delete(Path.Combine(_out, "done.txt"));
+            // this run only: the original textures (the handbook shows the game as installed) and, when given, the install
+            var config = ClientConfig.Current;
+            if (!string.IsNullOrEmpty(client)) config.ClientPath = client;
+            config.HdTextures = false;
+            StartCoroutine(Run());
+        }
+
+        List<Row> ReadManifest()
+        {
+            var rows = new List<Row>();
+            foreach (string raw in File.ReadAllLines(_manifest, Encoding.UTF8))
+            {
+                if (raw.Length == 0 || raw.StartsWith("#") || raw.StartsWith("key\t")) continue;
+                var f = raw.Split('\t');
+                if (f.Length < 3) continue;
+                var row = new Row { Key = f[0] };
+                // bag: Name=..;Photo=..;Amount=..;DFG=..;DFGMax=.. (numbers as integers, text as is)
+                foreach (string kv in f[1].Split(';'))
+                {
+                    int eq = kv.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = kv.Substring(0, eq), v = kv.Substring(eq + 1);
+                    row.Bag[k] = int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : (object)v;
+                }
+                // wear: looks separated by '|', each "sex:role:slot:Prop=v,Prop=v"
+                foreach (string look in f[2].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var p = look.Split(':');
+                    if (p.Length < 4 || !int.TryParse(p[1], out int role)) continue;
+                    var l = new Look { Sex = p[0], Role = role, Slot = p[2] };
+                    foreach (string kv in p[3].Split(','))
+                    {
+                        int eq = kv.IndexOf('=');
+                        if (eq > 0 && int.TryParse(kv.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)) l.Props[kv.Substring(0, eq)] = v;
+                    }
+                    row.Looks.Add(l);
+                }
+                if (_only == null || _only.Contains(row.Key)) rows.Add(row);
+            }
+            if (_limit > 0 && rows.Count > _limit) rows = rows.Take(_limit).ToList();
+            return rows;
+        }
+
+        void SetupStage()
+        {
+            var sg = new GameObject("item capture stage");
+            sg.transform.SetParent(transform, false);
+            sg.transform.position = Origin;
+            _stage = sg.transform;
+            var cg = new GameObject("item capture camera");
+            cg.transform.SetParent(transform, false);
+            _cam = cg.AddComponent<Camera>();
+            _cam.cullingMask = 1 << Layer;
+            _cam.clearFlags = CameraClearFlags.SolidColor;
+            _cam.backgroundColor = Backdrop;
+            _cam.fieldOfView = 24f;
+            _cam.nearClipPlane = 0.1f;
+            _cam.farClipPlane = 40f;
+            _cam.enabled = false;
+            _rt = new RenderTexture(WearWidth, WearHeight, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8, name = "item capture" };
+            _cam.targetTexture = _rt;
+            // RGB only: the actor shader writes a gloss mask into alpha (PaperDoll)
+            _read = new Texture2D(WearWidth, WearHeight, TextureFormat.RGB24, false);
+            var main = Camera.main;
+            if (main != null) main.cullingMask &= ~(1 << Layer);
+            RenderSettings.fog = false;
+        }
+
+        IEnumerator Run()
+        {
+            yield return null;
+            List<Row> rows;
+            try
+            {
+                if (string.IsNullOrEmpty(_manifest) || !File.Exists(_manifest)) throw new FileNotFoundException("item capture: no manifest " + _manifest);
+                if (!ClientConfig.Current.ClientLooksValid(out string reason)) throw new IOException(reason);
+                rows = ReadManifest();
+                SetupStage();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[OpenVCO] item capture: " + e);
+                Finish("error " + e.Message);
+                yield break;
+            }
+            Debug.Log($"[OpenVCO] item capture: {rows.Count} items -> {_out}");
+            // no start-up cover or loading picture over the screen (there is no stage to wait for)
+            SceneReveal.Clear();
+            // the bag window as the game builds it, alone on the screen; no pointer, so no hover frame or tooltip
+            if (EventSystem.current != null) EventSystem.current.enabled = false;
+            _bag = new InventoryPanel();
+            _bag.Show();
+            if (EventSystem.current != null) EventSystem.current.enabled = false;
+            yield return null;
+            _cell = _bag.Window != null ? _bag.Window.transform.Find("cells/cell" + BagCell)?.GetComponent<ItemSlot>() : null;
+            if (_cell == null) Debug.LogWarning("[OpenVCO] item capture: no bag window, bag pictures skipped");
+            int n = 0;
+            foreach (var row in rows)
+            {
+                if (_cell != null) yield return Bag(row);
+                foreach (var look in row.Looks) yield return Wear(row, look);
+                if (++n % 50 == 0)
+                {
+                    Flush(false);
+                    Debug.Log($"[OpenVCO] item capture: {n}/{rows.Count}");
+                }
+            }
+            Finish($"{rows.Count} items, {_ok} pictures, {_failed} failed");
+        }
+
+        void Note(string key, string picture, string status, string file)
+        {
+            _report.Append(key).Append('\t').Append(picture).Append('\t').Append(status).Append('\t').Append(file ?? "").Append('\n');
+            if (status == "ok") _ok++; else _failed++;
+        }
+
+        void Flush(bool done)
+        {
+            File.WriteAllText(Path.Combine(_out, "capture.tsv"), _report.ToString(), new UTF8Encoding(false));
+        }
+
+        void Finish(string summary)
+        {
+            Flush(true);
+            File.WriteAllText(Path.Combine(_out, "done.txt"), summary + "\n");
+            Debug.Log("[OpenVCO] item capture done: " + summary);
+            if (!Application.isEditor) Application.Quit(summary.StartsWith("error") ? 1 : 0);
+        }
+
+        static string Hash(string s)
+        {
+            // FNV-1a 64: a stable short file name for a look
+            ulong h = 14695981039346656037UL;
+            foreach (char c in s) { h ^= c; h *= 1099511628211UL; }
+            return h.ToString("x16");
+        }
+
+        IEnumerator Bag(Row row)
+        {
+            int photo = UiText.Int(row.Bag, "Photo", UiText.Int(row.Bag, "S/Photo"));
+            string sig = photo + "|" + UiText.Int(row.Bag, "Amount", 1) + "|" + UiText.Int(row.Bag, "DFG") + "/" + UiText.Int(row.Bag, "DFGMax");
+            if (_doneBag.TryGetValue(sig, out string known)) { Note(row.Key, "bag", known == null ? "no-icon" : "ok", known); yield break; }
+            var icon = photo != 0 ? UiData.ItemIcon(row.Bag) : null;
+            if (icon == null) { _doneBag[sig] = null; Note(row.Key, "bag", "no-icon", null); yield break; }
+            string file = "bag/" + Hash(sig) + ".png";
+            string path = Path.Combine(_out, file);
+            if (!File.Exists(path))
+            {
+                _cell.Set(icon, UiText.Int(row.Bag, "Amount", 1), row.Bag, "");
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                try
+                {
+                    var rt = (RectTransform)_cell.transform;
+                    var corners = new Vector3[4];
+                    rt.GetWorldCorners(corners); // overlay canvas: world = screen pixels, origin bottom-left
+                    float w = corners[2].x - corners[0].x, h = corners[2].y - corners[0].y;
+                    int x0 = Mathf.Clamp(Mathf.RoundToInt(corners[0].x - w * BagMargin), 0, shot.width - 1);
+                    int y0 = Mathf.Clamp(Mathf.RoundToInt(corners[0].y - h * BagMargin), 0, shot.height - 1);
+                    int x1 = Mathf.Clamp(Mathf.RoundToInt(corners[2].x + w * BagMargin), x0 + 1, shot.width);
+                    int y1 = Mathf.Clamp(Mathf.RoundToInt(corners[2].y + h * BagMargin), y0 + 1, shot.height);
+                    if (_debug)
+                    {
+                        File.WriteAllBytes(Path.Combine(_out, "debug-screen.png"), shot.EncodeToPNG());
+                        Debug.Log($"[OpenVCO] item capture: screen {Screen.width}x{Screen.height}, shot {shot.width}x{shot.height}, cell {corners[0]}..{corners[2]}, window {(_bag.Window != null ? _bag.Window.transform.position.ToString() : "none")}, scale {_cell.GetComponentInParent<Canvas>()?.scaleFactor}");
+                        _debug = false;
+                    }
+                    var crop = new Texture2D(x1 - x0, y1 - y0, TextureFormat.RGB24, false);
+                    crop.SetPixels(shot.GetPixels(x0, y0, x1 - x0, y1 - y0));
+                    crop.Apply(false);
+                    File.WriteAllBytes(path, crop.EncodeToPNG());
+                    Destroy(crop);
+                }
+                finally { Destroy(shot); }
+                _cell.Clear();
+            }
+            _doneBag[sig] = file;
+            Note(row.Key, "bag", "ok", file);
+        }
+
+        IEnumerator Wear(Row row, Look look)
+        {
+            string picture = "wear-" + look.Sex;
+            string sig = look.Signature;
+            if (_doneWear.TryGetValue(sig, out string known)) { Note(row.Key, picture, known == null ? "no-model" : "ok", known); yield break; }
+            string file = "wear/" + Hash(sig) + ".png";
+            string path = Path.Combine(_out, file);
+            if (File.Exists(path)) { _doneWear[sig] = file; Note(row.Key, picture, "ok", file); yield break; }
+            var task = ActorFactory.Instance.GetAsync(look.Role, look.Props);
+            while (!task.IsCompleted) yield return null;
+            ActorFactory.ActorData data = task.Exception == null ? task.Result : null;
+            if (data == null || !data.Drawable)
+            {
+                _doneWear[sig] = null;
+                Note(row.Key, picture, "no-model " + (task.Exception?.GetBaseException().Message ?? ""), null);
+                yield break;
+            }
+            // the worn item itself must be among the parts (a missing mesh would show the bare figure)
+            int model = look.Props.TryGetValue(look.Slot, out int m) ? m : 0;
+            bool found = model == 0 || data.Parts.Any(p => Path.GetFileNameWithoutExtension((p.Part.Source ?? "").Replace('\\', '/')) == model.ToString(CultureInfo.InvariantCulture));
+            GameObject go = null;
+            try
+            {
+                go = ActorFactory.Instance.Instantiate(data, _stage);
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.Euler(0, Yaw, 0);
+                foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+                if (go.TryGetComponent(out ActorAnimator anim))
+                    EntityView.PlayStanding(anim, look.Props.TryGetValue("ActionSet", out int set) ? set : 0);
+            }
+            catch (Exception e)
+            {
+                if (go != null) Destroy(go);
+                _doneWear[sig] = null;
+                Note(row.Key, picture, "no-model " + e.Message, null);
+                yield break;
+            }
+            // let the idle clip pose it and late attachments (weapon sockets) come on, as the character sheet does
+            for (int i = 0; i < 4; i++) yield return null;
+            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+            bool shot = false;
+            Exception error = null;
+            // a figure can come out blank while its textures are still uploading (seen on the first one): wait and retry
+            for (int attempt = 0; attempt < 3 && !shot && error == null; attempt++)
+            {
+                if (attempt > 0) for (int i = 0; i < 10; i++) yield return null;
+                try { shot = Shoot(go, look.Slot == "Hat"); }
+                catch (Exception e) { error = e; }
+            }
+            if (shot)
+            {
+                File.WriteAllBytes(path, _read.EncodeToPNG());
+                _doneWear[sig] = file;
+                Note(row.Key, picture, found ? "ok" : "ok-item-mesh-not-found", file);
+            }
+            else { _doneWear[sig] = null; Note(row.Key, picture, error != null ? "error " + error.Message : "blank", null); }
+            Destroy(go);
+        }
+
+        /// <summary>Renders the framed figure into _read; false when nothing but the backdrop came out.</summary>
+        bool Shoot(GameObject go, bool hat)
+        {
+            Frame(go, hat);
+            _cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = _rt;
+            _read.ReadPixels(new Rect(0, 0, _rt.width, _rt.height), 0, 0);
+            _read.Apply(false);
+            RenderTexture.active = prev;
+            var px = _read.GetPixels32();
+            Color32 bg = Backdrop;
+            int drawn = 0;
+            for (int i = 0; i < px.Length; i += 7)
+                if (Mathf.Abs(px[i].r - bg.r) + Mathf.Abs(px[i].g - bg.g) + Mathf.Abs(px[i].b - bg.b) > 12 && ++drawn > 200) return true;
+            return false;
+        }
+
+        /// <summary>Turn of the figure: a three-quarter view from its right, so a weapon in the right hand faces the camera.</summary>
+        const float Yaw = -28f;
+        /// <summary>Free space around the figure, of the picture's height.</summary>
+        const float Margin = 0.05f;
+        /// <summary>Head-and-shoulders framing of hats: this part of the figure's height, from the top.</summary>
+        const float HatPart = 0.30f;
+
+        /// <summary>
+        /// Fixed view (camera level with the figure, in front of it) at the distance that fits the
+        /// drawn extent of the posed figure, worn and held items included, into the picture; hats frame the top
+        /// <see cref="HatPart"/> of the figure only.
+        /// </summary>
+        void Frame(GameObject go, bool hat)
+        {
+            bool any = false;
+            Vector3 min = Vector3.zero, max = Vector3.zero;
+            var toStage = _stage.worldToLocalMatrix;
+            void Add(Vector3 world)
+            {
+                var p = toStage.MultiplyPoint3x4(world);
+                if (!any) { min = max = p; any = true; }
+                else { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+            }
+            var baked = new Mesh();
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                {
+                    smr.BakeMesh(baked, true);
+                    var mtx = smr.transform.localToWorldMatrix;
+                    foreach (var v in baked.vertices) Add(mtx.MultiplyPoint3x4(v));
+                }
+                else if (r is MeshRenderer && r.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null)
+                {
+                    var mtx = r.transform.localToWorldMatrix;
+                    foreach (var v in mf.sharedMesh.vertices) Add(mtx.MultiplyPoint3x4(v));
+                }
+            }
+            Destroy(baked);
+            if (!any) { min = new Vector3(-0.5f, 0, -0.5f); max = new Vector3(0.5f, 1.8f, 0.5f); }
+            if (hat) min.y = Mathf.Max(min.y, max.y - (max.y - min.y) * HatPart);
+            float tanV = Mathf.Tan(_cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float tanH = tanV * ((float)WearWidth / WearHeight);
+            float halfH = (max.y - min.y) * 0.5f / (1f - 2f * Margin);
+            float halfW = (max.x - min.x) * 0.5f / (1f - 2f * Margin);
+            float dist = Mathf.Max(halfH / tanV, halfW / tanH);
+            var centre = new Vector3((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f, 0f);
+            // actors face +Z: the camera stands in front of the figure looking back along -Z, its distance measured from
+            // the nearest drawn point (max.z)
+            _cam.transform.position = _stage.TransformPoint(new Vector3(centre.x, centre.y, max.z + dist));
+            _cam.transform.rotation = _stage.rotation * Quaternion.Euler(0, 180, 0);
+            _cam.farClipPlane = dist + (max.z - min.z) + 10f;
+        }
+    }
+}
