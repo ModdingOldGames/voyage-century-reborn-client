@@ -18,9 +18,9 @@ namespace OpenVCO.UI
     /// SHIP_ARMPOS_* places (armour, two cannons, grappling-only, hook, fishnet; ram, figurehead, mine on the right; view 10).
     /// Lower half: Maneuverability / Military Equipment / Structure levels with experience bars (ShipAttribT0-2) and the two
     /// columns of ShipAttrib0-11. Without the 0.70 art (1.21 install) the older code-framed sheet is used.
-    /// Right-click a fitted ram / hook to take it off; drop a ram / hook / salvaged cannon from the bag onto the cells (or
-    /// right-click it in the bag tabs) to fit it; left-click ammunition to load it; left-click another owned ship to make it
-    /// the flagship.
+    /// Right-click (or drag off) a fitted cell to take it off, a side's cannons as one stack; drop ship gear or a stack of
+    /// cannons from the bag onto the cells (or right-click it in the bag tabs) to fit it (cannons fill larboard, then
+    /// starboard); left-click ammunition to load it; left-click another owned ship to make it the flagship.
     /// </summary>
     public sealed class FleetPanel : UiPanel, IUiInit
     {
@@ -200,15 +200,15 @@ namespace OpenVCO.UI
                 var cell = Cell(w.transform, x, y, "arm" + a.Slot, VcoUi.Sprites.Draw(a.Draw));
                 cell.View = 10;
                 cell.Index = a.Slot;
-                cell.Draggable = false;
                 cell.Tag = a.Slot;
-                bool cannon = a.Slot == 4 || a.Slot == 5;
-                if (!cannon)
-                {
-                    cell.RightClick = s => { if (s.HasItem) Client?.UseItem(10, s.Index); };
-                    cell.DoubleClick = cell.RightClick;
-                    cell.DroppedOutside = cell.RightClick;
-                }
+                // fitted gear, cannons included (one stack a side), comes off into the bag by a right-click, a double click
+                // or by picking it up and dropping it on the bag, the ship's goods page or outside the windows (in port only:
+                // the server says so at sea). Player report "can't seem to take cannons off the ship": the cannon cells had
+                // no handler at all.
+                cell.Draggable = true;
+                cell.RightClick = s => { if (s.HasItem) Client?.UseItem(10, s.Index); };
+                cell.DoubleClick = cell.RightClick;
+                cell.DroppedOutside = cell.RightClick;
                 // a ram / hook / salvaged cannon from the bag is fitted by the server's right-click rule (FitShipArm)
                 cell.Accepts = (target, source) => source.HasItem && source.View >= 1 && source.View <= 3 && IsShipGear(source.Payload as IDictionary<string, object>);
                 cell.Dropped = (target, source) => { if (source.HasItem && source.View >= 1 && source.View <= 3) Client?.UseItem(source.View, source.Index); };
@@ -576,7 +576,7 @@ namespace OpenVCO.UI
                 var cell = _arms[i];
                 if (view != null && view.Items.TryGetValue(cell.Index, out var item))
                 {
-                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + (cell.Index == 4 || cell.Index == 5 ? "" : "\n<color=" + UiTooltip.Yellow + ">Right-click: take it off (in port)</color>"));
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + "\n<color=" + UiTooltip.Yellow + ">" + (cell.Index == 4 || cell.Index == 5 ? "Right-click: take this side's cannons off (in port)" : "Right-click: take it off (in port)") + "</color>");
                     SetBar(_armBars[i].Fill, UiText.Int(item, "DFG"), UiText.Int(item, "DFGMax"));
                 }
                 else
