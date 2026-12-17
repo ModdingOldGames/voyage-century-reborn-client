@@ -236,7 +236,7 @@ namespace OpenVCO.Core
         /// <summary>"-account NAME" on the command line logs in with that account (automation: a fresh character).</summary>
         static ClientConfig WithArguments(ClientConfig c)
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = ClientArgs.All;
             int i = Array.IndexOf(args, "-account");
             if (i >= 0 && i + 1 < args.Length) c.Account = args[i + 1];
             // -listport N: the list server of this run (an agent's own test server), the saved ListPort is untouched

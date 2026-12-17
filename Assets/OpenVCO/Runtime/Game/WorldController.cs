@@ -764,6 +764,8 @@ namespace OpenVCO.Game
         }
 
         bool _orbitLocked;
+        /// <summary>The move order of the current press went out on the button-down (MOVE-01).</summary>
+        bool _movedOnPress;
 
         /// <summary>0.70: the cursor disappears while the camera turns and comes back where the button went down (live: the
         /// pointer stays pinned at the press point). Locking gives the orbit raw deltas; the release warps back.</summary>
@@ -823,7 +825,16 @@ namespace OpenVCO.Game
                     continue;
                 }
                 if (b != sel && b != camBtn && b != mov) continue;
-                _pressButton = b; _pressPos = pos; _dragging = false;
+                _pressButton = b; _pressPos = pos; _dragging = false; _movedOnPress = false;
+                // Soldier96 rc8 MOVE-01: a walk order goes out when the move button goes down, not when it comes up again, which
+                // added the whole click (~100-200 ms) to every move [inference: the 0.70 feel; not measured on the original].
+                // Only when the button cannot start a camera drag and nothing is under the cursor to select.
+                if (b == mov && mov != camBtn && hoverEntity == null && ClickSwitch == null && WorldClickOverride == null)
+                {
+                    _movedOnPress = true;
+                    if (_self != null && _self.IsShip) SailClick(c, ray);
+                    else if (hoverGround.HasValue) OrderMove(c, hoverGround.Value);
+                }
             }
             if (_pressButton < 0) { CameraDragging = _uiOrbit; return; }
             var held = VcoInput.Button(mouse, _pressButton);
@@ -862,6 +873,7 @@ namespace OpenVCO.Game
             }
             if (button == mov)
             {
+                if (_movedOnPress) { _movedOnPress = false; return; }
                 if (hoverEntity != null && button == sel) return;
                 if (_self != null && _self.IsShip) SailClick(c, ray);
                 else if (hoverGround.HasValue) OrderMove(c, hoverGround.Value);
