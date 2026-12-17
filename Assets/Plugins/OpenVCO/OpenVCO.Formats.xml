@@ -1354,6 +1354,9 @@
             then in TEXTURES itself, then in the model's own folder.
             </summary>
         </member>
+        <member name="M:OpenVCO.Formats.ResourceLocator.FindScene(System.Int32)">
+            <summary>The scene ini; a stand-in tavern or church without its own (Scenes.SceneStandIns) gets its template's.</summary>
+        </member>
         <member name="M:OpenVCO.Formats.ResourceLocator.FindSceneModel(OpenVCO.Formats.Scenes.SceneModelEntry,System.String)">
             <summary>
             Resolves a scene model. Most live at MODELPATH/FILENAME.GM; time-of-day variants (light, sound1, night,
@@ -1707,6 +1710,25 @@
         <member name="M:OpenVCO.Formats.Scenes.SceneLocators.Load(OpenVCO.Formats.ResourceLocator,OpenVCO.Formats.Scenes.SceneDefinition)">
             <summary>Every label of the scene's models named "locator" (MODELPATH/FILENAME, any time-of-day folder); empty
             when the scene has none.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.SceneStandIns">
+            <summary>
+            Taverns and churches the 0.70 client names but ships no scene for. Their minimap files exist
+            (ini/window/map/&lt;id&gt;.ini, map2/&lt;id&gt;.ini with the tavern keeper and the guests), and so does the door object
+            (ini/objects/&lt;id&gt;.ini), but there is no ini/scenes/&lt;id&gt;.ini, no MODELS/scene/&lt;nnn&gt;/&lt;nnn&gt; and no PATH/&lt;id&gt;.path,
+            in 0.70 or in either BBO 1.9 copy. The map2 pins show which interior each one was drawn for: the
+            exit pin of every European tavern sits at (-8.04, -19.68), the Genoa Tavern's; the Arab ones at (43.18, 8.36), the
+            Istanbul Tavern's; Africa's at (-28.63, 12.48), the Crete Tavern's; India's and the Indies' at (-28.46, 12.65), the
+            Tourane Tavern's; Quanzhou and Zhigu at (39.92, -4.85), Beijing's; Nagasaki at (24.48, -0.89), Edo's; the London
+            church at (-1.80, 0.07) beside the Athens Church's (-1.21, 0.13), the Beirut mosque at the Istanbul church's
+            (-27, 0). BBO's live Athens Tavern (survey 2026-12-15) is the Genoa Tavern room with its own scene id.
+            OpenVCO builds each from its template's scene files and keeps its own id, name, minimap and NPCs [our addition:
+            the original's mechanism for this is not traced]. Barcelona and Venice have a church door in the city but no 0.70
+            church data at all: they take the Athens Church as well [our addition].
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.SceneStandIns.FilesOf(System.Int32)">
+            <summary>The scene whose files build &lt;paramref name="sceneId"/&gt;: its template, or the scene itself.</summary>
         </member>
         <member name="F:OpenVCO.Formats.Shaders.ShaStatementKind.State">
             <summary><c>Name = value</c> or <c>Name[stage] = value</c>.</summary>

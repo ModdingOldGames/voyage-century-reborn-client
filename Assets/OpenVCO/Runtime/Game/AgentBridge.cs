@@ -389,6 +389,12 @@ namespace OpenVCO.Game
                     var p = rest.Split(' ');
                     return WorldController.Instance != null ? WorldController.Instance.ClickAtScreen(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture)) : "no world";
                 }
+                case "pickat":
+                {
+                    // pickat <x> <y>: what the world pick hovers at that client pixel (entity, SelectState, door pick route)
+                    var p = rest.Split(' ');
+                    return WorldController.Instance != null ? WorldController.Instance.PickAtScreen(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture)) : "no world";
+                }
                 case "sailclick":
                 {
                     // sailclick <x> <y>: a move click at sea at that client pixel (the anchor marker included); "sailclick" alone: marker state

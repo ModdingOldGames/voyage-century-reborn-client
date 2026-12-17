@@ -132,6 +132,12 @@ namespace OpenVCO.World
         public float RainLength = 0.5f;
         public Color RainColor = new Color(0.25f, 0.25f, 0.25f);
         public int WeatherType;
+        /// <summary>The scene's 0.70 ini has no WEATHER flag (every tavern, church, prison, cave, dungeon and instance;
+        /// 1018004 "LOCATION CITY" against 1024001 "LOCATION WEATHER CITY"): no rain, lightning, thunder or wind loops there.
+        /// The world maps (1000xxx, flagged CITY only) keep their storms.</summary>
+        public bool NoWeather;
+        /// <summary>A roofed or underground scene (IsIndoors): the seasonal weather buffs' snow / petals stay off too.</summary>
+        public bool Indoors;
         /// <summary>WeatherSound.ini [sea] RainLevel 1..12 (0 = dry).</summary>
         public int RainLevel => !Rain ? 0 : RainDrops <= 500 ? 4 : RainDrops <= 2000 ? 8 : 12;
 
@@ -248,8 +254,10 @@ namespace OpenVCO.World
             // 200 drops, scene 1900003 with 5000). The generic sea file has no rain keys, but WeatherSound.ini only defines
             // [sea] rain levels and weather.ini [4] is the storm sea, so the storm preset at sea rains heavily with thunder.
             p.WeatherType = weatherType;
+            p.Indoors = IsIndoors(scene, sceneId);
+            p.NoWeather = (!scene.HasWeather || p.Indoors) && !ocean;
             var ws = extended ? seaIni?.GetSection(weatherType.ToString()) : null;
-            if (ws != null && VcoIni.I(ws, "RainEnable", 0) != 0)
+            if (!p.NoWeather && ws != null && VcoIni.I(ws, "RainEnable", 0) != 0)
             {
                 p.Rain = true;
                 p.RainDrops = Mathf.Max(50, VcoIni.I(ws, "RainNumDrops", 200));
@@ -258,7 +266,7 @@ namespace OpenVCO.World
                 p.Storm = p.RainDrops > 2000;
             }
             // (the world map 1000xxx is flagged CITY in its scene ini, region weather/city: a storm cell there still rains)
-            else if ((extended || stormCell) && kind == 2 && p.HasSea && (!scene.IsCity || ocean))
+            else if (!p.NoWeather && (extended || stormCell) && kind == 2 && p.HasSea && (!scene.IsCity || ocean))
             {
                 p.Rain = true; p.Storm = true; p.RainDrops = 3000; p.RainLength = 1.6f;
             }
@@ -269,6 +277,50 @@ namespace OpenVCO.World
             }
             p.ColIndex = ColIndexForHour(hh);
             return p;
+        }
+
+        /// <summary>
+        /// Indoors / underground: the scene ini lacks the WEATHER flag (0.70 Weather.dll draws no weather there) and the scene
+        /// is not open sky - not a world map, not an ISLAND (prologue beaches), not a port or town copy (WEATHERINI
+        /// dockweather / cityweather: Barcelona instances 13/14, prologue town 1900022, Crete maze top), not Jejudo (1059xxx,
+        /// an open village flagged LOCATION without WEATHER). That leaves the taverns, churches, the prison, caves,
+        /// dungeons, mausoleums, the Taj Mahal and the maze floors. Generated taverns without their own ini (Athens 1024004
+        /// on the Genoa tavern) are judged by the ini they are built from.
+        /// </summary>
+        public static bool IsIndoors(SceneDefinition scene, int sceneId)
+        {
+            if (scene == null || sceneId / 1000 == 1000) return false;
+            // the minimap ini's own switch: "weather = false" on the taverns, churches (whose scene inis carry the WEATHER
+            // flag: Athens Church 1024006 snowed), the prison, mosques, mausoleums and the Crete caves
+            if (MapWeatherOff(sceneId)) return true;
+            if (scene.HasWeather || scene.IsIsland) return false;
+            if (sceneId / 1000 == 1059) return false;
+            string ini = scene.WeatherIni ?? "";
+            if (ini.IndexOf("dockweather", StringComparison.OrdinalIgnoreCase) >= 0 || ini.IndexOf("cityweather", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            return true;
+        }
+
+        static readonly Dictionary<int, bool> _mapWeatherOff = new Dictionary<int, bool>();
+
+        /// <summary>ini/window/map/&lt;scene&gt;.ini says "weather = false" (a stand-in room without its own minimap: its
+        /// template's).</summary>
+        public static bool MapWeatherOff(int sceneId)
+        {
+            if (_mapWeatherOff.TryGetValue(sceneId, out bool off)) return off;
+            off = false;
+            try
+            {
+                var loc = VcoAssets.Instance != null ? VcoAssets.Instance.Locator : null;
+                string path = loc?.Find("ini/window/map/" + sceneId + ".ini") ?? loc?.Find("ini/window/map/" + SceneStandIns.FilesOf(sceneId) + ".ini");
+                if (path != null)
+                {
+                    string w = IniFile.Load(path).Global.Get("weather")?.Trim();
+                    off = w != null && (w.Equals("false", StringComparison.OrdinalIgnoreCase) || w == "0");
+                }
+            }
+            catch (IOException) { }
+            _mapWeatherOff[sceneId] = off;
+            return off;
         }
 
         static int[] _colmap;

@@ -166,7 +166,8 @@ namespace OpenVCO.UI
             if (!any) _bounds = new Bounds(new Vector3(x, 0, z), new Vector3(600, 50, 600));
             foreach (var m in _marks) Object.Destroy(m.Rt.gameObject);
             _marks.Clear();
-            var ini = UiText.IniOf("map/" + _scene + ".ini");
+            int mapScene = VcoUi.Sprites.MapSceneOf(_scene); // stand-in taverns / churches: the template's map
+            var ini = UiText.IniOf("map/" + mapScene + ".ini");
             float mw = ini != null ? ini.Global.GetFloat("width", 0f) : 0f, mh = ini != null ? ini.Global.GetFloat("height", mw) : 0f;
             if (mw > 1f && mh > 1f)
                 _area = new Rect(ini.Global.GetFloat("centerx", 0f), ini.Global.GetFloat("centerz", 0f), mw, mh);
@@ -175,7 +176,7 @@ namespace OpenVCO.UI
                 float side = Mathf.Max(_bounds.size.x, _bounds.size.z) + 4f;
                 _area = new Rect(_bounds.center.x - side / 2f, _bounds.center.z - side / 2f, side, side);
             }
-            _picture = mw > 1f && mh > 1f ? VcoUi.Sprites.Map(_scene)?.texture : null;
+            _picture = mw > 1f && mh > 1f ? VcoUi.Sprites.Map(mapScene)?.texture : null;
             _maxLevel = BigMapArt.MaxLevel(_scene);
             _centre = _area.center;
             if (ini != null)
