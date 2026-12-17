@@ -311,6 +311,23 @@ namespace OpenVCO.World
             SampleFrame(FrameOf(s), toScratch, weight);
         }
 
+        /// <summary>Overlays a clip's pose on the pose this frame's LateUpdate sampled, blended in by weight (0..1). The clip
+        /// loops at its own rate over time (s). For callers that run after LateUpdate (World/Town/TownLifeLate: the 0.70
+        /// seated set-7 pose of the man / woman rigs for players and bots on chairs and benches).</summary>
+        public bool Overlay(string name, float time, float weight)
+        {
+            var clip = _clips?.Find(name);
+            if (clip == null || _bones == null || _an == null || weight <= 0f) return false;
+            float span = clip.EndFrame - clip.StartFrame;
+            float pos = span > 0 ? time * _an.FramesPerSecond * RateOf(clip) / span : 0f;
+            var s = new ClipState { Clip = clip, Position = pos - Mathf.Floor(pos) };
+            if (weight >= 1f) { Sample(s, false); return true; }
+            for (int b = 0; b < _bones.Length; b++) _scratch[b] = _bones[b].localRotation;
+            _scratchRoot = _bones[0].localPosition;
+            Sample(s, false, weight);
+            return true;
+        }
+
         /// <summary>Pose this actor at an absolute source frame for asset inspection, including subframes.</summary>
         public void PoseAtFrame(float frame) => SampleFrame(Mathf.Clamp(frame, 0, _an.FrameCount - 1), false, 1f);
 
