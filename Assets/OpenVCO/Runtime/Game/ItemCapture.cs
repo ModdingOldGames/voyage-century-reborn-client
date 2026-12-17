@@ -26,6 +26,8 @@ namespace OpenVCO.Game
     /// rendered off screen with a fixed camera angle, framing rule and backdrop: the whole figure for clothes and held
     /// items, head and shoulders for hats.</item>
     /// </list>
+    /// Rows with a fourth column picture a ship ("ship" / "seaship": <see cref="ShipFactory.Instantiate"/>) or a creature
+    /// ("actor": <see cref="ActorFactory.GetAsync"/>, idle clip) from a fixed three-quarter view instead (model/*.png).
     /// Pictures with the same look (same icon and durability bar, same appearance) are made once. Started by
     /// "-itemCapture &lt;manifest.tsv&gt; &lt;out dir&gt;" on the command line (optionally "-itemCaptureClient &lt;voyage dir&gt;"),
     /// or in the Editor by Temp/openvco-agent/itemcapture.txt (lines "manifest=", "out=", "only=key,key", "limit=N",
@@ -60,6 +62,12 @@ namespace OpenVCO.Game
             public string Key;
             public Dictionary<string, object> Bag = new Dictionary<string, object>();
             public List<Look> Looks = new List<Look>();
+            /// <summary>A ship or creature instead of an item: "ship" (a player's ship), "seaship" (an NPC ship) or "actor"
+            /// (a creature), its model and the properties the server sends for it.</summary>
+            public string ModelKind;
+            public int Model;
+            public Dictionary<string, int> ModelProps = new Dictionary<string, int>();
+            public string ModelSignature => ModelKind + "|" + Model + "|" + string.Join(",", ModelProps.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
         }
 
         sealed class Look
@@ -115,6 +123,7 @@ namespace OpenVCO.Game
             if (string.IsNullOrEmpty(_out)) _out = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Temp", "item-capture");
             Directory.CreateDirectory(Path.Combine(_out, "bag"));
             Directory.CreateDirectory(Path.Combine(_out, "wear"));
+            Directory.CreateDirectory(Path.Combine(_out, "model"));
             File.Delete(Path.Combine(_out, "done.txt"));
             // this run only: the original textures (the handbook shows the game as installed) and, when given, the install
             var config = ClientConfig.Current;
@@ -131,6 +140,23 @@ namespace OpenVCO.Game
                 if (raw.Length == 0 || raw.StartsWith("#") || raw.StartsWith("key\t")) continue;
                 var f = raw.Split('\t');
                 if (f.Length < 3) continue;
+                if (f.Length > 3 && f[3].Length > 0)
+                {
+                    // model: "kind:id:Prop=v,Prop=v"
+                    var p = f[3].Split(new[] { ':' }, 3);
+                    if (p.Length >= 2 && int.TryParse(p[1], out int model))
+                    {
+                        var mr = new Row { Key = f[0], ModelKind = p[0], Model = model };
+                        if (p.Length == 3)
+                            foreach (string kv in p[2].Split(','))
+                            {
+                                int eq = kv.LastIndexOf('=');
+                                if (eq > 0 && int.TryParse(kv.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)) mr.ModelProps[kv.Substring(0, eq)] = v;
+                            }
+                        if (_only == null || _only.Contains(mr.Key)) rows.Add(mr);
+                    }
+                    continue;
+                }
                 var row = new Row { Key = f[0] };
                 // bag: Name=..;Photo=..;Amount=..;DFG=..;DFGMax=.. (numbers as integers, text as is)
                 foreach (string kv in f[1].Split(';'))
@@ -215,6 +241,7 @@ namespace OpenVCO.Game
             int n = 0;
             foreach (var row in rows)
             {
+                if (row.ModelKind != null) { yield return Model(row); if (++n % 50 == 0) Flush(false); continue; }
                 if (_cell != null) yield return Bag(row);
                 foreach (var look in row.Looks) yield return Wear(row, look);
                 if (++n % 50 == 0)
@@ -354,6 +381,144 @@ namespace OpenVCO.Game
             }
             else { _doneWear[sig] = null; Note(row.Key, picture, error != null ? "error " + error.Message : "blank", null); }
             Destroy(go);
+        }
+
+        /// <summary>Picture size of a ship or creature (landscape, 4:3).</summary>
+        public const int ModelWidth = 640, ModelHeight = 480;
+        /// <summary>Three-quarter view of ships and creatures: turned this far from side-on, seen this far from above.</summary>
+        const float ModelYaw = -35f, ModelPitch = 12f;
+        RenderTexture _mrt;
+        Texture2D _mread;
+
+        /// <summary>
+        /// A ship as the game builds it (<see cref="ShipFactory.Instantiate"/>, as the fleet window's ship picture: no seafoam,
+        /// wake or particles) or a creature (<see cref="ActorFactory.GetAsync"/> with its idle clip, as the world shows it),
+        /// from a fixed three-quarter view.
+        /// </summary>
+        IEnumerator Model(Row row)
+        {
+            string sig = row.ModelSignature;
+            if (_doneWear.TryGetValue(sig, out string known)) { Note(row.Key, "model", known == null ? "no-model" : "ok", known); yield break; }
+            string file = "model/" + Hash(sig) + ".png";
+            string path = Path.Combine(_out, file);
+            if (File.Exists(path)) { _doneWear[sig] = file; Note(row.Key, "model", "ok", file); yield break; }
+            GameObject go = null;
+            string why = "";
+            if (row.ModelKind == "actor")
+            {
+                var task = ActorFactory.Instance.GetAsync(row.Model, row.ModelProps);
+                while (!task.IsCompleted) yield return null;
+                var data = task.Exception == null ? task.Result : null;
+                if (data != null && data.Drawable)
+                {
+                    try
+                    {
+                        go = ActorFactory.Instance.Instantiate(data, _stage);
+                        if (go.TryGetComponent(out ActorAnimator anim)) anim.Play(true, "standing0", "wait0", "stand0");
+                    }
+                    catch (Exception e) { why = e.Message; if (go != null) Destroy(go); go = null; }
+                }
+                else why = task.Exception?.GetBaseException().Message ?? "not drawable";
+            }
+            else
+            {
+                Func<string, int?> prop = n => row.ModelProps.TryGetValue(n, out int v) ? v : (int?)null;
+                try { go = ShipFactory.Instantiate(row.Model, prop, _stage, row.ModelKind == "seaship"); }
+                catch (Exception e) { why = e.Message; }
+                if (go != null)
+                {
+                    var info = go.GetComponent<ShipModel>();
+                    if (info != null && info.Seafoam != null) info.Seafoam.enabled = false;
+                    foreach (var trail in go.GetComponentsInChildren<TrailRenderer>(true)) trail.enabled = false;
+                    foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true)) ps.gameObject.SetActive(false);
+                }
+                else if (why.Length == 0) why = "not built";
+            }
+            if (go == null) { _doneWear[sig] = null; Note(row.Key, "model", "no-model " + why, null); yield break; }
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.Euler(0, ModelYaw, 0); // actors face +Z, towards the camera
+            for (int i = 0; i < 4; i++) yield return null;
+            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+            if (_mrt == null)
+            {
+                _mrt = new RenderTexture(ModelWidth, ModelHeight, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8, name = "model capture" };
+                _mread = new Texture2D(ModelWidth, ModelHeight, TextureFormat.RGB24, false);
+            }
+            bool shot = false;
+            Exception error = null;
+            for (int attempt = 0; attempt < 3 && !shot && error == null; attempt++)
+            {
+                if (attempt > 0) for (int i = 0; i < 10; i++) yield return null;
+                try { shot = ShootModel(go); }
+                catch (Exception e) { error = e; }
+            }
+            if (shot)
+            {
+                File.WriteAllBytes(path, _mread.EncodeToPNG());
+                _doneWear[sig] = file;
+                Note(row.Key, "model", "ok", file);
+            }
+            else { _doneWear[sig] = null; Note(row.Key, "model", error != null ? "error " + error.Message : "blank", null); }
+            Destroy(go);
+        }
+
+        bool ShootModel(GameObject go)
+        {
+            // the drawn vertices (skinned meshes in their idle pose), measured along the camera's axes, as Frame does for figures
+            var rot = _stage.rotation * Quaternion.Euler(ModelPitch, 180f, 0);
+            Vector3 right = rot * Vector3.right, up = rot * Vector3.up, fwd = rot * Vector3.forward;
+            bool any = false;
+            Vector3 min = Vector3.zero, max = Vector3.zero;
+            void Add(Vector3 w)
+            {
+                var p = new Vector3(Vector3.Dot(w, right), Vector3.Dot(w, up), Vector3.Dot(w, fwd));
+                if (!any) { min = max = p; any = true; } else { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+            }
+            var baked = new Mesh();
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                {
+                    smr.BakeMesh(baked, true);
+                    var mtx = smr.transform.localToWorldMatrix;
+                    foreach (var v in baked.vertices) Add(mtx.MultiplyPoint3x4(v));
+                }
+                else if (r is MeshRenderer && r.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null)
+                {
+                    var mtx = r.transform.localToWorldMatrix;
+                    foreach (var v in mf.sharedMesh.vertices) Add(mtx.MultiplyPoint3x4(v));
+                }
+            }
+            Destroy(baked);
+            if (!any) return false;
+            float vHalf = _cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
+            float hHalf = Mathf.Atan(Mathf.Tan(vHalf) * ModelWidth / ModelHeight);
+            float halfW = (max.x - min.x) * 0.5f, halfH = (max.y - min.y) * 0.5f, halfD = (max.z - min.z) * 0.5f;
+            float dist = Mathf.Max(halfH / Mathf.Tan(vHalf), halfW / Mathf.Tan(hHalf)) / (1f - 2f * Margin) + halfD;
+            float radius = Mathf.Max(halfW, halfH, halfD);
+            var mid = (min + max) * 0.5f;
+            var centre = right * mid.x + up * mid.y + fwd * mid.z;
+            _cam.transform.rotation = rot;
+            _cam.transform.position = centre - fwd * dist;
+            _cam.farClipPlane = dist + radius * 2f + 10f;
+            _cam.targetTexture = _mrt;
+            try
+            {
+                _cam.Render();
+                var prev = RenderTexture.active;
+                RenderTexture.active = _mrt;
+                _mread.ReadPixels(new Rect(0, 0, ModelWidth, ModelHeight), 0, 0);
+                _mread.Apply(false);
+                RenderTexture.active = prev;
+            }
+            finally { _cam.targetTexture = _rt; }
+            var px = _mread.GetPixels32();
+            Color32 bg = Backdrop;
+            int drawn = 0;
+            for (int i = 0; i < px.Length; i += 7)
+                if (Mathf.Abs(px[i].r - bg.r) + Mathf.Abs(px[i].g - bg.g) + Mathf.Abs(px[i].b - bg.b) > 12 && ++drawn > 200) return true;
+            return false;
         }
 
         /// <summary>Renders the framed figure into _read; false when nothing but the backdrop came out.</summary>
