@@ -271,9 +271,12 @@ namespace OpenVCO.UI
             if (sheet == null || tool == null) return;
 
             const float gap = 6f;
+            // BBO places Ship's Attributes (and the other right-column tools) flush against Stats: the two rects touch and the
+            // sheet's own left margin (the mast's end knob, ~9 px) is the visible gap (BBO ScreenShot_0042: 675 | 675)
+            const float pair = 0f;
             float Width(RectTransform rt) => rt.rect.width * rt.localScale.x;
             float width = Width(sheet) + Width(tool) + (vendor != null ? Width(vendor) : 0);
-            float fit = Mathf.Min(1f, (bounds.width - (vendor != null ? 2 : 1) * gap - 2) / width);
+            float fit = Mathf.Min(1f, (bounds.width - (vendor != null ? gap : 0) - pair - 2) / width);
             float sheetWidth = Width(sheet) * fit, toolWidth = Width(tool) * fit;
             float left = bounds.xMin + 1;
             if (vendor != null)
@@ -283,15 +286,15 @@ namespace OpenVCO.UI
             }
             // Prefer the side with space next to the player's current inventory position.
             float x = sheet.localPosition.x - sheet.pivot.x * sheetWidth;
-            if (x < left + toolWidth + gap && x + sheetWidth + gap + toolWidth <= bounds.xMax - 1)
+            if (x < left + toolWidth + pair && x + sheetWidth + pair + toolWidth <= bounds.xMax - 1)
             {
                 x = Mathf.Max(left, x);
-                Place(tool, x + sheetWidth + gap);
+                Place(tool, x + sheetWidth + pair);
             }
             else
             {
-                x = Mathf.Clamp(x, left + toolWidth + gap, bounds.xMax - sheetWidth - 1);
-                Place(tool, x - gap - toolWidth);
+                x = Mathf.Clamp(x, left + toolWidth + pair, bounds.xMax - sheetWidth - 1);
+                Place(tool, x - pair - toolWidth);
             }
             Place(sheet, x);
 
