@@ -476,6 +476,18 @@ namespace OpenVCO.Game
                 var p = new Vector3(Vector3.Dot(w, right), Vector3.Dot(w, up), Vector3.Dot(w, fwd));
                 if (!any) { min = max = p; any = true; } else { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
             }
+            // Only vertices of triangles that draw something: the 0.70 flying creatures carry one zero-area triangle about 2 m
+            // under the body (Killer Bee 3323501: 3205139.GM, bat 3323601: 332360101.GM, three vertices at one point), and
+            // framing on it left the creature a speck that the drawn-pixel check reported as "blank".
+            void AddDrawn(Vector3[] verts, int[] tris, Matrix4x4 mtx)
+            {
+                for (int i = 0; i + 2 < tris.Length; i += 3)
+                {
+                    Vector3 a = verts[tris[i]], b = verts[tris[i + 1]], c = verts[tris[i + 2]];
+                    if (Vector3.Cross(b - a, c - a).sqrMagnitude < 1e-12f) continue;
+                    Add(mtx.MultiplyPoint3x4(a)); Add(mtx.MultiplyPoint3x4(b)); Add(mtx.MultiplyPoint3x4(c));
+                }
+            }
             var baked = new Mesh();
             foreach (var r in go.GetComponentsInChildren<Renderer>())
             {
@@ -483,13 +495,11 @@ namespace OpenVCO.Game
                 if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
                 {
                     smr.BakeMesh(baked, true);
-                    var mtx = smr.transform.localToWorldMatrix;
-                    foreach (var v in baked.vertices) Add(mtx.MultiplyPoint3x4(v));
+                    AddDrawn(baked.vertices, smr.sharedMesh.triangles, smr.transform.localToWorldMatrix);
                 }
                 else if (r is MeshRenderer && r.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null)
                 {
-                    var mtx = r.transform.localToWorldMatrix;
-                    foreach (var v in mf.sharedMesh.vertices) Add(mtx.MultiplyPoint3x4(v));
+                    AddDrawn(mf.sharedMesh.vertices, mf.sharedMesh.triangles, r.transform.localToWorldMatrix);
                 }
             }
             Destroy(baked);
