@@ -163,6 +163,11 @@ namespace OpenVCO.UI
 
         /// <summary>wn_3dwnd's lookup (RE, live 0.70): SelectState 1..32 -> MouseShape.ini [SelectState] key ActionSet, else its
         /// SelectDefault, else the SelectState itself as the MOUSE.INI state; -1 outside 1..32.</summary>
+        /// <summary>The MOUSE.INI state a hovered object of this SelectState shows the player now (MouseShape.ini by his
+        /// ActionSet), as for a world entity: for cursor modes that stand for one (townsfolk: an NPC's 23, the talk bubble).</summary>
+        public static int StateForSelect(int select)
+            => Shape(select, GameUi.Instance?.Client?.World.Self?.Int("ActionSet") ?? 0, _instance != null ? _instance._shape : null);
+
         public static int Shape(int select, int actionSet, IniFile shape)
         {
             if (select < 1 || select > 32) return -1;
