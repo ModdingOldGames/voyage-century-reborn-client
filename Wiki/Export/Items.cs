@@ -13,7 +13,88 @@ using VoyageCentury.Core.Sessions;
 /// </summary>
 public static class HandbookItems
 {
-    public static readonly string[] Fields = ["Icon", "Item", "Type", "Level", "Worn on", "For", "Worn", "ID"];
+    public static readonly string[] Fields = ["Icon", "Item", "Category", "Group", "Level", "Worn on", "For", "Worn", "ID"];
+
+    /// <summary>Categories in handbook order; each item's group within its category comes from <see cref="Classify"/>.</summary>
+    public static readonly string[] Categories =
+        ["Weapons", "Clothing", "Accessories", "Tools", "Ship equipment", "Consumables", "Materials", "Trade goods", "Quest items", "Recipes and charts", "Discoveries", "Other"];
+
+    static readonly Dictionary<string, (string Category, int Order, string Group)> ByGoodsType = new()
+    {
+        ["Sword"] = ("Weapons", 0, "Swords"), ["Falchion"] = ("Weapons", 1, "Falchions"), ["Axe"] = ("Weapons", 2, "Axes"), ["Gun"] = ("Weapons", 3, "Guns"),
+        ["Clothes"] = ("Clothing", 0, "Clothes"), ["Hat"] = ("Clothing", 1, "Hats"),
+        ["Badge"] = ("Accessories", 0, "Amulets"), ["Necklace"] = ("Accessories", 1, "Necklaces"), ["Ring"] = ("Accessories", 2, "Rings"), ["Telescope"] = ("Accessories", 3, "Telescopes"),
+        ["Cannon"] = ("Ship equipment", 0, "Cannons"), ["Ammunition"] = ("Ship equipment", 1, "Ammunition"), ["Hook"] = ("Ship equipment", 2, "Grappling hooks"),
+        ["Ram"] = ("Ship equipment", 3, "Rams"), ["Mine"] = ("Ship equipment", 4, "Mines"), ["Figurehead"] = ("Ship equipment", 5, "Figureheads"),
+        ["Ship Armor"] = ("Ship equipment", 6, "Ship armour"), ["Ship Part"] = ("Ship equipment", 7, "Ship parts"),
+        ["Medicine"] = ("Consumables", 0, "Medicine"), ["Provision"] = ("Consumables", 1, "Provisions"), ["Pet"] = ("Consumables", 2, "Pet food"), ["Pet Equipment"] = ("Consumables", 3, "Pet equipment"),
+        ["Trade Goods"] = ("Trade goods", 0, "Trade goods"), ["Task"] = ("Quest items", 0, "Quest items"),
+        ["Drawing"] = ("Recipes and charts", 0, "Recipes"), ["Chart"] = ("Recipes and charts", 1, "Sea charts"), ["Logbook"] = ("Discoveries", 0, "Logbook entries"),
+    };
+
+    static readonly Dictionary<string, string> SkillNames = new()
+    {
+        ["SKILL_MINING"] = "Mining", ["SKILL_LUMBER"] = "Lumbering", ["SKILL_FISHING"] = "Fishing", ["SKILL_PLANTING"] = "Planting",
+        ["SKILL_HUNTING"] = "Hunting", ["SKILL_COLLECTING"] = "Collecting",
+    };
+
+    /// <summary>Category, group and the order inside both: weapons by kind, clothing and accessories by slot, tools by the
+    /// profession they serve, ship equipment by slot, materials by the gathering skill that yields them (the server's
+    /// gathering districts) and else as crafting materials.</summary>
+    public sealed record Kind(string Category, int GroupOrder, string Group, int Level);
+
+    public static Kind Classify(string key, IReadOnlyDictionary<string, (string Skill, int Level)> gathered, Func<string, string> name)
+    {
+        string goods = ItemCatalog.Text(key, "GoodsType");
+        int level = ItemCatalog.Number(key, "Level");
+        if (goods == "Tool")
+        {
+            string skill = ItemCatalog.Text(key, "GatherSkill") is { Length: > 0 } g ? g : ItemCatalog.Text(key, "CraftSkill") is { Length: > 0 } c ? c : ItemCatalog.Text(key, "NeedSkill");
+            return skill.Length > 0 ? new("Tools", 0, SkillName(skill, name) + " tools", level) : new("Tools", 1, "Other tools", level);
+        }
+        if (goods == "Material")
+            return gathered.TryGetValue(key, out var g)
+                ? new("Materials", 0, "Gathered · " + SkillName(g.Skill, name), level > 0 ? level : g.Level)
+                : new("Materials", 1, "Crafting and other materials", level);
+        if (ByGoodsType.TryGetValue(goods, out var k)) return new(k.Category, k.Order, k.Group, level);
+        return new("Other", 0, goods.Length > 0 ? goods : "Other", level);
+    }
+
+    static string SkillName(string skill, Func<string, string> name)
+    {
+        if (SkillNames.TryGetValue(skill, out string? known)) return known;
+        string text = name(skill);
+        if (text.Length > 0 && text != skill) return text;
+        string bare = skill.StartsWith("SKILL_", StringComparison.Ordinal) ? skill[6..] : skill;
+        return bare.Length == 0 ? skill : char.ToUpperInvariant(bare[0]) + bare[1..].ToLowerInvariant().Replace('_', ' ');
+    }
+
+    /// <summary>The gathering skill and material level of every material a gathering district yields (lowest level).</summary>
+    public static Dictionary<string, (string Skill, int Level)> Gathered(EmulatorSettings settings)
+    {
+        var map = new Dictionary<string, (string Skill, int Level)>(StringComparer.Ordinal);
+        foreach (var node in GameplayData.For(settings).Nodes)
+            foreach (var y in node.Yields)
+                if (!map.TryGetValue(y.Item, out var have) || y.Level < have.Level) map[y.Item] = (node.Skill, y.Level);
+        return map;
+    }
+
+    /// <summary>The generated item sources ("Sources" of the generated items.json: "; "-separated segments with confidence
+    /// marks, Provenance.cs).</summary>
+    public static Dictionary<string, string> Sources(EmulatorSettings settings)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        string path = Path.Combine(GeneratedContent.Folder(settings), "items.json");
+        if (!File.Exists(path)) return map;
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        if (document.RootElement.TryGetProperty("Sources", out var sources) && sources.ValueKind == System.Text.Json.JsonValueKind.Object)
+            foreach (var p in sources.EnumerateObject())
+                if (p.Value.ValueKind == System.Text.Json.JsonValueKind.String) map[p.Name] = p.Value.GetString()!;
+        return map;
+    }
+
+    static readonly System.Text.RegularExpressions.Regex AnyTopic = new(".");
+    static readonly System.Text.RegularExpressions.Regex LevelTopic = new(@"level|stuffmap|tier|stats|ini\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>Picture columns: "bag" (the inventory cell) and "wear" (the player model wearing it), keyed by the ID column.</summary>
     public static readonly Dictionary<string, string> Media = new() { ["Icon"] = "bag", ["Worn"] = "wear" };
@@ -30,11 +111,13 @@ public static class HandbookItems
 
     /// <summary>Named articles, less the cash-shop / timed articles the server keeps out of the game
     /// (data/game/no-cash-shop.json, read directly so the export also runs against a server without that list).</summary>
-    public static IEnumerable<string> Keys(EmulatorSettings settings, Func<string, string> name)
+    public static IEnumerable<string> Keys(EmulatorSettings settings, Func<string, string> name, Func<string, Kind> kind)
     {
         var blocked = Blocked(settings);
         return ItemCatalog.Names.Where(key => !blocked.Contains(key) && name(key) is { Length: > 0 } text && text != key)
-            .OrderBy(key => ItemCatalog.Text(key, "GoodsType"), StringComparer.Ordinal).ThenBy(name, StringComparer.Ordinal).ThenBy(k => k, StringComparer.Ordinal);
+            .OrderBy(key => Array.IndexOf(Categories, kind(key).Category)).ThenBy(key => kind(key).GroupOrder)
+            .ThenBy(key => kind(key).Group, StringComparer.Ordinal).ThenBy(key => kind(key).Level)
+            .ThenBy(name, StringComparer.Ordinal).ThenBy(k => k, StringComparer.Ordinal);
     }
 
     static HashSet<string> Blocked(EmulatorSettings settings)
@@ -49,11 +132,16 @@ public static class HandbookItems
         return keys;
     }
 
-    public static object[] Row(string key, Func<string, string> name)
+    /// <summary>One Items row. The name links to the item page; the name and the level carry provenance markers from the
+    /// item's generated source note when it has one (items of the hand-made itemprops.json have none).</summary>
+    public static object[] Row(string key, Func<string, string> name, Kind kind, IReadOnlyDictionary<string, string> sources)
     {
         string prop = ItemCatalog.Text(key, "WearProp");
         int? sex = ItemCatalog.NeedSex(key);
-        return ["", name(key), ItemCatalog.Text(key, "GoodsType"), ItemCatalog.Number(key, "Level"),
+        sources.TryGetValue(key, out string? source);
+        var item = Provenance.Of(source, AnyTopic) is { } o ? o.On(name(key), "#item/" + Uri.EscapeDataString(key)) : new Cell(name(key), "#item/" + Uri.EscapeDataString(key));
+        object level = Provenance.Of(source, LevelTopic) is { } l ? l.On(kind.Level) : kind.Level;
+        return ["", item, kind.Category, kind.Group, level,
             Slots.TryGetValue(prop, out string? slot) ? slot : "", sex == ItemSex.Male ? "Men" : sex == ItemSex.Female ? "Women" : "", "", key];
     }
 
