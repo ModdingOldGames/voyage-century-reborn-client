@@ -231,7 +231,7 @@ namespace OpenVCO.UI
             var node = n;
             bool can = SkillLevel(n.Skill) > 0;
             Color color = can ? (Color)UiStyle.Text : UiStyle.TextDim;
-            string label = "   " + n.Name + "  <size=10>(" + Short(Atlas.NameOf(n.Scene)) + ", " + HarvestBehaviour.SkillLabel(n.Skill) + ")</size>";
+            string label = "   " + n.Name + "  (" + Short(Atlas.NameOf(n.Scene)) + ", " + HarvestBehaviour.SkillLabel(n.Skill) + ")";
             var name = UiKit.Row(_list, label, () => Click(node), color, 12, 18);
             name.supportRichText = true;
             _rows.Add((n, name, color));
