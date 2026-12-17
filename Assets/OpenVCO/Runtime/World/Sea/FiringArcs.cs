@@ -22,7 +22,10 @@ namespace OpenVCO.World
     /// one in this scene, else from the gun in ship equipment slot 4 / 5 like the 0.70 minimap (Flight + AddCannonFlight,
     /// FireAngle + AddFireAngle), else WorldController.FireRange / FireArc. A sector turns orange-red while the fire target
     /// (WorldController.FireTarget, else the last selected ship) lies inside it. Hidden ashore, on the world map
-    /// (EntityView.OceanModel != 0) and while a scene loads. Self-installing: no other file creates it.
+    /// (EntityView.OceanModel != 0), while a scene loads and while the HUD is hidden for screenshots (VcoUi.HudHidden).
+    /// The fill is drawn in the scene's light (SceneEnvironment _VcoUnbakedTint, as SceneUnlit's unbaked models): a constant
+    /// white / orange overlay on a 200 m+ sector turned the dusk sea into pale and red slabs, the uncovered water round the
+    /// hull and between the sides reading as dark patches. Self-installing: no other file creates it.
     /// </summary>
     public sealed class FiringArcs : MonoBehaviour
     {
@@ -121,7 +124,7 @@ namespace OpenVCO.World
             Hook(c);
             var wc = OpenVCO.Game.WorldController.Instance;
             EntityView me = null;
-            bool show = ClientConfig.Current.ShowFiringArcs && c != null && wc != null && !wc.Loading;
+            bool show = ClientConfig.Current.ShowFiringArcs && c != null && wc != null && !wc.Loading && !OpenVCO.UI.VcoUi.HudHidden;
             if (show)
             {
                 me = wc.ViewOf(c.World.Self.Id);
@@ -135,8 +138,19 @@ namespace OpenVCO.World
             at.y = OceanWaves.SeaLevel + Lift;
             var fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             var target = TargetView(wc, me);
+            float light = SceneLight();
+            _port.Light = _starboard.Light = light;
             Side(_port, self, me, 4, "S/NumCannonL", false, at, yaw, fwd, target, wc);
             Side(_starboard, self, me, 5, "S/NumCannonR", true, at, yaw, fwd, target, wc);
+        }
+
+        /// <summary>The scene's brightness for unlit overlays: the strongest channel of _VcoUnbakedTint (SceneEnvironment's
+        /// sun / moon tint for models without baked light, about 1 at noon, low at dusk and night), 1 before it is set.</summary>
+        static float SceneLight()
+        {
+            if (Shader.GetGlobalFloat("_VcoTintSet") < 0.5f) return 1f;
+            var t = Shader.GetGlobalColor("_VcoUnbakedTint");
+            return Mathf.Clamp(Mathf.Max(t.r, Mathf.Max(t.g, t.b)), 0.2f, 1f);
         }
 
         /// <summary>The fire target (auto fire / Force Attack), else the last selected ship; never the own ship.</summary>
@@ -191,6 +205,8 @@ namespace OpenVCO.World
             readonly Mesh _mesh;
             float _arc = -1f;
             Color _tint = Idle;
+            /// <summary>Scene brightness (0.2..1) the colour is scaled by.</summary>
+            public float Light = 1f;
 
             public Sector(Transform parent, string name, Shader shader)
             {
@@ -224,12 +240,12 @@ namespace OpenVCO.World
                 t.localScale = new Vector3(range, 1f, range);
                 // eased tint change (about a quarter second)
                 _tint = Color.Lerp(_tint, hot ? OnTarget : Idle, 1f - Mathf.Exp(-Time.deltaTime * 10f));
-                _mat.SetColor("_BaseColor", _tint);
+                _mat.SetColor("_BaseColor", new Color(_tint.r * Light, _tint.g * Light, _tint.b * Light, _tint.a));
                 if (!_go.activeSelf) _go.SetActive(true);
             }
 
-            /// <summary>Unit-radius fan in the XZ plane, centred on +X, arc degrees wide: a soft fill (fading in from the
-            /// hull) and a brighter rim at the end of the range.</summary>
+            /// <summary>Unit-radius fan in the XZ plane, centred on +X, arc degrees wide: a soft fill (fading in from nothing
+            /// at the hull, so there is no hard-edged hole round the ship) and a brighter rim at the end of the range.</summary>
             void Build(float arc)
             {
                 int n = Mathf.Clamp(Mathf.CeilToInt(arc / 3f), 4, 64);
@@ -246,8 +262,8 @@ namespace OpenVCO.World
                     v[i * 3] = d * InnerRadius;
                     v[i * 3 + 1] = d * RimStart;
                     v[i * 3 + 2] = d;
-                    c[i * 3] = new Color(1f, 1f, 1f, 0.15f);
-                    c[i * 3 + 1] = new Color(1f, 1f, 1f, 0.7f);
+                    c[i * 3] = new Color(1f, 1f, 1f, 0f);
+                    c[i * 3 + 1] = new Color(1f, 1f, 1f, 0.4f);
                     c[i * 3 + 2] = new Color(1f, 1f, 1f, 1f);
                     uv[i * 3] = uv[i * 3 + 1] = uv[i * 3 + 2] = new Vector2(0.5f, 0.5f);
                 }
