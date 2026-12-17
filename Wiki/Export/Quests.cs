@@ -19,6 +19,8 @@ public static class HandbookQuests
         // The handbook prints numbers the same way on every build machine ("26.5", "50,000").
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         string SceneName(int id) => Name(data.SceneNameKeyOf(id)) is { Length: >0 } s ? s : id.ToString();
+        // a skill's entry in Skills & Stunts (Skills.cs, site/skills.js)
+        static string? SkillHref(string skill) => skill.StartsWith("SKILL_", StringComparison.Ordinal) ? "#skill/" + skill : null;
         string SkillName(string skill) => skill is "" or "PROFESSION" ? "Profession" : skill == "TOTAL" ? "Total skill levels" : Name(skill);
         // Sources the runtime model drops: the generated files keep a Source per NPC, monster spawn and item.
         Dictionary<int,string> npcSources = [], spawnSources = [];
@@ -185,8 +187,8 @@ public static class HandbookQuests
             if (q.Kind is not (QuestKind.Talk or QuestKind.Deliver) || q.ReturnTo != q.Target)
                 if (data.Npcs.TryGetValue(q.ReturnTo, out var back)) steps.Add(QuestOrigin(q, topicGiver).On($"Report to {Name(back.Name)} in {SceneName(back.Scene)}", $"#npc/{q.ReturnTo}"));
             var rewards = new List<object>();
-            if (q.Experience > 0) rewards.Add(expReward.On($"{q.Experience:N0} {SkillName(q.Skill)} EXP"));
-            foreach (var (skill, xp) in q.SkillRewards.Where(p => p.Value > 0)) rewards.Add(expReward.On($"{xp:N0} {SkillName(skill)} EXP"));
+            if (q.Experience > 0) rewards.Add(expReward.On($"{q.Experience:N0} {SkillName(q.Skill)} EXP", SkillHref(q.Skill)));
+            foreach (var (skill, xp) in q.SkillRewards.Where(p => p.Value > 0)) rewards.Add(expReward.On($"{xp:N0} {SkillName(skill)} EXP", SkillHref(skill)));
             if (q.Gold > 0) rewards.Add(reward.On($"{q.Gold:N0} silver coins"));
             if (q.Reputation > 0) rewards.Add(reward.On($"{q.Reputation:N0} reputation"));
             if (q.Amity > 0) rewards.Add(reward.On($"{q.Amity:N0} amity"));
