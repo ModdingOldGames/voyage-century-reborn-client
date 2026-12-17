@@ -178,7 +178,20 @@ namespace OpenVCO.UI
         /// <summary>Tooltip for an item slot: name, type, level, stats, durability, weight, price, requirement.</summary>
         /// <summary>Gear the character can wear (equipment item type 10, or a wear slot).</summary>
         public static bool Wearable(IDictionary<string, object> item)
-            => item != null && (Int(item, "ItemType") == 10 || Str(item, "WearProp").Length > 0);
+            => item != null && !IsShipGear(item) && (Int(item, "ItemType") == 10 || Str(item, "WearProp").Length > 0);
+
+        /// <summary>The three 0.70 fishing nets (suspend_goods.ini "Necessity for fishing").</summary>
+        static readonly HashSet<string> FishingNets = new HashSet<string> { "IDName00003395", "S/Fishnet", "IDName00003396" };
+
+        /// <summary>Ship equipment (SHIP-06): rams, grappling hooks, fishing nets and other ship articles (item type 13) fit
+        /// into the Ship Property cells, never onto the character's paperdoll.</summary>
+        public static bool IsShipGear(IDictionary<string, object> item)
+        {
+            if (item == null) return false;
+            if (Int(item, "ItemType") == 13 || Int(item, "ShipArmType") > 0) return true;
+            string type = Str(item, "GoodsType");
+            return type == "Ram" || type == "Hook" || FishingNets.Contains(Str(item, "Name")) || Str(item, "GatherSkill") == "SKILL_HALIEUTICS";
+        }
 
         public static bool IsProvision(IDictionary<string, object> item)
             => Str(item, "Name") == "IDName00004590";
@@ -190,6 +203,7 @@ namespace OpenVCO.UI
             if (item == null) return "";
             if (IsProvision(item)) return "\n<color=#ffda86>The crew eats these automatically at sea.</color>";
             if (PetPanel.Whistle(item)) return "\n<color=#ffda86>Right-click to add to your pet roster</color>";
+            if (IsShipGear(item)) return "\n<color=#8a8070>Right-click: fit to your ship (in port)</color>";
             if (Wearable(item)) return "\n<color=#8a8070>Right-click: equip</color>";
             int type = Int(item, "ItemType");
             return type == 11 || type == 13 || type == 14 || type == 15 ? "" : "\n<color=#8a8070>Right-click: use</color>";
