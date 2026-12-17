@@ -101,6 +101,9 @@ namespace OpenVCO.UI
         static readonly int[] TabViews = { ViewId.ShipEquip, ViewId.ShipArticle, ViewId.Cargo, 9, ViewId.Ship };
 
         readonly List<ItemSlot> _arms = new List<ItemSlot>();
+        // SHIP-07: the ship's cargo load bar (S/Load / S/LoadMax), as the character's load bar in the bag window
+        Image _cargoFill;
+        Text _cargoText;
         readonly List<(ItemSlot Cell, Image Fill)> _armBars = new List<(ItemSlot, Image)>();
         readonly List<(ItemSlot Cell, Image Fill, int Index)> _saf = new List<(ItemSlot, Image, int)>();
         readonly List<(Text Value, Image Fill, Text Exp)> _levels = new List<(Text, Image, Text)>();
@@ -228,13 +231,7 @@ namespace OpenVCO.UI
             fill.color = r > 0.5f ? new Color(0.25f, 0.75f, 0.25f) : r > 0.2f ? new Color(0.9f, 0.7f, 0.15f) : new Color(0.85f, 0.15f, 0.1f);
         }
 
-        static bool IsShipGear(IDictionary<string, object> item)
-        {
-            if (item == null) return false;
-            if (UiText.Int(item, "ItemType") == 13) return true;
-            string type = UiText.Str(item, "GoodsType");
-            return type == "Ram" || type == "Hook" || UiText.Int(item, "ShipArmType") > 0;
-        }
+        static bool IsShipGear(IDictionary<string, object> item) => UiText.IsShipGear(item);
 
         string SafTip(int i)
         {
@@ -333,6 +330,43 @@ namespace OpenVCO.UI
             return new Color32(r, g, b, a);
         }
 
+        /// <summary>
+        /// SHIP-07 (Soldier96 rc8: "there is no load cargo on the ship unlike the player character"): a load bar left of the
+        /// page tabs, drawn as the bag window's (track_manload2 with the roleshipcommon fill), with "load/max" on it. 0.70 shows
+        /// the ship's load only as the "Loading Capacity" figure; the bar is an OpenVCO addition from the bag's 0.70 art.
+        /// </summary>
+        void BuildCargoBar(Transform host)
+        {
+            // left of the page tabs (the first tab starts at x 105)
+            const float x = 6, y = 4, w = 96, h = 14;
+            var track = VcoUi.Sprites.Draw("track_manload2");
+            var bar = track != null
+                ? UiKit.Image(host, "cargoLoad", x, y, w, Mathf.Min(h, track.rect.height), track, Color.white, true)
+                : UiKit.Image(host, "cargoLoad", x, y, w, h, UiStyle.Frame, new Color(0.1f, 0.08f, 0.05f), true);
+            var fillSprite = VcoUi.Sprites.Sub("roleshipcommon", 9, 48, 106, 56);
+            var rt = (RectTransform)bar.transform;
+            float fw = rt.sizeDelta.x - 6, fh = rt.sizeDelta.y - 6;
+            _cargoFill = UiKit.Image(bar.transform, "fill", 3, 3, fw, fh, fillSprite ?? UiStyle.White, fillSprite != null ? Color.white : new Color(0.8f, 0.1f, 0.1f));
+            _cargoFill.type = Image.Type.Filled;
+            _cargoFill.fillMethod = Image.FillMethod.Horizontal;
+            _cargoFill.fillAmount = 0;
+            _cargoText = UiKit.Label(host, x, y + rt.sizeDelta.y, rt.sizeDelta.x, 13, "", 10, UiStyle.Value, TextAnchor.UpperCenter, "lblCargoLoad");
+            _cargoText.gameObject.AddComponent<Outline>().effectColor = Color.black;
+            UiTooltip.Attach(bar, () =>
+            {
+                var ship = UiData.Item(ViewId.Ship, 1);
+                return ship == null ? null : "<color=" + UiTooltip.Yellow + ">Cargo load</color>\n" + UiText.Int(ship, "S/Load") + " / " + UiText.Int(ship, "S/LoadMax");
+            });
+        }
+
+        void RefreshCargoBar(IDictionary<string, object> ship)
+        {
+            if (_cargoFill == null) return;
+            int load = ship != null ? UiText.Int(ship, "S/Load") : 0, max = ship != null ? UiText.Int(ship, "S/LoadMax") : 0;
+            _cargoFill.fillAmount = max > 0 ? Mathf.Clamp01((float)load / max) : 0;
+            if (_cargoText != null) _cargoText.text = ship != null ? "Load " + load + "/" + max : "";
+        }
+
         /// <summary>The ship's bag, dlgShipGoods.xml (left 675 top 429 = right under the sheet), as part of this window.</summary>
         void BuildGoods(VcoWindow w)
         {
@@ -407,6 +441,8 @@ namespace OpenVCO.UI
                 cell.LeftClick = SixClick;
                 _sixCells.Add(cell);
             }
+
+            BuildCargoBar(host);
 
             // shipyard services the sheet kept (the shipyard NPC offers them too)
             var c2 = (System.Func<GameClient>)(() => Client);
@@ -489,6 +525,7 @@ namespace OpenVCO.UI
                 l.Exp.text = capped ? "MAX" : ship != null ? exp + "/" + max : "";
             }
             foreach (var a in _attribs) a.Value.text = ship != null ? AttribValue(ship, a.Expr) : "";
+            RefreshCargoBar(ship);
 
             // the bag part
             bool bag = _tab < 2;
