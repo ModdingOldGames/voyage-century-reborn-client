@@ -193,6 +193,12 @@ namespace OpenVCO.World
             if (target == null) return;
             Throws++;
             var from = thrower != null ? thrower.transform.position + Vector3.up * 3f : new Vector3(fromX, OceanWaves.Height(fromX, fromZ) + 3f, fromZ);
+            // Mechanical Hook ("Slow") and Tracer Thrower ("Tracer"): a thrown line / burning marker, no cloud on the ship
+            if (kind == "Slow" || kind == "Tracer")
+            {
+                StartCoroutine(Arc(from, target, kind == "Tracer" ? "can_fire1" : "yanwu", null, 0f, false));
+                return;
+            }
             StartCoroutine(Arc(from, target, kind == "Fire" ? "can_fire1" : "yanwu", kind == "Fire" ? "fire_big,ship_smoke" : "yanwu,fort_gray_smoke", seconds, kind == "Fire"));
         }
 
@@ -208,7 +214,7 @@ namespace OpenVCO.World
                 ParticleFx.Spawn(trail, p, Quaternion.identity, 0.4f);
                 yield return null;
             }
-            if (target == null) yield break;
+            if (target == null || impact == null) yield break;
             ParticleFx.Spawn(impact, target.transform.position + Vector3.up * 2f, Quaternion.identity, 1.2f, target.transform);
             if (target.Entity == null || target.Entity.Kind == OpenVCO.Protocol.ObjectKind.SeaNpc || target.Entity.Kind == OpenVCO.Protocol.ObjectKind.OceanNpc) yield break;
             // A player's ship gets no Accident event for a burn: show it here for its seconds.
