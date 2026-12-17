@@ -66,6 +66,7 @@ These meshes, textures and motion data match the BBO reference files byte for by
 | --- | --- | --- |
 | HD texture overrides (`.dds`/`.png` upscales of the `.tx`, `hd-manifest.tsv`) | `HdTexturePath`, default `VCO/OpenVCO-HD`, made by the night job `VCO/hd-pipeline` | Derived from proprietary textures: never in git, never in a release. The installer can import a separately supplied unpacked pack locally. The client falls back to the original `.tx` when the folder is missing |
 | Font bitmaps | Rasterised at run time from the Windows SimSun font (GDI, `UI/VcoFonts.cs`) into the `.fontsettings` templates | Nothing is stored. SimSun is the user's own system font |
+| Handbook item pictures (bag-cell crops and worn renders, WebP, plus `images.js`) | Made at release time by the release player's item capture (`Game/ItemCapture.cs`, `-itemCapture`) and `Wiki/capture/package.py` in the release checkout, into the build output (`<output>/capture`, `<output>/site/items`) | **In-game screenshots** of the client drawing the user's own 0.70 install. Allowed on the handbook (GitHub Pages) by the user's decision of 2026-12-17: a screenshot distributes no asset file. Never committed to a source branch; the release deploys them with the rest of `site` to Pages. The icon, texture and model files themselves are never published |
 
 ## B. Bounty Bay Online 1.9 client (only where 0.70 lacks something)
 
