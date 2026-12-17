@@ -6,7 +6,9 @@ param(
     [string]$Voyage = $env:VCO_CLIENT_PATH,
     [string]$Unity = $env:UNITY_EDITOR,
     [string]$Compiler = $env:ISCC,
-    [switch]$WikiOnly
+    [switch]$WikiOnly,
+    # with -WikiOnly: a release player (OpenVCO2007.exe) for the handbook's item pictures; a full build uses its own
+    [string]$CapturePlayer
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -24,12 +26,20 @@ if (Test-Path -LiteralPath $Output) { throw 'Use a fresh output directory.' }
 & "$Server/tools/build-content.ps1" -ClientPath $env:VCO_CLIENT_PATH
 if ($LASTEXITCODE) { throw 'Content generation failed.' }
 $site = Join-Path $Output 'site'
-dotnet run --project "$Client/Wiki/Export" -c Release "-p:ServerRoot=$Server" -- $Server $site $Version $sha
+$manifest = Join-Path $Output 'capture/manifest.tsv'
+dotnet run --project "$Client/Wiki/Export" -c Release "-p:ServerRoot=$Server" -- $Server $site $Version $sha $manifest
 if ($LASTEXITCODE) { throw 'Handbook export failed.' }
 Copy-Item "$Client/Wiki/site/*" $site
 Copy-Item "$Client/Assets/OpenVCO/Branding/Resources/reborn-logo.png" "$site/logo.png"
 if (Select-String -Quiet -Path "$site/data.js" -Pattern '(?i)[a-z]:[\\/]+users[\\/]+|/home/|/Users/|github_pat_|-----BEGIN .*PRIVATE KEY') { throw 'Unexpected private data in wiki' }
-if ($WikiOnly) { return }
+# Item pictures (in-game captures, Wiki/capture): made by a release player, so a full build adds them after packaging
+function Add-ItemPictures([string]$player) {
+    & "$Client/Wiki/capture/capture-items.ps1" -Player $player -Manifest $manifest -Site $site -Voyage $env:VCO_CLIENT_PATH
+}
+if ($WikiOnly) {
+    if ($CapturePlayer) { Add-ItemPictures $CapturePlayer } else { Write-Warning 'No -CapturePlayer: the handbook has no item pictures.' }
+    return
+}
 if (!$Unity -or !(Test-Path $Unity)) { throw 'Set UNITY_EDITOR to the Unity 6000.4.3f1 editor.' }
 if (!$Compiler) { $Compiler = "$env:LocalAppData/Programs/Inno Setup 6/ISCC.exe" }
 if (!(Test-Path $Compiler)) { throw 'Set ISCC to the Inno Setup 6 compiler.' }
@@ -47,6 +57,7 @@ foreach ($rid in 'win-x64','linux-x64','osx-x64','osx-arm64') {
     python "$PSScriptRoot/release.py" $rid --version $Version --out $Output --server $Server --unity $Unity --iscc $Compiler @reuse
     if ($LASTEXITCODE) { throw "Packaging failed for $rid" }
 }
+Add-ItemPictures "$Output/Win64/OpenVCO2007.exe"
 $assets = @(Get-ChildItem "$Output/dist/" -File)
 if ($assets.Count -ne 4) { throw 'Expected four platform packages.' }
 $assets | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name } | Set-Content "$Output/dist/SHA256SUMS" -Encoding ascii

@@ -2,7 +2,7 @@ using System.Text.Json;
 using VoyageCentury.Core.Data;
 using VoyageCentury.Core.Configuration;
 
-if (args.Length != 4) throw new ArgumentException("Expected server root, output directory, version, server commit");
+if (args.Length is not (4 or 5)) throw new ArgumentException("Expected server root, output directory, version, server commit[, item capture manifest]");
 var settings = EmulatorSettings.Load(Path.GetFullPath(args[0]), null);
 var data = GameData.Load(settings);
 var quests = QuestBook.For(settings).Quests;
@@ -41,5 +41,12 @@ Table("Professions","Profession XP is tracked separately from skill XP. These ar
 Table("Characters","NPCs and where they stand (map X, Z), with how sure that position is. Open an NPC for the quests it gives.",
     ["NPC","Area","Where","ID"],data.Npcs.Values.OrderBy(n=>n.Name).Select(n=>new object[]{new Cell(Name(n.Name),$"#npc/{n.Id}"),Scene(n.Scene),
         book.NpcPlace(n.Id).On($"{n.X:0.#}, {n.Z:0.#}", $"#npc/{n.Id}"),n.Id}));
+ItemCatalog.Load(settings);
+var itemKeys = HandbookItems.Keys(settings, Name).ToList();
+tables.Add(new { title="Items", caption="Every article of the release server's item catalogue: its icon in the bag and, for clothes, hats, weapons and tools, how it looks worn. Pictures are in-game captures; select a row for the item page.",
+    fields=HandbookItems.Fields, rows=itemKeys.Select(k=>HandbookItems.Row(k,Name)).ToArray(), media=HandbookItems.Media, key="ID" });
+if (args.Length == 5) HandbookItems.WriteManifest(args[4], data, itemKeys);
+// the item pictures' index (Wiki/capture/package.py replaces it after a capture)
+File.WriteAllText(Path.Combine(output,"images.js"),"window.VOYAGE_IMAGES={};\n");
 var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items };
 File.WriteAllText(Path.Combine(output,"data.js"),"window.VOYAGE="+JsonSerializer.Serialize(site)+";\n");
