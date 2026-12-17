@@ -17,6 +17,22 @@ items that let players skip straight to the end game. **We do not want that.** D
 
 When numbers disagree, prefer the slower, harder 2007–2009 value.
 
+### No timed items, no cash shop, no pay-to-win
+
+Nothing can be bought for real money, and nothing expires after a set time. Even where the 0.70 client or
+BBO had them, do not add or import:
+
+- articles that expire or run on a real-time clock (`(1 hour)`, `(for 3 hours)`, "the valid time is
+  deducted whether you are online or not", BBO "Exist Time" / `expiry_minutes`);
+- item-mall / cash-shop articles and their in-game stand-ins: double-EXP pellets and rollers, automatic
+  practice scrolls, death-protection spells, socket gems and crystal bags, extra bag slots, mall costumes
+  and mounts, lottery boxes;
+- mechanics that trade money or a premium currency for power, speed or convenience.
+
+The server repo's list is `data/game/no-cash-shop.json` (each entry with its evidence); `CashShopPolicy`
+keeps those articles off every shelf and starter kit, and `NoCashShopTests` checks that no article
+has an expiry and none is obtainable. The item mall window stays closed.
+
 ## Data and eras
 
 Research comes from many eras of the game. Every value must keep its source and era:
