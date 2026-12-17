@@ -109,6 +109,8 @@ namespace OpenVCO.UI
         void AddFloater(string text, Color color, Vector3 pos)
         {
             if (string.IsNullOrEmpty(text)) return;
+            // the level-up notice is a pop-up: none while the HUD is hidden for screenshots (VcoUi.HudHidden)
+            if (VcoUi.HudHidden && (text == "Level Up!" || text == "Ship Level Up!")) return;
             // A skill and its shared vocation experience can level the same actor in the same tick.
             if (text == "Level Up!" || text == "Ship Level Up!")
                 foreach (var active in _floaters)
