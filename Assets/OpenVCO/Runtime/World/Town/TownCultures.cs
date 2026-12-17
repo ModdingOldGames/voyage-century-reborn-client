@@ -1,0 +1,165 @@
+using System.Collections.Generic;
+
+namespace OpenVCO.World.Town
+{
+    /// <summary>
+    /// Which original 0.70 NPC models the ambient townsfolk of a culture wear (OpenVCO addition, docs/city-life.md "Models").
+    /// The ids are 0.70 objects/32xxxxx actor models, loaded from the install at runtime like every other actor: 3201xxx
+    /// European townspeople, 3202xxx Levant / Ottoman / Arab / Persian, 3203xxx Sub-Saharan Africa, 3205xxx (and the
+    /// 3206xxx / 3207xxx texture variants of the same meshes) India, South-East and East Asia. Picked by eye from the
+    /// models' textures: no armour, monsters, named quest figures or head-only meshes. The culture keys are the server's
+    /// (data/game/town-chatter.json "Cities").
+    /// </summary>
+    public static class TownCultures
+    {
+        public sealed class Pool
+        {
+            public int[] Men = new int[0], Women = new int[0], Workers = new int[0], Gentry = new int[0], Guards = new int[0], Children = new int[0], Dancers = new int[0];
+        }
+
+        static int[] A(params int[] ids) => ids;
+
+        static int[] Join(params int[][] lists)
+        {
+            var all = new List<int>();
+            foreach (var l in lists) all.AddRange(l);
+            return all.ToArray();
+        }
+
+        // 3205xxx mesh ids with their 3206xxx / 3207xxx texture variants (same mesh, other clothes)
+        static int[] Variants(params int[] ids)
+        {
+            var all = new List<int>();
+            foreach (int id in ids) { all.Add(id); all.Add(id + 1000); all.Add(id + 2000); }
+            return all.ToArray();
+        }
+
+        static readonly Pool European = new Pool
+        {
+            Men = A(3201003, 3201005, 3201006, 3201012, 3201013, 3201014, 3201016, 3201023, 3201053, 3201054),
+            Women = A(3201004, 3201007, 3201008, 3201027, 3201030, 3201037, 3201038, 3201039, 3201040, 3201041, 3201042, 3201066, 3201075, 3201076),
+            Workers = A(3201077, 3201078, 3201079, 3201080, 3201081, 3201082, 3201083, 3201084, 3201019, 3201020),
+            Gentry = A(3201032, 3201033, 3201062, 3201063, 3201064, 3201065, 3201069, 3201070, 3201071, 3201072, 3201073, 3201074),
+            Guards = A(3201011, 3201043, 3201044, 3201045, 3201046),
+            Children = A(3201009, 3201010, 3201057, 3201058, 3201059, 3201060, 3201061),
+            Dancers = A(3201004, 3201027, 3201030, 3201037, 3201041),
+        };
+
+        static readonly Pool Levant = new Pool
+        {
+            Men = A(3202003, 3202005, 3202008, 3202011, 3202017, 3202021, 3202023, 3202027, 3202028, 3202029, 3202030, 3202031, 3202038, 3202039, 3202043, 3202044),
+            Women = A(3202004, 3202006, 3202024, 3202025, 3202026, 3202032, 3202033, 3202034, 3202040, 3202041),
+            Workers = A(3202012, 3202020, 3202022, 3202042, 3203009, 3203011),
+            Gentry = A(3202001, 3202009, 3202010, 3202038, 3202039),
+            Guards = A(3202035, 3202036),
+            Children = A(3202007),
+            Dancers = A(3202019, 3202037, 3202013),
+        };
+
+        static readonly Pool African = new Pool
+        {
+            Men = A(3203001, 3203003, 3203006, 3203008, 3203010, 3203012, 3203013, 3203014, 3203015),
+            Women = A(3203002, 3203004),
+            Workers = A(3203009, 3203011, 3205009, 3205010, 3205014, 3205015, 3205016),
+            Gentry = A(3203007, 3202021),
+            Guards = A(3203003, 3203006),
+            Children = A(3203005),
+            Dancers = A(3203002, 3203004),
+        };
+
+        static readonly Pool Indian = new Pool
+        {
+            Men = Join(Variants(3205001, 3205007, 3205011), A(3202017, 3202039)),
+            Women = Variants(3205005, 3205008, 3205012, 3205013),
+            Workers = Variants(3205009, 3205010, 3205014),
+            Gentry = A(3202009, 3202001),
+            Guards = A(3202035),
+            Children = Variants(3205032),
+            Dancers = Variants(3205005, 3205013),
+        };
+
+        static readonly Pool SouthEast = new Pool
+        {
+            Men = Join(Variants(3205003, 3205004, 3205001), Variants(3205002)),
+            Women = Variants(3205008, 3205012, 3205106),
+            Workers = Variants(3205009, 3205010, 3205003),
+            Gentry = Variants(3205006),
+            Guards = Variants(3205004),
+            Children = Variants(3205032, 3205033),
+            Dancers = Variants(3205012),
+        };
+
+        static readonly Pool Chinese = new Pool
+        {
+            Men = Variants(3205002, 3205018, 3205020, 3205022, 3205023, 3205024, 3205025),
+            Women = Variants(3205106, 3205107, 3205030, 3205045),
+            Workers = Variants(3205002, 3205020, 3205024),
+            Gentry = Variants(3205006, 3205025),
+            Guards = Variants(3205018),
+            Children = Variants(3205032, 3205033),
+            Dancers = Variants(3205106, 3205107),
+        };
+
+        static readonly Pool Korean = new Pool
+        {
+            Men = Variants(3205017, 3205027, 3205028, 3205029),
+            Women = Variants(3205106, 3205107),
+            Workers = Variants(3205027, 3205029),
+            Gentry = Variants(3205028),
+            Guards = Variants(3205017),
+            Children = Variants(3205032, 3205033),
+            Dancers = Variants(3205106, 3205107),
+        };
+
+        static readonly Pool Japanese = new Pool
+        {
+            Men = Variants(3205035, 3205036, 3205037, 3205038, 3205039, 3205043, 3205044),
+            Women = Variants(3205031, 3205106, 3205107),
+            Workers = Variants(3205036, 3205038, 3205043),
+            Gentry = Variants(3205037, 3205044),
+            Guards = Variants(3205019),
+            Children = Variants(3205032, 3205033),
+            Dancers = Variants(3205031),
+        };
+
+        /// <summary>The pool of a culture key; European for unknown ones.</summary>
+        public static Pool Of(string culture)
+        {
+            switch (culture)
+            {
+                case "ottoman": case "maghreb": case "arabia": return Levant;
+                case "africa": return African;
+                case "india": return Indian;
+                case "southeast": return SouthEast;
+                case "china": return Chinese;
+                case "korea": return Korean;
+                case "japan": return Japanese;
+                default: return European;
+            }
+        }
+
+        /// <summary>Tavern singers' lines (original text, era sea songs); shown now and then over the singer.</summary>
+        public static readonly string[] Songs =
+        {
+            "~ Haul away, lads, the wind is fair, the girls of the port are waiting there ~",
+            "~ Oh the sea is deep and the sea is wide, and my true love waits on the other side ~",
+            "~ Fill my cup, the night is long, we sail at dawn, so sing the song ~",
+            "~ Three ships came round the windward isle, with silk and spice and a captain's smile ~",
+            "~ Pull, pull, the anchor's free, farewell to the town and hail to the sea ~",
+            "~ The storm it blew from the west all night, and we came home by the harbour light ~",
+            "~ A copper for the fiddler, a silver for the wine, and gold for the girl who will be mine ~",
+            "~ Low lies the fog on the quay this morn, sad is the sailor who's never been born ~",
+        };
+
+        /// <summary>Lines the townsfolk fall back on when the server sends none (an older server).</summary>
+        public static readonly string[] Fallback =
+        {
+            "Fair winds today. The fishing boats went out early.",
+            "Bread went up again. A copper more for the same loaf.",
+            "Mind the cart, stranger, the porters will not stop for you.",
+            "My cousin sailed for the Indies last spring. Not a word since.",
+            "The harbour master is in a foul mood. Some captain did not pay his dues.",
+            "They say a pirate ship was seen off the cape.",
+        };
+    }
+}
