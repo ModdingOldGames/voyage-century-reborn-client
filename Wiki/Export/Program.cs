@@ -75,5 +75,7 @@ if (args.Length == 5)
 }
 // the item pictures' index (Wiki/capture/package.py replaces it after a capture)
 File.WriteAllText(Path.Combine(output,"images.js"),"window.VOYAGE_IMAGES={};\n");
-var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items };
+// Crafting (Crafting.cs, site/crafting.js): recipes by craft and level, and the crafting side of item pages.
+var crafting = HandbookCrafting.Build(settings, data, quests, Name, Scene);
+var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items,crafting=crafting.Index,craftPages=crafting.Pages };
 File.WriteAllText(Path.Combine(output,"data.js"),"window.VOYAGE="+JsonSerializer.Serialize(site)+";\n");
