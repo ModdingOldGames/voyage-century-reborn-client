@@ -117,7 +117,7 @@ namespace OpenVCO.UI
         const float SheetW = 348, SheetH = 324, BoxX = 12, BoxY = 45;
         /// <summary>"Change Clothes" inside the model box's coordinates: x as 0.70, raised into the title band (sheet y 27).</summary>
         const float ChangeX = 49, ChangeY = 27 - BoxY;
-        static readonly Color32 TitleColor = new Color32(236, 200, 96, 255);
+        internal static readonly Color32 TitleColor = new Color32(236, 200, 96, 255);
         static readonly Color32 TabText = new Color32(232, 224, 200, 255);
         static readonly Color32 SkillLevelColor = new Color32(250, 255, 127, 255);
         readonly Image[] _tabImages = new Image[3];
@@ -291,6 +291,20 @@ namespace OpenVCO.UI
                                 283 + 6 + _worldCap[3] + 4 + TextWidth(w, WorldValueSample[3]) + 6);
             _wide = Mathf.Max(0, Mathf.Ceil(Mathf.Max(basicNeed, Mathf.Max(skillNeed, socNeed)) - SheetW));
             Debug.Log($"[OpenVCO.UI] character sheet widths: basic {basicNeed} (left {_colL}, right {_colR}), skill {skillNeed} ({_skillColW[0]} + {_skillColW[1]}), society {socNeed}: +{_wide}");
+        }
+
+        /// <summary>The 0.70 sheet's width (348 + _wide), measured first when the sheet has not been built yet. Ship Property takes
+        /// the same width, so the two windows match when they stand side by side (as BBO's Ship's Attributes and Stats do).</summary>
+        public float SheetWidth070()
+        {
+            if (Window == null && VcoUi.Canvas != null)
+            {
+                var probe = new GameObject("measure", typeof(RectTransform));
+                probe.transform.SetParent(VcoUi.Canvas.transform, false);
+                try { Measure070(probe.transform); }
+                finally { UnityEngine.Object.Destroy(probe); }
+            }
+            return W070;
         }
 
         /// <summary>The role.tga sheet, widened by _wide: up to x 215, a repeated plain band (215..295), the rest shifted.</summary>
