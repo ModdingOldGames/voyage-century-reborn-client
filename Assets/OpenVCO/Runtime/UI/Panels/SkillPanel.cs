@@ -82,7 +82,9 @@ namespace OpenVCO.UI
                 int advLevel = 0;
                 if (adv != null) foreach (var a in adv.Rows) if (UiData.Cell(a, adv, "Name") == key) advLevel = UiData.CellInt(a, adv, "Level");
                 var line = UiKit.Row(_list, "<color=#ffd66e>" + UiText.Skill(key) + "</color>   Lv " + level + (advLevel > 0 ? "   <color=#b2ad8a>rank " + advLevel + "</color>" : "")
-                    + "\n<size=10><color=#b2ad8a>" + exp + " / " + max + "   points " + UiData.CellInt(row, t, "Point") + "</color></size>", null, UiStyle.Text, 12, 30);
+                    + "\n<color=#b2ad8a>" + exp + " / " + max + "   points " + UiData.CellInt(row, t, "Point") + "</color>", null, UiStyle.Text, 12, 30);
+                // no <size=10> here: the row draws in the 0.70 ST12 bitmap face, and a non-dynamic font draws nothing
+                // for a size override, so the whole second line ("exp / points") was missing
                 var bar = UiKit.Bar(line.transform.parent, 196, 18, 110, 8, UiStyle.Exp, out var label, "exp");
                 bar.fillAmount = max > 0 ? Mathf.Clamp01((float)exp / max) : 0;
                 label.text = "";
