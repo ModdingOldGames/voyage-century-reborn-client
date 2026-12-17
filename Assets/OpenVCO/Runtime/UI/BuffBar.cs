@@ -306,6 +306,9 @@ namespace OpenVCO.UI
             bool loop = Time.unscaledTime >= _nextLoop;
             if (loop) _nextLoop = Time.unscaledTime + 1.5f;
             var alive = new HashSet<string>();
+            // no snow, petals or blossom under a roof (taverns, churches, the prison, caves, dungeons): the systems stop on
+            // entering and start again outside while the buff lasts
+            bool indoors = OpenVCO.World.SceneEnvironment.Instance != null && OpenVCO.World.SceneEnvironment.Instance.Indoors;
             foreach (int owner in new List<int>(c.World.TextTables.Owners(TextTables.Buffs)))
             {
                 if (!wc.Views.TryGetValue(owner, out var view) || view == null) continue;
@@ -316,7 +319,8 @@ namespace OpenVCO.UI
                     alive.Add(id);
                     Kind kind = Of(row.Key);
                     bool fresh = Seen.Add(id);
-                    if (Weather.TryGetValue(row.Key, out string model)
+                    if (indoors && Weather.ContainsKey(row.Key)) StopWeather(id);
+                    else if (Weather.TryGetValue(row.Key, out string model)
                         && (fresh || !WeatherLive.TryGetValue(id, out var running) || running.TrueForAll(go => go == null)))
                     {
                         StopWeather(id);

@@ -496,6 +496,8 @@ namespace OpenVCO.Game
             if (_views.TryGetValue(e.Id, out var v) && v) return v;
             v = EntityView.Create(e);
             _views[e.Id] = v;
+            // zone exits: the door / gate geometry beside the marker picks as the door too (ExitDoors)
+            if (e.Kind == ObjectKind.Door) ExitDoorPick.Attach(v);
             return v;
         }
 
@@ -936,6 +938,31 @@ namespace OpenVCO.Game
             return "nothing";
         }
 
+        /// <summary>QA (AgentBridge "pickat x y"): what the cursor would hover at a screen point (top-left origin): the entity,
+        /// its SelectState (5: the door cursor) and whether a zone exit was picked by its door / gate (ExitDoors); no click.</summary>
+        public string PickAtScreen(float x, float y)
+        {
+            var c = NetSession.Instance?.Client;
+            var cam = Camera.main;
+            if (c == null || cam == null) return "no client";
+            var ray = cam.ScreenPointToRay(new Vector2(x, Screen.height - y));
+            Pick(ray, c, out var e, out var g, out bool blocked);
+            if (e == null) return g != null ? "ground " + g.Value.x.ToString("0.0") + " " + g.Value.z.ToString("0.0") + (blocked ? " blocked" : "") : "nothing";
+            string how = "";
+            if (e.Entity.Kind == ObjectKind.Door)
+            {
+                var pick = e.GetComponentInChildren<ExitDoorPick>();
+                bool onMarker = false, onBox = false;
+                foreach (var h in Physics.RaycastAll(ray, 4000f))
+                {
+                    if (h.collider.GetComponentInParent<EntityView>() != e) continue;
+                    if (h.collider.GetComponent<ExitDoorPick>() != null) onBox = true; else onMarker = true;
+                }
+                how = onMarker ? " via marker" : onBox ? (pick != null && pick.FromGeometry ? " via door geometry box" : " via marker-area box") : " via door wall";
+            }
+            return "entity " + e.Entity.Id + " " + e.Entity.Name + " kind " + e.Entity.Kind + " select " + e.Entity.Int("SelectState", 1) + how;
+        }
+
         // Area maps share the manual movement path. The server resolves obstacles and
         // sends successive legs, so keep the marker on the requested goal, not the next leg.
         public void MoveFromAreaMap(Vector2 point)
@@ -1061,6 +1088,8 @@ namespace OpenVCO.Game
             target = null; ground = null; blocked = false;
             int n = Physics.RaycastNonAlloc(ray, PickHits, 4000f);
             float best = float.MaxValue, bestGround = float.MaxValue, bestAny = float.MaxValue;
+            Vector3 anyPoint = default;
+            bool anyScenery = false;
             for (int i = 0; i < n; i++)
             {
                 var h = PickHits[i];
@@ -1079,10 +1108,21 @@ namespace OpenVCO.Game
                     if (ev.Entity.Id != c.World.Self.Id && h.distance < best) { best = h.distance; target = ev; }
                     continue;
                 }
-                if (h.distance < bestAny) bestAny = h.distance;
+                if (h.distance < bestAny)
+                {
+                    bestAny = h.distance;
+                    anyPoint = h.point;
+                    anyScenery = h.collider.GetComponent<WalkSurface>() == null && !h.collider.isTrigger;
+                }
                 if (h.collider.GetComponent<WalkSurface>() != null && h.distance < bestGround) { bestGround = h.distance; ground = h.point; }
             }
             blocked = ground == null || bestAny + 0.5f < bestGround;
+            // the first thing the ray meets is a wall, gate or house front beside a zone exit: that is the door (ExitDoors)
+            if (target == null && anyScenery && (ground == null || bestAny + 0.05f < bestGround))
+            {
+                var door = ExitDoors.DoorAt(anyPoint);
+                if (door != null) { target = door; blocked = false; }
+            }
         }
 
         /// <summary>Raised with the entity id when the player clicks an entity (the UI's target frame).</summary>

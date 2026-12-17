@@ -666,8 +666,9 @@ namespace OpenVCO.UI
         {
             _mapScene = scene;
             _hasMap = false;
-            var ini = UiText.IniOf("map/" + scene + ".ini");
-            var sprite = VcoUi.Sprites.Map(scene);
+            int mapScene = VcoUi.Sprites.MapSceneOf(scene); // stand-in taverns / churches: the template's minimap
+            var ini = UiText.IniOf("map/" + mapScene + ".ini");
+            var sprite = VcoUi.Sprites.Map(mapScene);
             _mapTypeIni = ini != null ? ini.Global.GetInt("maptype", 0) : (int?)null;
             _mapHidden = ini != null && ini.Global.HasFlag("NotShowMap");
             if (ini != null)

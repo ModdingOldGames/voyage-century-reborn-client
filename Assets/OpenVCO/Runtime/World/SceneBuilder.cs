@@ -198,6 +198,11 @@ namespace OpenVCO.World
             BuildProgress = 0.4f; // the files are read and parsed
             var lampModels = loaded.FindAll(x => x.LightsOnly);
             loaded.RemoveAll(x => x.LightsOnly);
+            // door / gate pieces of the drawn models: the pick volumes of the scene's exits (ExitDoors)
+            var doorModels = new List<GmModel>();
+            foreach (var l in loaded) if (l.Entry.Visible && l.TimeOfDay != 2) doorModels.Add(l.Model);
+            var doorPieces = await Task.Run(() => ExitDoors.Collect(doorModels));
+            ExitDoors.Set(sceneId, doorPieces);
 
             var root = new GameObject($"Scene {sceneId}");
             bool worldMap = sceneId / 1000 == 1000;

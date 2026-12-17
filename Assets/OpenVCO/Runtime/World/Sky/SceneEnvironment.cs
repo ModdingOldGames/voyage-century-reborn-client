@@ -40,6 +40,8 @@ namespace OpenVCO.World
         /// <summary>QA: the sun glow state (AgentBridge "sun").</summary>
         public string SunInfo => LightInfo + " | " + (_sunGlow != null ? _sunGlow.Describe() : "no sun glow");
         public WeatherProfile Profile { get; private set; }
+        /// <summary>The bound scene is indoors or underground (WeatherProfile.IsIndoors): no weather, no seasonal snow.</summary>
+        public bool Indoors => Profile != null && Profile.Indoors;
         public int Hour => _hour;
         /// <summary>The server's WindLevel and WeatherType as sent (the enhanced water uses them even when the faithful
         /// rendering ignores them).</summary>
