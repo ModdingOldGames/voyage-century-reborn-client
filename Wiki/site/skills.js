@@ -89,7 +89,7 @@
   window.addEventListener('scroll', hideTip, {passive: true});
 
   // ---- a tree: cards placed on a canvas, the requirement edges below them in SVG, zoom and fit for small screens
-  const NW = 92, NH = 84;
+  const NW = 80, NH = 76;
   function tree(parent, model, selected) {
     const box = el(parent, 'figure', null, 'tree');
     const bar = el(box, 'div', null, 'tree-bar');
@@ -112,6 +112,11 @@
     const over = document.createElementNS(svgNS, 'svg');
     over.setAttribute('width', model.w); over.setAttribute('height', model.h);
     over.setAttribute('class', 'labels');
+    (model.frames || []).forEach(fr => {
+      const d = el(canvas, 'div', null, 'tree-frame');
+      d.style.cssText = 'left:' + fr.x + 'px;top:' + fr.y + 'px;width:' + fr.w + 'px;height:' + fr.h + 'px';
+      if (fr.label) el(d, 'span', fr.label);
+    });
     (model.rows || []).forEach(r => {
       const l = el(canvas, 'div', r.label, 'row-label');
       l.style.top = (r.y + NH / 2 - 9) + 'px';
@@ -120,7 +125,7 @@
     const cards = new Map();
     model.nodes.forEach(p => {
       const n = p.key ? N[p.key] : null;
-      const a = el(canvas, 'a', null, 'node k-' + (n ? n.k : 'group') + (p.key === selected ? ' sel' : ''));
+      const a = el(canvas, 'a', null, 'node k-' + (n ? n.k : 'group') + (p.key === selected ? ' sel' : '') + (p.cls ? ' ' + p.cls : ''));
       a.href = p.href || (p.key ? nodeHref(p.key) : home);
       a.style.left = p.x + 'px'; a.style.top = p.y + 'px';
       if (p.tag) { const t = el(a, 'span', null, 'tag' + (p.tag.p === 'est' ? ' est' : '')); t.textContent = p.tag.t; t.title = 'Needs ' + p.tag.t + (p.tag.n ? ' (source: ' + p.tag.n + ')' : ''); }
@@ -144,7 +149,11 @@
       const ax = A.x + NW / 2, ay = A.y + NH / 2, bx = B.x + NW / 2, by = B.y + NH / 2;
       const dx = bx - ax, dy = by - ay;
       let d, sx, sy, tx, ty;
-      if (e.trunk !== undefined) {
+      if (e.via) {
+        // round the cards: down from the box, along the lane at the window's left edge, then into the box below
+        sx = ax; sy = A.y + NH; tx = bx; ty = B.y - 2;
+        d = 'M' + sx + ',' + sy + e.via.map(p => ' L' + p[0] + ',' + p[1]).join('') + ' L' + tx + ',' + ty;
+      } else if (e.trunk !== undefined) {
         // down the trunk at the left of the rows, then into the card: clear of the cards between
         sx = A.x; sy = ay; tx = B.x - 2; ty = by;
         d = 'M' + sx + ',' + sy + ' H' + e.trunk + ' V' + ty + ' H' + tx;
@@ -177,7 +186,7 @@
         g.append(title, t);
         over.append(g);
         // the label sits three quarters of the way, near the node that needs it (half way on a short edge)
-        const len = path.getTotalLength(), pt = path.getPointAtLength(len * (len < 130 ? 0.5 : 0.72));
+        const len = path.getTotalLength(), pt = path.getPointAtLength(e.via ? Math.max(0, len - 18) : len * (len < 130 ? 0.5 : 0.72));
         const w = t.textContent.length * 5.8 + 8;
         const rect = document.createElementNS(svgNS, 'rect');
         rect.setAttribute('x', pt.x - w / 2); rect.setAttribute('y', pt.y - 8); rect.setAttribute('width', w); rect.setAttribute('height', 15); rect.setAttribute('rx', 7);
@@ -214,7 +223,9 @@
     if (model.note) { const n = el(bar, 'span', null, 'tree-note'); n.append(model.note); }
     requestAnimationFrame(() => {
       // a narrow screen starts zoomed out to fit, but not below a readable size (scroll or zoom in for the rest)
-      z = model.w > view.clientWidth ? Math.max(0.62, fit()) : 1;
+      // a wide screen starts with the whole window in view, like the in-game picture beside it
+      const tall = Math.min(1, (view.clientHeight - 4) / model.h);
+      z = view.clientWidth > 700 ? Math.max(0.5, Math.min(fit(), tall, 1)) : model.w > view.clientWidth ? Math.max(0.62, fit()) : 1;
       apply();
       const sel = selected && [...cards.values()].find(c => c.classList.contains('sel'));
       if (sel) {
@@ -230,64 +241,98 @@
 
   // ---- the two kinds of layout
   const levelOf = k => Number(text(N[k].at)) || 1;
+  // ---- tree models: the 0.70 windows' own layout, scaled up so each box can carry a card
+  // A skill family is drawn as the Skill Tutor's Stunt page (0.70 type/userSkillTutor.xml, dlg/DlgSkillTutor.xml): the four rows
+  // of skill boxes where the window has them, this skill picked, and its special skills in the four boxes under the divider,
+  // in the order the tutor lists them. The game scrolls the skill rows above the divider; here they are unrolled, so the
+  // special-skill row sits below the last one. The Title tab has no ladder to draw: the five titles get a row of their own.
   function skillModel(f) {
-    const key = f.skill, sk = N[key];
-    const stunts = f.nodes.filter(k => N[k].k === 'active' || N[k].k === 'passive');
+    const T = S.tutor, key = f.skill, sk = N[key];
+    if (!T) return null;
+    const SC = 2.0, pad = 14, top = T.view[0], lane = 12;
+    const box = (x, y, size) => ({x: pad + (x + size / 2) * SC - NW / 2, y: pad + (y - top) * SC + 6});
+    const gridBottom = Math.max(...T.skills.map(s => s[2])) + T.box;          // the last skill row, unrolled
+    const slotY = gridBottom + (T.slots[0][1] - T.view[1]);                   // as far under it as the game's row is under the divider
+    const nodes = [], edges = [], frames = [];
+    const gapBelow = p => p.y + NH + (74 * SC - NH) / 2;   // half way to the next skill row
+    const famOf = k => S.families.find(x => x.kind === 'skill' && x.skill === k);
+    T.skills.forEach(([k, x, y]) => {
+      if (!N[k]) return;
+      const p = box(x, y, T.box), mine = k === key, fam = famOf(k);
+      nodes.push(Object.assign(p, {id: k, key: k, cls: mine ? 'picked' : 'dim', href: mine ? nodeHref(k) : fam ? familyHref(fam.id) : nodeHref(k),
+        meta: mine ? (text(sk.price) === 'Every captain has it' ? 'Every captain' : 'Lesson') : 'Other skill'}));
+    });
+    const wid = pad * 2 + (T.w - 24) * SC;
+    frames.push({x: 4, y: 2, w: wid - 8, h: (gridBottom - top) * SC + 26, label: 'Skill Tutor · skill rows (they scroll above the divider in the game)'});
+    // what the lesson needs, and which lessons need this skill, between the boxes
+    (sk.req || []).forEach(r => {
+      if (r.k === '*') { const me = nodes.find(n => n.id === key); if (me) me.tag = r.c; }
+      else edges.push({a: r.k, b: key, c: r.c});
+    });
+    Object.keys(N).filter(k => N[k].k === 'skill' && k !== key && (N[k].req || []).some(r => r.k === key)).forEach(k => {
+      edges.push({a: key, b: k, c: N[k].req.find(r => r.k === key).c});
+    });
+    // the special skills in the tutor's boxes
+    const order = (f.stunts && f.stunts.length ? f.stunts : f.nodes.filter(k => N[k].k === 'active' || N[k].k === 'passive'));
+    order.forEach((k, i) => {
+      const s = T.slots[i];
+      if (!s || !N[k]) return;
+      const p = box(s[0], slotY, T.slot);
+      nodes.push(Object.assign(p, {id: k, key: k}));
+    });
+    const sy = pad + (slotY - top) * SC + 6;
+    const me = nodes.find(n => n.id === key), down = gapBelow(me);
+    const via = (x, y) => [[me.x + NW / 2, down], [lane, down], [lane, y], [x, y]];
+    order.forEach((k, i) => { const p = nodes.find(n => n.id === k); if (p) edges.push({a: key, b: k, c: N[k].req[0].c, via: via(p.x + NW / 2, sy - 14)}); });
+    const sx0 = pad + T.slots[0][0] * SC - 10, sx1 = pad + (T.slots[T.slots.length - 1][0] + T.slot) * SC + 10;
+    frames.push({x: Math.min(sx0, pad + 4), y: sy - 40, w: Math.max(sx1, wid - 8) - Math.min(sx0, pad + 4), h: NH + 50, label: 'Special skills of the picked skill (boxes 1-4, in the order the tutor lists them)'});
+    // titles: no layout in the game (the Title tab names the next one only)
     const titles = f.nodes.filter(k => N[k].k === 'title');
-    const levels = [...new Set(stunts.map(levelOf).concat(titles.map(levelOf)))].sort((a, b) => a - b);
-    const per = Math.max(1, ...levels.map(L => stunts.filter(k => levelOf(k) === L).length));
-    const GX = 112, GY = 104, left = 116, first = levels.find(L => stunts.some(k => levelOf(k) === L));
-    const span = per * GX, titleX = left + span + 34;
-    const nodes = [], edges = [], rows = [];
-    let y = 12;
-    const centre = left + span / 2 - NW / 2;
-    const pre = sk.req || [];
-    pre.forEach((r, i) => {
-      const id = 'pre:' + i, x = centre + (i - (pre.length - 1) / 2) * GX;
-      nodes.push(r.k === '*' ? {id, name: 'Any weapon skill', meta: 'Lv ' + r.lv, href: home, x, y} : {id, key: r.k, x, y, meta: 'Needs Lv ' + r.lv});
-      edges.push({a: id, b: key, c: r.c});
-    });
-    if (pre.length) { rows.push({y, label: 'Before the lesson'}); y += GY; }
-    nodes.push({id: key, key, x: centre, y, meta: text(sk.price) === 'Every captain has it' ? 'Every captain' : 'Lesson'});
-    rows.push({y, label: 'Learn'});
-    y += GY;
-    const phase1 = sk.x ? sk.x.phase1 : 31;
-    levels.forEach(L => {
-      const row = stunts.filter(k => levelOf(k) === L);
-      const x0 = left + (span - row.length * GX) / 2 + (GX - NW) / 2;
-      row.forEach((k, i) => {
-        nodes.push({id: k, key: k, x: x0 + i * GX, y});
-        edges.push(L === first ? {a: key, b: k, c: N[k].req[0].c, label: false} : {a: key, b: k, c: N[k].req[0].c, label: false, trunk: left - 12});
-      });
-      titles.filter(k => levelOf(k) === L).forEach(k => {
-        nodes.push({id: k, key: k, x: titleX, y});
+    let h = sy + NH + 20;
+    if (titles.length) {
+      const ty = sy + NH + 80, step = (wid - pad * 2 - NW) / Math.max(1, titles.length - 1);
+      titles.forEach((k, i) => {
+        nodes.push({id: k, key: k, x: pad + i * step, y: ty});
         const r = N[k].req[0];
-        edges.push({a: r.k, b: k, c: r.c});
+        edges.push(r.k === key ? {a: r.k, b: k, c: r.c, via: via(pad + i * step + NW / 2, ty - 14)} : {a: r.k, b: k, c: r.c});
       });
-      rows.push({y, label: 'Skill Lv ' + L + (L === phase1 ? ' · phase 1 ends' : '')});
-      y += GY;
-    });
-    return {title: f.name + ' tree', w: titles.length ? titleX + NW + 12 : left + span + 12, h: y - GY + NH + 16, nodes, edges, rows,
-      note: 'Rows: the skill level each needs.'};
+      frames.push({x: 4, y: ty - 40, w: wid - 8, h: NH + 50, label: 'Titles (Title tab, applied for in order; not a window layout in the game)'});
+      h = ty + NH + 20;
+    }
+    return {title: f.name + ' tree', w: wid, h, nodes, edges, frames,
+      note: 'Laid out as the 0.70 Skill Tutor (Stunt page).'};
   }
+
+  // A route page is drawn where the 0.70 route window has its buttons (dlg*SkillRoute.xml left / top, one scale both ways).
   function routeModel(f, pg) {
-    const SX = 1.7, SY = 2.0, pad = 16, GX = 112;
+    const SC = 2.0, pad = 10, B = 36;
     const cells = pg.nodes, inPage = new Set(cells.map(c => c[0]));
-    const minX = Math.min(...cells.map(c => c[1])), minY = Math.min(...cells.map(c => c[2]));
-    const maxX = Math.max(...cells.map(c => c[1])), maxY = Math.max(...cells.map(c => c[2]));
-    // a skill level a stunt needs is a tag on its card; a stunt of another page gets a card above the tree
+    // a skill level a stunt needs is a tag on its card; a stunt of another page gets a card above the window
     const outside = [];
     cells.forEach(c => (N[c[0]].req || []).forEach(r => { if (!inPage.has(r.k) && N[r.k] && N[r.k].k !== 'skill' && !outside.includes(r.k)) outside.push(r.k); }));
-    const top = outside.length ? 108 : 0;
-    const w = Math.max(pad * 2 + (maxX - minX) * SX + NW, outside.length * GX + pad * 2);
-    const nodes = cells.map(c => ({id: c[0], key: c[0], x: pad + (c[1] - minX) * SX, y: top + pad + (c[2] - minY) * SY,
+    const top = outside.length ? NH + 56 : 0;
+    const maxX = Math.max(...cells.map(c => c[1])), maxY = Math.max(...cells.map(c => c[2]));
+    const w = pad * 2 + (maxX + B + 24) * SC;
+    const nodes = cells.map(c => ({id: c[0], key: c[0], x: pad + (c[1] + B / 2) * SC - NW / 2, y: top + pad + c[2] * SC,
       tag: ((N[c[0]].req || []).find(r => N[r.k] && N[r.k].k === 'skill') || {}).c}));
-    outside.forEach((k, i) => nodes.push({id: k, key: k, x: w / 2 - (outside.length * GX) / 2 + i * GX + (GX - NW) / 2, y: pad, meta: KIND[N[k].k] === 'Skill' ? 'Skill' : 'Other page'}));
+    outside.forEach((k, i) => nodes.push({id: k, key: k, x: w / 2 - (outside.length * (NW + 16)) / 2 + i * (NW + 16), y: 26, meta: 'Other page'}));
     const edges = [];
     cells.forEach(c => (N[c[0]].req || []).forEach(r => { if (!N[r.k] || N[r.k].k !== 'skill') edges.push({a: r.k, b: c[0], c: r.c}); }));
-    const rows = outside.length ? [] : null;
-    return {title: f.name + ' ' + pg.name.toLowerCase() + ' tree', w, h: top + pad * 2 + (maxY - minY) * SY + NH + 8, nodes, edges, rows,
+    const h = top + pad * 2 + (maxY + B) * SC + NH - B * SC + 30;
+    const frames = [{x: 4, y: top + 2, w: w - 8, h: h - top - 6, label: '0.70 route window · ' + pg.name + ' page'}];
+    if (outside.length) frames.push({x: 4, y: 2, w: w - 8, h: NH + 40, label: 'Needed from another page (not drawn in the game window)'});
+    return {title: f.name + ' ' + pg.name.toLowerCase() + ' tree', w, h, nodes, edges, frames,
       note: 'Placed as in the 0.70 route window.'};
+  }
+
+  // ---- the in-game window the tree is drawn after
+  function gameShot(parent, key, caption) {
+    const pic = key && images[key];
+    if (!pic || !pic.s) return;
+    const fig = el(parent, 'figure', null, 'sk-game');
+    const a = el(fig, 'a'); a.href = 'items/s/' + pic.s + '.webp';
+    const im = el(a, 'img'); im.src = 'items/s/' + pic.s + '.webp'; im.alt = caption; im.loading = 'lazy';
+    el(fig, 'figcaption', caption);
   }
 
   // ---- compact table of a family (or one page of a route family)
@@ -450,6 +495,9 @@
     const grid = el(pg, 'div', null, 'family');
     tree(grid, model, selected);
     const side = el(grid, 'section', null, 'family-table');
+    el(side, 'h3', 'In the game');
+    if (f.kind === 'skill') gameShot(side, f.win, 'Skill Tutor, Stunt page, ' + f.name + ' picked: an in-game screenshot of the window the tree follows.');
+    else { const page = f.pages.find(p => p.name.toLowerCase() === (pageName || '').toLowerCase()) || f.pages[0]; gameShot(side, page.win, (f.route ? f.name + ' route window' : 'Route window') + ', ' + page.name + ' page: an in-game screenshot of the window the tree follows.'); }
     el(side, 'h3', 'At a glance');
     compact(side, keys);
   }
