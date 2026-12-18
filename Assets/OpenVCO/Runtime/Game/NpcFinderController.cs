@@ -315,7 +315,8 @@ namespace OpenVCO.Game
             var (x, z) = c.World.Self.PositionAt(GameClient.Now);
             int scene = c.World.SceneId;
             if (Atlas.Npcs.Count > 0)
-                list = NpcDirectory.Build(Atlas, scene, x, z, TableIds(c, "Task_Accepted"), TableIds(c, "Task_Completed"));
+                // the quest marks are the server's (Quest_Offers: what the dialogue offers now, what is ready to hand in)
+                list = NpcDirectory.Build(Atlas, scene, x, z, TableIds(c, "Task_Accepted"), QuestMarks.From(c));
             if (list.Count == 0)
             {
                 // no server data folder (remote server): the NPCs of this scene the client sees
@@ -336,6 +337,9 @@ namespace OpenVCO.Game
             foreach (var n in list) n.SceneName = UiData.SceneName(n.Scene);
             return list;
         }
+
+        /// <summary>Changes when the server's quest marks change (a task taken, handed in, a level gained ...).</summary>
+        public static int QuestMarksVersion(GameClient c) => c == null ? 0 : QuestMarks.Signature(c.World.Table(QuestMarks.Table));
 
         /// <summary>Walk distance from the player now (atlas route; straight line in the same scene).</summary>
         public float DistanceTo(NpcListing n)

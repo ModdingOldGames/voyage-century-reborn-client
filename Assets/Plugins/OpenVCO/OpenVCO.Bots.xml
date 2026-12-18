@@ -2085,13 +2085,20 @@
             picks the offer of its class (<see cref="T:OpenVCO.Bots.Personas.ShipClasses"/>: traders merchant ships, sea fighters battle ships, explorers
             adventure ships; Memory[<see cref="F:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.ClassKey"/>] when the population chose it), reads the requirement lines
             (RebuildShipNeed) and, when only materials are missing and its silver covers them and the fee, buys what the yard sells
-            (level 1 timber and metal from the supply list, masts and helms on the item tab) and rebuilds. Anything else missing
+            (level 1 timber and metal from the supply list at the smith's BBO price, masts and helms on the item tab) and rebuilds.
+            The yard's timber and metal are dear (Pig Iron 2,000 against a 90 base): materials in the bag (gathered, or bought
+            from players) count, and until then the bot saves. Anything else missing
             (Voyage or the class's ship attribute too low, silver short, materials no yard sells, another port's yard) waits for
             the next look: the bot saves, sails and fights on.
             </summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.ClassKey">
             <summary>Memory key of the ship class (int, ShipClasses) the bot rebuilds towards.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.NeedsKey">
+            <summary>Memory key of the next rebuild's timber and metal the bot makes itself (Dictionary item key -> count still
+            missing): set when the yard does not sell them or the silver does not cover them; GatherBehaviour learns and trains
+            the gathering skill and gathers the raw ore and logs, CraftBehaviour smelts and saws them.</summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.RebuildView">
             <summary>The rebuild offers (SeaPackets.RebuildView).</summary>
@@ -2119,6 +2126,18 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.BuyParts(OpenVCO.Bots.BotContext)">
             <summary>Masts and helms (and anything else left) from the yard's item tab.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.NoteNeeds(OpenVCO.Bots.BotContext)">
+            <summary>
+            Notes the missing timber and metal a gathering skill makes (WorldAtlas.ProcessOf) as the bot's own work
+            (<see cref="F:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.NeedsKey"/>) and reserves them and their raw ore and logs against selling. True when there is any.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.OpenNeeds(OpenVCO.Bots.BotContext)">
+            <summary>The noted ship materials (<see cref="F:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.NeedsKey"/>) the bag does not hold enough of yet: item key -> total.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.NeedSkills(OpenVCO.Bots.BotContext)">
+            <summary>The gathering skills that make the open ship needs (Lumber, Mining).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.Reopen(OpenVCO.Bots.BotContext)">
             <summary>Materials bought: open the rebuild window again and read the requirements anew.</summary>
@@ -2212,6 +2231,53 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.SocializeBehaviour.Stranger(OpenVCO.Bots.BotContext)">
             <summary>The nearest player in 30 m this bot has not met yet and would greet now (GreetingEtiquette).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.TavernBoard">
+            <summary>
+            How many bots may sit in one tavern at once (OpenVCO addition, docs/city-life.md "Bots in taverns"): process-wide, like
+            <see cref="T:OpenVCO.Bots.Behaviours.SocialBoard"/>. A tavern is a tavern interior scene, or (European ports, whose tavern is part of the city
+            scene) the city scene around its Tavern Keeper; the cap is <see cref="M:OpenVCO.Bots.Behaviours.TavernBoard.Cap(System.Int32,System.Int32)"/> (1-4: 2 by day, 3 in the evening, plus
+            one in a busy port, where 8 or more players and bots are about).
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.TavernBehaviour">
+            <summary>
+            A bot spends an evening in the tavern (OpenVCO addition, docs/city-life.md): walks there (through the door of a tavern
+            interior, or to the Tavern Keeper's corner of a European city), asks the server for the seats ("TownLife Seats"),
+            sits down at a free seat by a table - next to bots already there when it can - with "TownLife Sit", and talks with the
+            bots at its table about what it actually did (<see cref="T:OpenVCO.Bots.Behaviours.GroupTalk"/>: its diary and abstract history), a line every
+            half minute or so, nodding and shrugging between. After a few minutes it gets up and goes on with its day. At most
+            <see cref="M:OpenVCO.Bots.Behaviours.TavernBoard.Cap(System.Int32,System.Int32)"/> bots per tavern; evenings weigh more. Extends the bots' idle life (LoiterBehaviour sits
+            on ledges and benches outside; this is the tavern table).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.TavernBehaviour.Allowed">
+            <summary>Off: no tavern visits by any bot of the process.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.TavernBehaviour.Enabled">
+            <summary>This brain's switch; off by default where idle spells are off (IdleBudget.Enabled, test assemblies).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.TavernBehaviour.Clock">
+            <summary>Local clock for the hour of the day (tests replace it).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.TavernBehaviour.Interval">
+            <summary>Earliest gap (s) between two visits of one bot.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.TavernBehaviour.MinStay">
+            <summary>How long a visit lasts (s), drawn between these.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.TavernBehaviour.Find(OpenVCO.Bots.BotContext)">
+            <summary>The port's tavern: an interior scene called "... Tavern", else the Tavern Keeper of this scene.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.TavernBehaviour.ParseSeats(System.String)">
+            <summary>Reads "TownSeats scene count (x y z heading kind standX standZ held)...".</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.TavernBehaviour.Table(OpenVCO.Bots.BotContext)">
+            <summary>The table the bot sits at: seats within 2.5 m share an id (bots at one table talk to one another).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.TavernBehaviour.PickSeat(OpenVCO.Bots.BotContext)">
+            <summary>A free seat: near the tavern keeper in a city scene; next to a seated bot when there is one (a table to
+            join), else a quiet one.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.UnloadBehaviour">
             <summary>
@@ -2607,7 +2673,11 @@
             <summary>
             Wild plants of each agricultural district (suburb scene): StrategyWiki lists Athens (Linen, Catnip, Jute),
             Alexandria (Langdu, Catnip, Jute), Istanbul (Mystic Fruit, Rosemary, Thyme), Reykjavik (Pure White Lotus) and
-            Semarang (American Ginseng, Reishi, Bloodthirsty Flower) [high]; the other districts [estimate, by region].
+            Semarang (American Ginseng, Reishi, Bloodthirsty Flower) [high]; the other districts [estimate, by region]. Three seeds the
+            Labourers' Guild tasks need and no source places (data/game/research-070/labour_quests_070.csv) grow wild where their plant
+            is native [estimate]: Affine Cudweed in Alexandria (Beirut's novice planting task; Beirut has no fields), Graceful Jessamine
+            in Beijing (Secondary Poison), Crinum Lily in Semarang (High-level Poison, the Semarang task; fr.wikibooks 2008 names the
+            Congo dungeon, which has no fields).
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.Crops070.WildIn(System.Int32)">
@@ -2645,13 +2715,15 @@
         <member name="F:OpenVCO.Bots.Knowledge.MarketPriceRules.GatherablePremium">
             <summary>
             [estimate] Gatherable premium: the most a bot asks or pays for a gatherable (ore, logs, smelted metal, timber, fish,
-            plants: no NPC shop sells them, OpenVCO design 2026-12-13) over its reference value: +100 %, so the cap is twice
-            the base price. With no merchant to fall back on, a shortage may push the price up to that and no further, so a
-            newbie smith is never priced out by a bot. The market price itself is held under it too.
+            plants) over its reference value (the 0.70 base price): +100 %, so the cap is twice the base price. A shortage may
+            push the price up to that and no further, so a newbie smith is never priced out by a bot. The market price itself
+            is held under it too. The merchants that sell gatherables (2026-12-17) charge the BBO live NPC price, 20-50 x the
+            base, so the cap also keeps every bot well under the merchant.
             </summary>
         </member>
-        <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.GatherableCap(System.Int64)">
-            <summary>The most a bot asks or pays for a gatherable of base price <paramref name="reference"/>.</summary>
+        <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.GatherableCap(System.Int64,System.Int64)">
+            <summary>The most a bot asks or pays for a gatherable of base price <paramref name="reference"/>: twice the base, and
+            at least one silver under the merchant's price <paramref name="npcSell"/> when a merchant sells it (0 = none).</summary>
         </member>
         <member name="F:OpenVCO.Bots.Knowledge.MarketPriceRules.MaxUndercut">
             <summary>[estimate] Undercut per 6 hours a listing stays unsold, by personality (fraction of the market price).</summary>
@@ -2759,6 +2831,9 @@
         <member name="P:OpenVCO.Bots.Knowledge.AtlasNode.Yields">
             <summary>What it yields (item key, material level 1..): the harvest autopilot stores these.</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Knowledge.AtlasProcess">
+            <summary>A gathering skill's own recipe (WorldAtlas.ProcessOf): Mining smelts ore, Lumber saws logs.</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Knowledge.AtlasQuest">
             <summary>A quest of the server's quest book (hand-made data/game/quests.json + generated), as far as bots need it.</summary>
         </member>
@@ -2820,6 +2895,10 @@
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.PriceOf(System.String)">
             <summary>Base price of an article (items.json Goods Price; hand-made first, then generated); 0 = unknown.</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.ShopPriceOf(System.String)">
+            <summary>What an NPC shop (and the shipyard's supply list) charges for an article: items.json Goods ShopPrice when
+            set (gatherables at the BBO live price, docs/market-prices.md section 8), else the base price; 0 = unknown.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.HealOf(System.String)">
             <summary>HP an article heals (items.json Goods Heal; potions), 0 = none or unknown.</summary>
         </member>
@@ -2840,6 +2919,10 @@
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.IsTradeGood(System.String)">
             <summary>A good some port's trader sells (shelf 21, trade goods).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.ProcessOf(System.String)">
+            <summary>How a gathering skill makes an article itself (the 0.70 recipes of Mining and Lumber: ore smelted into
+            metal, logs sawn into timber): the skill, its level and the raw inputs; null = not a gatherer's product.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.DisplayName(System.String)">
             <summary>The display name of an item, NPC or skill key (strings.json); the key itself when unknown.</summary>
@@ -2941,7 +3024,32 @@
             <summary>An accepted journal quest is handed in to / targets this NPC (its name is in <see cref="P:OpenVCO.Bots.Navigation.NpcListing.JournalQuest"/>).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Navigation.NpcListing.QuestAvailable">
-            <summary>The NPC gives a quest the player has not taken or finished and whose prerequisites are done.</summary>
+            <summary>The NPC offers this player a task now (the server's Quest_Offers table, the dialogue's own rule).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Navigation.NpcListing.QuestReady">
+            <summary>An accepted task is ready to hand in to this NPC (Quest_Offers state 2).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Navigation.QuestMark">
+            <summary>One row of the server's Quest_Offers table: an NPC with a task for this player.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Navigation.QuestMark.State">
+            <summary><see cref="F:OpenVCO.Bots.Navigation.QuestMarks.Available"/> or <see cref="F:OpenVCO.Bots.Navigation.QuestMarks.Ready"/>.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Navigation.QuestMarks">
+            <summary>
+            The quest marks the server sends (Quest_Offers, VoyageCentury.Core ClientSession.QuestMarks): the NPCs whose dialogue
+            offers this player a task now, and those an accepted task is ready to hand in to. The client never works this out
+            from its own quest data: the server's rule (level, skills, chain step, repeat timer, events ...) is the only one.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.QuestMarks.From(OpenVCO.Client.World.ClientTable)">
+            <summary>The marks, or null when the server sends no such table (an older server: then nothing is marked).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.QuestMarks.Signature(OpenVCO.Client.World.ClientTable)">
+            <summary>Changes whenever the table does (a cheap check for a window that shows the marks).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.QuestMarks.Offered(OpenVCO.Client.GameClient)">
+            <summary>The ids of the tasks offered now (state Available); null without the table.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Navigation.NpcDirectory">
             <summary>
@@ -2960,10 +3068,11 @@
         <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.Classify(OpenVCO.Bots.Knowledge.AtlasNpc)">
             <summary>Service group and label of an NPC from its dialogue options and its title.</summary>
         </member>
-        <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.Build(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Single,System.Single,System.Collections.Generic.ICollection{System.Int32},System.Collections.Generic.ICollection{System.Int32})">
+        <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.Build(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Single,System.Single,System.Collections.Generic.ICollection{System.Int32},System.Collections.Generic.IReadOnlyList{OpenVCO.Bots.Navigation.QuestMark})">
             <summary>
             Every NPC of the city group of <paramref name="scene"/>, sorted by group, then this scene first, then distance.
-            accepted / completed: the journal (Task_Accepted / Task_Completed quest ids).
+            accepted: the journal (Task_Accepted quest ids). marks: the server's quest marks (<see cref="T:OpenVCO.Bots.Navigation.QuestMarks"/>);
+            without them no NPC is marked as having a task (the client's quest data cannot tell what the dialogue offers).
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.WalkDistance(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Single,System.Single,System.Int32,System.Single,System.Single)">

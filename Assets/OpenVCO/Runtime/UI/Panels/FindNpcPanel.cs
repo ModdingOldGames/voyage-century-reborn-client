@@ -12,8 +12,9 @@ namespace OpenVCO.UI
     /// "Find NPC" picker (OpenVCO feature): the original sheet frame (part7/part8 Other_00000251_Other_00000269, as the Auto
     /// Navigate picker), a search box (name, service, scene), the recent picks, then every NPC of the city group by service
     /// (Shops, Bank / Warehouse, Shipyard / Docker, Skill Tutors, Guild / Officials / Nobility, Quest Givers, Tavern,
-    /// Others) with his scene and walk distance; journal NPCs green with the quest, givers of an available quest with a
-    /// yellow "!". "Scene Map" picks an NPC mark on the map instead; "Open dialogue" switches the talk on arrival. A row
+    /// Others) with his scene and walk distance; journal NPCs green with the quest, a green "?" where an accepted task is
+    /// ready to hand in, a yellow "!" where the dialogue offers a task now. Both marks are the server's (Quest_Offers,
+    /// QuestMarks): the server decides with the rule its dialogue uses (level, skills, chain step, repeat timer ...). "Scene Map" picks an NPC mark on the map instead; "Open dialogue" switches the talk on arrival. A row
     /// click selects, "Go" (or a second click) walks there. Laid out on the <see cref="ScriptUi"/> grid: title in the sheet's
     /// title band, a list well with the part8 scroll bar, the "open the dialogue" check box, the buttons in the bottom band.
     /// </summary>
@@ -31,6 +32,7 @@ namespace OpenVCO.UI
         string _filter = "";
         float _nextRefresh;
         int _scene = -1;
+        int _marks;
         List<NpcListing> _all = new List<NpcListing>();
         readonly List<(NpcListing Npc, Text Info, Text Name, Color Color)> _rows = new List<(NpcListing, Text, Text, Color)>();
 
@@ -98,7 +100,7 @@ namespace OpenVCO.UI
         {
             // only on land with the option on: the picker closes at sea / when switched off
             if (!NpcFinderController.OnLand(Client) || !NpcFinderController.OptionOn) { Hide(); return; }
-            if (Client.World.SceneId != _scene) { Rebuild(); return; }
+            if (Client.World.SceneId != _scene || NpcFinderController.QuestMarksVersion(Client) != _marks) { Rebuild(); return; }
             if (Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + 1f;
             foreach (var r in _rows) if (r.Info != null) r.Info.text = Info(r.Npc);
@@ -126,13 +128,14 @@ namespace OpenVCO.UI
             || n.SceneName.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
             || (n.InJournal && n.JournalQuest.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0)
             || (n.InJournal && "journal".StartsWith(_filter, StringComparison.OrdinalIgnoreCase))
-            || (n.QuestAvailable && "quest".StartsWith(_filter, StringComparison.OrdinalIgnoreCase));
+            || ((n.QuestAvailable || n.QuestReady) && "quest".StartsWith(_filter, StringComparison.OrdinalIgnoreCase));
 
         void Rebuild()
         {
             if (_list == null) return;
             var c = Client;
             _scene = c != null ? c.World.SceneId : -1;
+            _marks = NpcFinderController.QuestMarksVersion(c);
             int keep = _selected != null ? _selected.Id : 0;
             _all = NpcFinderController.Instance.Listings();
             _selected = keep != 0 ? NpcFinderController.Instance.ById(keep, _all) : null;
@@ -171,12 +174,16 @@ namespace OpenVCO.UI
             t.fontStyle = FontStyle.Bold;
         }
 
-        Color ColorOf(NpcListing n) => !n.Reachable ? (Color)UiStyle.TextDim : n.InJournal ? JournalColor : n.QuestAvailable ? QuestColor : (Color)UiStyle.Text;
+        Color ColorOf(NpcListing n) => !n.Reachable ? (Color)UiStyle.TextDim : n.InJournal || n.QuestReady ? JournalColor : n.QuestAvailable ? QuestColor : (Color)UiStyle.Text;
+
+        /// <summary>"? " ready to hand in (green), "! " a task offered (yellow); both when both.</summary>
+        static string Marks(NpcListing n)
+            => (n.QuestReady ? "<color=#78e678>?</color> " : "") + (n.QuestAvailable ? "<color=#ffdc5a>!</color> " : "");
 
         void NpcRow(NpcListing n)
         {
             var npc = n;
-            string label = "   " + (n.QuestAvailable ? "! " : "") + UiText.Readable(n.Name)
+            string label = "   " + Marks(n) + UiText.Readable(n.Name)
                 + (n.Service.Length > 0 && n.Group != NpcGroup.QuestGivers && !string.Equals(n.Service, n.Name, StringComparison.OrdinalIgnoreCase) ? "  <color=#b2ad8a>(" + n.Service + ")</color>" : "");
             var color = ColorOf(n);
             var name = UiKit.Row(_list, label, () => Click(npc), color, 12, 18);
@@ -193,8 +200,11 @@ namespace OpenVCO.UI
             le.preferredWidth = 100;
             le.flexibleWidth = 0;
             row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
-            if (n.InJournal) UiTooltip.Attach(name.rectTransform, "<color=" + UiTooltip.Green + ">Journal</color>: " + n.JournalQuest);
-            else if (n.QuestAvailable) UiTooltip.Attach(name.rectTransform, "<color=" + UiTooltip.Yellow + ">Quest available</color>: " + n.AvailableQuest);
+            var tip = new List<string>();
+            if (n.QuestReady) tip.Add("<color=" + UiTooltip.Green + ">Ready to hand in</color>: " + n.ReadyQuest);
+            else if (n.InJournal) tip.Add("<color=" + UiTooltip.Green + ">Journal</color>: " + n.JournalQuest);
+            if (n.QuestAvailable) tip.Add("<color=" + UiTooltip.Yellow + ">Quest available</color>: " + n.AvailableQuest);
+            if (tip.Count > 0) UiTooltip.Attach(name.rectTransform, string.Join("\n", tip));
             _rows.Add((n, t, name, color));
         }
 
@@ -223,8 +233,9 @@ namespace OpenVCO.UI
             if (_selected == null) { _detail.text = _all.Count + " NPCs in " + Place() + ". Choose one, or click a mark on the Scene Map."; return; }
             var n = _selected;
             float d = NpcFinderController.Instance.DistanceTo(n);
-            string extra = n.InJournal ? "\n<color=#78e678>Journal: " + n.JournalQuest + "</color>"
-                : n.QuestAvailable ? "\n<color=#ffdc5a>Quest available: " + n.AvailableQuest + "</color>" : "";
+            string extra = (n.QuestReady ? "\n<color=#78e678>Ready to hand in: " + n.ReadyQuest + "</color>"
+                    : n.InJournal ? "\n<color=#78e678>Journal: " + n.JournalQuest + "</color>" : "")
+                + (n.QuestAvailable ? "\n<color=#ffdc5a>Quest available: " + n.AvailableQuest + "</color>" : "");
             _detail.text = "<color=#f0d060>" + UiText.Readable(n.Name) + "</color>" + (n.Service.Length > 0 ? "  (" + n.Service + ")" : "") + "\n"
                 + n.SceneName + "  (" + Mathf.RoundToInt(n.X) + ", " + Mathf.RoundToInt(n.Z) + ")  " + (d >= 0 ? NpcDirectory.Metres(d) : "no way from here") + extra;
         }
