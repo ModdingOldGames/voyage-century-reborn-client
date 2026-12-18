@@ -31,11 +31,11 @@ void Table(string title,string caption,string[] fields,IEnumerable<object[]> sou
     tables.Add(new {title,caption,fields,rows});
 }
 // Tables with in-game pictures (Models.cs): images.js[pic + the row's key column] is the picture, "#route/key" its page.
-void Pictured(string title,string caption,string[] fields,IEnumerable<object[]> source,string key,string pic,string route)
+void Pictured(string title,string caption,string[] fields,IEnumerable<object[]> source,string key,string pic,string route,Dictionary<string,string>? media=null)
 {
     Table(title,caption,fields,source);
     var t = tables[^1];
-    tables[^1] = new { title, caption, fields, rows=t.GetType().GetProperty("rows")!.GetValue(t), key, pic, route, media=new Dictionary<string,string>{["Picture"]="model"} };
+    tables[^1] = new { title, caption, fields, rows=t.GetType().GetProperty("rows")!.GetValue(t), key, pic, route, media=media??new Dictionary<string,string>{["Picture"]="model"} };
 }
 Pictured("Bestiary","One entry per distinct encounter. Kill XP is the base value. Damage-based awards also depend on damage dealt and the player's bonuses. Pictures are in-game captures; select a creature for its page.",
     ["Picture","Creature","Area","Level","HP","Kill XP","Loot table","Model"],
@@ -62,9 +62,11 @@ Table("Professions","Profession XP is tracked separately from skill XP. These ar
 Table("Characters","NPCs and where they stand (map X, Z), with how sure that position is. Open an NPC for the quests it gives.",
     ["NPC","Area","Where","ID"],data.Npcs.Values.OrderBy(n=>n.Name).Select(n=>new object[]{new Cell(Name(n.Name),$"#npc/{n.Id}"),Scene(n.Scene),
         book.NpcPlace(n.Id).On($"{n.X:0.#}, {n.Z:0.#}", $"#npc/{n.Id}"),n.Id}));
-// Skills & Stunts and the Skill Tutors (Skills.cs); "#skill/<KEY>" (site/skills.js) opens the table searched for one skill.
-Table("Skills & Stunts","Every skill, special skill (stunt) and development-route stunt by family: what each level does, the skill level it needs, SP, cooldown and price. Lessons are taught by the Skill Tutors (next section); special-skill levels are bought there with stunt points, up to the tutor's limit.",
-    HandbookSkills.Fields,HandbookSkills.Rows(settings,data,Name));
+// Skills & Stunts and the Skill Tutors (Skills.cs): the table (an in-game icon per row), the trees (data.js "skills") and
+// the icons' capture lines; the section's landing page, family trees and "#skill/<KEY>" pages are site/skills.js.
+var skillBook = HandbookSkills.Build(settings,data,Name);
+Pictured("Skills & Stunts","Every skill, special skill (stunt) and development-route stunt by family: what each level does, the skill level it needs, SP, cooldown and price. Lessons are taught by the Skill Tutors (next section); special-skill levels are bought there with stunt points, up to the tutor's limit. Icons are in-game captures; select a name for its page.",
+    HandbookSkills.Fields,skillBook.Rows,"ID",HandbookSkills.Pic,"skill",new Dictionary<string,string>{["Icon"]="icon"});
 Table("Skill Tutors","NPCs who teach skills and special skills, and the highest special-skill level each one teaches.",
     HandbookSkills.TutorFields,HandbookSkills.Tutors(data,Name,Scene));
 ItemCatalog.Load(settings);
@@ -80,10 +82,11 @@ if (args.Length == 5)
 {
     HandbookItems.WriteManifest(args[4], data, itemKeys);
     HandbookModels.Append(args[4], HandbookModels.Lines(ships, ShipCatalog.Load(settings).Rules, sea, data.Monsters.Values.Select(m=>m.Model)));
+    HandbookModels.Append(args[4], skillBook.Manifest);
 }
 // the item pictures' index (Wiki/capture/package.py replaces it after a capture)
 File.WriteAllText(Path.Combine(output,"images.js"),"window.VOYAGE_IMAGES={};\n");
 // Crafting (Crafting.cs, site/crafting.js): recipes by craft and level, and the crafting side of item pages.
 var crafting = HandbookCrafting.Build(settings, data, quests, Name, Scene);
-var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items,crafting=crafting.Index,craftPages=crafting.Pages };
+var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items,crafting=crafting.Index,craftPages=crafting.Pages,skills=skillBook.Tree };
 File.WriteAllText(Path.Combine(output,"data.js"),"window.VOYAGE="+JsonSerializer.Serialize(site)+";\n");
