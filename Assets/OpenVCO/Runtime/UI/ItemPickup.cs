@@ -66,10 +66,14 @@ namespace OpenVCO.UI
         /// Sticky mode: the release of the drag gesture that picked the item up (Soldier96 rc6 SKILL-01: an icon dragged off
         /// the shortcut bar stayed on the cursor). Over a cell that takes it: dropped there; over the 3D world (no window):
         /// the source's "dropped outside" action (the shortcut is removed); over its own cell or other UI: still held, and the
-        /// next click decides, as before.
+        /// next click decides, as before. A cell whose left click acts (the shortcut bars, <paramref name="clickUses"/>) never
+        /// keeps it held: released over itself it is a click (used), over other UI it goes back. Soldier96 2026-12-18 SKILL-07:
+        /// a click that moved a few pixels picked the shortcut up, it stayed on the cursor over its own cell, and the next left
+        /// click on the world removed it from the bar.
         /// </summary>
-        public static PickupAction DragRelease(bool holding, bool overUi, bool overOrigin, bool accepts) =>
-            !holding ? PickupAction.None : !overUi ? PickupAction.Outside : !overOrigin && accepts ? PickupAction.Drop : PickupAction.Keep;
+        public static PickupAction DragRelease(bool holding, bool overUi, bool overOrigin, bool accepts, bool clickUses = false) =>
+            !holding ? PickupAction.None : !overUi ? PickupAction.Outside : !overOrigin && accepts ? PickupAction.Drop
+                : clickUses ? (overOrigin ? PickupAction.LeftClick : PickupAction.Cancel) : PickupAction.Keep;
 
         /// <summary>A mouse press on the 3D world (no window under the pointer).</summary>
         public static PickupAction WorldPress(bool holding, bool left, bool right) =>

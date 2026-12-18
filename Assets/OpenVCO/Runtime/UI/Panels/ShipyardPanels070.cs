@@ -224,6 +224,13 @@ namespace OpenVCO.UI
             };
         }
 
+        public override void Tick()
+        {
+            // the rebuild window takes the NPC menu's place, as the dock does: the menu's text showed through it (Soldier96
+            // 2026-12-18 SHIP-11); "Back to menu" asks the shipwright's menu again
+            if (IsOpen && Ui.Panel<NpcDialogPanel>().IsOpen) Ui.Panel<NpcDialogPanel>().Hide();
+        }
+
         protected override VcoWindow Build()
         {
             var w = OpenXml("dlgShipRebuild", 0, 185) ?? UiKit.Panel("dlgShipRebuild", "Ship Rebuild", 347, 425, 0, 185);

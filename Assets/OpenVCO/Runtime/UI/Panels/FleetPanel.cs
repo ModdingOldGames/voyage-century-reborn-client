@@ -210,8 +210,14 @@ namespace OpenVCO.UI
                 cell.DoubleClick = cell.RightClick;
                 cell.DroppedOutside = cell.RightClick;
                 // a ram / hook / salvaged cannon from the bag is fitted by the server's right-click rule (FitShipArm)
-                cell.Accepts = (target, source) => source.HasItem && source.View >= 1 && source.View <= 3 && IsShipGear(source.Payload as IDictionary<string, object>);
-                cell.Dropped = (target, source) => { if (source.HasItem && source.View >= 1 && source.View <= 3) Client?.UseItem(source.View, source.Index); };
+                // (the bag tabs 1-3, or the ship's Equip / Article pages 6-7 where bought and unfitted gear waits)
+                cell.Accepts = (target, source) => source.HasItem && (source.View >= 1 && source.View <= 3 || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle)
+                    && IsShipGear(source.Payload as IDictionary<string, object>);
+                cell.Dropped = (target, source) =>
+                {
+                    if (source.HasItem && (source.View >= 1 && source.View <= 3 || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle))
+                        Client?.UseItem(source.View, source.Index);
+                };
                 _arms.Add(cell);
                 _armBars.Add((cell, Bar(w.transform, x, y + 38)));
             }
@@ -487,9 +493,20 @@ namespace OpenVCO.UI
                     var cell = UiKit.Slot(_bagHolder, Mathf.Round(19 + c * 325f / 9), Mathf.Round(31 + r * 150f / 4), 34, false, "cell" + (r * 9 + c));
                     cell.ShowDurability = true;
                     cell.Index = r * 9 + c + 1;
-                    // right-click: the stack goes into the bag (provisions stay aboard: the server says so)
-                    cell.RightClick = s => { if (s.HasItem) Client?.MoveShipItem(s.View, s.Index, 0); };
+                    // right-click: ship equipment (armour, figurehead, ram, hook, net, cannons, mines: ItemType 13) is fitted to the
+                    // ship (Soldier96 2026-12-18 SHIP-09: bought and unfitted gear now waits here, not in the bag); any other stack
+                    // goes into the bag (provisions stay aboard: the server says so)
+                    cell.RightClick = s =>
+                    {
+                        if (!s.HasItem) return;
+                        if (UiText.Int(s.Payload as IDictionary<string, object>, "ItemType") == ShipEquipmentType) Client?.UseItem(s.View, s.Index);
+                        else Client?.MoveShipItem(s.View, s.Index, 0);
+                    };
                     cell.DoubleClick = cell.RightClick;
+                    // dragged out of the windows: thrown away after a confirmation (SHIP-10), as from the bag
+                    cell.DroppedOutside = AskThrowAway;
+                    cell.ClickFirst = SellFirst;
+                    cell.LeftClick = s => SellFirst(s);
                     // a stack dragged from the bag is stowed aboard (SHIP-03; the server checks the ship's load and the room);
                     // a fitted ram / hook dragged back onto the page is taken off into the bag
                     cell.Accepts = (target, source) => source.HasItem && (source.View == 10 || source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems);
@@ -509,8 +526,13 @@ namespace OpenVCO.UI
             for (int i = 0; i < 6; i++)
             {
                 var cell = UiKit.Slot(_sixHolder, 46 + i * 46, 84, 34, false, "six" + i);
-                cell.Draggable = false;
+                // a click acts (loads the ammunition, changes the flagship); a drag takes goods or rounds out of the window to
+                // throw them away after a confirmation, and in a shop's Sell mode a click sells them (Soldier96 2026-12-18
+                // SHIP-10: "u cant sell ammo and goods, nor drop them to destroy them")
+                cell.ClickUses = true;
                 cell.LeftClick = SixClick;
+                cell.DroppedOutside = s => { if (s.View == ViewId.Cargo || s.View == 9) AskThrowAway(s); };
+                cell.ClickFirst = SellFirst;
                 _sixCells.Add(cell);
             }
 
@@ -537,9 +559,36 @@ namespace OpenVCO.UI
             }
         }
 
+        const int ShipEquipmentType = 13;
+
+        /// <summary>In a shop's (or the shipyard's) Sell mode a click on a ship page, the goods or the ammunition sells it.</summary>
+        bool SellFirst(ItemSlot cell)
+        {
+            if (!cell.HasItem || cell.View == ViewId.Ship || !Ui.Panel<ShopPanel>().SellMode) return false;
+            Ui.Panel<ShopPanel>().SellFrom(cell.View, cell);
+            return true;
+        }
+
+        /// <summary>"Throw away ...?" for a stack dragged off a ship page, the goods or the magazine (the server's RemoveItem).</summary>
+        void AskThrowAway(ItemSlot cell)
+        {
+            if (!cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
+            int view = cell.View, index = cell.Index;
+            int amount = UiText.Int(item, "Amount", 1);
+            string label = (amount > 1 ? amount + " x " : "") + UiText.ItemName(item);
+            Ui.Panel<MessageBoxPanel>().Ask("Throw away " + label + "?", () =>
+            {
+                if (ReferenceEquals(UiData.Item(view, index), item) && UiText.Int(item, "Amount", 1) == amount)
+                {
+                    Audio.ItemSounds.Play(item);
+                    Client?.DiscardItem(view, index);
+                }
+            });
+        }
+
         void SixClick(ItemSlot cell)
         {
-            if (!cell.HasItem) return;
+            if (!cell.HasItem || SellFirst(cell)) return;
             int view = TabViews[_tab];
             if (view == 9) Client?.ClickItem(9, cell.Index); // load this ammunition
             else if (view == ViewId.Ship && cell.Index != 1)
@@ -643,6 +692,7 @@ namespace OpenVCO.UI
                 {
                     var cell = _sixCells[i];
                     cell.View = tabView;
+                    cell.Draggable = tabView == ViewId.Cargo || tabView == 9;
                     if (i < items.Count)
                     {
                         var it = items[i].Value;
