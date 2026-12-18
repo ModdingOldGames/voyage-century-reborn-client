@@ -42,7 +42,7 @@ namespace OpenVCO.World.Town
 
         void ResetDocks()
         {
-            _arrivals.Clear(); _departures.Clear(); _warehouse.Clear();
+            _arrivals.Clear(); _departures.Clear(); _warehouse.Clear(); _frontages.Clear();
             _relay = _laidOut = false; _nextHaul = _dockCheck = _pilesRetry = 0; _city = null;
             _unload = _dispatch = Vector2.zero;
             _access = null; _accessTask = null;
@@ -89,13 +89,14 @@ namespace OpenVCO.World.Town
                 }
                 _laidOut = true;
                 if (_docker.HasValue || _place == "dock") LayOutTrades(quay.Value);
-                var a = QuaySpot(quay.Value, null);
-                if (!a.HasValue) return;
-                var b = QuaySpot(quay.Value, a);
+                var a = QuaySpot(quay.Value, null, out var unloadAxis);
+                if (!a.HasValue) { _frontages.Clear(); return; }
+                var b = QuaySpot(quay.Value, a, out var dispatchAxis);
+                _frontages.Clear();
                 if (!b.HasValue) return;
                 _unload = a.Value; _dispatch = b.Value;
-                MarkZone(_unload, _arrivals);
-                MarkZone(_dispatch, _departures);
+                MarkZone(_unload, unloadAxis, _arrivals);
+                MarkZone(_dispatch, dispatchAxis, _departures);
                 _ = StockDock(_holder);
             }
             if (_relay)
@@ -122,11 +123,80 @@ namespace OpenVCO.World.Town
             }
         }
 
+        // The scenes are static meshes. Recover the actual line of each long
+        // upright face (including pier fascias), rather than using a world AABB.
+        readonly struct Frontage
+        {
+            public readonly Vector2 A, Along;
+            public readonly float Length, Low, High;
+            public Frontage(Vector2 a, Vector2 along, float length, float low, float high)
+            {
+                A = a; Along = along; Length = length; Low = low; High = high;
+            }
+        }
+
+        static void ReadFrontages(List<Frontage> edges, MeshFilter filter, Mesh mesh)
+        {
+            var tx = filter.transform.localToWorldMatrix;
+            var points = mesh.vertices;
+            for (int i = 0; i < points.Length; i++) points[i] = tx.MultiplyPoint3x4(points[i]);
+            var indices = mesh.triangles;
+            for (int i = 0; i + 2 < indices.Length; i += 3)
+            {
+                var a = points[indices[i]];
+                var b = points[indices[i + 1]];
+                var c = points[indices[i + 2]];
+                float lo = Mathf.Min(a.y, Mathf.Min(b.y, c.y));
+                float hi = Mathf.Max(a.y, Mathf.Max(b.y, c.y));
+                if (hi - lo < .26f) continue;
+                var normal = Vector3.Cross(b - a, c - a);
+                if (normal.sqrMagnitude < .24f || normal.y * normal.y > .025f * normal.sqrMagnitude) continue;
+                var along = new Vector2(normal.z, -normal.x).normalized;
+                float u = Vector2.Dot(XZ(b - a), along);
+                float v = Vector2.Dot(XZ(c - a), along);
+                float start = Mathf.Min(0, Mathf.Min(u, v));
+                float length = Mathf.Max(0, Mathf.Max(u, v)) - start;
+                if (length >= 1.65f) edges.Add(new Frontage(XZ(a) + along * start, along, length, lo, hi));
+            }
+        }
+
+        readonly List<Frontage> _frontages = new List<Frontage>();
+
+        Vector2 CargoAxis(Vector2 p, float y)
+        {
+            float best = 0;
+            Vector2 axis = Vector2.right;
+            foreach (var e in _frontages)
+            {
+                if (e.High < y - .65f || e.Low > y + 1.25f) continue;
+                Vector2 delta = p - e.A;
+                float projection = Vector2.Dot(delta, e.Along);
+                float d2 = (delta - e.Along * Mathf.Clamp(projection, 0, e.Length)).sqrMagnitude;
+                if (d2 > 24 * 24) continue;
+                // Prefer a broad wall or quay in front of this stack over a
+                // protruding short end, or an edge across the square.
+                float score = Mathf.Min(9, e.Length) / (d2 + 2);
+                if (projection < -.3f || projection > e.Length + .3f) score *= .32f;
+                if (score <= best) continue;
+                axis = e.Along; best = score;
+            }
+            if (axis.x < 0 || (axis.x == 0 && axis.y < 0)) axis = -axis;
+            return axis;
+        }
+
+        static Vector2 BerthPoint(Vector2 centre, Vector2 axis, int i, float reach)
+        {
+            float offset = (i / 2 - 1.5f) * .59f;
+            float depth = (i % 2 == 0 ? 1 : -1) * (.305f + reach);
+            return centre + axis * offset + new Vector2(-axis.y, axis.x) * depth;
+        }
+
         // Two separate, level strips next to real cargo or on the Docker's quay.
         // Leave the Docker, doors and landing lanes clear, validate the route in
         // advance so a second island/platform can't strand a loaded porter.
-        Vector2? QuaySpot(Vector2 dock, Vector2? avoid)
+        Vector2? QuaySpot(Vector2 dock, Vector2? avoid, out Vector2 axis)
         {
+            axis = Vector2.right;
             var spots = new List<Vector2>();
             foreach (var pile in _piles)
                 foreach (var p in pile.Stands)
@@ -143,11 +213,17 @@ namespace OpenVCO.World.Town
                         _pier.HasValue && (_pier.Value - p).sqrMagnitude < 6 ||
                         _access != null && !_access.Reachable(p)) continue;
                     float y = GroundAt(p, _meY, true);
+                    axis = CargoAxis(p, y);
                     bool ok = true;
                     for (int i = 0; i < 8; i++)
                     {
-                        var q = p + new Vector2((i / 2 - 1.5f) * .59f, (i % 2 == 0 ? 1 : -1) * .805f);
-                        if (!_grid.LineOfSight(p.x, p.y, q.x, q.y) || Mathf.Abs(GroundAt(q, y, true) - y) > (attempt == 0 ? .14f : .29f)) { ok = false; break; }
+                        var q = BerthPoint(p, axis, i, LiftReach);
+                        var floor = BerthPoint(p, axis, i, 0);
+                        float limit = attempt == 0 ? .14f : .29f;
+                        if (!_grid.LineOfSight(p.x, p.y, q.x, q.y) ||
+                            Mathf.Abs(GroundAt(q, y, true) - y) > limit ||
+                            Mathf.Abs(GroundAt(floor, y, true) - y) > limit ||
+                            _access != null && !_access.Reachable(q)) { ok = false; break; }
                     }
                     if (!ok || !Connected(p, _city ?? dock)) continue;
                     return p;
@@ -162,17 +238,17 @@ namespace OpenVCO.World.Town
             return path != null && path.Count > 0 && (new Vector2(path[path.Count - 1].X, path[path.Count - 1].Z) - b).sqrMagnitude < 1;
         }
 
-        void MarkZone(Vector2 p, List<Berth> zone)
+        void MarkZone(Vector2 p, Vector2 axis, List<Berth> zone)
         {
             for (int i = 0; i < 8; i++)
             {
                 int side = i % 2 == 0 ? 1 : -1;
-                Vector2 q = p + new Vector2((i / 2 - 1.5f) * .59f, side * .305f);
+                Vector2 q = BerthPoint(p, axis, i, 0);
                 zone.Add(new Berth
                 {
                     Floor = new Vector3(q.x, GroundAt(q, _meY, true), q.y),
-                    Stand = q + Vector2.up * (side * LiftReach),
-                    Rotation = Quaternion.Euler(0, (side == 1 ? 180 : 0) + Random.Range(-6f, 6f), 0)
+                    Stand = BerthPoint(p, axis, i, LiftReach),
+                    Rotation = Quaternion.Euler(0, (side == 1 ? 180 : 0) - Mathf.Atan2(axis.y, axis.x) * Mathf.Rad2Deg, 0)
                 });
             }
         }
