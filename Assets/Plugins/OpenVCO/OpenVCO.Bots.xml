@@ -3005,6 +3005,9 @@
             sea" / "Back: Birthplace sea" every 2 s for 15 minutes).
             </summary>
         </member>
+        <member name="M:OpenVCO.Bots.Navigation.Navigator.IsDoorRefusal(System.String)">
+            <summary>The server's answers to a door or exit it does not let the player through (ClientSession.UseLink).</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Navigation.Navigator.WreckFailure">
             <summary>LastFailure when the server refused to sail because the ship is a wreck.</summary>
         </member>
@@ -3051,6 +3054,31 @@
         <member name="M:OpenVCO.Bots.Navigation.QuestMarks.Offered(OpenVCO.Client.GameClient)">
             <summary>The ids of the tasks offered now (state Available); null without the table.</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Navigation.NpcPlace">
+            <summary>One row of the server's Npc_Places table: an NPC of the player's city group where the server shows him.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Navigation.NpcPlace.Options">
+            <summary>His dialogue options ("Trade", "Sail", "Bank", ...), as the atlas names them.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Navigation.NpcPlaces">
+            <summary>
+            Where the server shows the NPCs of the player's city group (Npc_Places, VoyageCentury.Core ClientSession.NpcPlaces):
+            every NPC it sends in those scenes, with id, scene, position, name and options, the NPCs only the server makes
+            included (event envoys, the Apothecary, rulers placed at their map pins). The client's own copy of the content can lag
+            behind the running server (a regenerated set shifts NPC ids and moves NPCs; a remote server leaves the client none),
+            so Find NPC lists and walks to these places whenever the server sends them.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.NpcPlaces.From(OpenVCO.Client.World.ClientTable)">
+            <summary>The places, or null when the server sends no such table (an older server: then the atlas is used).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.NpcPlaces.Apply(OpenVCO.Bots.Knowledge.WorldAtlas,System.Collections.Generic.IEnumerable{OpenVCO.Bots.Navigation.NpcPlace})">
+            <summary>
+            The atlas NPCs as the server places them: each place becomes an NPC at the server's position with the server's
+            name; options from the place, else from the atlas NPC of that id and name (or of that name in that scene). Atlas
+            NPCs the server does not show are left out.
+            </summary>
+        </member>
         <member name="T:OpenVCO.Bots.Navigation.NpcDirectory">
             <summary>
             The NPCs of a city group for "Find NPC" (OpenVCO feature): every NPC of the scenes sharing the current scene's
@@ -3068,11 +3096,12 @@
         <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.Classify(OpenVCO.Bots.Knowledge.AtlasNpc)">
             <summary>Service group and label of an NPC from its dialogue options and its title.</summary>
         </member>
-        <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.Build(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Single,System.Single,System.Collections.Generic.ICollection{System.Int32},System.Collections.Generic.IReadOnlyList{OpenVCO.Bots.Navigation.QuestMark})">
+        <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.Build(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Single,System.Single,System.Collections.Generic.ICollection{System.Int32},System.Collections.Generic.IReadOnlyList{OpenVCO.Bots.Navigation.QuestMark},System.Collections.Generic.IReadOnlyList{OpenVCO.Bots.Navigation.NpcPlace})">
             <summary>
             Every NPC of the city group of <paramref name="scene"/>, sorted by group, then this scene first, then distance.
             accepted: the journal (Task_Accepted quest ids). marks: the server's quest marks (<see cref="T:OpenVCO.Bots.Navigation.QuestMarks"/>);
             without them no NPC is marked as having a task (the client's quest data cannot tell what the dialogue offers).
+            places: where the server shows the group's NPCs (<see cref="T:OpenVCO.Bots.Navigation.NpcPlaces"/>); with them the list is the server's.
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Navigation.NpcDirectory.WalkDistance(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Single,System.Single,System.Int32,System.Single,System.Single)">
@@ -3109,7 +3138,14 @@
             </summary>
         </member>
         <member name="F:OpenVCO.Bots.Navigation.NpcFinder.TalkDistance">
-            <summary>How close to the NPC the walk ends (metres; the server's use range is larger).</summary>
+            <summary>How close to the NPC the walk ends (metres; the server's use range is larger). The Unity client's NPC menu
+            opens only this close to the NPC (NpcDialogPanel.InRange), so a walk that ends farther away opens no dialogue.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Navigation.NpcFinder.TalkReach">
+            <summary>Where the walk counts as beside the NPC: inside <see cref="F:OpenVCO.Bots.Navigation.NpcFinder.TalkDistance"/> with room for the last step.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Navigation.NpcFinder.ApproachTries">
+            <summary>Walks to a spot beside the NPC tried before giving up (the NPC stands where no open ground comes close).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Navigation.NpcFinder.Reason">
             <summary>Why it stopped, ended or was refused (player-facing).</summary>
@@ -3125,6 +3161,13 @@
         </member>
         <member name="M:OpenVCO.Bots.Navigation.NpcFinder.Interrupt(OpenVCO.Bots.Navigation.FindNpcStop,System.String)">
             <summary>Stops now (the walk stops too); it stays stopped until <see cref="M:OpenVCO.Bots.Navigation.NpcFinder.Resume"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.NpcFinder.Aim">
+            <summary>Where the NPC stands: the server's NPC in sight, else the listing's place.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.NpcFinder.Approach(System.Single,System.Single)">
+            <summary>Walks to an open spot beside the NPC (his own cell when it is open, else the nearest open one within
+            talking distance that a path reaches), so the walk ends close enough for his menu to open.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Navigation.PortDestination">
             <summary>A port the "Auto Navigate" feature can sail to: a port mark on a high-seas chart and the berth behind it.</summary>
@@ -3323,6 +3366,9 @@
         </member>
         <member name="P:OpenVCO.Bots.Perception.BotPerception.BuyOffer">
             <summary>"BuyInfo view index cost most": the shop offered this many at that price.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.LastSystemTextAt">
+            <summary>When the last system text (<see cref="P:OpenVCO.Bots.Perception.BotPerception.RecentSystemText"/>) came.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Perception.BotPerception.DuelOpponent">
             <summary>The player this bot is duelling (system notices "The duel between A and B begins!"), null when none.</summary>
