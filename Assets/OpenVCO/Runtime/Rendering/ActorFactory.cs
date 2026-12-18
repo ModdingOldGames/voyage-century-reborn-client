@@ -304,6 +304,15 @@ namespace OpenVCO.Rendering
             return Build(loaded);
         }
 
+        // A bag cell needs its sprite in the same frame. Only used on the first request
+        // for one of the shared-icon quest outfits. Never block on a Unity async continuation.
+        internal ActorData LoadApparel(int role, int model)
+        {
+            var props = new Dictionary<string, int> { [model >= 4000000 ? "Hat" : "BodyType"] = model };
+            var loaded = LoadFiles(role, props);
+            return loaded == null ? null : Build(loaded);
+        }
+
         Loaded LoadFiles(int modelId, Dictionary<string, int> properties)
         {
             ActorRecipe recipe;
@@ -482,6 +491,7 @@ namespace OpenVCO.Rendering
                                 if (System.IO.File.Exists(near)) texPath = near;
                             }
                             if (texPath == null) texPath = DefaultFolderTexture(loc, gm.Textures[ti], part.TextureFolders);
+                            if (texPath == null) texPath = EquipmentTextures.FindMissing(loc, part, gm.Textures[ti]);
                         }
                     }
                     // world-map toy ships (60110nn, technicexp [2] island_obj): lit modulate2x look; the mirrored reflection

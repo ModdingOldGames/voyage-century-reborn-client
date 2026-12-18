@@ -64,7 +64,12 @@ namespace OpenVCO.UI
             catch (Exception) { return 0; }
         }
 
-        public static Sprite ItemIcon(IDictionary<string, object> item) => VcoUi.Sprites.Icon(UiText.Int(item, "Photo", UiText.Int(item, "S/Photo")));
+        public static Sprite ItemIcon(IDictionary<string, object> item)
+        {
+            int photo = UiText.Int(item, "Photo", UiText.Int(item, "S/Photo"));
+            int cut = ApparelIcons.Cut(item, photo);
+            return (cut == 0 ? null : ApparelIcons.Get(cut)) ?? VcoUi.Sprites.Icon(photo);
+        }
 
         /// <summary>Special-skill picture: skilllphoto.ini maps US_* keys to TEXTURES/interface/unique_skill pictures.</summary>
         public static Sprite SkillIcon(string key)
