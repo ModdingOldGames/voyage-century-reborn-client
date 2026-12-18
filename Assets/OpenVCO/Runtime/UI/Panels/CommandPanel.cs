@@ -52,12 +52,23 @@ namespace OpenVCO.UI
                     _emoteList.Add(new Emote
                     {
                         Name = parts[1],
-                        Caption = UiText.Get(parts[2]),
+                        Caption = EmoteCaption(parts[2]),
                         Icon = VcoUi.Sprites.File("TEXTURES/" + file),
                     });
                 }
                 return _emoteList;
             }
+        }
+
+        /// <summary>An emote's name: Action.ini gives only its key (Other_00000180); the English text is the key's section in
+        /// Suspend.ini ("[Other_00000180] 0.item=Salute"), the hover box the 0.70 client shows. The text tables come next, and
+        /// the key itself last (UI-05: the Body Language tooltips read "Other_00000180").</summary>
+        internal static string EmoteCaption(string key)
+        {
+            string tip = SuspendTips.Render(key);
+            if (!string.IsNullOrEmpty(tip)) return tip;
+            string text = UiText.Get(key);
+            return string.IsNullOrEmpty(text) ? key : text;
         }
 
         protected override VcoWindow Build()
