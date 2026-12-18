@@ -314,9 +314,11 @@ namespace OpenVCO.Game
             if (c == null || !c.World.InScene) return list;
             var (x, z) = c.World.Self.PositionAt(GameClient.Now);
             int scene = c.World.SceneId;
-            if (Atlas.Npcs.Count > 0)
+            // where the server shows the group's NPCs (Npc_Places): the client's data folder may be older than the server's
+            var places = NpcPlaces.From(c);
+            if (Atlas.Npcs.Count > 0 || places != null)
                 // the quest marks are the server's (Quest_Offers: what the dialogue offers now, what is ready to hand in)
-                list = NpcDirectory.Build(Atlas, scene, x, z, TableIds(c, "Task_Accepted"), QuestMarks.From(c));
+                list = NpcDirectory.Build(Atlas, scene, x, z, TableIds(c, "Task_Accepted"), QuestMarks.From(c), places);
             if (list.Count == 0)
             {
                 // no server data folder (remote server): the NPCs of this scene the client sees
