@@ -554,6 +554,14 @@ namespace OpenVCO.UI
         }
 
         /// <summary>Runs a window hotkey by name ("ctrl+c", "ctrl+m", "alt+x"...) for automation without keyboard focus.</summary>
+        /// <summary>QA: a chat line through the HUD's chat input (shortcuts, channel mode), as typed and sent with Enter.</summary>
+        public bool QaChat(string text)
+        {
+            if (!(_screen is HudScreen hud)) return false;
+            hud.QaChat(text);
+            return true;
+        }
+
         public bool Hotkey(string key)
         {
             if (!(_screen is HudScreen hud)) return false;
