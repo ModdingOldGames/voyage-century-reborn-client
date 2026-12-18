@@ -382,6 +382,8 @@ namespace OpenVCO.Rendering
             foreach (var (part, gm) in loaded.Models)
             {
                 if (!part.Visible) continue;
+                bool glow = part.Technique == 8 && part.Section.Equals("effect", StringComparison.OrdinalIgnoreCase)
+                    && part.Source.Replace('\\', '/').IndexOf("/weapon/", StringComparison.OrdinalIgnoreCase) >= 0;
                 int rigidBone = -1;
                 SN.Matrix4x4 rigidMatrix = SN.Matrix4x4.Identity;
                 bool skinned = sk != null;
@@ -435,7 +437,13 @@ namespace OpenVCO.Rendering
                                     if (Array.IndexOf(model.Labels,socket)>=0)
                                         Debug.Log($"[SocketTrace] {part.ModelPath} -> {carrier.ModelPath}/{part.Point} -> {owner.ModelPath}/{carrier.Point}, bone {rigidBone}, child {label.Matrix}, socket {socket.Matrix}");
                             }
-                            var carriedTurn = CarriedTurn(loaded.ActionSet, gm);
+                            // Determine handedness from the blade. A flat effect plane has no cutting edge.
+                            var blade = gm;
+                            if (glow)
+                                foreach (var (other, meshModel) in loaded.Models)
+                                    if (other.Source == part.Source && other.Section.Equals("Weapon", StringComparison.OrdinalIgnoreCase))
+                                    { blade = meshModel; break; }
+                            var carriedTurn = CarriedTurn(loaded.ActionSet, blade);
                             if (!carriedTurn.IsIdentity) { rigidMatrix = carriedTurn * rigidMatrix; turned = carriedTurn.M11 < 0 && carriedTurn.M22 > 0 ? "|m" : "|t"; }
                             carried = true;
                             break;
@@ -468,7 +476,10 @@ namespace OpenVCO.Rendering
                 string meshKey = part.ModelPath + "|" + (loaded.Skeleton?.Key ?? "static") + "|" + rigidBone + "|" + part.Point + turned + "|w" + WeaponTurn;
                 if (!_meshes.TryGetValue(meshKey, out var mesh))
                 {
-                    mesh = BuildMesh(gm, System.IO.Path.GetFileNameWithoutExtension(part.ModelPath), sk, rigidBone, rigidMatrix, out _);
+                    string meshName = System.IO.Path.GetFileNameWithoutExtension(part.ModelPath);
+                    var planes = glow ? ObjectEffects.WeaponPlanes(loc.Find("motive/" + meshName + ".tsx"), gm.Objects.Length) : null;
+                    if (glow && planes == null) { loaded.Recipe.Notes.Add("Missing weapon glow track " + meshName); continue; }
+                    mesh = BuildMesh(gm, meshName, sk, rigidBone, rigidMatrix, planes, out _);
                     if (mesh == null) continue;
                     if (skinned) mesh.bindposes = loaded.Skeleton.Bindposes;
                     _meshes[meshKey] = mesh;
@@ -502,7 +513,7 @@ namespace OpenVCO.Rendering
                         gamma = part.TextureFolders.Exists(f => f.IndexOf("reflection", StringComparison.OrdinalIgnoreCase) >= 0) ? 1.35f : 1.1f;
                     // the part's TECHNIC decides whether the texture alpha is coverage at all (see TechniqueAlpha)
                     var alpha = TechniqueAlpha(part.Technique);
-                    mats[i] = _assets.ActorMaterial(texPath, gamma, alpha.Opaque, alpha.Cutoff);
+                    mats[i] = glow ? _assets.WeaponGlow(texPath) : _assets.ActorMaterial(texPath, gamma, alpha.Opaque, alpha.Cutoff);
                 }
                 data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, UsesAttachmentSocket = rigidBone >= 0 });
                 foreach (var l in gm.Labels)
@@ -644,7 +655,8 @@ namespace OpenVCO.Rendering
 
         /// <summary>One mesh per GM, one submesh per object. With a skeleton every vertex gets bone weights: skinned buffers use
         /// their two bones (A with weight w, B with 1 - w); rigid parts are moved by rigidMatrix and bound to rigidBone.</summary>
-        static Mesh BuildMesh(GmModel model, string name, Skeleton sk, int rigidBone, SN.Matrix4x4 rigidMatrix, out int[] objectMaterials)
+        static Mesh BuildMesh(GmModel model, string name, Skeleton sk, int rigidBone, SN.Matrix4x4 rigidMatrix,
+            (Matrix4x4 Placement, Vector3 Pulse)[] planes, out int[] objectMaterials)
         {
             var pos = new List<Vector3>(model.VertexCount);
             var nrm = new List<Vector3>(model.VertexCount);
@@ -654,8 +666,11 @@ namespace OpenVCO.Rendering
             var mats = new List<int>();
             int boneCount = sk?.BoneCount ?? 0;
             bool rigid = rigidBone >= 0;
+            var glowDelta = planes != null ? new List<Vector3>() : null;
+            int objectIndex = -1;
             foreach (var obj in model.Objects)
             {
+                objectIndex++;
                 if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
                 var b = model.Buffers[obj.BufferIndex];
                 int baseIndex = pos.Count;
@@ -664,6 +679,16 @@ namespace OpenVCO.Rendering
                 {
                     var p = b.Positions[v];
                     var n = b.Normals.Length > v ? b.Normals[v] : SN.Vector3.UnitY;
+                    if (planes != null)
+                    {
+                        var (rest, pulse) = planes[objectIndex];
+                        Vector3 local = new Vector3(p.X, p.Y, p.Z);
+                        var delta = rest.MultiplyVector(Vector3.Scale(local, pulse));
+                        var d = SN.Vector3.TransformNormal(new SN.Vector3(delta.x, delta.y, delta.z), rigidMatrix);
+                        glowDelta.Add(new Vector3(d.X, d.Y, d.Z));
+                        var placed = rest.MultiplyPoint3x4(local);
+                        p = new SN.Vector3(placed.x, placed.y, placed.z);
+                    }
                     if (rigid)
                     {
                         p = SN.Vector3.Transform(p, rigidMatrix);
@@ -711,6 +736,7 @@ namespace OpenVCO.Rendering
             mesh.SetVertices(pos);
             mesh.SetNormals(nrm);
             mesh.SetUVs(0, uv);
+            if (glowDelta != null) mesh.AddBlendShapeFrame("Weapon glow", 100, glowDelta.ToArray(), null, null);
             if (weights != null) mesh.boneWeights = weights.ToArray();
             mesh.subMeshCount = subs.Count;
             for (int s = 0; s < subs.Count; s++) mesh.SetTriangles(subs[s], s, false);
@@ -802,7 +828,13 @@ namespace OpenVCO.Rendering
                 smr.localBounds = b;
                 smr.sharedMaterials = part.Materials;
                 smr.quality = SkinQuality.Bone2;
-                OpenVCO.World.LitShadows.Register(smr);
+                if (part.Mesh.blendShapeCount > 0)
+                {
+                    smr.shadowCastingMode = ShadowCastingMode.Off;
+                    smr.receiveShadows = false;
+                    go.AddComponent<WeaponGlowPulse>().Target = smr;
+                }
+                else OpenVCO.World.LitShadows.Register(smr);
             }
             else
             {

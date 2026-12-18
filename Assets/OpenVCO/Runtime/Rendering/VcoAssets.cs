@@ -268,6 +268,21 @@ namespace OpenVCO.Rendering
             return m;
         }
 
+        // TECHNIC 8 MotiveBlend. Particle applies the source alpha before the gamma-space add.
+        internal Material WeaponGlow(string texturePath)
+        {
+            string key = "weapon-glow|" + texturePath;
+            if (_materials.TryGetValue(key, out var cached)) return cached;
+            var tex = Texture(texturePath);
+            var mat = new Material(Shader.Find("OpenVCO/Particle")) { name = "weapon glow " + tex?.name };
+            mat.SetTexture("_BaseMap", tex);
+            if (tex == null) mat.SetColor("_BaseColor", Color.clear);
+            mat.SetFloat("_SrcBlend", (float)BlendMode.One);
+            mat.SetFloat("_DstBlend", (float)BlendMode.One);
+            _materials[key] = mat;
+            return mat;
+        }
+
         /// <summary>Vertex colours (baked COL) in the vertex order BuildMesh produces.</summary>
         public static Color32[] MeshColors(GmModel model)
         {
