@@ -418,10 +418,12 @@ namespace OpenVCO.UI
                 if (held == null || held.Origin != this) return;
                 var under = e.pointerCurrentRaycast.gameObject;
                 var target = under != null ? under.GetComponentInParent<ItemSlot>() : null;
-                switch (ItemPickup.DragRelease(true, under != null, target == this, target != null && target.AcceptsDrop(held)))
+                switch (ItemPickup.DragRelease(true, under != null, target == this, target != null && target.AcceptsDrop(held), ClickUses))
                 {
                     case PickupAction.Drop: target.DropHeldHere(); break;
                     case PickupAction.Outside: DropHeldOutside(); break;
+                    case PickupAction.Cancel: CancelHeld(); break;
+                    case PickupAction.LeftClick: CancelHeld(); LeftClick?.Invoke(this); break;
                 }
                 return;
             }
