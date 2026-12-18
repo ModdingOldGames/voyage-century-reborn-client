@@ -85,6 +85,9 @@ namespace OpenVCO.World
         /// <summary>The current clip has played out (a one-shot holding its last frame).</summary>
         public bool CurrentStopped => _current.Clip == null || _current.Stopped;
         public System.Collections.Generic.IReadOnlyList<Transform> Bones => _bones;
+        /// <summary>Raised at the end of every LateUpdate, after the clip has posed the bones: pose fixes on top of the clip
+        /// (World/HoeGrip: both hands on a hoe's shaft while standing and walking).</summary>
+        public event Action Posed;
 
         public void Init(ActorFactory.SkeletonData data, Transform[] bones)
         {
@@ -208,6 +211,7 @@ namespace OpenVCO.World
                 Sample(_current, false, _fade);
             }
             else Sample(_current, false);
+            Posed?.Invoke();
         }
 
         /// <summary>Storm ActionPlayerImp::Execute: moves the position by dt x fps / span x rate in the clip's type.</summary>

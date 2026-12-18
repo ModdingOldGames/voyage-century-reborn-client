@@ -876,6 +876,9 @@ namespace OpenVCO.Game
                         + " sun " + (RenderSettings.sun != null ? RenderSettings.sun.name : "-") + " rp " + (QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline.name : "-")
                         + " casters " + System.Linq.Enumerable.Count(UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
                 }
+                case "hoegrip":
+                    // hoegrip [field value]: World/HoeGrip's tuning (QA of the two-handed hoe hold)
+                    return OpenVCO.World.HoeGrip.Command(rest);
                 case "weaponturn":
                 {
                     // weaponturn <0..3>: extra turn of carrier-mounted weapons (QA of the hand mount)
