@@ -1,6 +1,6 @@
 'use strict';
 // In-game pictures (images.js, made by Wiki/capture from captures of the release client) and the item groups.
-// - Tables with "media" in data.js (Items, Ships, Sea enemies, Bestiary): pictures in their picture columns.
+// - Tables with "media" in data.js (Items, Ships, Sea enemies, Bestiary; Skills & Stunts icons): pictures in their columns.
 // - Items: category and group navigation (#Items/<category>/<group>), drawn through wiki.js's table.
 // - Pages: the pictures on item pages (#item/<key>, beside quests.js's quest uses) and ship and creature pages
 //   (#ship/<key>, #sea/<key>, #creature/<model>) of their own.
@@ -13,7 +13,7 @@
   const items = V.tables.find(t => t.title === 'Items');
   const pictured = V.tables.filter(t => t.media);
   const sexes = {m: 'Man', f: 'Woman'};
-  const src = {b: id => 'items/b/' + id + '.webp', w: id => 'items/w/' + id + '.webp', m: id => 'items/m/' + id + '.webp', t: id => 'items/t/' + id + '.webp'};
+  const src = {b: id => 'items/b/' + id + '.webp', w: id => 'items/w/' + id + '.webp', m: id => 'items/m/' + id + '.webp', t: id => 'items/t/' + id + '.webp', i: id => 'items/i/' + id + '.webp'};
   const keyAt = t => t.fields.indexOf(t.key || 'ID');
   const picOf = (t, key) => images[(t.pic || '') + key] || {};
   function el(parent, name, txt, cls) {
@@ -57,6 +57,8 @@
             img(a, src.t(file), title + ' worn (' + (sexes[sex] || sex) + ')', 'thumb', 45, 60);
           });
           if (!pic.w) cell.append('—');
+        } else if (kind === 'icon') {
+          if (pic.i) { const a = el(cell, 'a'); a.href = href; img(a, src.i(pic.i), title, 'sk-icon', 36, 36); } else cell.append('—');
         } else if (kind === 'model') {
           if (pic.m) { const a = el(cell, 'a'); a.href = href; img(a, src.t(pic.m), title, 'thumb model', 120, 90); } else cell.append('—');
         }
