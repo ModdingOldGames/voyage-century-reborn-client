@@ -31,17 +31,19 @@ namespace OpenVCO.World.Town
             public int LiftPending;
             public float LiftStarted;
         }
-        readonly List<Berth> _arrivals = new List<Berth>(), _departures = new List<Berth>();
+        List<Berth> _arrivals = new List<Berth>(), _departures = new List<Berth>();
         readonly Queue<Freight> _warehouse = new Queue<Freight>();
         Vector2 _unload, _dispatch;
         Vector2? _city;
-        bool _laidOut;
+        bool _laidOut, _relay;
+        bool HasTrade => _place == "dock" || _place == "city" && (_docker.HasValue || _market.HasValue || _shops.Count >= 3);
+        int PorterLimit => _place == "city" ? (Night ? 1 : 2) : (Night ? 2 : 5);
         float _dockCheck, _nextHaul;
 
         void ResetDocks()
         {
             _arrivals.Clear(); _departures.Clear(); _warehouse.Clear();
-            _laidOut = false; _nextHaul = _dockCheck = _pilesRetry = 0; _city = null;
+            _relay = _laidOut = false; _nextHaul = _dockCheck = _pilesRetry = 0; _city = null;
             _unload = _dispatch = Vector2.zero;
             _access = null; _accessTask = null;
             ClearTrades();
@@ -55,12 +57,25 @@ namespace OpenVCO.World.Town
             _dockCheck = Time.time + 1;
             if (!_laidOut)
             {
-                if (!_docker.HasValue && Time.time - _sceneAt < 12f) return;
-                Vector2? quay = _docker ?? (_piles.Count > 0 ? _piles[0].Stands[0] : _shipyard);
+                if (_place == "dock" && !_docker.HasValue && Time.time - _sceneAt < 12f) return;
+                // Market tables can contain the same sacks as a dock. Prefer
+                // the warehouse district so the shops keep their walking room.
+                Vector2? quay = _docker ?? (_place == "city" ? _market : null);
+                quay ??= _piles.Count > 0 ? _piles[0].Stands[0] : _shipyard;
+                if (_place == "city") quay ??= _shops.Count > 0 ? _shops[0] : _gate;
                 if (!quay.HasValue) return;
                 _city = GateStand();
                 if (!_city.HasValue && _thresholds.Count > 0) _city = _thresholds[0];
-                if (!_city.HasValue && Time.time - _sceneAt < 15f) return;
+                // Small supply ports without a town exit shuttle loads between
+                // two actual stacks. A worker never vanishes at an invented gate.
+                if (!_city.HasValue)
+                {
+                    if (Time.time - _sceneAt < 5f) return;
+                    var point = _grid.NearestWalkable(quay.Value.x, quay.Value.y, 8);
+                    if (!point.HasValue) return;
+                    _city = new Vector2(point.Value.X, point.Value.Z);
+                    _relay = true;
+                }
                 if (_city.HasValue && _access == null)
                 {
                     if (_accessTask == null)
@@ -73,7 +88,7 @@ namespace OpenVCO.World.Town
                     if (!_accessTask.IsFaulted) _access = _accessTask.Result;
                 }
                 _laidOut = true;
-                LayOutTrades(quay.Value);
+                if (_docker.HasValue || _place == "dock") LayOutTrades(quay.Value);
                 var a = QuaySpot(quay.Value, null);
                 if (!a.HasValue) return;
                 var b = QuaySpot(quay.Value, a);
@@ -83,7 +98,16 @@ namespace OpenVCO.World.Town
                 MarkZone(_dispatch, _departures);
                 _ = StockDock(_holder);
             }
-            if (!_city.HasValue) _city = GateStand();
+            if (_relay)
+            {
+                if (_arrivals.Count > 0 && _arrivals.TrueForAll(b => b.Stock == null && b.Reserved == null)
+                    && _departures.TrueForAll(b => b.Reserved == null) && !_folk.Exists(f => f.Role == Role.Porter && f.Carry))
+                {
+                    (_arrivals, _departures) = (_departures, _arrivals);
+                    (_unload, _dispatch) = (_dispatch, _unload);
+                }
+                return;
+            }
             // The ship takes exports and unloads imports only off camera, after
             // a real dwell. Never change stock beneath a watching player.
             foreach (var b in _departures)
@@ -174,7 +198,7 @@ namespace OpenVCO.World.Town
                 else load.Prop = TownProps.Make("Bale", owner);
                 load.Half = HalfSize(load.Prop.transform);
                 if (i < 8) SetDown(_arrivals[i], load);
-                else if (i < 10) SetDown(_departures[i - 8], load);
+                else if (!_relay && i < 10) SetDown(_departures[i - 8], load);
                 else Store(load);
             }
         }
@@ -210,7 +234,7 @@ namespace OpenVCO.World.Town
             }
             return null;
         }
-        bool CanDeliver() => _city.HasValue && _warehouse.Count > 0 && DoorFree(_city.Value) && Available(_departures, false) != null;
+        bool CanDeliver() => !_relay && _city.HasValue && _warehouse.Count > 0 && DoorFree(_city.Value) && Available(_departures, false) != null;
         bool HaulAvailable() => _city.HasValue && (CanDeliver() || Available(_arrivals, true) != null);
 
         bool TryOutbound(out Vector2? at)
@@ -262,6 +286,13 @@ namespace OpenVCO.World.Town
                 Pause(f, Random.Range(.7f, 1.6f), "standing0");
                 return;
             }
+            if (_relay && f.Carry && f.Slot == null)
+            {
+                f.Slot = Available(_departures, false);
+                if (f.Slot == null) { Pause(f, 2, "standing0"); return; }
+                f.Slot.Reserved = f;
+                f.Inbound = true;
+            }
             if (f.Carry && !f.Inbound)
             {
                 if (!ToDoor(f, _city)) Pause(f, 3, "standing0");
@@ -273,7 +304,7 @@ namespace OpenVCO.World.Town
                 f.Slot = Available(_arrivals, true);
                 if (f.Slot == null)
                 {
-                    if (!ToDoor(f, _city)) Pause(f, 5, "standing0");
+                    if (_relay || !ToDoor(f, _city)) Pause(f, 5, "standing0");
                     return;
                 }
                 f.Slot.Reserved = f;
@@ -358,10 +389,25 @@ namespace OpenVCO.World.Town
             float t = LiftPhase(f);
             float weight = f.Lift > 0 ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.36f, .84f, t)) :
                 f.Lift < 0 ? 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.04f, .46f, t)) : 1;
-            foreach (var spine in rig.Spine)
-                spine.rotation = Quaternion.AngleAxis(12f * weight / rig.Spine.Count, root.right) * spine.rotation;
-            var rot = root.rotation * Quaternion.Euler(12, 0, 0);
-            var centre = rig.Shoulders.position + rot * new Vector3(0, -.207f, -.328f);
+            // Tilt from the pelvis, leaving the leg chains in the walk
+            // cycle. The neck counter-rotates to keep sight of the path.
+            var bones = f.A.Bones;
+            float sway = Mathf.Sin((Time.time + f.Id) * 4.7f);
+            float lean = 22f + 1.8f * sway;
+            if (bones.Count > 8 && rig.Shoulders.IsChildOf(bones[3]) &&
+                bones[4].parent == bones[3] && bones[8].parent == bones[3])
+            {
+                // Both thighs also hang from this pelvis joint. Undo the
+                // extra pitch on their chains to keep the walking footfalls.
+                var before = bones[3].localRotation;
+                Bend(bones[3], root.right, lean * .66f * weight, Vector3.up);
+                var undo = Quaternion.Inverse(bones[3].localRotation) * before;
+                bones[4].localRotation = undo * bones[4].localRotation;
+                bones[8].localRotation = undo * bones[8].localRotation;
+            }
+            Posture(f, lean * .48f * weight, 0, -16f * weight);
+            var rot = root.rotation * Quaternion.Euler(lean, 0, sway * 2);
+            var centre = rig.Shoulders.position + rot * new Vector3(0, -.19f, -.322f);
             float arc = Mathf.Sin(weight * Mathf.PI);
             centre = Vector3.Lerp(f.LiftAt, centre, weight) + arc * (.49f * root.right + .26f * Vector3.up);
             rot = Quaternion.Slerp(f.LiftRot, rot, weight) * Quaternion.Euler(0, 0, arc * 42);
@@ -369,7 +415,7 @@ namespace OpenVCO.World.Town
             for (int i = 0; i < 2; i++)
             {
                 float side = Vector3.Dot(rig.Upper[i].position - rig.Shoulders.position, root.right) > 0 ? 1 : -1;
-                Vector3 target = centre + rot * new Vector3(side * .2f, -.1f - .138f * weight, .09f * weight);
+                Vector3 target = centre + rot * new Vector3(side * .193f, -.1f - .142f * weight, .108f * weight);
                 Reach(rig.Upper[i], rig.Fore[i], rig.Hand[i], target, root.right * side - Vector3.up);
                 if (rig.Finger[i]) Aim(rig.Hand[i], rig.Finger[i].position - rig.Hand[i].position, -root.right * side - root.forward);
             }
