@@ -138,6 +138,9 @@ namespace OpenVCO.World.Town
             /// LiftAt / LiftRot: the load on the ground; Gone: walked into the city gate.</summary>
             public bool Inbound, Gone; public int Lift; public Vector3 LiftAt; public Quaternion LiftRot = Quaternion.identity; public Pile Pile;
             public float TalkedAt = -100f, LineAt = -100f, CheckAt, CheckD; public int Stuck;
+            /// <summary>Avoidance: Side the committed passing side (+1 right, -1 left) kept until SideUntil; Halted: stopped to
+            /// give way (standing clip, no sliding); TurnSign / Reversals: QA wiggle measure.</summary>
+            public int Side; public float SideUntil; public bool Halted; public int TurnSign; public float LastYaw, TurnAt; public int Rev; public Vector2 Dodge; public float Slow = 1f, Swing; public int Chain; public string Trace = ""; public float Real; public bool GateBound;
             public float Height => Role == Role.Child ? 1.4f : 2.0f;
             public bool Busy => State == State.Talk || State == State.Sit || State == State.Work || Leader != null;
         }
@@ -902,11 +905,21 @@ namespace OpenVCO.World.Town
                     {
                         // goods move between the quay's piles and the city: lifted from a pile and carried into the city gate,
                         // or brought out of the gate and set down at a pile; then off to the next load or back into the city
-                        if (f.Carry && !f.Inbound && _gate.HasValue && Go(f, GateStand(), g => g.Gone = true)) return;
-                        if (!f.Carry && f.Step > 0 && _gate.HasValue && Random.value < 0.4f && Go(f, GateStand(), g => g.Gone = true)) return;
+                        if (f.Carry && !f.Inbound && _gate.HasValue && Go(f, GateStand(), g => g.Gone = true)) { f.GateBound = true; return; }
+                        if (!f.Carry && f.Step > 0 && _gate.HasValue && Random.value < 0.4f && Go(f, GateStand(), g => g.Gone = true)) { f.GateBound = true; return; }
                         var pile = _piles[Random.Range(0, _piles.Count)];
                         if (pile == f.Pile && _piles.Count > 1) pile = _piles[(_piles.IndexOf(pile) + 1) % _piles.Count];
-                        var stand = pile.Stands[Random.Range(0, pile.Stands.Count)];
+                        // a free stand: nobody standing there or walking to it (porters never queue on one spot or circle it)
+                        Vector2 stand = pile.Stands[Random.Range(0, pile.Stands.Count)];
+                        for (int tries = 0; tries < 8; tries++)
+                        {
+                            var s = pile.Stands[Random.Range(0, pile.Stands.Count)];
+                            bool taken = false;
+                            foreach (var g in _folk)
+                                if (g != f && ((g.P - s).sqrMagnitude < 1.4f || g.State == State.Walk && (g.Goal - s).sqrMagnitude < 1.4f)) { taken = true; break; }
+                            if (!taken) { stand = s; break; }
+                            if (tries == 7) { Pause(f, 2f, "standing0", "lookaround0"); return; }
+                        }
                         if (Go(f, stand, g => StartLift(g, pile, g.Carry ? -1 : 1))) return;
                         Pause(f, 2f, "standing0");
                         return;
@@ -1015,6 +1028,7 @@ namespace OpenVCO.World.Town
             f.Arrive = arrive;
             f.BlockedFor = 0;
             f.CheckAt = 0f;
+            f.GateBound = false; f.Halted = false;
             WalkClip(f);
             return true;
         }
@@ -1269,11 +1283,15 @@ namespace OpenVCO.World.Town
         bool FollowRoute(Folk f, float dt)
         {
             if (f.Route.Count == 0) return true;
+            // into the city: at the doorway (2 m) the porter goes in, even when someone stands on the very spot
+            if (f.GateBound && _gate.HasValue && (f.Goal - f.P).sqrMagnitude < 4f) { f.Gone = true; if (f.Root != null) f.Root.SetActive(false); return false; }
             while (f.RouteAt < f.Route.Count - 1 && (f.Route[f.RouteAt] - f.P).sqrMagnitude < 0.36f) f.RouteAt++;
             var to = f.Route[f.RouteAt] - f.P;
             float d = to.magnitude;
             bool last = f.RouteAt == f.Route.Count - 1;
             if (last && d < 0.2f) return true;
+            // near the end but pushed off it (someone stands there, the goods are in the way) or past it: arrived, no circling
+            if (Committed && last && d < 0.8f && (Vector2.Dot(f.Vel, to) < 0f || f.BlockedFor > 0.4f)) return true;
             float speed = f.Pace * (last ? Mathf.Clamp(d / 0.8f, 0.35f, 1f) : 1f) * (Carrying(f) ? CarryPace : 1f);
             var desired = to / Mathf.Max(d, 1e-3f) * speed;
             float moved = Steer(f, desired, dt, null);
@@ -1285,8 +1303,29 @@ namespace OpenVCO.World.Town
                 if (last && d < 1.5f) return true;
                 if (!Plan(f, f.Goal)) return true;
             }
-            if (f.A != null && f.Loaded) f.A.Speed = Mathf.Clamp(f.Vel.magnitude / (f.Runs ? RunClipSpeed : WalkClipSpeed), 0.45f, 1.6f);
+            Gait(f, dt);
             return false;
+        }
+
+        /// <summary>The walk clip follows the real speed; a walker that has (nearly) stopped stands instead of sliding or
+        /// moonwalking, and walks on once it moves again.</summary>
+        void Gait(Folk f, float dt)
+        {
+            if (f.A == null || !f.Loaded) return;
+            float v = Committed ? f.Real : f.Vel.magnitude, clip = f.Runs ? RunClipSpeed : WalkClipSpeed;
+            WalkTime += dt;
+            if (Committed)
+            {
+                if (!f.Halted && v < HaltSpeed) { f.Halted = true; f.A.Speed = 1f; if (f.A.Play(true, "standing0") == null) f.A.Speed = 0f; }
+                else if (f.Halted && v > ResumeAbove) { f.Halted = false; WalkClip(f); }
+                if (!f.Halted) f.A.Speed = Mathf.Clamp(v / clip, 0.45f, 1.6f);
+                else if (v > 0.05f) SlideTime += dt;
+            }
+            else
+            {
+                f.A.Speed = Mathf.Clamp(v / clip, 0.45f, 1.6f);
+                if (v < clip * 0.45f * 0.6f) SlideTime += dt; // the clip plays faster than the feet move
+            }
         }
 
         /// <summary>Nobody stands inside anybody: of two overlapping townsfolk the later one steps out (seated ones stay).</summary>
@@ -1352,7 +1391,7 @@ namespace OpenVCO.World.Town
                 float speed = Mathf.Clamp(l.Pace * (0.85f + d * 0.4f), 0.4f, l.Pace * 1.35f);
                 if (!f.Moving) { f.Moving = true; WalkClip(f); }
                 Steer(f, to / d * speed, dt, l);
-                if (f.A != null && f.Loaded) f.A.Speed = Mathf.Clamp(f.Vel.magnitude / WalkClipSpeed, 0.45f, 1.6f);
+                Gait(f, dt);
             }
             else
             {
@@ -1363,6 +1402,16 @@ namespace OpenVCO.World.Town
         }
 
         /// <summary>Moves along desired with predictive avoidance of townsfolk, players, bots and NPCs; returns the distance moved.</summary>
+        /// <summary>Avoidance QA: Committed off = the old steering (for before / after); MaxTurn degrees a second; a walker whose
+        /// way is blocked below HaltBelow of its pace stops; it walks again above ResumeAbove (m/s), stands below HaltSpeed.</summary>
+        public static bool Committed = true;
+        public static float DodgeEase = 2f, FaceTurn = 150f, MaxTurn = 120f, HaltBelow = 0.3f, HaltSpeed = 0.18f, ResumeAbove = 0.35f;
+        public static bool WiggleLog, TrackOn;
+        public static readonly List<string> Track = new List<string>();
+        float _trackAt;
+        public static int Reversals; public static float WalkTime, SlideTime;
+        public static readonly Dictionary<string, int> RevWhy = new Dictionary<string, int>();
+
         float Steer(Folk f, Vector2 desired, float dt, Folk mate)
         {
             Vector2 want = desired;
@@ -1386,10 +1435,18 @@ namespace OpenVCO.World.Town
                     if (t <= 0f || t > 2.5f) return;
                     var closest = rel - rv * t;
                     float miss = closest.magnitude;
-                    if (miss > min + 0.3f) return;
-                    float urgency = (1f - t / 2.5f) * (1f - miss / (min + 0.3f));
+                    // hysteresis: a walker already dodging keeps clear by a wider margin before it lets go
+                    float clear = Committed && f.Side != 0 && Time.time < f.SideUntil ? min + 0.7f : min + 0.3f;
+                    if (miss > clear) return;
+                    float urgency = (1f - t / 2.5f) * (1f - miss / clear);
                     // pass on the right (both step the same way, head-on walkers miss each other); left when the other is there
                     float s = Vector2.Dot(closest, right) > 0.08f ? -1f : 1f;
+                    if (Committed)
+                    {
+                        // pick a side once and keep it while the conflict lasts (and a moment after): no flip-flopping
+                        if (f.Side != 0 && Time.time < f.SideUntil) s = f.Side; else f.Side = (int)s;
+                        f.SideUntil = Time.time + 1.2f;
+                    }
                     side += right * s * (0.4f + urgency) * 1.3f;
                     if (d < 1.5f && Vector2.Dot(rel / d, fwd) > 0.75f) slow = Mathf.Min(slow, still ? 0.55f : 0.3f);
                 }
@@ -1419,11 +1476,44 @@ namespace OpenVCO.World.Town
                     Consider(g.P, g.State == State.Walk || g.Leader != null ? g.Vel : Vector2.zero, g.State != State.Walk && g.Leader == null);
                 }
                 foreach (var o in _others) if ((o.P - f.P).sqrMagnitude < 20f) Consider(o.P, o.V, o.Still);
-                want = desired * slow + side * pace + sep;
+                if (Committed)
+                {
+                    // the dodge and the slow-down ease in and out (about a third of a second): no frame-to-frame twitching
+                    float k = 1f - Mathf.Exp(-DodgeEase * dt);
+                    f.Dodge = Vector2.Lerp(f.Dodge, side * pace + sep, k);
+                    f.Slow = Mathf.Lerp(f.Slow, slow, slow < f.Slow ? 1f - Mathf.Exp(-8f * dt) : k);
+                    want = desired * f.Slow + f.Dodge;
+                }
+                else want = desired * slow + side * pace + sep;
                 float max = Mathf.Max(pace, 0.3f) * 1.25f;
                 if (want.magnitude > max) want = want.normalized * max;
             }
-            f.Vel = Vector2.Lerp(f.Vel, want, 1f - Mathf.Exp(-6f * dt));
+            if (Committed && !Naive)
+            {
+                // a walker turns at a limited rate and, when it must nearly stop, stops (and waits) instead of creeping
+                float pace0 = desired.magnitude;
+                if (pace0 > 1e-3f && want.magnitude < pace0 * HaltBelow) want = Vector2.zero;
+                float wantMag = want.magnitude;
+                if (wantMag > 1e-3f && f.Vel.sqrMagnitude > 0.01f)
+                {
+                    // a sharp turn: slow down into it (people turn on the spot, they don't orbit their goal)
+                    float cos = Vector2.Dot(f.Vel.normalized, want / wantMag);
+                    wantMag *= Mathf.Lerp(0.2f, 1f, Mathf.Clamp01((cos + 0.2f) / 1.1f));
+                }
+                float mag = Mathf.Lerp(f.Vel.magnitude, wantMag, 1f - Mathf.Exp(-6f * dt));
+                Vector2 dir;
+                if (want.sqrMagnitude < 1e-6f) dir = f.Vel.sqrMagnitude > 1e-6f ? f.Vel.normalized : Vector2.zero;
+                else if (f.Vel.sqrMagnitude < 0.01f) dir = want.normalized;
+                else
+                {
+                    float from = Mathf.Atan2(f.Vel.x, f.Vel.y) * Mathf.Rad2Deg, to = Mathf.Atan2(want.x, want.y) * Mathf.Rad2Deg;
+                    float turn = MaxTurn * Mathf.Lerp(3f, 1f, Mathf.Clamp01(f.Vel.magnitude / Mathf.Max(pace0, 0.5f)));
+                    float a = Mathf.MoveTowardsAngle(from, to, turn * dt) * Mathf.Deg2Rad;
+                    dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+                }
+                f.Vel = dir * mag;
+            }
+            else f.Vel = Vector2.Lerp(f.Vel, want, 1f - Mathf.Exp(-6f * dt));
             var np = f.P + f.Vel * dt;
             if (!_grid.IsWalkable(np.x, np.y))
             {
@@ -1447,6 +1537,8 @@ namespace OpenVCO.World.Town
                 }
             float moved = (np - f.P).magnitude;
             f.P = np;
+            // the real speed (what the feet do): the gait follows this, not the wish, so a blocked walker never walks in place
+            if (dt > 0f) f.Real = Mathf.Lerp(f.Real, moved / dt, 1f - Mathf.Exp(-10f * dt));
             return moved;
         }
 
@@ -1568,7 +1660,36 @@ namespace OpenVCO.World.Town
             else if (f.Vel.sqrMagnitude > 0.04f) target = f.Face = Mathf.Atan2(f.Vel.x, f.Vel.y) * Mathf.Rad2Deg;
             else if (f.Look.HasValue && (f.Look.Value - f.P).sqrMagnitude > 0.01f && f.State != State.Walk)
                 target = Mathf.Atan2(f.Look.Value.x - f.P.x, f.Look.Value.y - f.P.y) * Mathf.Rad2Deg;
-            f.Yaw = dt <= 0f ? target : Mathf.MoveTowardsAngle(f.Yaw, target, 300f * dt);
+            f.Yaw = dt <= 0f ? target : Mathf.MoveTowardsAngle(f.Yaw, target, (Committed && f.State == State.Walk ? FaceTurn : 300f) * dt);
+            if (dt > 0f && f.State == State.Walk)
+            {
+                float step = Mathf.DeltaAngle(f.LastYaw, f.Yaw), rate = step / dt;
+                int sign = rate > 25f ? 1 : rate < -25f ? -1 : 0;
+                if (sign == f.TurnSign) f.Swing += Mathf.Abs(step);
+                if (sign != 0 && sign != f.TurnSign)
+                {
+                    float prevSwing = f.Swing; f.Swing = Mathf.Abs(step);
+                    // a wiggle: a visible turn (6 degrees or more) flips the other way within 0.6 s (slow meandering bends and tiny
+                    // corrections don't count)
+                    bool fast = prevSwing >= 6f && f.TurnSign != 0 && Time.time - f.TurnAt < 0.6f;
+                    f.Chain = fast ? f.Chain + 1 : 0;
+                    // a wiggle: three or more visible swings back and forth in a row (one dodge out and back is not one)
+                    if (fast && f.Chain == 2)
+                    {
+                        Reversals++; f.Rev++;
+                        if (WiggleLog) Debug.Log("[OpenVCO] wiggle " + f.Id + " " + f.Role + " " + f.Trace);
+                        string why = f.Leader != null ? "follow" : f.Halted ? "halted" : Time.time < f.SideUntil ? "avoid" : f.Vel.magnitude < 0.45f ? "slow" : "free";
+                        RevWhy[why] = (RevWhy.TryGetValue(why, out var k) ? k : 0) + 1;
+                    }
+                    f.TurnSign = sign; f.TurnAt = Time.time;
+                }
+            }
+            if (WiggleLog && f.State == State.Walk && dt > 0f)
+            {
+                f.Trace += string.Format(CultureInfo.InvariantCulture, " | y{0:F0} v{1:F2} d({2:F2},{3:F2}) s{4:F2} side{5} h{6} pos({7:F1},{8:F1})", f.Yaw, f.Vel.magnitude, f.Dodge.x, f.Dodge.y, f.Slow, Time.time < f.SideUntil ? f.Side : 0, f.Halted ? 1 : 0, f.P.x, f.P.y);
+                if (f.Trace.Length > 2400) f.Trace = f.Trace.Substring(f.Trace.Length - 2000);
+            }
+            f.LastYaw = f.Yaw;
             f.Root.transform.SetPositionAndRotation(new Vector3(f.P.x, f.Y, f.P.y), Quaternion.Euler(0f, f.Yaw, 0f));
         }
 
@@ -1811,6 +1932,12 @@ namespace OpenVCO.World.Town
         {
             if (_scene == 0) return;
             foreach (var f in _folk) if (Carrying(f) && f.Root.activeSelf) Carry(f);
+            if (TrackOn && Time.time >= _trackAt && Track.Count < 200000)
+            {
+                _trackAt = Time.time + 0.05f;
+                foreach (var f in _folk) if (f.State == State.Walk)
+                    Track.Add(string.Format(CultureInfo.InvariantCulture, "{0:F2} {1} {2:F2} {3:F2} {4:F0} {5}", Time.time, f.Id, f.P.x, f.P.y, f.Yaw, f.Halted ? 1 : 0));
+            }
             SeatViews();
         }
 
@@ -2362,6 +2489,32 @@ namespace OpenVCO.World.Town
                 case "naive": Naive = w.Length > 1 && w[1] == "1"; return "naive " + Naive;
                 case "stuckreset": StuckEvents = 0; return "stuck 0";
                 case "oldwalk": OldWalk = w.Length > 1 && w[1] == "1"; return "oldwalk " + OldWalk;
+                case "steer": DodgeEase = F(w[1]); MaxTurn = F(w[2]); FaceTurn = F(w[3]); return "steer ease " + DodgeEase + " turn " + MaxTurn + " face " + FaceTurn;
+                case "track":
+                    if (w.Length > 1 && w[1] == "dump") { var sb = new StringBuilder(); foreach (var t in Track) sb.Append(t).Append('\n'); Track.Clear(); TrackOn = false; return sb.ToString(); }
+                    TrackOn = w.Length > 1 && w[1] == "1"; Track.Clear(); return "track " + TrackOn;
+                case "put":
+                case "walk":
+                {
+                    Folk who = null; int wid = int.Parse(w[1]);
+                    foreach (var f in _folk) if (f.Id == wid) who = f;
+                    if (who == null) return "no folk " + wid;
+                    var at = new Vector2(F(w[2]), F(w[3]));
+                    if (w[0] == "put") { who.P = at; who.Vel = Vector2.zero; who.Route.Clear(); who.State = State.Idle; who.Until = Time.time + (w.Length > 4 ? F(w[4]) : 30f); Loop(who, "standing0"); Place(who, true); return "put " + wid + " " + at; }
+                    return Go(who, at, g => Pause(g, 30f, "standing0")) ? "walk " + wid + " to " + at : "no path";
+                }
+                case "wigglelog": WiggleLog = w.Length > 1 && w[1] == "1"; return "wigglelog " + WiggleLog;
+                case "committed": Committed = w.Length > 1 && w[1] == "1"; return "committed " + Committed;
+                case "wiggle":
+                {
+                    string s = "wiggle reversals " + Reversals + " walk-seconds " + WalkTime.ToString("F0", CultureInfo.InvariantCulture)
+                        + " per-walker-minute " + (WalkTime > 0 ? Reversals * 60f / WalkTime : 0).ToString("F2", CultureInfo.InvariantCulture)
+                        + " slide-seconds " + SlideTime.ToString("F1", CultureInfo.InvariantCulture) + " committed " + Committed;
+                    foreach (var kv in RevWhy) s += " " + kv.Key + ":" + kv.Value;
+                    foreach (var f in _folk) if (f.Rev > 0) s += "\n" + f.Id + " " + f.Role + " " + f.State + " rev " + f.Rev + (f.Leader != null ? " follows " + f.Leader.Id : "");
+                    if (w.Length > 1 && w[1] == "reset") { Reversals = 0; WalkTime = 0; SlideTime = 0; RevWhy.Clear(); foreach (var f in _folk) f.Rev = 0; }
+                    return s;
+                }
                 case "stats":
                 {
                     // renderers the townsfolk add (each is at least one draw call; skinned, so not batched)
