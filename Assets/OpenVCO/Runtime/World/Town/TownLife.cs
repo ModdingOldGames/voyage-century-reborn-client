@@ -36,7 +36,7 @@ namespace OpenVCO.World.Town
     /// sits him down. Seated players and bots are lifted onto their seat.
     /// </summary>
     [DefaultExecutionOrder(-40)]
-    public sealed class TownLife : MonoBehaviour
+    public sealed partial class TownLife : MonoBehaviour
     {
         public static TownLife Instance { get; private set; }
 
@@ -70,7 +70,7 @@ namespace OpenVCO.World.Town
         /// townsfolk as their clip and for players and bots laid over their own sitting clip (ActorAnimator.Overlay).</summary>
         public static string FloorSitClip = "sitting0", ChairSitClip = "sitting7";
         /// <summary>Seconds to blend into and out of the chair pose (sitting down, standing up).</summary>
-        public static float SitBlendTime = 0.45f;
+        public static float SitBlendTime = .92f;
         /// <summary>Props from the 0.70 objects folder: the wine bottle 4000219 ("酒瓶") in a drinker's right hand (label s_weapon),
         /// the goods crate 4000299 ("货物", drawn tumbling in the sea in 0.70) squared up and carried in front with both hands.
         /// 0.70 has no carry clip (man.ani / woman.ani: no load or carry set; the login harbour's NPCs carry nothing), so the
@@ -96,13 +96,13 @@ namespace OpenVCO.World.Town
         /// <summary>A townsperson says at most one line in this many seconds to the player.</summary>
         public static float TalkCooldown = 6f;
 
-        enum Role { Walker, Gentry, Child, Guard, Porter, Shipwright, Merchant, Drinker, BarPatron, Barmaid, Dancer, Singer }
+        enum Role { Walker, Gentry, Child, Guard, Porter, Angler, Shipwright, Merchant, Drinker, BarPatron, Barmaid, Dancer, Singer }
         enum State { Idle, Walk, Chat, Work, Sit, Talk }
 
         sealed class Seat
         {
             public int Index; public Vector3 Pos; public float Yaw; public string Kind; public Vector2 Stand; public bool Held;
-            public Folk By;
+            public Folk By; public GameObject Plate;
         }
 
         /// <summary>The bones a porter carries with, found once from the hand labels (s_weapon / s_weapon2, or the woman's
@@ -120,23 +120,24 @@ namespace OpenVCO.World.Town
             public bool Ok;
         }
 
-        sealed class Folk
+        sealed partial class Folk
         {
             public int Id; public Role Role; public int Model; public bool Woman;
             public GameObject Root; public ActorAnimator A; public bool Loaded, Failed;
             public Vector2 P, Vel; public float Y, GroundY, Yaw, Face, NextGround = -1f, SitUntil;
             public float Pace, Lane, Stride; public bool Runs;
-            public State State; public float Until, BlockedFor; public string Clip; public string[] LoopNames; public bool Loops, Moving;
-            public readonly List<Vector2> Route = new List<Vector2>(); public int RouteAt; public Vector2 Goal; public bool HasGoal;
+            public State State; public float Until, BlockedFor; public string[] LoopNames; public bool Moving;
+            public readonly List<Vector2> Route = new List<Vector2>(); public int RouteAt; public Vector2 Goal;
             public Action<Folk> Arrive;
             public Folk Leader; public Vector2? Look; public bool Speaker;
+            public int CompanionSide; public float SingleFileUntil, Trail;
             public Seat Seat;
             public ActorFactory.ActorData Data; public GameObject Bottle, Crate; public bool Carry, Staged; public CarryRig Rig;
             public Vector3 CrateHalf = Vector3.one * (0.38f * 0.5f);
-            public Vector2 WorkA, WorkB; public int Step;
+            public int Step;
             /// <summary>A porter: Inbound brings goods from the city to a pile; Lift +1 lifts the load (pickup0), -1 sets it down;
             /// LiftAt / LiftRot: the load on the ground; Gone: walked into the city gate.</summary>
-            public bool Inbound, Gone; public int Lift; public Vector3 LiftAt; public Quaternion LiftRot = Quaternion.identity; public Pile Pile;
+            public bool Inbound, Gone; public int Lift; public Vector3 LiftAt; public Quaternion LiftRot = Quaternion.identity;
             public float TalkedAt = -100f, LineAt = -100f, CheckAt, CheckD; public int Stuck;
             /// <summary>Avoidance: Side the committed passing side (+1 right, -1 left) kept until SideUntil; Halted: stopped to
             /// give way (standing clip, no sliding); TurnSign / Reversals: QA wiggle measure.</summary>
@@ -180,7 +181,6 @@ namespace OpenVCO.World.Town
             if (has("Tavern")) return 1;
             return 0;
         }
-        readonly List<GameObject> _dropped = new List<GameObject>(), _stacked = new List<GameObject>();
         /// <summary>Scene textures of goods (crate, box, barrel, sack): words in the texture name, lower case.</summary>
         /// 018s.bmp is the 0.70 crate and barrel sheet (barrel heads, crate boards) most ports share (scene/011, 024, 035, 038 ...);
         /// the others draw goods with their own sheets: Istanbul n03W012 (barrel heads), ngw004 / ngw005 (crates); London
@@ -252,6 +252,7 @@ namespace OpenVCO.World.Town
             }
             if (!_gossipSeen && Time.time - _sceneAt < 4f) return;
             if (_pool == null) _pool = TownCultures.Of(_culture);
+            if (_place == "tavern" && _seats.Count > 0 && !_tablesDone) SetTables();
             if (Time.time - _poiAt > 4f) FindPoints(wc);
             if (!_pilesDone && _place == "dock" && Time.time - _sceneAt > 2f && Time.time >= _pilesRetry) FindPiles();
             if ((_place == "tavern" || _keeper.HasValue) && Time.time - _seatsAt > 20f) { _seatsAt = Time.time; c.Command("TownLife Seats"); }
@@ -261,6 +262,7 @@ namespace OpenVCO.World.Town
             var selfView = wc.ViewOf(c.World.Self.Id);
             if (selfView != null) _meY = selfView.transform.position.y;
             GatherOthers(wc, c);
+            if (_place == "dock" && _pilesDone) HarbourTick();
             Populate(me);
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             for (int i = 0; i < _folk.Count; i++) Tick(_folk[i], me, dt);
@@ -279,6 +281,8 @@ namespace OpenVCO.World.Town
         {
             _scene = scene;
             _sceneAt = Time.time;
+            _poiAt = Time.time - 5f;
+            _spawnAt = 0f;
             _gossipSeen = false;
             _culture = "";
             _pool = null;
@@ -303,15 +307,16 @@ namespace OpenVCO.World.Town
         {
             foreach (var f in _folk) if (f.Root != null) Destroy(f.Root);
             _folk.Clear();
+            ClearSeating(); ClearActivities();
             _seats.Clear();
             _lines.Clear();
             _said.Clear();
             _shops.Clear();
+            _usedDoors.Clear(); _thresholds.Clear(); _doors.Clear();
             _keeper = _docker = _shipyard = _danceFloor = _stage = null;
             _piles.Clear(); _pilesDone = false; _gate = null; _gateRank = 0;
-            foreach (var d in _dropped) if (d != null) Destroy(d);
-            foreach (var d in _stacked) if (d != null) Destroy(d);
-            _dropped.Clear(); _stacked.Clear();
+            ResetDocks();
+            _pause.Clear(); _talkOf.Clear(); _talks.Clear();
             if (_holder != null) Destroy(_holder.gameObject);
             _holder = null;
             _grid = null;
@@ -375,7 +380,15 @@ namespace OpenVCO.World.Town
             if (w.Length < 3 || int.Parse(w[1], CultureInfo.InvariantCulture) != _scene) return;
             int count = int.Parse(w[2], CultureInfo.InvariantCulture);
             bool fresh = _seats.Count != count;
-            if (fresh) { foreach (var s in _seats) if (s.By != null) StandUp(s.By); _seats.Clear(); }
+            if (fresh)
+            {
+                foreach (var s in _seats)
+                {
+                    if (s.By != null) StandUp(s.By);
+                    if (s.Plate) Destroy(s.Plate);
+                }
+                _seats.Clear(); _tablesDone = false;
+            }
             for (int i = 0, k = 3; i < count && k + 7 < w.Length; i++, k += 8)
             {
                 if (fresh)
@@ -404,13 +417,14 @@ namespace OpenVCO.World.Town
         {
             _poiAt = Time.time;
             _shops.Clear();
-            _doors.Clear();
+            _doors.Clear(); _thresholds.Clear();
             foreach (var kv in wc.Views)
             {
                 var v = kv.Value;
                 if (v != null && v.Entity != null && v.Entity.Category == EntityCategory.Door)
                 {
                     _doors.Add(XZ(v.transform.position));
+                    RegisterDoor(XZ(v.transform.position), v.Entity.Name);
                     if (_place == "dock")
                     {
                         // the way into town: the city exit, else (port towns without a city scene) the inland road, else
@@ -523,7 +537,7 @@ namespace OpenVCO.World.Town
                 var v = kv.Value;
                 if (v == null || v.Entity == null || v.IsShip) continue;
                 var e = v.Entity;
-                if (e.Category == EntityCategory.Monster) continue;
+                if (e.Category == EntityCategory.Monster || e.Category == EntityCategory.Door) continue;
                 var p = XZ(v.transform.position);
                 Vector2 vel = Vector2.zero;
                 bool moving = e.IsMoving(now);
@@ -563,7 +577,15 @@ namespace OpenVCO.World.Town
                 float d = (f.P - me).magnitude;
                 bool far = _place != "tavern" && d > DespawnRange && !InView(f.P, f.Y);
                 bool surplus = _folk.Count > wanted && d > 30f && !InView(f.P, f.Y) && f.Role != Role.Guard;
-                if (f.Failed || f.Gone || far || surplus) Remove(f);
+                if (f.Failed || f.Gone || (far || surplus) && !OnDuty(f)) Remove(f);
+            }
+            // Reserve room while the quay geometry and shared props load.
+            if (_place == "dock" && !_laidOut && _folk.Count >= 2 && Time.time - _sceneAt < 13f) return;
+            if (_place == "dock" && _laidOut && Time.time < _nextHaul && _folk.Count >= wanted - 5 && Time.time >= _spawnAt)
+            {
+                int vacancies = Night ? 2 : 5;
+                foreach (var g in _folk) if (g.Role == Role.Porter) vacancies--;
+                if (_folk.Count >= wanted - vacancies && HaulAvailable()) { _spawnAt = _nextHaul; return; }
             }
             if (_folk.Count >= wanted || Time.time < _spawnAt) return;
             _spawnAt = Time.time + (_folk.Count < wanted / 2 && Time.time - _sceneAt < 15f ? 0.05f : 0.6f);
@@ -574,6 +596,7 @@ namespace OpenVCO.World.Town
         {
             if (f.Seat != null) { f.Seat.By = null; f.Seat = null; }
             Unpair(f);
+            ReleaseJob(f);
             if (f.Root != null) Destroy(f.Root);
             _folk.Remove(f);
         }
@@ -602,8 +625,9 @@ namespace OpenVCO.World.Town
                 return FreeSeats() > 0 && Random.value < 0.6f ? Role.Drinker : Role.BarPatron;
             if (_place == "dock")
             {
-                if (_docker.HasValue && count(Role.Porter) < (day ? 5 : 2)) return Role.Porter;
-                if (_shipyard.HasValue && count(Role.Shipwright) < (day ? 3 : 1)) return Role.Shipwright;
+                if (day && count(Role.Angler) == 0 && CanFish()) return Role.Angler;
+                if (Time.time >= _nextHaul && count(Role.Porter) < (day ? 5 : 2) && HaulAvailable()) return Role.Porter;
+                if (count(Role.Shipwright) < (day ? 2 : 1) && FreeStation() != null) return Role.Shipwright;
                 if (count(Role.Guard) < 1) return Role.Guard;
             }
             else
@@ -627,7 +651,7 @@ namespace OpenVCO.World.Town
             {
                 case Role.Child: list = p.Children; break;
                 case Role.Guard: list = p.Guards; break;
-                case Role.Porter: case Role.Shipwright: list = p.Workers; break;
+                case Role.Angler: case Role.Porter: case Role.Shipwright: list = p.Workers; break;
                 case Role.Gentry: case Role.Merchant: list = Random.value < 0.7f ? p.Gentry : p.Men; break;
                 case Role.Dancer: list = p.Dancers; woman = true; break;
                 case Role.Barmaid: list = p.Women; woman = true; break;
@@ -646,14 +670,26 @@ namespace OpenVCO.World.Town
             var role = PickRole();
             Vector2? at = null;
             bool inbound = false;
+            Vector2? origin = null;
+            if ((role == Role.Walker || role == Role.Gentry || role == Role.Guard) && (!anywhere || Random.value < 0.6f))
+                at = origin = FromDoor(me);
             switch (role)
             {
+                case Role.Angler: at = origin = _city; break;
                 case Role.Porter:
-                    if (_piles.Count > 0 && _gate.HasValue && Random.value < 0.5f) { at = GateStand(); inbound = at.HasValue; }
-                    if (!at.HasValue && _piles.Count > 0) { var p = _piles[Random.Range(0, _piles.Count)]; at = Near(p.Stands[Random.Range(0, p.Stands.Count)], 2f, 8f); }
-                    if (!at.HasValue) at = Near(_docker.Value, 2f, 14f);
+                    inbound = TryOutbound(out at);
+                    if (inbound) origin = at;
+                    else
+                    {
+                        at = Near(_unload, 2f, 6f);
+                        // When someone is watching the pile, relief workers
+                        // enter through the gate instead of appearing beside it.
+                        if (!anywhere && at.HasValue && InView(at.Value, GroundAt(at.Value, _meY, true)))
+                            at = origin = DoorFree(_city.Value) ? _city : null;
+                    }
+                    if (!at.HasValue) return;
                     break;
-                case Role.Shipwright: at = Near(_shipyard.Value, 3f, 10f); break;
+                case Role.Shipwright: at = FreeStation().Stand; break;
                 case Role.Merchant: at = Near(_shops[Random.Range(0, _shops.Count)], 2f, 4f); break;
                 case Role.BarPatron: case Role.Barmaid: at = _keeper.HasValue ? Near(_keeper.Value, 1.5f, 4f) : null; break;
                 case Role.Dancer: at = Near(_danceFloor.Value, 0.5f, 2.5f); break;
@@ -665,6 +701,11 @@ namespace OpenVCO.World.Town
                     else { role = Role.BarPatron; at = _keeper.HasValue ? Near(_keeper.Value, 1.5f, 4f) : null; }
                     break;
                 }
+            }
+            if (_place == "tavern" && !anywhere && (role == Role.BarPatron || role == Role.Drinker) && _thresholds.Count > 0)
+            {
+                at = origin = FromDoor(me);
+                if (!at.HasValue) return;
             }
             if (!at.HasValue && _place == "tavern") at = Near(me, 1f, 12f);
             if (!at.HasValue)
@@ -682,6 +723,11 @@ namespace OpenVCO.World.Town
                 Stride = Random.Range(2.5f, 4.5f), Yaw = Random.Range(0f, 360f),
             };
             f.Face = f.Yaw;
+            if (origin.HasValue)
+            {
+                _usedDoors[origin.Value] = Time.time + 4f;
+                f.Origin = origin;
+            }
             if (inbound) { f.Carry = f.Inbound = true; f.Face = f.Yaw = Random.Range(0f, 360f); }
             f.Model = PickModel(role, out f.Woman);
             if (role == Role.Guard) f.Pace = Random.Range(0.85f, 1.05f);
@@ -691,11 +737,24 @@ namespace OpenVCO.World.Town
             f.Root = new GameObject("folk " + f.Id + " " + role + " " + f.Model);
             f.Root.transform.SetParent(_holder, false);
             f.Root.transform.SetPositionAndRotation(new Vector3(f.P.x, f.Y, f.P.y), Quaternion.Euler(0, f.Yaw, 0));
+            if (role == Role.Porter)
+            {
+                _nextHaul = Time.time + Random.Range(2.4f, 4.2f);
+                if (inbound) TakeCityLoad(f);
+            }
+            if (role == Role.Shipwright) AssignStation(f);
+            if (f.Station?.Hull == true) f.Y = f.GroundY = 4.81f;
+            if (role == Role.Angler) EquipRod(f);
             _folk.Add(f);
             _ = Load(f);
             Begin(f, true);
+            if (f.Origin.HasValue && f.Role == Role.Porter && f.State == State.Walk && f.Route.Count > 0)
+            {
+                var heading = f.Route[0] - f.P;
+                f.Face = f.Yaw = Mathf.Atan2(heading.x, heading.y) * Mathf.Rad2Deg;
+            }
             // a couple out walking: a second one at the same spot follows
-            if ((role == Role.Walker || role == Role.Gentry) && _place != "tavern" && Random.value < 0.22f && _folk.Count < Wanted())
+            if (!f.Origin.HasValue && (role == Role.Walker || role == Role.Gentry) && _place != "tavern" && Random.value < 0.22f && _folk.Count < Wanted())
             {
                 var g = new Folk
                 {
@@ -726,8 +785,8 @@ namespace OpenVCO.World.Town
             f.A = go.GetComponent<ActorAnimator>();
             f.Data = data;
             f.Loaded = true;
-            f.Clip = null;
             Animate(f);
+            Appear(f);
             _ = AttachProps(f);
         }
 
@@ -761,7 +820,7 @@ namespace OpenVCO.World.Town
         async Task AttachProps(Folk f)
         {
             bool drinker = f.Role == Role.Drinker || f.Role == Role.BarPatron;
-            bool porter = f.Role == Role.Porter;
+            bool porter = f.Role == Role.Porter && f.Staged;
             if (!drinker && !porter) return;
             ActorFactory.ActorData data = null;
             try
@@ -773,16 +832,12 @@ namespace OpenVCO.World.Town
             if (data == null || !data.Drawable || f.Root == null || f.A == null) return;
             if (drinker)
             {
-                // the bottle on the right hand's weapon label, as ActorFactory mounts a carried weapon
-                int bone = 19; Vector3 at = Vector3.zero;
-                foreach (var p in f.Data.Points) if (string.Equals(p.Name, "s_weapon", StringComparison.OrdinalIgnoreCase) && p.Bone >= 0) { bone = p.Bone; at = p.Position; break; }
-                var bones = f.A.Bones; var bind = f.Data.Skeleton?.Bindposes;
-                if (bones == null || bone >= bones.Count || bind == null || bone >= bind.Length) return;
-                var go = ActorFactory.Instance.Instantiate(data, bones[bone]);
-                go.name = "bottle";
-                go.transform.localPosition = bind[bone].MultiplyPoint3x4(at) + BottleOffset;
-                go.transform.localRotation = bind[bone].rotation * Quaternion.Euler(BottleEuler);
-                f.Bottle = go;
+                var mount = new GameObject("Wine");
+                mount.transform.SetParent(f.Root.transform, false);
+                var go = ActorFactory.Instance.Instantiate(data, mount.transform);
+                FitBottle(go);
+                mount.SetActive(false);
+                f.Bottle = mount; f.Parts = null;
             }
             else
             {
@@ -792,7 +847,7 @@ namespace OpenVCO.World.Town
                 SquareUp(go, CrateSize);
                 f.CrateHalf = HalfSize(holder.transform);
                 holder.SetActive(f.Carry);
-                f.Crate = holder;
+                f.Crate = holder; f.Parts = null;
             }
         }
 
@@ -861,8 +916,18 @@ namespace OpenVCO.World.Town
 
         void Begin(Folk f, bool first)
         {
-            if (f.Role == Role.Guard) { f.WorkA = f.P; f.WorkB = Near(f.P, 18f, 40f) ?? f.P; }
-            if (f.Role == Role.Porter && _docker.HasValue) { f.WorkA = Near(_docker.Value, 1.5f, 4f) ?? f.P; f.WorkB = Near(_docker.Value, 10f, 24f) ?? f.P; f.Step = Random.Range(0, 2); }
+            if (f.Origin.HasValue && f.Role != Role.Porter && f.Role != Role.Angler)
+            {
+                if (_place == "tavern")
+                {
+                    if (!GoSit(f, FreeSeat(null, 18f, f)) && _keeper.HasValue) Go(f, Near(_keeper.Value, 1.5f, 3.8f), null);
+                }
+                else Errand(f);
+                if (f.State != State.Walk) { f.Gone = true; return; }
+                Vector2 heading = f.Route[Mathf.Min(1, f.Route.Count - 1)] - f.P;
+                f.Face = f.Yaw = Mathf.Atan2(heading.x, heading.y) * Mathf.Rad2Deg;
+                return;
+            }
             if (f.Role == Role.Drinker && first)
             {
                 var seat = SeatAt(f.P);
@@ -884,71 +949,38 @@ namespace OpenVCO.World.Town
             f.Speaker = false;
             f.Look = null;
             float r = Random.value;
+            if (_place == "tavern" && Time.time >= f.LeaveAt && (f.Role == Role.Drinker || f.Role == Role.BarPatron))
+            {
+                foreach (var door in _thresholds)
+                    if ((f.P - door).sqrMagnitude > 16f && ToDoor(f, door)) return;
+                f.LeaveAt = Time.time + 22f;
+            }
             switch (f.Role)
             {
                 case Role.Child:
-                    if (r < 0.75f && Go(f, Near(f.P, 4f, 14f), g => Pause(g, Random.Range(1f, 3f), "lookaround0", "jump", "standing0"))) return;
-                    Pause(f, Random.Range(1.5f, 3f), "jump", "lookaround0", "standing0");
-                    return;
                 case Role.Guard:
-                {
-                    f.Step++;
-                    var to = f.Step % 2 == 0 ? f.WorkA : f.WorkB;
-                    if (Go(f, Near(to, 0f, 3f), g => Pause(g, Random.Range(4f, 9f), Random.value < 0.5f ? "lookaround0" : "overlook", "akimbo0", "standing0"))) return;
-                    Pause(f, 4f, "akimbo0", "standing0");
+                    Errand(f);
                     return;
-                }
                 case Role.Porter:
                 {
-                    if (f.Lift != 0) EndLift(f);
-                    if (_piles.Count > 0)
-                    {
-                        // goods move between the quay's piles and the city: lifted from a pile and carried into the city gate,
-                        // or brought out of the gate and set down at a pile; then off to the next load or back into the city
-                        if (f.Carry && !f.Inbound && _gate.HasValue && Go(f, GateStand(), g => g.Gone = true)) { f.GateBound = true; return; }
-                        if (!f.Carry && f.Step > 0 && _gate.HasValue && Random.value < 0.4f && Go(f, GateStand(), g => g.Gone = true)) { f.GateBound = true; return; }
-                        var pile = _piles[Random.Range(0, _piles.Count)];
-                        if (pile == f.Pile && _piles.Count > 1) pile = _piles[(_piles.IndexOf(pile) + 1) % _piles.Count];
-                        // a free stand: nobody standing there or walking to it (porters never queue on one spot or circle it)
-                        Vector2 stand = pile.Stands[Random.Range(0, pile.Stands.Count)];
-                        for (int tries = 0; tries < 8; tries++)
-                        {
-                            var s = pile.Stands[Random.Range(0, pile.Stands.Count)];
-                            bool taken = false;
-                            foreach (var g in _folk)
-                                if (g != f && ((g.P - s).sqrMagnitude < 1.4f || g.State == State.Walk && (g.Goal - s).sqrMagnitude < 1.4f)) { taken = true; break; }
-                            if (!taken) { stand = s; break; }
-                            if (tries == 7) { Pause(f, 2f, "standing0", "lookaround0"); return; }
-                        }
-                        if (Go(f, stand, g => StartLift(g, pile, g.Carry ? -1 : 1))) return;
-                        Pause(f, 2f, "standing0");
-                        return;
-                    }
-                    // no goods in the scene's models: between the dock and the warehouse side, still lifting and setting down
-                    f.Step++;
-                    bool toShip = f.Step % 2 == 0;
-                    var to = Near(toShip ? f.WorkA : f.WorkB, 0f, 1.5f);
-                    if (Go(f, to, g => StartLift(g, null, g.Carry ? -1 : 1))) return;
-                    Pause(f, 3f, "standing0");
+                        Haul(f);
                     return;
                 }
+                case Role.Angler: Fish(f); return;
                 case Role.Shipwright:
-                    if (r < 0.65f) { f.State = State.Work; f.Until = Time.time + Random.Range(8f, 16f); Loop(f, "gathering0", "gather0", "clean0_1"); return; }
-                    if (r < 0.8f) { Work(f, 3f, "search0", "lookaround0"); return; }
-                    if (_shipyard.HasValue && Go(f, Near(_shipyard.Value, 3f, 10f), null)) return;
-                    Pause(f, 3f, "standing0");
+                    Shift(f);
                     return;
                 case Role.Merchant:
                     if (r < 0.6f) { Pause(f, Random.Range(5f, 12f), "akimbo0", "standing0"); return; }
                     if (r < 0.9f) { Work(f, 1f, "comeon", "indicate0_f", "wave0", "talking0_1"); return; }
-                    if (Go(f, Near(f.P, 1f, 3f), null)) return;
+                    if (_shops.Count > 0) f.Look = _shops[Random.Range(0, _shops.Count)];
                     Pause(f, 4f, "standing0");
                     return;
                 case Role.BarPatron:
                     if (_keeper.HasValue) f.Look = _keeper.Value;
                     if (r < 0.15f && TryChat(f)) return;
                     if (r < 0.25f && FreeSeats() > 0 && GoSit(f, FreeSeat(_place == "tavern" ? null : _keeper, 18f, f))) return;
-                    if (r < 0.5f) { Work(f, 1f, "wipe0", "hehe0"); return; }
+                    if (r < 0.5f) { Pause(f, Random.Range(7f, 12f), "standing0"); return; }
                     if (r < 0.7f) { Pause(f, Random.Range(3f, 6f), TalkClips[Random.Range(0, TalkClips.Length)], "talking0"); return; }
                     if (r < 0.8f) { Work(f, 1f, "hehe0", "nod0"); return; }
                     if (r < 0.88f && _keeper.HasValue && Go(f, Near(_keeper.Value, 1.5f, 4f), null)) return;
@@ -990,12 +1022,10 @@ namespace OpenVCO.World.Town
                 default:
                 {
                     if (f.Leader != null) return;
-                    if (r < 0.22f && TryChat(f)) return;
+                        if (r < 0.22f && f.Stops < f.Legs && TryChat(f)) return;
                     if (r < 0.35f) { Pause(f, Random.Range(2.5f, 6f), "lookaround0", "standing0"); return; }
-                    if (r < 0.42f && !HasFollower(f) && _seats.Count > 0 && GoSit(f, FreeSeat(f.P, 25f))) return;
-                    Vector2? to = _shops.Count > 0 && Random.value < 0.35f ? Near(_shops[Random.Range(0, _shops.Count)], 2f, 5f) : Near(f.P, 8f, 35f);
-                    if (Go(f, to, g => Pause(g, Random.Range(1.5f, 5f), Random.value < 0.5f ? "search0" : "lookaround0", "standing0"))) return;
-                    Pause(f, 3f, "standing0");
+                        if (r < 0.42f && f.Stops < f.Legs && !HasFollower(f) && _seats.Count > 0 && GoSit(f, FreeSeat(f.P, 25f))) return;
+                        Errand(f);
                     return;
                 }
             }
@@ -1007,15 +1037,13 @@ namespace OpenVCO.World.Town
         {
             f.State = State.Idle;
             f.Until = Time.time + seconds;
-            f.Loops = false;
             Loop(f, clips);
         }
 
-        /// <summary>A task clip: played once (or looped when Loops is set after the call) for at least seconds.</summary>
+        /// <summary>Play one take and wait for both the clip and the minimum work interval.</summary>
         void Work(Folk f, float seconds, params string[] clips)
         {
             f.State = State.Work;
-            f.Loops = false;
             float len = Once(f, clips);
             f.Until = Time.time + Mathf.Max(seconds, len);
             f.LoopNames = clips;
@@ -1028,7 +1056,7 @@ namespace OpenVCO.World.Town
             f.Arrive = arrive;
             f.BlockedFor = 0;
             f.CheckAt = 0f;
-            f.GateBound = false; f.Halted = false;
+            f.GateBound = false; f.Halted = false; f.Stuck = 0; f.Dodge = Vector2.zero; f.SideUntil = 0;
             WalkClip(f);
             return true;
         }
@@ -1042,6 +1070,11 @@ namespace OpenVCO.World.Town
                 if (who != null && !PoseFits(who, s)) continue;
                 if (near.HasValue && (XZ(s.Pos) - near.Value).sqrMagnitude > range * range) continue;
                 free.Add(s);
+            }
+            if (_place == "tavern" && free.Count > 0 && Random.value < .8f)
+            {
+                var served = free.FindAll(s => s.Plate);
+                if (served.Count > 0) return served[Random.Range(0, served.Count)];
             }
             return free.Count > 0 ? free[Random.Range(0, free.Count)] : null;
         }
@@ -1068,15 +1101,24 @@ namespace OpenVCO.World.Town
             var seat = f.Seat;
             if (seat == null || seat.Held || RealNear(XZ(seat.Pos), 0.45f) || !PoseFits(f, seat)) { if (seat != null) seat.By = null; f.Seat = null; Decide(f); return; }
             f.State = State.Sit;
+            if (f.Role != Role.Drinker && f.Role != Role.BarPatron) { f.Stops++; Remember(f); }
+            if (seat.Kind != "floor")
+            {
+                f.Vel = Vector2.zero;
+                f.Look = null;
+                f.Sitting = Approach(seat, f.Root.transform);
+                f.Step = 1;
+                f.SitUntil = Time.time + (f.Role == Role.Drinker ? Random.Range(55f, 150f) : Random.Range(30f, 75f));
+                Loop(f, "standing0");
+                return;
+            }
             var root = SeatRoot(seat, SitHips.TryGetValue(HipsKey(f), out var hips) ? hips : (Vector3?)null);
             f.P = XZ(root);
             f.Y = root.y;
             f.Yaw = seat.Yaw;
             f.Vel = Vector2.zero;
             string clip = SitClip(seat);
-            // floor: 0.70's sitdown0 into sitting0; chair: a blend straight into the seated sitting7 (set 7 has no stand-to-sit clip)
-            float len = seat.Kind == "floor" ? Once(f, "sitdown0") : SitBlendTime;
-            if (seat.Kind != "floor") Loop(f, clip, "standing0");
+            float len = Once(f, "sitdown0");
             f.LoopNames = new[] { clip, "standing0" };
             f.Step = 0;
             f.Until = Time.time + Mathf.Max(0.4f, len);
@@ -1087,7 +1129,29 @@ namespace OpenVCO.World.Town
         void StandUp(Folk f)
         {
             var seat = f.Seat;
-            if (seat != null) { seat.By = null; f.P = seat.Stand; }
+            if (seat != null) seat.By = null;
+            if (f.State != State.Sit)
+            {
+                // A player claimed it before we sat. Cancel the reservation
+                // without pulling the walker across the room to stand up.
+                f.Seat = null; f.Arrive = null; f.Vel = Vector2.zero;
+                Pause(f, 2, "standing0");
+                return;
+            }
+            EndGesture(f);
+            if (seat != null) f.P = seat.Stand;
+            if (f.Sitting != null)
+            {
+                Rise(f.Sitting);
+                f.Seat = null;
+                f.State = State.Work;
+                f.Until = Time.time + SitBlendTime;
+                f.Look = null;
+                f.Y = f.GroundY = f.Sitting.Floor.y;
+                Loop(f, "standing0");
+                if (f.Role == Role.Drinker && Random.value < .5f) f.Role = Role.BarPatron;
+                return;
+            }
             bool floor = seat != null && seat.Kind == "floor";
             f.Seat = null;
             f.Y = GroundAt(f.P, f.Y, true);
@@ -1116,8 +1180,8 @@ namespace OpenVCO.World.Town
             var mates = new List<Folk>();
             foreach (var g in _folk)
             {
-                if (g == f || g.Busy || _talkOf.ContainsKey(g) || g.State == State.Walk && g.Role != Role.Walker) continue;
-                if (g.Role != Role.Walker && g.Role != Role.Gentry && g.Role != Role.BarPatron && g.Role != Role.Porter) continue;
+                if (g == f || g.Busy || g.Gesture != null || g.Seat != null || g.GateBound || g.Carry || _talkOf.ContainsKey(g) || g.State == State.Walk && g.Role != Role.Walker) continue;
+                if (g.Role != Role.Walker && g.Role != Role.Gentry && g.Role != Role.BarPatron) continue;
                 if ((g.P - f.P).sqrMagnitude > 12f * 12f) continue;
                 mates.Add(g);
                 if (mates.Count >= (Random.value < 0.35f ? 2 : 1)) break;
@@ -1211,13 +1275,19 @@ namespace OpenVCO.World.Town
         {
             if (f.Root == null) return;
             float dist = (f.P - me).magnitude;
-            bool show = f.Loaded && dist < ShowRange;
+            float range = OnDuty(f) ? Mathf.Max(105f, ShowRange) : ShowRange;
+            bool show = f.Loaded && dist < range;
+            f.RangeFade = Mathf.Clamp01((range - dist) / 6f);
             if (f.Root.activeSelf != show)
             {
                 f.Root.SetActive(show);
-                if (show) Animate(f);
+                if (show) { Animate(f); f.Parts = null; }
             }
+            if (!f.Loaded) return;
+            Visibility(f, dt);
             if (f.Staged) return;
+            if (f.Sitting != null && f.Sitting.Left >= 0f && Time.time >= f.Until) f.Sitting = null;
+            if (CrossDoor(f, dt)) { Place(f, dt); Visibility(f, 0); return; }
             if (f.Leader != null)
             {
                 Follow(f, dt);
@@ -1234,7 +1304,7 @@ namespace OpenVCO.World.Town
                         _pause.Remove(f);
                         WalkClip(f);
                     }
-                    if (!Naive && (f.Role == Role.Walker || f.Role == Role.Gentry) && !_talkOf.ContainsKey(f) && Random.value < dt * 0.02f)
+                        if (!Naive && !f.GateBound && !NearDoor(f.P, 3f) && (f.Role == Role.Walker || f.Role == Role.Gentry) && !_talkOf.ContainsKey(f) && Random.value < dt * 0.02f)
                     {
                         _pause[f] = Time.time + Random.Range(1.2f, 3f);
                         f.Vel = Vector2.zero;
@@ -1273,22 +1343,50 @@ namespace OpenVCO.World.Town
                     if (Time.time >= f.Until) Decide(f);
                     break;
                 default:
-                    Separate(f, dt, 1f);
+                    if (!Planted(f)) Separate(f, dt, 1f);
                     if (Time.time >= f.Until) Decide(f);
                     break;
             }
             Place(f, dt);
         }
 
+        bool AbortRoute(Folk f)
+        {
+            f.Arrive = null;
+            f.GateBound = false;
+            if (f.Seat != null) { f.Seat.By = null; f.Seat = null; }
+            if (_talkOf.TryGetValue(f, out var talk)) EndTalk(talk);
+            return true;
+        }
+
         bool FollowRoute(Folk f, float dt)
         {
-            if (f.Route.Count == 0) return true;
-            // into the city: at the doorway (2 m) the porter goes in, even when someone stands on the very spot
-            if (f.GateBound && _gate.HasValue && (f.Goal - f.P).sqrMagnitude < 4f) { f.Gone = true; if (f.Root != null) f.Root.SetActive(false); return false; }
-            while (f.RouteAt < f.Route.Count - 1 && (f.Route[f.RouteAt] - f.P).sqrMagnitude < 0.36f) f.RouteAt++;
+            if (f.Route.Count == 0) return AbortRoute(f);
+            // Aim along the lane, not back at an exact half-metre sample
+            // bypassed while overtaking someone. Advance monotonically and
+            // only cut a bend if the whole chord is walkable.
+            int lastCandidate = Mathf.Min(f.Route.Count - 1, f.RouteAt + 8);
+            float horizon = Mathf.Clamp(f.Pace * 1.65f, 1.65f, 2.65f);
+            for (int i = lastCandidate; i > f.RouteAt; --i)
+            {
+                var sample = f.Route[i];
+                if ((sample - f.P).sqrMagnitude > horizon * horizon ||
+                    !_grid.LineOfSight(f.P.x, f.P.y, sample.x, sample.y)) continue;
+                f.RouteAt = i;
+                break;
+            }
             var to = f.Route[f.RouteAt] - f.P;
             float d = to.magnitude;
             bool last = f.RouteAt == f.Route.Count - 1;
+            if (last && d < .95f && f.Slot != null && _grid.LineOfSight(f.P.x, f.P.y, f.Goal.x, f.Goal.y))
+            {
+                if (d < .035f) return true;
+                f.Vel = to.normalized * Mathf.Min(f.Pace, Mathf.Max(.22f, d * 2f));
+                f.P = Vector2.MoveTowards(f.P, f.Goal, f.Vel.magnitude * dt);
+                f.Real = f.Vel.magnitude;
+                Gait(f, dt);
+                return false;
+            }
             if (last && d < 0.2f) return true;
             // near the end but pushed off it (someone stands there, the goods are in the way) or past it: arrived, no circling
             if (Committed && last && d < 0.8f && (Vector2.Dot(f.Vel, to) < 0f || f.BlockedFor > 0.4f)) return true;
@@ -1296,12 +1394,11 @@ namespace OpenVCO.World.Town
             var desired = to / Mathf.Max(d, 1e-3f) * speed;
             float moved = Steer(f, desired, dt, null);
             f.BlockedFor = moved < speed * 0.25f * dt ? f.BlockedFor + dt : Mathf.Max(0f, f.BlockedFor - dt);
-            if (!Naive && Unstick(f)) return true;
+            if (!Naive && Unstick(f)) return AbortRoute(f);
             if (f.BlockedFor > 3f)
             {
                 f.BlockedFor = 0f;
-                if (last && d < 1.5f) return true;
-                if (!Plan(f, f.Goal)) return true;
+                if (!Plan(f, f.Goal)) return AbortRoute(f);
             }
             Gait(f, dt);
             return false;
@@ -1335,73 +1432,98 @@ namespace OpenVCO.World.Town
             for (int i = 0; i < _folk.Count; i++)
             {
                 var a = _folk[i];
-                if (a.State == State.Sit || a.Root == null) continue;
+                if (a.Departing || a.State == State.Sit || a.Root == null) continue;
                 for (int j = i + 1; j < _folk.Count; j++)
                 {
                     var b = _folk[j];
-                    if (b.State == State.Sit || b.Root == null) continue;
+                    if (b.Departing || b.State == State.Sit || b.Root == null) continue;
                     var rel = b.P - a.P;
                     float d = rel.magnitude;
                     if (d >= floor) continue;
                     var dir = d > 1e-3f ? rel / d : new Vector2(1f, 0f);
                     var np = a.P + dir * floor;
-                    if (_grid.IsWalkable(np.x, np.y)) b.P = np;
-                    else { np = b.P - dir * floor; if (_grid.IsWalkable(np.x, np.y)) a.P = np; }
+                    if (!Planted(b) && _grid.IsWalkable(np.x, np.y)) b.P = np;
+                    else { np = b.P - dir * floor; if (!Planted(a) && _grid.IsWalkable(np.x, np.y)) a.P = np; }
                 }
             }
         }
 
-        /// <summary>No headway for StuckTime s: first step aside to an open spot and go on, the second time give the errand up.
-        /// True when the walker should stop here (its errand given up).</summary>
+        /// <summary>Replan twice on a stall, then drop the errand without reporting an arrival.</summary>
         bool Unstick(Folk f)
         {
-            float toGoal = (f.Goal - f.P).magnitude;
-            if (f.CheckAt <= 0f || toGoal < 1.0f) { f.CheckAt = Time.time + StuckTime; f.CheckD = toGoal; return false; }
+            // Measure progress along the route, not distance as the crow flies. Steps up a
+            // switchback can take someone farther from the destination for several seconds.
             if (Time.time < f.CheckAt) return false;
-            bool stuck = f.CheckD - toGoal < StuckProgress;
+            float remaining = (f.P - f.Route[f.RouteAt]).magnitude;
+            for (int i = f.RouteAt + 1; i < f.Route.Count; ++i) remaining += (f.Route[i] - f.Route[i - 1]).magnitude;
+            if (f.CheckAt <= 0f) { f.CheckAt = Time.time + StuckTime; f.CheckD = remaining; return false; }
+            bool stuck = f.CheckD - remaining < StuckProgress;
             f.CheckAt = Time.time + StuckTime;
-            f.CheckD = toGoal;
+            f.CheckD = remaining;
             if (!stuck) { f.Stuck = 0; return false; }
             StuckEvents++;
-            if (OldWalk) return false; // QA "before": count only
+            if (OldWalk) return false;
             f.BlockedFor = 0f;
-            if (++f.Stuck >= 2) { f.Stuck = 0; f.Arrive = null; f.CheckAt = 0f; return true; }
-            var goal = f.Goal; var arrive = f.Arrive;
-            var aside = Near(f.P, 1.2f, 3f, 8);
-            if (!aside.HasValue || !Plan(f, aside.Value)) { f.Stuck = 0; f.Arrive = null; f.CheckAt = 0f; return true; }
-            f.Arrive = g => { if (!Go(g, goal, arrive)) Decide(g); };
-            return false;
+            f.CheckAt = 0f;
+            // Keep the destination and never fire its arrival callback on a failed path.
+            if (++f.Stuck <= 2 && Plan(f, f.Goal)) return false;
+            f.Stuck = 0;
+            return true;
         }
 
         void Follow(Folk f, float dt)
         {
             var l = f.Leader;
-            if (!_folk.Contains(l) || l.State == State.Sit) { f.Leader = null; Decide(f); return; }
+            var gap = l.P - f.P;
+            if (!_folk.Contains(l) || l.State == State.Sit || l.GateBound || gap.sqrMagnitude > 25f || f.BlockedFor > 2.5f)
+            {
+                // A separated pair continue independently instead of trying
+                // to reach through walls or doubling back to find each other.
+                f.Leader = null;
+                f.Vel = Vector2.zero;
+                Pause(f, Random.Range(4f, 9f), "standing0");
+                return;
+            }
             if (_talkOf.ContainsKey(f)) { f.Leader = null; return; }
             float yaw = l.Yaw * Mathf.Deg2Rad;
             var fwd = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
             var right = new Vector2(fwd.y, -fwd.x);
-            var target = l.P + right * 0.75f - fwd * 0.1f;
-            if (!_grid.IsWalkable(target.x, target.y)) target = l.P - fwd * 0.9f;
-            var to = target - f.P;
-            float d = to.magnitude;
-            bool walking = l.State == State.Walk && !_pause.ContainsKey(l);
-            if (d > 0.25f && (walking || d > 0.6f))
+            bool walking = l.State == State.Walk && !_pause.ContainsKey(l) && !l.Halted;
+            if (f.CompanionSide == 0) f.CompanionSide = Vector2.Dot(gap, right) > 0f ? -1 : 1;
+            // Ease into single file through a narrow point and stay there
+            // until both people clear it. A flickering sight line at a corner
+            // should not switch the target from one side to the other.
+            var beside = l.P + right * (.91f * f.CompanionSide) - fwd * .14f;
+            if (!_grid.LineOfSight(f.P.x, f.P.y, beside.x, beside.y) ||
+                !_grid.LineOfSight(l.P.x, l.P.y, beside.x, beside.y))
+                f.SingleFileUntil = Time.time + 1.15f;
+            f.Trail = Mathf.MoveTowards(f.Trail, Time.time < f.SingleFileUntil ? 1f : 0f, dt * 1.65f);
+            var target = Vector2.Lerp(beside, l.P - fwd * .94f, Mathf.SmoothStep(0f, 1f, f.Trail));
+
+            // Match velocity between steps. Chasing a moving point at full
+            // pace creates a cycle of overshooting, turning and catching up.
+            // At rest either side of the leader is a good place to stand.
+            var velocity = walking ? l.Vel + (target - f.P) * 1.65f : gap * 1.1f;
+            float radius = f.Moving ? 1.18f : 1.58f;
+            if ((!walking && gap.sqrMagnitude < radius * radius) || velocity.sqrMagnitude < .0729f)
             {
-                float speed = Mathf.Clamp(l.Pace * (0.85f + d * 0.4f), 0.4f, l.Pace * 1.35f);
-                if (!f.Moving) { f.Moving = true; WalkClip(f); }
-                Steer(f, to / d * speed, dt, l);
-                Gait(f, dt);
-            }
-            else
-            {
-                f.Vel = Vector2.zero;
-                if (f.Moving) { f.Moving = false; Loop(f, l.State == State.Walk ? "standing0" : "lookaround0", "standing0"); }
+                f.Vel = f.Dodge = Vector2.zero;
+                f.Real = f.BlockedFor = 0;
+                f.CompanionSide = 0;
                 f.Look = l.Look ?? l.P + fwd * 3f;
+                if (f.Moving || f.LoopNames == null)
+                {
+                    f.Moving = false;
+                    Loop(f, "standing0");
+                }
+                return;
             }
+            if (!f.Moving) { f.Moving = true; f.Halted = false; WalkClip(f); }
+            float moved = Steer(f, Vector2.ClampMagnitude(velocity, l.Pace * 1.35f), dt, l);
+            f.BlockedFor = moved < .16f * dt ? f.BlockedFor + dt : 0f;
+            Gait(f, dt);
         }
 
-        /// <summary>Moves along desired with predictive avoidance of townsfolk, players, bots and NPCs; returns the distance moved.</summary>
         /// <summary>Avoidance QA: Committed off = the old steering (for before / after); MaxTurn degrees a second; a walker whose
         /// way is blocked below HaltBelow of its pace stops; it walks again above ResumeAbove (m/s), stands below HaltSpeed.</summary>
         public static bool Committed = true;
@@ -1447,7 +1569,11 @@ namespace OpenVCO.World.Town
                         if (f.Side != 0 && Time.time < f.SideUntil) s = f.Side; else f.Side = (int)s;
                         f.SideUntil = Time.time + 1.2f;
                     }
-                    side += right * s * (0.4f + urgency) * 1.3f;
+                    // A continuous response at the edge of the personal
+                    // space avoids a new half-speed impulse every time a
+                    // distant neighbour crosses the prediction boundary.
+                    float push = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(urgency * 2.15f));
+                    side += right * (s * push * 1.12f);
                     if (d < 1.5f && Vector2.Dot(rel / d, fwd) > 0.75f) slow = Mathf.Min(slow, still ? 0.55f : 0.3f);
                 }
                 foreach (var g in _folk)
@@ -1480,9 +1606,14 @@ namespace OpenVCO.World.Town
                 {
                     // the dodge and the slow-down ease in and out (about a third of a second): no frame-to-frame twitching
                     float k = 1f - Mathf.Exp(-DodgeEase * dt);
+                    side = Vector2.ClampMagnitude(side, 1.15f);
                     f.Dodge = Vector2.Lerp(f.Dodge, side * pace + sep, k);
                     f.Slow = Mathf.Lerp(f.Slow, slow, slow < f.Slow ? 1f - Mathf.Exp(-8f * dt) : k);
-                    want = desired * f.Slow + f.Dodge;
+                    // Keep the side step tangent to the new heading, even at
+                    // a corner. An old dodge cannot drag someone backwards.
+                    float forward = Mathf.Clamp(Vector2.Dot(f.Dodge, fwd), -pace * f.Slow, .2f * pace);
+                    float lateral = Mathf.Clamp(Vector2.Dot(f.Dodge, right), -pace, pace);
+                    want = fwd * (pace * f.Slow + forward) + right * lateral;
                 }
                 else want = desired * slow + side * pace + sep;
                 float max = Mathf.Max(pace, 0.3f) * 1.25f;
@@ -1572,7 +1703,10 @@ namespace OpenVCO.World.Town
             List<(float X, float Z)> path;
             try { path = _grid.FindPath(f.P.x, f.P.y, goal.x, goal.y, 12000, 4); }
             catch (Exception) { path = null; }
+            if (path == null && _access != null && OnDuty(f)) path = _access.Path(f.P, goal);
             if (path == null || path.Count == 0) return false;
+            var end = path[path.Count - 1];
+            goal = new Vector2(end.X, end.Z);
             f.Goal = goal;
             f.Route.Clear();
             f.RouteAt = 0;
@@ -1643,7 +1777,8 @@ namespace OpenVCO.World.Town
 
         void Place(Folk f, float dt)
         {
-            if (f.State != State.Sit && Time.time >= f.NextGround)
+            if (f.Sitting != null) return;
+            if (f.State != State.Sit && f.Station?.Hull != true && Time.time >= f.NextGround)
             {
                 f.NextGround = Time.time + 0.2f;
                 f.GroundY = GroundAt(f.P, f.Y, false);
@@ -1658,9 +1793,17 @@ namespace OpenVCO.World.Town
             float target = f.Face;
             if (f.State == State.Sit && f.Seat != null) target = f.Seat.Yaw;
             else if (f.Vel.sqrMagnitude > 0.04f) target = f.Face = Mathf.Atan2(f.Vel.x, f.Vel.y) * Mathf.Rad2Deg;
-            else if (f.Look.HasValue && (f.Look.Value - f.P).sqrMagnitude > 0.01f && f.State != State.Walk)
+            else if (f.Look.HasValue && (f.Look.Value - f.P).sqrMagnitude > 0.01f && (f.State != State.Walk || f.Leader != null && !f.Moving))
                 target = Mathf.Atan2(f.Look.Value.x - f.P.x, f.Look.Value.y - f.P.y) * Mathf.Rad2Deg;
-            f.Yaw = dt <= 0f ? target : Mathf.MoveTowardsAngle(f.Yaw, target, (Committed && f.State == State.Walk ? FaceTurn : 300f) * dt);
+            // The body follows a turn over several steps. A single frame's
+            // fluctuating avoidance vector should never whip the torso around.
+            if (Committed && f.State == State.Walk && dt > 0f)
+                f.Yaw = Mathf.SmoothDampAngle(f.Yaw, target, ref f.TurnVelocity, .18f, FaceTurn * 1.45f, dt);
+            else
+            {
+                f.TurnVelocity = 0f;
+                f.Yaw = dt <= 0f ? target : Mathf.MoveTowardsAngle(f.Yaw, target, 300f * dt);
+            }
             if (dt > 0f && f.State == State.Walk)
             {
                 float step = Mathf.DeltaAngle(f.LastYaw, f.Yaw), rate = step / dt;
@@ -1723,8 +1866,8 @@ namespace OpenVCO.World.Town
 
         void Animate(Folk f)
         {
-            if (f.State == State.Walk && !_pause.ContainsKey(f) || f.Leader != null && f.Moving) WalkClip(f);
-            else if (f.State == State.Sit) Loop(f, SitClip(f.Seat), "standing0");
+            if (f.Leader != null ? f.Moving : f.State == State.Walk && !_pause.ContainsKey(f)) WalkClip(f);
+            else if (f.State == State.Sit && f.Sitting == null) Loop(f, SitClip(f.Seat), "standing0");
             else Loop(f, f.LoopNames ?? new[] { "standing0" });
         }
 
@@ -1804,10 +1947,11 @@ namespace OpenVCO.World.Town
 
         void Interact(Folk f, Vector2 me)
         {
-            if (Time.time - f.TalkedAt < TalkCooldown) return;
+            if (f.Departing || Time.time - f.TalkedAt < TalkCooldown) return;
             f.TalkedAt = Time.time;
             TownBubbles.Say(f.Root.transform, f.State == State.Sit ? f.Height * 0.75f : f.Height + 0.1f, PickLine(false), 5.5f);
-            if (f.State == State.Sit) return;
+            if (f.Seat != null && f.State == State.Walk) { f.Seat.By = null; f.Seat = null; }
+            if (f.State == State.Sit || f.Sitting != null || f.GateBound || OnDuty(f) || f.Gesture != null) return;
             _pause.Remove(f);
             f.State = State.Talk;
             f.Vel = Vector2.zero;
@@ -1931,7 +2075,14 @@ namespace OpenVCO.World.Town
         internal void AfterAnimation()
         {
             if (_scene == 0) return;
-            foreach (var f in _folk) if (Carrying(f) && f.Root.activeSelf) Carry(f);
+            foreach (var f in _folk)
+            {
+                if (!f.Loaded || !f.Root || !f.Root.activeSelf || !f.A) continue;
+                if (f.Sitting != null) SeatFolk(f);
+                if (Carrying(f)) Carry(f);
+                else if (f.Tool) PoseTrade(f);
+                else AnimateIdle(f);
+            }
             if (TrackOn && Time.time >= _trackAt && Track.Count < 200000)
             {
                 _trackAt = Time.time + 0.05f;
@@ -1939,6 +2090,7 @@ namespace OpenVCO.World.Town
                     Track.Add(string.Format(CultureInfo.InvariantCulture, "{0:F2} {1} {2:F2} {3:F2} {4:F0} {5}", Time.time, f.Id, f.P.x, f.P.y, f.Yaw, f.Halted ? 1 : 0));
             }
             SeatViews();
+            ServiceIdles();
         }
 
 
@@ -1953,7 +2105,7 @@ namespace OpenVCO.World.Town
         static bool IsCargo(Material m)
         {
             if (m == null) return false;
-            string n = ((m.mainTexture != null ? m.mainTexture.name : "") + " " + m.name).ToLowerInvariant();
+            string n = ((m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null ? m.GetTexture("_BaseMap").name : "") + " " + m.name).ToLowerInvariant();
             foreach (var w in CargoNot) if (n.Contains(w)) return false;
             foreach (var w in CargoWords) if (n.Contains(w)) return true;
             return false;
@@ -2034,41 +2186,7 @@ namespace OpenVCO.World.Town
                 if (p.Stands.Count == 0) _piles.RemoveAt(i);
             }
             if (_piles.Count == 0 && !_docker.HasValue && Time.time - _sceneAt < 30f) { _pilesDone = false; _pilesRetry = Time.time + 2f; return; }
-            if (_piles.Count == 0 && _docker.HasValue) _ = StackGoods(_docker.Value);
             Debug.Log("[OpenVCO] town life: " + _scene + " goods piles " + _piles.Count + " from " + boxes.Count + " pieces, city gate " + (_gate.HasValue ? _gate.Value.ToString("F1") : "none"));
-        }
-
-        /// <summary>A port whose models have no goods: a stack of the 0.70 goods model on open quay near the Docker, as the pile.</summary>
-        async Task StackGoods(Vector2 near)
-        {
-            var spot = OpenSpot(near + new Vector2(2.5f, 0f), 1.6f, 8f);
-            if (!spot.HasValue) return;
-            ActorFactory.ActorData data = null;
-            try { data = await (_crateData ??= ActorFactory.Instance.GetAsync(CrateModel, new Dictionary<string, int>())); }
-            catch (Exception) { }
-            if (data == null || !data.Drawable || _holder == null) return;
-            float y = GroundAt(spot.Value, _meY, true);
-            var box = new Bounds(new Vector3(spot.Value.x, y, spot.Value.y), Vector3.zero);
-            Vector3[] at = { new Vector3(0f, 0f, 0f), new Vector3(CrateSize + 0.02f, 0f, 0.05f), new Vector3(0.1f, 0f, CrateSize + 0.02f), new Vector3(0.2f, CrateSize, 0.2f) };
-            foreach (var o in at)
-            {
-                var holder = new GameObject("goods stack");
-                holder.transform.SetParent(_holder, false);
-                var go = ActorFactory.Instance.Instantiate(data, holder.transform);
-                SquareUp(go, CrateSize);
-                var half = HalfSize(holder.transform);
-                holder.transform.SetPositionAndRotation(new Vector3(spot.Value.x + o.x, y + half.y + o.y, spot.Value.y + o.z), Quaternion.Euler(0f, Random.Range(-12f, 12f), 0f));
-                box.Encapsulate(holder.transform.position + half); box.Encapsulate(holder.transform.position - half);
-                _stacked.Add(holder);
-            }
-            var p = new Pile { Box = box };
-            for (int a = 0; a < 16; a++)
-            {
-                float ang = a * Mathf.PI / 8f;
-                var s = spot.Value + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * (0.9f + LiftReach);
-                if (_grid.IsWalkable(s.x, s.y) && Roomy(s, 0.7f)) p.Stands.Add(s);
-            }
-            if (p.Stands.Count > 0) _piles.Add(p);
         }
 
         /// <summary>The walkable spot at the city gate where a porter goes in (or comes out).</summary>
@@ -2077,48 +2195,6 @@ namespace OpenVCO.World.Town
             if (!_gate.HasValue) return null;
             var w = _grid.NearestWalkable(_gate.Value.x, _gate.Value.y, 6);
             return w.HasValue ? new Vector2(w.Value.X, w.Value.Z) : (Vector2?)null;
-        }
-
-        /// <summary>At a pile (or the fallback spot): face the goods and squat (pickup0) to lift a load (+1) or set one down (-1).</summary>
-        void StartLift(Folk f, Pile pile, int dir)
-        {
-            f.Pile = pile;
-            Vector2 look = pile != null ? XZ(pile.Box.center) : f.P + new Vector2(Mathf.Sin(f.Face * Mathf.Deg2Rad), Mathf.Cos(f.Face * Mathf.Deg2Rad));
-            var to = look - f.P;
-            if (to.sqrMagnitude < 1e-4f) to = Vector2.up;
-            to.Normalize();
-            f.Face = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg;
-            f.Look = look;
-            var ground = f.P + to * LiftReach;
-            f.LiftRot = Quaternion.Euler(0f, f.Face, 0f);
-            f.LiftAt = new Vector3(ground.x, GroundAt(ground, f.Y, true) + f.CrateHalf.y, ground.y);
-            if (dir > 0)
-            {
-                // the load waiting there: one set down earlier at this spot, else a new one off the pile
-                foreach (var d in _dropped) if (d != null && (XZ(d.transform.position) - ground).magnitude < 0.8f) { _dropped.Remove(d); Destroy(d); break; }
-                f.Carry = true;
-                if (f.Crate != null) f.Crate.SetActive(true);
-            }
-            f.Lift = dir;
-            Work(f, 0f, "pickup0");
-        }
-
-        void EndLift(Folk f)
-        {
-            if (f.Lift < 0 && f.Crate != null)
-            {
-                // the load stays where it was set down
-                var copy = Instantiate(f.Crate, _holder);
-                copy.name = "goods set down";
-                copy.transform.SetPositionAndRotation(f.LiftAt, f.LiftRot);
-                _dropped.Add(copy);
-                while (_dropped.Count > 8) { if (_dropped[0] != null) Destroy(_dropped[0]); _dropped.RemoveAt(0); }
-                f.Carry = false;
-                f.Crate.SetActive(false);
-                f.Step++;
-            }
-            if (f.Lift > 0) f.Inbound = false;
-            f.Lift = 0;
         }
 
         static bool Carrying(Folk f) => f.Crate != null && f.Crate.activeSelf && f.Root != null && f.Loaded && f.A != null;
@@ -2188,7 +2264,7 @@ namespace OpenVCO.World.Town
                 }
                 rig.Upper[i].localRotation = u0; rig.Fore[i].localRotation = f0; rig.Hand[i].localRotation = h0;
             }
-            for (int i = 0; i < 2; i++) { rig.Palm[i] = PalmDepth(f, rig.Hand[i], rig.Finger[i], rig.PalmAxis[i]); rig.Log += rig.PalmAxis[i] + " "; rig.Log += PalmLog + " scale " + rig.Hand[i].TransformVector(CarryPalm.normalized).magnitude.ToString("F3") + "; "; }
+            if (f.Role == Role.Porter) for (int i = 0; i < 2; i++) { rig.Palm[i] = PalmDepth(f, rig.Hand[i], rig.Finger[i], rig.PalmAxis[i]); rig.Log += rig.PalmAxis[i] + " "; rig.Log += PalmLog + " scale " + rig.Hand[i].TransformVector(CarryPalm.normalized).magnitude.ToString("F3") + "; "; }
             rig.Ok = true;
             return rig;
         }
@@ -2311,9 +2387,18 @@ namespace OpenVCO.World.Town
             var rig = RigOf(f);
             if (!rig.Ok)
             {
-                f.Crate.transform.SetPositionAndRotation(root.position + up * (f.Height * 0.55f) + fwd * (CarryAt.z + 0.05f), root.rotation);
+                // A regional skeleton without the hand chain still carries
+                // the freight on the correct side throughout the lift.
+                float progress = Mathf.SmoothStep(0f, 1f, LiftPhase(f));
+                float amount = f.Lift < 0 ? 1f - progress : progress;
+                bool cask = f.Load?.Barrel == true;
+                var rest = root.position + up * (f.Height * (cask ? .68f : .55f)) + fwd * (cask ? -.33f : CarryAt.z + .05f);
+                float arc = cask ? .49f * Mathf.Sin(amount * Mathf.PI) : 0f;
+                f.Crate.transform.SetPositionAndRotation(Vector3.Lerp(f.LiftAt, rest, amount) + right * arc,
+                    Quaternion.Slerp(f.LiftRot, root.rotation, amount));
                 return;
             }
+            if (f.Load?.Barrel == true) { CarryBarrel(f, rig); return; }
             if (CarryLean != 0f && rig.Spine.Count > 0 && f.Lift == 0)
             {
                 var turn = Quaternion.AngleAxis(-CarryLean / rig.Spine.Count, right);
@@ -2328,7 +2413,7 @@ namespace OpenVCO.World.Town
             if (f.Lift != 0)
             {
                 // lifting or setting down (pickup0): the load moves between the ground and the arms while the hands hold it
-                float t = f.A.CurrentClip == "pickup0" ? f.A.Phase : 1f;
+                float t = LiftPhase(f);
                 float held = f.Lift > 0 ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LiftFrom, LiftTo, t)) : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SetFrom, SetTo, t));
                 centre = Vector3.Lerp(f.LiftAt, centre, held);
                 rot = Quaternion.Slerp(f.LiftRot, rot, held);
@@ -2365,65 +2450,6 @@ namespace OpenVCO.World.Town
                 var gaps = HandGaps(f, rig);
                 for (int i = 0; i < 2; i++) if (gaps[i] < 1f) rig.Palm[i] = Mathf.Clamp(rig.Palm[i] + (CarryContact - gaps[i]), 0f, 0.12f);
             }
-        }
-
-        sealed class Sitter { public Seat Seat; public float Since, Left = -1f; public Vector3 Hips; }
-        readonly Dictionary<EntityView, Sitter> _sitters = new Dictionary<EntityView, Sitter>();
-        readonly List<EntityView> _gone = new List<EntityView>();
-
-        /// <summary>Players and bots on a seat (AskSit on the server puts them on its spot): hips onto the seat, facing its way.
-        /// On a bench, chair or stool the seated set-7 pose is laid over their own sitting clip, blended in as they sit down and
-        /// out as they stand up (while the body rises from the seat to the stand point).</summary>
-        void SeatViews()
-        {
-            var wc = WorldController.Instance;
-            if (wc == null) return;
-            foreach (var kv in wc.Views)
-            {
-                var v = kv.Value;
-                if (v == null || v.IsShip || v.Entity == null) continue;
-                _sitters.TryGetValue(v, out var sitter);
-                if (v.State != "sit")
-                {
-                    if (sitter != null && sitter.Left < 0f) sitter.Left = Time.time;
-                    continue;
-                }
-                var (ex, ez) = v.Entity.PositionAt(GameClient.Now);
-                Seat seat = null;
-                foreach (var s in _seats)
-                {
-                    float dx = s.Pos.x - ex, dz = s.Pos.z - ez;
-                    if (dx * dx + dz * dz <= 0.16f) { seat = s; break; }
-                }
-                if (seat == null) { _sitters.Remove(v); continue; }
-                if (seat.By != null) StandUp(seat.By);
-                if (sitter == null || sitter.Seat != seat || sitter.Left >= 0f) _sitters[v] = sitter = new Sitter { Seat = seat, Since = Time.time };
-                var rot = Quaternion.Euler(0f, seat.Yaw, 0f);
-                v.transform.rotation = rot;
-                var a = v.Animator;
-                if (a == null || a.Bones == null || a.Bones.Count == 0)
-                {
-                    v.transform.position = new Vector3(ex, seat.Pos.y + Drop, ez);
-                    continue;
-                }
-                if (seat.Kind != "floor") a.Overlay(ChairSitClip, Time.time, Mathf.Clamp01((Time.time - sitter.Since) / SitBlendTime));
-                sitter.Hips = v.transform.InverseTransformPoint(a.Bones[0].position);
-                v.transform.position = SeatRoot(seat, sitter.Hips);
-            }
-            // standing up from a chair: the pose blends back to theirs while the body goes from the seat to where he stands
-            _gone.Clear();
-            foreach (var kv in _sitters)
-            {
-                var v = kv.Key; var s = kv.Value;
-                if (v == null) { _gone.Add(v); continue; }
-                if (s.Left < 0f) continue;
-                float t = (Time.time - s.Left) / SitBlendTime;
-                if (t >= 1f || s.Seat.Kind == "floor" || v.Animator == null) { _gone.Add(v); continue; }
-                v.Animator.Overlay(ChairSitClip, Time.time, 1f - t);
-                var from = SeatRoot(s.Seat, s.Hips);
-                v.transform.position = Vector3.Lerp(from, v.transform.position, Mathf.SmoothStep(0f, 1f, t));
-            }
-            foreach (var v in _gone) _sitters.Remove(v);
         }
 
         // ---- QA (editor play mode): Temp/openvco-agent/town.txt -> town-reply.txt --------------------------------------------
@@ -2503,6 +2529,7 @@ namespace OpenVCO.World.Town
                     if (w[0] == "put") { who.P = at; who.Vel = Vector2.zero; who.Route.Clear(); who.State = State.Idle; who.Until = Time.time + (w.Length > 4 ? F(w[4]) : 30f); Loop(who, "standing0"); Place(who, true); return "put " + wid + " " + at; }
                     return Go(who, at, g => Pause(g, 30f, "standing0")) ? "walk " + wid + " to " + at : "no path";
                 }
+                case "harbour": return HarbourReport();
                 case "wigglelog": WiggleLog = w.Length > 1 && w[1] == "1"; return "wigglelog " + WiggleLog;
                 case "committed": Committed = w.Length > 1 && w[1] == "1"; return "committed " + Committed;
                 case "wiggle":
@@ -2549,8 +2576,8 @@ namespace OpenVCO.World.Town
                     foreach (var f in _folk) if (f.Bottle != null) { Destroy(f.Bottle); f.Bottle = null; _ = AttachProps(f); }
                     return "bottle " + BottleEuler + " " + BottleOffset;
                 }
-                case "crate": CrateSize = F(w[1]); foreach (var f in _folk) if (f.Crate != null) { Destroy(f.Crate); f.Crate = null; _ = AttachProps(f); } return "crate " + CrateSize;
-                case "carry": foreach (var f in _folk) if (f.Role == Role.Porter) { f.Carry = true; if (f.Crate != null) f.Crate.SetActive(true); } return "carry";
+                case "crate": CrateSize = F(w[1]); foreach (var f in _folk) if (f.Staged && f.Crate != null) { Destroy(f.Crate); f.Crate = null; _ = AttachProps(f); } return "crate " + CrateSize;
+                case "carry": foreach (var f in _folk) if (f.Staged && f.Role == Role.Porter) { f.Carry = true; if (f.Crate != null) f.Crate.SetActive(true); } return "carry";
                 case "carryhand":
                     // carryhand fx fy fz px py pz tx ty tz: finger direction, palm's local axis, palm direction
                     CarryFinger = new Vector3(F(w[1]), F(w[2]), F(w[3]));
@@ -2607,7 +2634,7 @@ namespace OpenVCO.World.Town
                     // lift <id> <1|-1>: a staged porter lifts (or sets down) a load in front of it (phase steps pickup0)
                     var f = _folk.Find(x => x.Id.ToString() == w[1]);
                     if (f == null || f.A == null) return "no folk";
-                    StartLift(f, null, int.Parse(w[2]));
+                        StartLift(f, int.Parse(w[2]));
                     if (f.Crate != null) f.Crate.SetActive(true);
                     return "lift " + f.Lift + " at " + f.LiftAt.ToString("F2");
                 }
@@ -2659,7 +2686,7 @@ namespace OpenVCO.World.Town
                     {
                         var root = GameObject.Find("Scene " + _scene);
                         var seen = new HashSet<string>();
-                        if (root != null) foreach (var mr in root.GetComponentsInChildren<MeshRenderer>()) foreach (var m in mr.sharedMaterials) if (m != null) seen.Add((m.mainTexture != null ? m.mainTexture.name : "-") + "|" + m.name);
+                            if (root != null) foreach (var mr in root.GetComponentsInChildren<MeshRenderer>()) foreach (var m in mr.sharedMaterials) if (m != null) seen.Add((m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null ? m.GetTexture("_BaseMap").name : "-") + "|" + m.name);
                         foreach (var s in seen) sb.Append(s).Append('\n');
                         return sb.ToString();
                     }

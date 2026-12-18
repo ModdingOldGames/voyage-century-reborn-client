@@ -19,7 +19,9 @@ namespace OpenVCO.World
     {
         public Entity Entity;
         internal Entity Listener { get; set; }
-        bool InConversation => Listener != null && _anim != null && !_corpse && !_dying;
+        internal ActorFactory.ActorData BodyData { get; private set; }
+        internal bool FinishingIdle { get; set; }
+        bool InConversation => !FinishingIdle && Listener != null && _anim != null && !_corpse && !_dying;
         int _talkIndex;
         // Start with talking0_2's visible hand gesture before the quieter takes.
         static readonly string[] TalkCodes = { "253", "254", "255", "256", "257", "113", "252" };
@@ -419,6 +421,8 @@ namespace OpenVCO.World
             if (_model) Destroy(_model);
             _model = ActorFactory.Instance.Instantiate(data, transform);
             _anim = _model.GetComponent<ActorAnimator>();
+            BodyData = data;
+            FinishingIdle = false;
             // motive sections (port beacon, anchor ring, cargo wreck) are drawn blended by ObjectEffects, not by the recipe
             if (_fx != null && ObjectEffects.MotiveSections(model) is HashSet<string> blended)
                 foreach (var rr in _model.GetComponentsInChildren<Renderer>(true))
@@ -479,6 +483,8 @@ namespace OpenVCO.World
             if (!IsShip && Entity.Int("Dead") != 0) { CorpseTick(true); return; }
             string code = ActGroup.Code(action);
             if (IsLocomotion(code) && !attack) return;
+            if (!attack && (code == "401" || code == "402") && Town.TownLife.Instance != null &&
+                Town.TownLife.Instance.ChairAction(this, code == "401")) return;
             // ActGroup.ini 201..251 are body language (including bots' salute 210).
             // Talking starts at 252. Use the same empty-handed clip as the local preview.
             if (!attack && int.TryParse(code, out int id) && id >= 201 && id <= 251)
@@ -802,7 +808,7 @@ namespace OpenVCO.World
                 if (dx * dx + dz * dz > 1e-4f) facing = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
             }
             var want = Quaternion.Euler(0, facing, 0);
-            float turn = ship ? 40f : 720f;
+            float turn = ship ? 40f : InConversation && !IsSelf ? 210f : 720f;
             transform.rotation = snap ? want : Quaternion.RotateTowards(transform.rotation, want, turn * Time.deltaTime);
         }
 
