@@ -252,6 +252,8 @@ namespace OpenVCO.UI
         int _page;
         /// <summary>The stunt the handbook capture is drawing (CaptureCell): shown coloured, without its level label.</summary>
         string _capture;
+        /// <summary>The handbook capture of a whole page (CapturePage): every button coloured.</summary>
+        bool _captureAll;
         static readonly string[] PagePoints = { "SeaPoints", "LandPoints", "MakePoints" };
 
         public static string KeyOf(string suspend)
@@ -386,7 +388,7 @@ namespace OpenVCO.UI
             {
                 if (c.Page != _page) continue;
                 int level = Level(c.Key) + c.Pending;
-                bool dim = level == 0 && c.Key != _capture && Window.Find(c.DimButton) != null;
+                bool dim = level == 0 && c.Key != _capture && !_captureAll && Window.Find(c.DimButton) != null;
                 Window.SetVisible(c.Button, !dim);
                 Window.SetVisible(c.DimButton, dim);
                 Window.SetText(c.Label, c.Key == _capture ? "" : level + "/" + c.Max);
@@ -405,9 +407,23 @@ namespace OpenVCO.UI
             var cell = _cells.Find(c => c.Key == key);
             if (Window == null || cell == null) return null;
             _capture = key;
+            _captureAll = false;
             _page = cell.Page;
             Refresh();
             return Window.Find(cell.Button);
+        }
+
+        /// <summary>Handbook capture (ItemCapture): one page of the window (SeaWnd, LandWnd, ProduceWnd), every stunt button
+        /// coloured with its level label; returns the window, null when it has no such page.</summary>
+        public RectTransform CapturePage(string page)
+        {
+            int p = Array.IndexOf(Pages, page);
+            if (Window == null || p < 0) return null;
+            _capture = null;
+            _captureAll = true;
+            _page = p;
+            Refresh();
+            return Window.transform as RectTransform;
         }
 
         /// <summary>A route window by its 0.70 name (RegiusArmy, CrossArmy, SeaRover, Hunter, WeaponDealer), for the capture.</summary>
