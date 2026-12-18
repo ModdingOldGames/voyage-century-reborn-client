@@ -708,7 +708,7 @@ namespace OpenVCO.World.Town
                 case Role.Shipwright: at = FreeStation().Stand; break;
                 case Role.Merchant: at = Near(_shops[Random.Range(0, _shops.Count)], 2f, 4f); break;
                 case Role.BarPatron: case Role.Barmaid: at = _keeper.HasValue ? Near(_keeper.Value, 1.5f, 4f) : null; break;
-                case Role.Dancer: at = Near(_danceFloor.Value, 0.5f, 2.5f); break;
+                case Role.Dancer: at = DanceSpot(); break;
                 case Role.Singer: at = _stage; break;
                 case Role.Drinker:
                 {
@@ -928,8 +928,6 @@ namespace OpenVCO.World.Town
 
         static readonly string[] TalkClips = { "talking0", "talking0_1", "talking0_2", "talking0_3", "talking0_4", "talking0_5", "talking0_6" };
         static readonly string[] Reactions = { "nod0", "shrug0", "hehe0", "think0", "shakehead0", "nod0" };
-        static readonly string[] DanceClips = { "sway0_1", "sway0_2", "stretch", "hehe0", "comeon", "sway0_1", "wave0" };
-
         void Begin(Folk f, bool first)
         {
             if (f.Origin.HasValue && f.Role != Role.Porter && f.Role != Role.Angler)
@@ -1027,9 +1025,7 @@ namespace OpenVCO.World.Town
                     return;
                 }
                 case Role.Dancer:
-                    f.Face += Random.Range(-120f, 120f);
-                    Pause(f, Random.Range(3f, 7f), DanceClips[Random.Range(0, DanceClips.Length)], "sway0_1", "standing0");
-                    if (r < 0.2f && _danceFloor.HasValue && Go(f, Near(_danceFloor.Value, 0.3f, 2f), null)) return;
+                    StartDance(f);
                     return;
                 case Role.Singer:
                     if (_danceFloor.HasValue) f.Look = _danceFloor.Value;
@@ -1167,7 +1163,7 @@ namespace OpenVCO.World.Town
                 Rise(f.Sitting);
                 f.Seat = null;
                 f.State = State.Work;
-                f.Until = Time.time + SitBlendTime;
+                f.Until = Time.time + ExitTime(f.Sitting);
                 f.Look = null;
                 f.Y = f.GroundY = f.Sitting.Floor.y;
                 Loop(f, "standing0");
@@ -2104,6 +2100,7 @@ namespace OpenVCO.World.Town
                 if (f.Sitting != null) SeatFolk(f);
                 if (Carrying(f)) Carry(f);
                 else if (f.Tool) PoseTrade(f);
+                else if (f.Role == Role.Dancer && f.State == State.Work) PoseDance(f);
                 else AnimateIdle(f);
             }
             if (TrackOn && Time.time >= _trackAt && Track.Count < 200000)
@@ -2142,6 +2139,7 @@ namespace OpenVCO.World.Town
             if (root == null) return;
             _pilesDone = true;
             _piles.Clear();
+            _frontages.Clear();
             var boxes = new List<Bounds>();
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
             {
@@ -2149,6 +2147,7 @@ namespace OpenVCO.World.Town
                 var mesh = mf.sharedMesh;
                 var tod = mf.GetComponent<TimeOfDayModel>();
                 if (mr == null || mesh == null || (tod != null && tod.Night) || !mesh.isReadable) continue;
+                ReadFrontages(_frontages, mf, mesh);
                 var mats = mr.sharedMaterials;
                 Vector3[] verts = null;
                 int[] parent = null;
@@ -2242,7 +2241,16 @@ namespace OpenVCO.World.Town
                 return -1;
             }
             int[] hands = { hand("s_weapon", "s_rhand"), hand("s_weapon2", "s_lhand") };
-            if (hands[0] < 0 || hands[1] < 0 || hands[0] == hands[1]) return rig;
+            if (hands[0] < 0 || hands[1] < 0 || hands[0] == hands[1])
+            {
+                // Some civilian dancers (e.g. 3207107) have the standard arm chains but no weapon sockets.
+                // Require both articulated hands before driving them without attachment metadata.
+                bool Arm(int h) => bones[h + 1].parent == bones[h] && bones[h].parent == bones[h - 1]
+                    && bones[h - 1].parent == bones[h - 2];
+                if (f.Role != Role.Dancer || bones.Count != 26 || !Arm(19) || !Arm(24)) return rig;
+                hands[0] = 19;
+                hands[1] = 24;
+            }
             for (int i = 0; i < 2; i++)
             {
                 var h = bones[hands[i]];
