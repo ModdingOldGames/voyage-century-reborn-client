@@ -37,7 +37,9 @@ namespace OpenVCO.Game
     /// "client=") before entering play mode. Writes &lt;out&gt;/bag/*.png, &lt;out&gt;/wear/*.png and &lt;out&gt;/capture.tsv
     /// (key, picture, status, file), then done.txt; a player quits when done. Existing pictures are kept, so a
     /// stopped run continues where it ended. Original textures only (HD overrides are off for the run; openvco.json is
-    /// not changed). No server, scene or game state.
+    /// not changed). No server, scene or game state. Add -itemCaptureTrace to resolve existing pictures again
+    /// and write the worn item meshes and their actual Unity material textures to wear-models.tsv. The optional
+    /// -itemCaptureFront view is for comparing clothing to the front-facing inventory icons.
     /// </summary>
     public sealed class ItemCapture : MonoBehaviour
     {
@@ -97,6 +99,10 @@ namespace OpenVCO.Game
         readonly StringBuilder _report = new StringBuilder("key\tpicture\tstatus\tfile\n");
         readonly Dictionary<string, string> _doneBag = new Dictionary<string, string>();
         readonly Dictionary<string, string> _doneWear = new Dictionary<string, string>();
+        readonly bool _trace = Array.Exists(Args, a => string.Equals(a, "-itemCaptureTrace", StringComparison.OrdinalIgnoreCase));
+        readonly bool _front = Array.Exists(Args, a => string.Equals(a, "-itemCaptureFront", StringComparison.OrdinalIgnoreCase));
+        readonly Dictionary<string, List<string>> _wearParts = new Dictionary<string, List<string>>();
+        readonly StringBuilder _wearLog = new StringBuilder("key\tsex\tslot\tmodel\tini\tsection\tmesh\tmaterial\ttexture\n");
         int _ok, _failed;
         bool _debug = Array.Exists(Args, a => string.Equals(a, "-itemCaptureDebug", StringComparison.OrdinalIgnoreCase));
 
@@ -364,6 +370,7 @@ namespace OpenVCO.Game
         void Flush(bool done)
         {
             File.WriteAllText(Path.Combine(_out, "capture.tsv"), _report.ToString(), new UTF8Encoding(false));
+            if (_trace) File.WriteAllText(Path.Combine(_out, "wear-models.tsv"), _wearLog.ToString(), new UTF8Encoding(false));
         }
 
         void Finish(string summary)
@@ -386,9 +393,17 @@ namespace OpenVCO.Game
         {
             int photo = UiText.Int(row.Bag, "Photo", UiText.Int(row.Bag, "S/Photo"));
             string sig = photo + "|" + UiText.Int(row.Bag, "Amount", 1) + "|" + UiText.Int(row.Bag, "DFG") + "/" + UiText.Int(row.Bag, "DFGMax");
+            int cut = ApparelIcons.Cut(row.Bag, photo);
+            if (cut != 0) sig += "|cut" + cut;
             if (_doneBag.TryGetValue(sig, out string known)) { Note(row.Key, "bag", known == null ? "no-icon" : "ok", known); yield break; }
             var icon = photo != 0 ? UiData.ItemIcon(row.Bag) : null;
             if (icon == null) { _doneBag[sig] = null; Note(row.Key, "bag", "no-icon", null); yield break; }
+            if (_trace && cut != 0 && icon == ApparelIcons.Get(cut))
+            {
+                string output = Path.Combine(_out, "icon", Hash(sig));
+                if (cut >= 1000000) File.WriteAllBytes(output + ".png", icon.texture.EncodeToPNG());
+                File.WriteAllText(output + ".txt", cut.ToString(CultureInfo.InvariantCulture));
+            }
             string file = "bag/" + Hash(sig) + ".png";
             string path = Path.Combine(_out, file);
             if (!File.Exists(path))
@@ -426,14 +441,44 @@ namespace OpenVCO.Game
             Note(row.Key, "bag", "ok", file);
         }
 
+        void TraceWear(Row row, Look look, ActorFactory.ActorData data = null)
+        {
+            if (!_trace) return;
+            string sig = look.Signature;
+            if (data != null)
+            {
+                var parts = _wearParts[sig] = new List<string>();
+                string model = look.Props[look.Slot].ToString(CultureInfo.InvariantCulture);
+                foreach (var part in data.Parts)
+                {
+                    string source = (part.Part.Source ?? "").Replace('\\', '/');
+                    if (Path.GetFileNameWithoutExtension(source) != model) continue;
+                    for (int i = 0; i < part.Materials.Length; i++)
+                    {
+                        var texture = part.Materials[i].GetTexture("_BaseMap");
+                        parts.Add(string.Join("\t", look.Slot, model, source, part.Part.Section,
+                            Path.GetFileName(part.Part.ModelPath), i.ToString(CultureInfo.InvariantCulture),
+                            texture != null ? texture.name : ""));
+                    }
+                }
+            }
+            if (_wearParts.TryGetValue(sig, out var matches))
+                foreach (string part in matches) _wearLog.Append(row.Key).Append('\t').Append(look.Sex).Append('\t').Append(part).Append('\n');
+        }
+
         IEnumerator Wear(Row row, Look look)
         {
             string picture = "wear-" + look.Sex;
             string sig = look.Signature;
-            if (_doneWear.TryGetValue(sig, out string known)) { Note(row.Key, picture, known == null ? "no-model" : "ok", known); yield break; }
-            string file = "wear/" + Hash(sig) + ".png";
+            if (_doneWear.TryGetValue(sig, out string known))
+            {
+                TraceWear(row, look);
+                Note(row.Key, picture, known == null ? "no-model" : "ok", known);
+                yield break;
+            }
+            string file = "wear/" + Hash(_front ? sig + "|front" : sig) + ".png";
             string path = Path.Combine(_out, file);
-            if (File.Exists(path)) { _doneWear[sig] = file; Note(row.Key, picture, "ok", file); yield break; }
+            if (!_trace && File.Exists(path)) { _doneWear[sig] = file; Note(row.Key, picture, "ok", file); yield break; }
             var task = ActorFactory.Instance.GetAsync(look.Role, look.Props);
             while (!task.IsCompleted) yield return null;
             ActorFactory.ActorData data = task.Exception == null ? task.Result : null;
@@ -446,12 +491,13 @@ namespace OpenVCO.Game
             // the worn item itself must be among the parts (a missing mesh would show the bare figure)
             int model = look.Props.TryGetValue(look.Slot, out int m) ? m : 0;
             bool found = model == 0 || data.Parts.Any(p => Path.GetFileNameWithoutExtension((p.Part.Source ?? "").Replace('\\', '/')) == model.ToString(CultureInfo.InvariantCulture));
+            if (_trace && model != 0) TraceWear(row, look, data);
             GameObject go = null;
             try
             {
                 go = ActorFactory.Instance.Instantiate(data, _stage);
                 go.transform.localPosition = Vector3.zero;
-                go.transform.localRotation = Quaternion.Euler(0, Yaw, 0);
+                go.transform.localRotation = Quaternion.Euler(0, _front ? 0f : Yaw, 0);
                 foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
                 if (go.TryGetComponent(out ActorAnimator anim))
                     EntityView.PlayStanding(anim, look.Props.TryGetValue("ActionSet", out int set) ? set : 0);
