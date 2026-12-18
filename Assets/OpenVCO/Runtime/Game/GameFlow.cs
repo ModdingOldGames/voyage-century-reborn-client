@@ -110,7 +110,7 @@ namespace OpenVCO.Game
         static CharacterCreation AutoCreation(string name, CreateInfoMessage info)
         {
             var creation = new CharacterCreation { Name = name };
-            bool female = Array.IndexOf(Environment.GetCommandLineArgs(), "-female") >= 0 || QuickStart.Active is { Female: true };
+            bool female = Array.IndexOf(OpenVCO.Core.ClientArgs.All, "-female") >= 0 || QuickStart.Active is { Female: true };
             if (!female || info == null) return creation;
             for (int r = 0; r < info.Roles.Count; r++)
             {
