@@ -418,6 +418,38 @@ namespace OpenVCO.World
             }
         }
 
+        // Weapon glows have two planes in object space. Their .tsx gives each plane
+        // its own pivot and a three-key pulse, before the whole weapon follows the hand.
+        internal static (Matrix4x4 Placement, Vector3 Pulse)[] WeaponPlanes(string path, int count)
+        {
+            if (path == null) return null;
+            byte[] data;
+            try { data = File.ReadAllBytes(path); }
+            catch (IOException) { return null; }
+            if (data.Length < 28) return null;
+            var nodes = Motive.ReadNodeTracks(data);
+            if (nodes.Count != count) return null;
+            var result = new (Matrix4x4, Vector3)[count];
+            for (int i = 0; i < count; i++)
+            {
+                var track = nodes[i];
+                var m = track.M;
+                var rest = new Matrix4x4(new Vector4(m[0], m[1], m[2], 0), new Vector4(m[4], m[5], m[6], 0),
+                    new Vector4(m[8], m[9], m[10], 0), new Vector4(track.Origin.x, track.Origin.y, track.Origin.z, 1));
+                var keys = track.NodeScales;
+                Vector3 pulse = Vector3.zero;
+                if (keys.Count == 3 && keys[0].Frame == 0 && keys[1].Frame * 2 == track.Rate && keys[2].Frame == track.Rate)
+                {
+                    var a = keys[0].Scale;
+                    var b = keys[1].Scale;
+                    float Delta(float start, float end) => Mathf.Abs(start) < 1e-6f ? 0f : end / start - 1f;
+                    pulse = new Vector3(Delta(a.x, b.x), Delta(a.y, b.y), Delta(a.z, b.z));
+                }
+                result[i] = (rest, pulse);
+            }
+            return result;
+        }
+
         /// <summary>
         /// motive/*.tsx with magic "00.1w" (object transform tracks; partly decoded from wy0114b): float rate at 0x08, then per
         /// GM object either a block "2,2,2,0" + a row-major 4x4 base matrix followed by a 0..-2 pi turn about Y over 120 frames,
@@ -575,7 +607,7 @@ namespace OpenVCO.World
             /// (section 3) flashes in at frames 25-28 of each second while it widens. Played looped, as offsets from the
             /// first key on the rest pose; an alpha section is applied only when there is one section per object [approx].
             /// </summary>
-            static List<Motive> ReadNodeTracks(byte[] b)
+            internal static List<Motive> ReadNodeTracks(byte[] b)
             {
                 var list = new List<Motive>();
                 int I(int o) => BitConverter.ToInt32(b, o);
