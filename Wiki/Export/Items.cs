@@ -231,7 +231,7 @@ public static class HandbookItems
     }
 
     /// <summary>ClientSession.CurrentActionSet for a character wearing only this article: a gathering tool 1 (felling axe)
-    /// or 3, a fishing net none; else by the weapon kind: axe 1, falchion 2, sword 4, gun 5 (long gun 6).</summary>
+    /// or 3, a fishing net none; else by the weapon kind: axe 1, falchion 2, sword 4, gun 5 (long gun 6, by its LongGun property).</summary>
     static int Stance(string key)
     {
         if (ClientSession.GatheringTool(key))
@@ -241,7 +241,7 @@ public static class HandbookItems
             5 => 4,
             6 => 2,
             7 => 1,
-            8 => ClientSession.LongGunModels.Contains(ItemCatalog.Number(key, "WearModel")) ? 6 : 5,
+            8 => ClientSession.LongGun(key) ? 6 : 5,
             _ => 0,
         };
     }
