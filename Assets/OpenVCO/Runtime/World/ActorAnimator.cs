@@ -70,7 +70,7 @@ namespace OpenVCO.World
         bool _handsFree;
         internal void RegisterHandItem(GameObject item) => (_handItems ??= new List<GameObject>()).Add(item);
 
-        void SetHandsFree(bool free)
+        internal void SetHandsFree(bool free)
         {
             if (_handItems == null || free == _handsFree) return;
             _handsFree = free;

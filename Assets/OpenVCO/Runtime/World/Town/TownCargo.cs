@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using OpenVCO.Rendering;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace OpenVCO.World.Town
+{
+    public sealed partial class TownLife
+    {
+        sealed class Freight
+        {
+            public GameObject Prop;
+            public Vector3 Half;
+            public bool Barrel;
+        }
+        sealed class Berth
+        {
+            public Vector2 Stand;
+            public Vector3 Floor;
+            public Quaternion Rotation;
+            public Freight Stock;
+            public Folk Reserved;
+            public float Since;
+        }
+        sealed partial class Folk
+        {
+            public Freight Load;
+            public Berth Slot;
+            public int LiftPending;
+            public float LiftStarted;
+        }
+        readonly List<Berth> _arrivals = new List<Berth>(), _departures = new List<Berth>();
+        readonly Queue<Freight> _warehouse = new Queue<Freight>();
+        Vector2 _unload, _dispatch;
+        Vector2? _city;
+        bool _laidOut;
+        float _dockCheck, _nextHaul;
+
+        void ResetDocks()
+        {
+            _arrivals.Clear(); _departures.Clear(); _warehouse.Clear();
+            _laidOut = false; _nextHaul = _dockCheck = _pilesRetry = 0; _city = null;
+            _unload = _dispatch = Vector2.zero;
+            _access = null; _accessTask = null;
+            ClearTrades();
+        }
+        static bool OnDuty(Folk f) => f.Role == Role.Porter || f.Role == Role.Shipwright || f.Role == Role.Angler || f.Departing;
+        static bool Planted(Folk f) => f.Station != null || f.Lift != 0 || f.LiftPending != 0 || f.Fishing;
+
+        void HarbourTick()
+        {
+            if (Time.time < _dockCheck) return;
+            _dockCheck = Time.time + 1;
+            if (!_laidOut)
+            {
+                if (!_docker.HasValue && Time.time - _sceneAt < 12f) return;
+                Vector2? quay = _docker ?? (_piles.Count > 0 ? _piles[0].Stands[0] : _shipyard);
+                if (!quay.HasValue) return;
+                _city = GateStand();
+                if (!_city.HasValue && _thresholds.Count > 0) _city = _thresholds[0];
+                if (!_city.HasValue && Time.time - _sceneAt < 15f) return;
+                if (_city.HasValue && _access == null)
+                {
+                    if (_accessTask == null)
+                    {
+                        var grid = _grid;
+                        var city = _city.Value;
+                        _accessTask = Task.Run(() => new GateRoutes(grid, city));
+                    }
+                    if (!_accessTask.IsCompleted) { _dockCheck = Time.time + .05f; return; }
+                    if (!_accessTask.IsFaulted) _access = _accessTask.Result;
+                }
+                _laidOut = true;
+                LayOutTrades(quay.Value);
+                var a = QuaySpot(quay.Value, null);
+                if (!a.HasValue) return;
+                var b = QuaySpot(quay.Value, a);
+                if (!b.HasValue) return;
+                _unload = a.Value; _dispatch = b.Value;
+                MarkZone(_unload, _arrivals);
+                MarkZone(_dispatch, _departures);
+                _ = StockDock(_holder);
+            }
+            if (!_city.HasValue) _city = GateStand();
+            // The ship takes exports and unloads imports only off camera, after
+            // a real dwell. Never change stock beneath a watching player.
+            foreach (var b in _departures)
+            {
+                if (b.Reserved != null || b.Stock == null || Time.time - b.Since < 45f || InView(XZ(b.Floor), b.Floor.y)) continue;
+                foreach (var a in _arrivals)
+                {
+                    if (a.Stock != null || a.Reserved != null || InView(XZ(a.Floor), a.Floor.y)) continue;
+                    SetDown(a, b.Stock); b.Stock = null;
+                    return;
+                }
+            }
+        }
+
+        // Two separate, level strips next to real cargo or on the Docker's quay.
+        // Leave the Docker, doors and landing lanes clear, validate the route in
+        // advance so a second island/platform can't strand a loaded porter.
+        Vector2? QuaySpot(Vector2 dock, Vector2? avoid)
+        {
+            var spots = new List<Vector2>();
+            foreach (var pile in _piles)
+                foreach (var p in pile.Stands)
+                    if ((p - dock).sqrMagnitude < 23 * 23) spots.Add(p + (p - XZ(pile.Box.center)).normalized * 1.6f);
+            for (int r = 5; r <= 38; r += 3)
+                for (int i = 0; i < 24; i++)
+                    spots.Add(dock + new Vector2(Mathf.Sin(i * .2618f), Mathf.Cos(i * .2618f)) * r);
+            for (int attempt = 0; attempt < 2; ++attempt)
+                foreach (var p in spots)
+                {
+                    if ((p - dock).sqrMagnitude < 14 || avoid.HasValue && (p - avoid.Value).sqrMagnitude < (attempt == 0 ? 64 : 25) ||
+                        !_grid.IsWalkable(p.x, p.y) || !Roomy(p, attempt == 0 ? 1.9f : 1.26f) || RealNear(p, 1.8f) || NearDoor(p, 4) ||
+                        _stations.Exists(s => (s.Stand - p).sqrMagnitude < 9) ||
+                        _pier.HasValue && (_pier.Value - p).sqrMagnitude < 6 ||
+                        _access != null && !_access.Reachable(p)) continue;
+                    float y = GroundAt(p, _meY, true);
+                    bool ok = true;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var q = p + new Vector2((i / 2 - 1.5f) * .59f, (i % 2 == 0 ? 1 : -1) * .805f);
+                        if (!_grid.LineOfSight(p.x, p.y, q.x, q.y) || Mathf.Abs(GroundAt(q, y, true) - y) > (attempt == 0 ? .14f : .29f)) { ok = false; break; }
+                    }
+                    if (!ok || !Connected(p, _city ?? dock)) continue;
+                    return p;
+                }
+            return null;
+        }
+
+        bool Connected(Vector2 a, Vector2 b)
+        {
+            if (_access != null && _city == b) return _access.Reachable(a);
+            var path = _grid.FindPath(a.x, a.y, b.x, b.y, 12000, 4);
+            return path != null && path.Count > 0 && (new Vector2(path[path.Count - 1].X, path[path.Count - 1].Z) - b).sqrMagnitude < 1;
+        }
+
+        void MarkZone(Vector2 p, List<Berth> zone)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                int side = i % 2 == 0 ? 1 : -1;
+                Vector2 q = p + new Vector2((i / 2 - 1.5f) * .59f, side * .305f);
+                zone.Add(new Berth
+                {
+                    Floor = new Vector3(q.x, GroundAt(q, _meY, true), q.y),
+                    Stand = q + Vector2.up * (side * LiftReach),
+                    Rotation = Quaternion.Euler(0, (side == 1 ? 180 : 0) + Random.Range(-6f, 6f), 0)
+                });
+            }
+        }
+
+        async Task StockDock(Transform owner)
+        {
+            ActorFactory.ActorData data = null;
+            try { data = await (_crateData ??= ActorFactory.Instance.GetAsync(CrateModel, new Dictionary<string, int>())); }
+            catch (Exception e) { Debug.LogWarning("[OpenVCO] dock parcel: " + e.Message); }
+            if (!owner || owner != _holder) return;
+            // Allocate once. A piece is on one berth, in the warehouse, or on
+            // one person's rig. There is no mesh creation on pickup or drop.
+            for (int i = 0; i < 16; i++)
+            {
+                var load = new Freight { Barrel = i % 2 == 0 };
+                if (load.Barrel) load.Prop = TownProps.Make("Cask", owner);
+                else if (data != null && data.Drawable)
+                {
+                    load.Prop = new GameObject("Goods");
+                    load.Prop.transform.SetParent(owner, false);
+                    SquareUp(ActorFactory.Instance.Instantiate(data, load.Prop.transform), CrateSize);
+                }
+                else load.Prop = TownProps.Make("Bale", owner);
+                load.Half = HalfSize(load.Prop.transform);
+                if (i < 8) SetDown(_arrivals[i], load);
+                else if (i < 10) SetDown(_departures[i - 8], load);
+                else Store(load);
+            }
+        }
+
+        void Store(Freight load)
+        {
+            load.Prop.SetActive(false);
+            load.Prop.transform.SetParent(_holder, true);
+            _warehouse.Enqueue(load);
+        }
+
+        void SetDown(Berth b, Freight load)
+        {
+            b.Stock = load; b.Since = Time.time;
+            var t = load.Prop.transform;
+            t.SetParent(_holder, true);
+            t.SetPositionAndRotation(b.Floor + Vector3.up * load.Half.y, b.Rotation);
+            // Leaving a distant or fading porter must not leave the detached
+            // parcel wearing the porter's range fade.
+            if (load.Prop.activeSelf) FadeParts(load.Prop.GetComponentsInChildren<Renderer>(true), 1f);
+            load.Prop.SetActive(true);
+        }
+
+        Berth Available(List<Berth> zone, bool take)
+        {
+            foreach (var slot in zone)
+            {
+                if ((slot.Stock != null) != take || slot.Reserved != null) continue;
+                bool busy = RealNear(slot.Stand, .65f);
+                foreach (var other in zone)
+                    if (other.Reserved != null && (slot.Stand - other.Stand).sqrMagnitude < 1.1f) busy = true;
+                if (!busy) return slot;
+            }
+            return null;
+        }
+        bool CanDeliver() => _city.HasValue && _warehouse.Count > 0 && DoorFree(_city.Value) && Available(_departures, false) != null;
+        bool HaulAvailable() => _city.HasValue && (CanDeliver() || Available(_arrivals, true) != null);
+
+        bool TryOutbound(out Vector2? at)
+        {
+            at = CanDeliver() ? _city : null;
+            return at.HasValue;
+        }
+
+        void TakeCityLoad(Folk f)
+        {
+            f.Slot = Available(_departures, false);
+            f.Slot.Reserved = f;
+            PutOn(f, _warehouse.Dequeue());
+            f.Face = f.Yaw = Mathf.Atan2(f.Slot.Stand.x - f.P.x, f.Slot.Stand.y - f.P.y) * Mathf.Rad2Deg;
+        }
+
+        void PutOn(Folk f, Freight load)
+        {
+            f.Load = load; f.Crate = load.Prop; f.CrateHalf = load.Half;
+            f.Crate.transform.SetParent(f.Root.transform, true);
+            f.Crate.SetActive(true); f.Parts = null; f.Carry = true;
+        }
+
+        void ReleaseJob(Folk f)
+        {
+            if (f.Load != null) Store(f.Load);
+            if (f.Slot != null) f.Slot.Reserved = null;
+            if (f.Station != null) f.Station.Worker = null;
+            if (f.Role == Role.Angler) _nextFishing = Time.time + Random.Range(70, 170);
+        }
+
+        void Haul(Folk f)
+        {
+            if (f.LiftPending != 0)
+            {
+                int dir = f.LiftPending; f.LiftPending = 0;
+                StartLift(f, dir);
+                return;
+            }
+            if (f.Lift != 0)
+            {
+                if (f.Lift < 0)
+                {
+                    SetDown(f.Slot, f.Load);
+                    f.Crate = null; f.Load = null; f.Carry = f.Inbound = false; f.Parts = null;
+                }
+                else f.Inbound = false;
+                f.Lift = 0; f.Slot.Reserved = null; f.Slot = null;
+                Pause(f, Random.Range(.7f, 1.6f), "standing0");
+                return;
+            }
+            if (f.Carry && !f.Inbound)
+            {
+                if (!ToDoor(f, _city)) Pause(f, 3, "standing0");
+                else f.Purpose = "deliver to city";
+                return;
+            }
+            if (f.Slot == null)
+            {
+                f.Slot = Available(_arrivals, true);
+                if (f.Slot == null)
+                {
+                    if (!ToDoor(f, _city)) Pause(f, 5, "standing0");
+                    return;
+                }
+                f.Slot.Reserved = f;
+            }
+            if (!Go(f, f.Slot.Stand, g =>
+            {
+                g.Look = XZ(g.Slot.Floor);
+                g.LiftPending = g.Carry ? -1 : 1;
+                Pause(g, .65f, "standing0");
+            })) Pause(f, 3, "standing0");
+            f.Purpose = f.Inbound ? "city to dispatch" : "collect import";
+        }
+
+        void StartLift(Folk f, int dir)
+        {
+            if (f.Slot != null)
+            {
+                if (dir > 0)
+                {
+                    PutOn(f, f.Slot.Stock);
+                    f.Slot.Stock = null;
+                }
+                f.LiftAt = f.Slot.Floor + Vector3.up * f.CrateHalf.y;
+                f.LiftRot = f.Slot.Rotation;
+                f.Look = XZ(f.LiftAt);
+            }
+            else // isolated pose preview
+            {
+                f.LiftRot = f.Root.transform.rotation;
+                f.LiftAt = f.Root.transform.position + Vector3.up * f.CrateHalf.y + f.Root.transform.forward * LiftReach;
+            }
+            f.LiftStarted = Time.time;
+            f.Lift = dir;
+            Work(f, 1.05f, "pickup0");
+        }
+
+        static float LiftPhase(Folk f)
+        {
+            if (f.Lift == 0) return 1f;
+            if (f.A.CurrentClip == "pickup0") return f.A.Phase;
+            return Mathf.InverseLerp(f.LiftStarted, f.Until, Time.time);
+        }
+
+        // Editor probe. Count each physical parcel exactly once, including
+        // pieces out of sight and in the middle of changing hands.
+        string HarbourReport()
+        {
+            var pieces = new HashSet<GameObject>();
+            int total = 0, colliders = 0, imports = 0, exports = 0, carried = 0;
+            bool connected = _access != null && _arrivals.Count == 8 && _departures.Count == 8;
+            void Count(Freight load)
+            {
+                if (load == null) return;
+                total++;
+                if (!load.Prop || !pieces.Add(load.Prop)) return;
+                colliders += load.Prop.GetComponentsInChildren<Collider>(true).Length;
+            }
+            void Check(List<Berth> zone, ref int occupied)
+            {
+                foreach (var b in zone)
+                {
+                    if (b.Stock != null) occupied++;
+                    Count(b.Stock);
+                    connected = connected && _access.Reachable(b.Stand);
+                }
+            }
+            Check(_arrivals, ref imports);
+            Check(_departures, ref exports);
+            foreach (var load in _warehouse) Count(load);
+            foreach (var f in _folk) if (f.Load != null) { Count(f.Load); carried++; }
+            bool valid = connected && pieces.Count == 16 && total == 16 && colliders == 0 && (_unload - _dispatch).sqrMagnitude >= 25;
+            return $"{(valid ? "OK" : "CHECK")} scene {_scene} gate {_city} access {connected} unload {_unload} dispatch {_dispatch} " +
+                $"cargo {pieces.Count}/{total} imports {imports} exports {exports} carried {carried} stored {_warehouse.Count} " +
+                $"colliders {colliders} stations {_stations.Count} fishing {_pier}";
+        }
+
+        // Roll the barrel up around the right shoulder, then support the
+        // bottom hoop on the back. A straight line would go through the chest.
+        void CarryBarrel(Folk f, CarryRig rig)
+        {
+            var root = f.Root.transform;
+            float t = LiftPhase(f);
+            float weight = f.Lift > 0 ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.36f, .84f, t)) :
+                f.Lift < 0 ? 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.04f, .46f, t)) : 1;
+            foreach (var spine in rig.Spine)
+                spine.rotation = Quaternion.AngleAxis(12f * weight / rig.Spine.Count, root.right) * spine.rotation;
+            var rot = root.rotation * Quaternion.Euler(12, 0, 0);
+            var centre = rig.Shoulders.position + rot * new Vector3(0, -.207f, -.328f);
+            float arc = Mathf.Sin(weight * Mathf.PI);
+            centre = Vector3.Lerp(f.LiftAt, centre, weight) + arc * (.49f * root.right + .26f * Vector3.up);
+            rot = Quaternion.Slerp(f.LiftRot, rot, weight) * Quaternion.Euler(0, 0, arc * 42);
+            f.Crate.transform.SetPositionAndRotation(centre, rot);
+            for (int i = 0; i < 2; i++)
+            {
+                float side = Vector3.Dot(rig.Upper[i].position - rig.Shoulders.position, root.right) > 0 ? 1 : -1;
+                Vector3 target = centre + rot * new Vector3(side * .2f, -.1f - .138f * weight, .09f * weight);
+                Reach(rig.Upper[i], rig.Fore[i], rig.Hand[i], target, root.right * side - Vector3.up);
+                if (rig.Finger[i]) Aim(rig.Hand[i], rig.Finger[i].position - rig.Hand[i].position, -root.right * side - root.forward);
+            }
+        }
+    }
+}
