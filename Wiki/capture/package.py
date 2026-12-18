@@ -1,9 +1,10 @@
-"""Turn an item capture (OpenVCO.Game.ItemCapture: capture.tsv, bag/*.png, wear/*.png, model/*.png) into the handbook's
-pictures.
+"""Turn an item capture (OpenVCO.Game.ItemCapture: capture.tsv, bag/*.png, wear/*.png, model/*.png, icon/*.png) into the
+handbook's pictures.
 
 Writes <site>/items/b/<id>.webp (the bag cell crop, lossless), items/w/<id>.webp (worn, full size), items/m/<id>.webp
-(ships and creatures, full size) and items/t/<id>.webp (thumbnails of both), plus <site>/images.js, which maps item,
-ship and creature keys to them for items.js. Pictures are in-game captures of the
+(ships and creatures, full size), items/t/<id>.webp (thumbnails of both) and items/i/<id>.webp (skill and stunt icons
+as the Skill Tutor and route windows draw them, lossless), plus <site>/images.js, which maps item, ship, creature and
+skill keys to them for items.js and skills.js. Pictures are in-game captures of the
 release client; the original icon, texture and model files themselves are never copied. Prints the sizes and fails when
 the pictures exceed the size budget.
 
@@ -29,7 +30,7 @@ if not table.exists() or not (args.capture / 'done.txt').exists():
     sys.exit(f'No finished capture in {args.capture} (capture.tsv and done.txt)')
 rows = list(csv.DictReader(table.open(encoding='utf-8'), delimiter='\t'))
 out = args.site / 'items'
-for sub in 'bwmt':
+for sub in 'bwmti':
     (out / sub).mkdir(parents=True, exist_ok=True)
 
 index, made, missing = {}, {}, 0
@@ -40,8 +41,8 @@ def convert(src, kind):
         return name
     with Image.open(args.capture / src) as im:
         im = im.convert('RGB')
-        if kind == 'bag':
-            im.save(out / 'b' / (name + '.webp'), 'WEBP', lossless=True, method=6)
+        if kind in ('bag', 'icon'):
+            im.save(out / ('b' if kind == 'bag' else 'i') / (name + '.webp'), 'WEBP', lossless=True, method=6)
         else:
             im.save(out / ('m' if kind == 'model' else 'w') / (name + '.webp'), 'WEBP', quality=82, method=6)
             h = round(im.height * args.thumb / im.width)
@@ -60,6 +61,8 @@ for r in rows:
         entry.setdefault('w', []).append([r['picture'][5:], convert(r['file'], 'wear')])
     elif r['picture'] == 'model':
         entry['m'] = convert(r['file'], 'model')
+    elif r['picture'] == 'icon':
+        entry['i'] = convert(r['file'], 'icon')
 
 args.site.mkdir(parents=True, exist_ok=True)
 (args.site / 'images.js').write_text('window.VOYAGE_IMAGES=' + json.dumps(index, separators=(',', ':'), sort_keys=True) + ';\n', encoding='utf-8')
@@ -68,7 +71,7 @@ def size(folder):
     files = list(folder.glob('*.webp'))
     return len(files), sum(f.stat().st_size for f in files)
 total = 0
-for sub, label in (('b', 'bag cells'), ('w', 'worn, full'), ('m', 'ships, creatures'), ('t', 'thumbnails')):
+for sub, label in (('b', 'bag cells'), ('w', 'worn, full'), ('m', 'ships, creatures'), ('t', 'thumbnails'), ('i', 'skill icons')):
     n, b = size(out / sub)
     total += b
     print(f'{label:18} {n:6} files {b / 1e6:8.2f} MB')

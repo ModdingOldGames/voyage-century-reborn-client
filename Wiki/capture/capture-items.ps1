@@ -1,12 +1,13 @@
 <#
 .SYNOPSIS
 Handbook pictures: runs the item capture of a release player (OpenVCO.Game.ItemCapture) on the manifest that
-Wiki/Export wrote (items, ships, NPC ships, creatures), then turns the captures into the handbook's WebP pictures and
+Wiki/Export wrote (items, ships, NPC ships, creatures, skill and stunt icons), then turns the captures into the handbook's WebP pictures and
 images.js (package.py).
 
 .DESCRIPTION
 The player reads your own 0.70 install (-Voyage) and draws every item the way the game does: in a cell of the bag window
-and, for clothes, hats, weapons and tools, worn by a plain character. Nothing is copied from the install; the handbook
+and, for clothes, hats, weapons and tools, worn by a plain character; each skill and stunt icon in its box of the Skill
+Tutor or development-route window. Nothing is copied from the install; the handbook
 gets screenshots only. The player opens a 1024 x 768 window for the run (the bag is read from the screen) and closes when
 it is done. Pictures already in -Work are kept, so a stopped run continues where it ended; use a fresh -Work for a new
 release.
