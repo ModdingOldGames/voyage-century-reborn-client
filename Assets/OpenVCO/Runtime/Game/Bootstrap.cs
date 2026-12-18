@@ -19,6 +19,11 @@ namespace OpenVCO.Game
                 new GameObject("Monster model audit").AddComponent<MonsterAudit>();
                 return;
             }
+            if (PortShipSweep.Requested)
+            {
+                new GameObject("Port ship berth sweep").AddComponent<PortShipSweep>();
+                return;
+            }
             if (ItemCapture.Requested)
             {
                 new GameObject("Handbook item capture").AddComponent<ItemCapture>();

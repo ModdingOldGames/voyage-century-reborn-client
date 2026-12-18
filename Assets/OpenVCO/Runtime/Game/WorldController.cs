@@ -265,6 +265,8 @@ namespace OpenVCO.Game
             if (_sceneRoot && _sceneRoot != root) Destroy(_sceneRoot);
             _sceneRoot = root;
             _loadedCol = col;
+            // the player's own ship at anchor in the harbour (ports with a berth; before the reveal)
+            OpenVCO.World.Town.PortShip.SceneBuilt(sceneId, root);
             // enhanced water: the shore field of this scene (beaches, quays, coasts seen from the sea; not the world map)
             if (env.SeaScene && sceneId / 1000 != 1000) ShoreField.Build(sceneId, root, OceanWaves.SeaLevel);
             else if (sceneId / 1000 == 1000)
