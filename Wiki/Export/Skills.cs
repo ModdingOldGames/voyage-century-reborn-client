@@ -254,6 +254,9 @@ public static class HandbookSkills
                 families.Add(new
                 {
                     id = FamilyId(key), name = skill.Name, group, kind = "skill", skill = key, icon = key, blurb = skill.Effect,
+                    // the Skill Tutor's Stunt page lists them in this order (imgUSkill1-4) and the in-game picture of it
+                    stunts = TutorOrder(key, members.Where(n => n.Kind is "active" or "passive").Select(n => n.Key)),
+                    win = WindowPic(manifest, "tutor:" + key + ":" + string.Join(",", TutorOrder(key, members.Where(n => n.Kind is "active" or "passive").Select(n => n.Key)))),
                     nodes = new[] { key }
                         .Concat(members.Where(n => n.Kind != "title").OrderBy(n => n.At == null ? 0 : Convert.ToInt32(n.At.T, CultureInfo.InvariantCulture)).ThenBy(n => n.Key, StringComparer.Ordinal).Select(n => n.Key))
                         .Concat(members.Where(n => n.Kind == "title").OrderBy(n => n.Key, StringComparer.Ordinal).Select(n => n.Key)).ToList(),
@@ -265,7 +268,7 @@ public static class HandbookSkills
             object Points(string pool) => profession == null ? "" : RoutePoints.On(profession.Points(pool, data.Rules.Vocation.MaxLevel));
             var pages = new[] { ("LandWnd", "Land", "Land combat"), ("SeaWnd", "Sea", "Sea combat") }.Where(p => w.Pages.ContainsKey(p.Item1)).Select(p => new
             {
-                pool = p.Item2, name = p.Item3,
+                pool = p.Item2, name = p.Item3, win = WindowPic(manifest, "route:" + w.Window + ":" + p.Item1),
                 nodes = w.Pages[p.Item1].Where(c => nodes.ContainsKey(c.Key)).Select(c => new object[] { c.Key, c.X, c.Y }).ToList(),
                 points = Points(p.Item2),
             }).ToList();
@@ -280,13 +283,15 @@ public static class HandbookSkills
                 pages, make = Points("Make"), src = RouteWindow.On(""),
             });
         }
-        var produce = windows.Select(w => w.Pages.TryGetValue("ProduceWnd", out var cells) ? cells : null).FirstOrDefault(c => c != null && c.Count > 0) ?? [];
+        var produceAt = windows.FirstOrDefault(w => w.Pages.TryGetValue("ProduceWnd", out var cells) && cells.Count > 0);
+        var produce = produceAt.Pages?.GetValueOrDefault("ProduceWnd") ?? [];
+        string? produceWindow = produceAt.Pages == null ? null : produceAt.Window;
         families.Add(new
         {
             id = "knowledge", name = "Production knowledge", group = RouteGroup, kind = "route",
             icon = produce.Select(c => c.Key).FirstOrDefault(nodes.ContainsKey), sub = "All five routes",
             blurb = "Crafting and gathering knowledge: the third page of every route window, learned with production points.",
-            pages = new[] { new { pool = "Make", name = "Knowledge", nodes = produce.Where(c => nodes.ContainsKey(c.Key)).Select(c => new object[] { c.Key, c.X, c.Y }).ToList(), points = (object)"" } },
+            pages = new[] { new { pool = "Make", name = "Knowledge", win = produceWindow == null ? null : WindowPic(manifest, "route:" + produceWindow + ":ProduceWnd"), nodes = produce.Where(c => nodes.ContainsKey(c.Key)).Select(c => new object[] { c.Key, c.X, c.Y }).ToList(), points = (object)"" } },
             src = RouteWindow.On(""),
         });
 
@@ -294,6 +299,7 @@ public static class HandbookSkills
         {
             groups = Groups.Select(g => g.Group).Append(RouteGroup).ToList(),
             routes = RouteNames.Select(n => new { id = Slug(n), name = n }).ToList(),
+            tutor = Tutor070(settings.ResourcePath),
             families,
             nodes = nodes.ToDictionary(n => n.Key, n => n.Value.Json()),
         };
@@ -305,6 +311,88 @@ public static class HandbookSkills
 
     /// <summary>The stunt cells of one 0.70 route window by page (SeaWnd, LandWnd, ProduceWnd): key and the button's place.
     /// The file is GB2312; only its ASCII attributes are read.</summary>
+    /// <summary>The 0.70 Skill Tutor boxes of the skills (type/userSkillTutor.xml: the four SkillGroup_* rows, as on the
+    /// Skill and Stunt pages) and the special-skill boxes imgUSkill1-4 (dlg/DlgSkillTutor.xml), in window pixels.</summary>
+    static readonly (string Image, string Key)[] TutorBoxes =
+    [
+        ("imgCannon", "SKILL_SEABATTLE"), ("imgHand", "SKILL_HAND"), ("imgSpeechcraft", "SKILL_SPEECHCRAFT"), ("imgNavigate", "SKILL_NAVIGATE"),
+        ("imgFalchion", "SKILL_FALCHION"), ("imgSword", "SKILL_SWORD"), ("imgAxe", "SKILL_AXE"), ("imgShot", "SKILL_SHOT"), ("imgLeechcraft", "SKILL_LEECHCRAFT"),
+        ("imgMining", "SKILL_MINING"), ("imgLumber", "SKILL_LUMBER"), ("imgHalieutics", "SKILL_HALIEUTICS"), ("imgPlanting", "SKILL_PLANTING"),
+        ("imgFoundry", "SKILL_FOUNDRY"), ("imgAlchemy", "SKILL_ALCHEMY"), ("imgShipBuilding", "SKILL_SHIPBUILDING"), ("imgSewing", "SKILL_SEWING"),
+    ];
+
+    static object? Tutor070(string resource)
+    {
+        string type = Path.Combine(resource, "UI", "type", "userSkillTutor.xml"), dialog = Path.Combine(resource, "UI", "main", "dlg", "DlgSkillTutor.xml");
+        if (!File.Exists(type) || !File.Exists(dialog)) return null;
+        static IEnumerable<(string Tag, string Name, int X, int Y)> Tags(string file)
+        {
+            foreach (Match tag in Regex.Matches(File.ReadAllText(file, Encoding.Latin1), @"<(C3DWnd|C3DImageBox)\b([^>]*)>"))
+            {
+                string attrs = tag.Groups[2].Value;
+                string Attr(string a) => Regex.Match(attrs, @"\b" + a + "=\"([^\"]*)\"") is { Success: true } m ? m.Groups[1].Value : "";
+                int.TryParse(Attr("left"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int x);
+                int.TryParse(Attr("top"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int y);
+                yield return (tag.Groups[1].Value, Attr("name"), x, y);
+            }
+        }
+        var skills = new List<object[]>();
+        int gx = 0, gy = 0;
+        foreach (var t in Tags(type))
+        {
+            if (t.Tag == "C3DWnd") { if (t.Name.StartsWith("user/dlgSkillTutor/SkillGroup_", StringComparison.Ordinal)) (gx, gy) = (t.X, t.Y); continue; }
+            string? key = TutorBoxes.FirstOrDefault(b => b.Image == t.Name).Key;
+            if (key != null) skills.Add([key, gx + t.X, gy + t.Y]);
+        }
+        var slots = new List<int[]>();
+        int sx = 0, sy = 0;
+        foreach (var t in Tags(dialog))
+        {
+            // imgUSkill1-4 sit in the unnamed C3DWnd before them (left 90, top 330), not in the imgUSkill box
+            if (t.Tag == "C3DWnd") (sx, sy) = (t.X, t.Y);
+            else if (Regex.IsMatch(t.Name, @"^imgUSkill\d$")) slots.Add([sx + t.X, sy + t.Y]);
+        }
+        // the window (UiKit fallback size of dlgSkillTutor), the skill boxes 44 px, the special-skill boxes 36 px; on the
+        // Stunt page the skill rows scroll in a view from y 56 to the divider at 296, the special skills sit below it
+        return skills.Count == 0 ? null : new { w = 346, h = 421, box = 44, slot = 36, view = new[] { 56, 296 }, skills, slots };
+    }
+
+    /// <summary>
+    /// The order the Skill Tutor's Stunt page shows a skill's special skills in (ClientSession.SendTutorLists: the server's
+    /// catalogue order, sorted by TutorOrder for a captain who has none of them yet: active ones, then the load / SP /
+    /// working ones, then the rest). Read from the server's own tables; the export's order when they are not found.
+    /// </summary>
+    static List<string> TutorOrder(string skill, IEnumerable<string> keys)
+    {
+        var mine = keys.ToList();
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+        var type = typeof(ClientSession);
+        if (type.GetField("UniqueSkillCatalog", Any)?.GetValue(null) is not System.Collections.IEnumerable catalog) return mine;
+        string[] Set(string field) => type.GetField(field, Any)?.GetValue(null) as string[] ?? [];
+        var working = Set("LoadStunts").Concat(Set("MaxSpStunts")).Concat(Set("OtherWorkingStunts")).ToHashSet(StringComparer.Ordinal);
+        var ordered = new List<(string Key, int Rank)>();
+        foreach (object d in catalog)
+        {
+            var t = d.GetType();
+            string? key = t.GetProperty("Key")?.GetValue(d) as string ?? t.GetField("Key")?.GetValue(d) as string;
+            string? of = t.GetProperty("Skill")?.GetValue(d) as string ?? t.GetField("Skill")?.GetValue(d) as string;
+            bool active = (t.GetProperty("Active")?.GetValue(d) ?? t.GetField("Active")?.GetValue(d)) is true;
+            if (key == null || of != skill || !mine.Contains(key)) continue;
+            ordered.Add((key, active ? 1 : working.Contains(key) ? 2 : 3));
+        }
+        var result = ordered.OrderBy(o => o.Rank).Select(o => o.Key).ToList();   // OrderBy is stable, as on the server
+        return result.Concat(mine.Where(k => !result.Contains(k))).ToList();
+    }
+
+    /// <summary>An in-game picture of a window for the capture ("window:" rows): the key images.js gives it.</summary>
+    static string WindowPic(List<string> manifest, string spec)
+    {
+        string key = "win:" + string.Join(":", spec.Split(':').Take(spec.StartsWith("tutor:", StringComparison.Ordinal) ? 2 : 3));
+        string line = key + "\t\t\twindow:" + spec;
+        if (!manifest.Contains(line)) manifest.Add(line);
+        return key;
+    }
+
     static Dictionary<string, List<(string Key, int X, int Y)>> RouteWindow070(string xml)
     {
         string text = File.ReadAllText(xml, Encoding.Latin1);
