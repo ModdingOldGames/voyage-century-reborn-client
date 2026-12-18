@@ -196,7 +196,10 @@ namespace OpenVCO.World
                     info = effect is "uplevel3" or "uplevel5" ? "Ship Level Up!" : "Level Up!";
                     colour = new Color(1f, 0.83f, 0.22f);
                 }
-                effect = null;
+                // FX-01 (Soldier96 2026-12-18): the character's level-up keeps its 0.70 glow round the actor as well
+                // (uplevel0 / uplevel2 = specialeffectres spec85 effect\uplevel.drm, "人物升级特效"); the server sends it for the
+                // character (vocation) level only. Ships keep the notice alone.
+                if (effect is "uplevel3" or "uplevel5") effect = null;
             }
             if (!string.IsNullOrEmpty(info))
             {
