@@ -648,10 +648,30 @@ namespace OpenVCO.UI
             else if (_tab == 2) Affairs(p.Find("page2"));
         }
 
+        /// <summary>A guild symbol: the 0.70 emblem TEXTURES/interface/ConFlag/&lt;flag&gt;.tga (0-30; GUILD-01).</summary>
+        internal static Sprite Emblem(int flag) => flag >= 0 ? VcoUi.Sprites.File("TEXTURES/interface/ConFlag/" + flag + ".tga") : null;
+
+        internal static void ShowEmblem(Transform image, string flag)
+        {
+            var img = image != null ? image.GetComponent<Image>() : null;
+            if (img == null) return;
+            var sprite = int.TryParse(flag, out int f) ? Emblem(f) : null;
+            img.sprite = sprite;
+            img.color = sprite != null ? Color.white : new Color(0, 0, 0, 0);
+        }
+
+        static Transform Deep(Transform root, string name)
+        {
+            if (root == null) return null;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+            return null;
+        }
+
         void Detail(Transform g)
         {
             bool has = _detail != null && _detail.Length >= 11;
             string D(int i) => has ? _detail[i] : "";
+            ShowEmblem(Deep(g, "imgPhoto_Guild"), has ? D(1) : "");
             Interact.Set(g, "lblGuild_0", has ? D(3) : "You are not in a guild.");
             Interact.Set(g, "lblGuild_1", D(4));
             Interact.Set(g, "lblGuild_2", D(5));
@@ -746,6 +766,7 @@ namespace OpenVCO.UI
             if (w == null) { CreateByPrompts(); return; }
             w.SetVisible("wndChooseImg", false);
             w.SetText("lblTitle", "Create a Guild");
+            for (int i = 0; i < 32; i++) ShowEmblem(w.Find("imgFlag" + i), i.ToString());
             void ShowFlag()
             {
                 var src = w.Find("imgFlag" + _flag)?.GetComponent<Image>();
@@ -753,8 +774,9 @@ namespace OpenVCO.UI
                 if (src != null && dst != null) { dst.sprite = src.sprite; dst.color = Color.white; }
             }
             ShowFlag();
-            w.On("btnPre", () => { _flag = (_flag + 31) % 32; ShowFlag(); });
-            w.On("btnNext", () => { _flag = (_flag + 1) % 32; ShowFlag(); });
+            // 0.70 ships 31 emblems (ConFlag/0-30)
+            w.On("btnPre", () => { _flag = (_flag + 30) % 31; ShowFlag(); });
+            w.On("btnNext", () => { _flag = (_flag + 1) % 31; ShowFlag(); });
             w.On("btnOK", () =>
             {
                 string name = (w.GetText("inputName") ?? "").Trim();
@@ -813,6 +835,9 @@ namespace OpenVCO.UI
 
         List<string[]> Rows => Ui.Panel<GuildPanel>().List(0);
 
+        // DlgConsortiaApply opens at (0, 185) where the NPC dialogue stands: 0.70 replaces the dialogue (GUILD-01 overlap)
+        protected override void OnShow() { if (Ui.Panel<NpcDialogPanel>().IsOpen) Ui.Panel<NpcDialogPanel>().Hide(); }
+
         void Pick(int row)
         {
             int i = _top + row;
@@ -830,6 +855,7 @@ namespace OpenVCO.UI
             {
                 int k = _top + i;
                 var r = k < rows.Count ? rows[k] : null;
+                GuildPanel.ShowEmblem(t.Find("wndSelect/Element" + i + "/imgFlag"), r != null && r.Length > 1 ? r[1] : "");
                 var label = t.Find("wndSelect/Element" + i + "/lblName")?.GetComponentInChildren<Text>(true);
                 if (label != null)
                 {
