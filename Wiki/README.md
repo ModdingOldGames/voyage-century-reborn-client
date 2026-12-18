@@ -21,7 +21,7 @@ Copy-Item Wiki/site/* <out folder>
 | `#Crafting`, `#Crafting/<craft>` | Export/Crafting.cs -> `crafting`, site/crafting.js | every recipe by craft and skill level (1-10, 11-20, ...): product, materials, drawing, success, time, each linked to its item page |
 | `#item/<key>` (crafting side) | `craftPages`, site/crafting.js | a drawing: the recipes it teaches and where it comes from (shops with their port, quest rewards, monster loot, pirate and boss drops with their rate, marked); a product: the recipe that makes it; a material: the recipes that use it |
 | `#Sources` | site/quests.js | the legend of the provenance markers |
-| `#<table title>` | `tables`, site/wiki.js | the sortable, searchable tables (Bestiary, Ships, Skill XP, Professions, Characters, Items) |
+| `#<table title>` | `tables`, site/wiki.js | the sortable, searchable tables (Bestiary, Ships, Skill XP, Professions, Characters, Titles & Reputation, Title Courts, Items) |
 
 ## Provenance markers
 

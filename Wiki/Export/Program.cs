@@ -69,6 +69,23 @@ Pictured("Skills & Stunts","Every skill, special skill (stunt) and development-r
     HandbookSkills.Fields,skillBook.Rows,"ID",HandbookSkills.Pic,"skill",new Dictionary<string,string>{["Icon"]="icon"});
 Table("Skill Tutors","NPCs who teach skills and special skills, and the highest special-skill level each one teaches.",
     HandbookSkills.TutorFields,HandbookSkills.Tutors(data,Name,Scene));
+// Titles & Reputation (server docs/titles-reputation.md): the twelve noble ranks of each ladder with what they ask, and the
+// rulers who grant them. Titles are checked against the amity with the ruler's nation.
+var noble = data.Rules.Nobility;
+var nobleRule = new Origin(Provenance.Guide, "Reputation 50 x R^4, amity 4 + 8 x R, fee 200 x R^4: research sec3_nobility_ranks (Sina + Tristan) and VCO Almanac 1.09 titles.csv [high]", null);
+var ladderNames = new Origin(Provenance.Game, "0.70 client ebooktask.ini EB030501 rank table and namelist.idres [high]", null);
+Table("Titles & Reputation","Noble ranks 1-12 (rank 0 is Commoner; Wanderers for pirates). Apply at a ruler (next section): you need the reputation, the amity with that ruler's nation and the fee. Each nation's ruler grants the titles of its ladder: Japan the Japanese, Korea the Korean, the Ming Empire the Chinese, the Crete pirates the pirate titles, every other nation the European ones.",
+    ["Rank","Reputation","Amity with the nation","Fee (silver)","European","Japanese","Chinese","Korean","Pirate"],
+    Enumerable.Range(1,noble.MaxRank).Select(r=>new object[]{r,nobleRule.On(noble.Reputation(r)),nobleRule.On(noble.Amity(r)),nobleRule.On(noble.Fee(r)),
+        ladderNames.On(noble.Title(r)),ladderNames.On(noble.Title(r,"Japanese")),ladderNames.On(noble.Title(r,"Chinese")),ladderNames.On(noble.Title(r,"Korean")),ladderNames.On(noble.Title(r,"Pirate"))}));
+Table("Title Courts","The rulers who grant titles, where they stand (map X, Z) and which ladder they grant. City Officials do not grant titles; they tell you where the court is. A new captain starts with amity 30 with the Ottoman Empire, 20 with Greece, Spain, Tunisia and the Merchant Alliance, and -100 with the Crete pirates. Amity rises with quests that name a nation, and falls when you attack a nation's ships or kill its people.",
+    ["Ruler","Nation","Titles","Area","Where","Source"],
+    noble.Courts.OrderBy(c=>c.Nation).ThenBy(c=>c.City).Select(c=>{
+        // 0.70 menus with the title option [client, high]; the other rulers from the Almanac at their 0.70 map pin [medium]
+        bool menu = c.Source.Contains("npc_menu") || c.Source.Contains("NPC50503");
+        var origin = new Origin(menu ? Provenance.Game : Provenance.Guide, c.Source, null);
+        return new object[]{new Cell(c.Name,$"#npc/{c.NpcId}"),c.Nation,noble.Ladder(c.Nation),Scene(c.Scene),$"{c.X:0.#}, {c.Z:0.#}",
+            origin.On(menu?"0.70 menu":"Almanac + 0.70 pin")};}));
 ItemCatalog.Load(settings);
 var gathered = HandbookItems.Gathered(settings);
 var kinds = new Dictionary<string, HandbookItems.Kind>(StringComparer.Ordinal);
