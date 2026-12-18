@@ -28,6 +28,8 @@ namespace OpenVCO.Game
     /// </list>
     /// Rows with a fourth column picture a ship ("ship" / "seaship": <see cref="ShipFactory.Instantiate"/>) or a creature
     /// ("actor": <see cref="ActorFactory.GetAsync"/>, idle clip) from a fixed three-quarter view instead (model/*.png).
+    /// Rows whose fourth column starts with "icon:" picture a skill or stunt icon as the Skill Tutor or a development-route
+    /// window draws it (icon/*.png, see Icons).
     /// Pictures with the same look (same icon and durability bar, same appearance) are made once. Started by
     /// "-itemCapture &lt;manifest.tsv&gt; &lt;out dir&gt;" on the command line (optionally "-itemCaptureClient &lt;voyage dir&gt;"),
     /// or in the Editor by Temp/openvco-agent/itemcapture.txt (lines "manifest=", "out=", "only=key,key", "limit=N",
@@ -67,6 +69,9 @@ namespace OpenVCO.Game
             public string ModelKind;
             public int Model;
             public Dictionary<string, int> ModelProps = new Dictionary<string, int>();
+            /// <summary>A skill or stunt icon instead: "skill" (Skill Tutor skill page), "stunt" (its stunt page) or "route"
+            /// (a development-route window, <see cref="IconWindow"/>), with the skill key.</summary>
+            public string IconKind, IconKey, IconWindow;
             public string ModelSignature => ModelKind + "|" + Model + "|" + string.Join(",", ModelProps.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
         }
 
@@ -124,6 +129,7 @@ namespace OpenVCO.Game
             Directory.CreateDirectory(Path.Combine(_out, "bag"));
             Directory.CreateDirectory(Path.Combine(_out, "wear"));
             Directory.CreateDirectory(Path.Combine(_out, "model"));
+            Directory.CreateDirectory(Path.Combine(_out, "icon"));
             File.Delete(Path.Combine(_out, "done.txt"));
             // this run only: the original textures (the handbook shows the game as installed) and, when given, the install
             var config = ClientConfig.Current;
@@ -140,6 +146,17 @@ namespace OpenVCO.Game
                 if (raw.Length == 0 || raw.StartsWith("#") || raw.StartsWith("key\t")) continue;
                 var f = raw.Split('\t');
                 if (f.Length < 3) continue;
+                if (f.Length > 3 && f[3].StartsWith("icon:", StringComparison.Ordinal))
+                {
+                    // icon: "icon:skill|stunt|route:KEY[:route window]"
+                    var p = f[3].Split(':');
+                    if (p.Length >= 3)
+                    {
+                        var ir = new Row { Key = f[0], IconKind = p[1], IconKey = p[2], IconWindow = p.Length > 3 ? p[3] : "" };
+                        if (_only == null || _only.Contains(ir.Key)) rows.Add(ir);
+                    }
+                    continue;
+                }
                 if (f.Length > 3 && f[3].Length > 0)
                 {
                     // model: "kind:id:Prop=v,Prop=v"
@@ -241,8 +258,10 @@ namespace OpenVCO.Game
             // a handbook picture shows the item, not whether this capture character could use it: no red "cannot use" mask
             else _cell.ShowUnusable = false;
             int n = 0;
+            var icons = new List<Row>();
             foreach (var row in rows)
             {
+                if (row.IconKind != null) { icons.Add(row); continue; }
                 if (row.ModelKind != null) { yield return Model(row); if (++n % 50 == 0) Flush(false); continue; }
                 if (_cell != null) yield return Bag(row);
                 foreach (var look in row.Looks) yield return Wear(row, look);
@@ -252,7 +271,70 @@ namespace OpenVCO.Game
                     Debug.Log($"[OpenVCO] item capture: {n}/{rows.Count}");
                 }
             }
+            if (icons.Count > 0) yield return Icons(icons);
             Finish($"{rows.Count} items, {_ok} pictures, {_failed} failed");
+        }
+
+        /// <summary>
+        /// Skill and stunt icons as the game's windows draw them: a skill's box on the Skill Tutor's Skill page, a special
+        /// skill's box on its Stunt page, a route stunt's coloured button in its development-route window (as for a learned
+        /// one, no level label). One window on the screen at a time, the bag hidden; the crop is the box itself.
+        /// </summary>
+        IEnumerator Icons(List<Row> rows)
+        {
+            _bag?.Hide();
+            SkillTutorPanel tutor = null;
+            var routes = new Dictionary<string, RouteWindowPanel>();
+            UiPanel shown = null;
+            foreach (var row in rows)
+            {
+                string file = "icon/" + row.IconKey + ".png";
+                string path = Path.Combine(_out, file);
+                if (File.Exists(path)) { Note(row.Key, "icon", "ok", file); continue; }
+                UiPanel panel;
+                if (row.IconKind == "route")
+                {
+                    if (!routes.TryGetValue(row.IconWindow, out var rw)) routes[row.IconWindow] = rw = RouteWindowPanel.ForWindow(row.IconWindow);
+                    panel = rw;
+                }
+                else panel = tutor ??= new SkillTutorPanel();
+                if (panel == null) { Note(row.Key, "icon", "no-window " + row.IconWindow, null); continue; }
+                if (shown != panel) { shown?.Hide(); panel.Show(); shown = panel; }
+                if (EventSystem.current != null) EventSystem.current.enabled = false;
+                RectTransform box = null;
+                try
+                {
+                    box = panel is RouteWindowPanel r ? r.CaptureCell(row.IconKey) : tutor.CaptureBox(row.IconKey, row.IconKind == "stunt");
+                }
+                catch (Exception e) { Debug.LogWarning("[OpenVCO] item capture: icon " + row.IconKey + ": " + e.Message); }
+                if (box == null) { Note(row.Key, "icon", "no-icon", null); continue; }
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                var shot = ScreenCapture.CaptureScreenshotAsTexture();
+                try
+                {
+                    var corners = new Vector3[4];
+                    box.GetWorldCorners(corners); // overlay canvas: world = screen pixels, origin bottom-left
+                    int x0 = Mathf.Clamp(Mathf.RoundToInt(corners[0].x), 0, shot.width - 1);
+                    int y0 = Mathf.Clamp(Mathf.RoundToInt(corners[0].y), 0, shot.height - 1);
+                    int x1 = Mathf.Clamp(Mathf.RoundToInt(corners[2].x), x0 + 1, shot.width);
+                    int y1 = Mathf.Clamp(Mathf.RoundToInt(corners[2].y), y0 + 1, shot.height);
+                    if (_debug)
+                    {
+                        File.WriteAllBytes(Path.Combine(_out, "debug-icon-screen.png"), shot.EncodeToPNG());
+                        Debug.Log($"[OpenVCO] item capture: icon {row.IconKey} box {corners[0]}..{corners[2]} on {shot.width}x{shot.height}");
+                    }
+                    var crop = new Texture2D(x1 - x0, y1 - y0, TextureFormat.RGB24, false);
+                    crop.SetPixels(shot.GetPixels(x0, y0, x1 - x0, y1 - y0));
+                    crop.Apply(false);
+                    File.WriteAllBytes(path, crop.EncodeToPNG());
+                    Destroy(crop);
+                    Note(row.Key, "icon", "ok", file);
+                }
+                catch (Exception e) { Note(row.Key, "icon", "error " + e.Message, null); }
+                finally { Destroy(shot); }
+            }
+            shown?.Hide();
         }
 
         void Note(string key, string picture, string status, string file)
