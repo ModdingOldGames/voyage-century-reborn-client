@@ -328,6 +328,24 @@ namespace OpenVCO.World
             return true;
         }
 
+        /// <summary>Normalized position in the current clip. QA freezes a pose with Speed 0 and a set phase.</summary>
+        public float Phase { get => _current.Position; set => _current.Position = Mathf.Clamp01(value); }
+
+        /// <summary>A bone's local rotation in a clip at a normalized position, without posing the bones (World/Town/TownLife:
+        /// a porter's arms start from the standing pose, so the carry does not follow the walk's arm swing).</summary>
+        public bool ClipRotation(string name, float position, int bone, out Quaternion rotation)
+        {
+            rotation = Quaternion.identity;
+            var clip = _clips?.Find(name);
+            if (clip == null || _an == null || _bones == null || bone < 0 || bone >= _bones.Length) return false;
+            float frame = FrameOf(new ClipState { Clip = clip, Position = position });
+            int f0 = Mathf.Clamp((int)frame, 0, _an.FrameCount - 1);
+            int f1 = Mathf.Min(f0 + 1, _an.FrameCount - 1);
+            var r = _an.Rotations[bone];
+            rotation = Quaternion.Slerp(Q(r[f0]), Q(r[f1]), frame - f0);
+            return true;
+        }
+
         /// <summary>Pose this actor at an absolute source frame for asset inspection, including subframes.</summary>
         public void PoseAtFrame(float frame) => SampleFrame(Mathf.Clamp(frame, 0, _an.FrameCount - 1), false, 1f);
 
