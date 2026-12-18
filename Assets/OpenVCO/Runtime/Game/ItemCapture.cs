@@ -29,7 +29,8 @@ namespace OpenVCO.Game
     /// Rows with a fourth column picture a ship ("ship" / "seaship": <see cref="ShipFactory.Instantiate"/>) or a creature
     /// ("actor": <see cref="ActorFactory.GetAsync"/>, idle clip) from a fixed three-quarter view instead (model/*.png).
     /// Rows whose fourth column starts with "icon:" picture a skill or stunt icon as the Skill Tutor or a development-route
-    /// window draws it (icon/*.png, see Icons).
+    /// window draws it (icon/*.png), or with "window:" the whole Skill Tutor Stunt page or route-window page (window/*.png),
+    /// see Icons.
     /// Pictures with the same look (same icon and durability bar, same appearance) are made once. Started by
     /// "-itemCapture &lt;manifest.tsv&gt; &lt;out dir&gt;" on the command line (optionally "-itemCaptureClient &lt;voyage dir&gt;"),
     /// or in the Editor by Temp/openvco-agent/itemcapture.txt (lines "manifest=", "out=", "only=key,key", "limit=N",
@@ -130,6 +131,7 @@ namespace OpenVCO.Game
             Directory.CreateDirectory(Path.Combine(_out, "wear"));
             Directory.CreateDirectory(Path.Combine(_out, "model"));
             Directory.CreateDirectory(Path.Combine(_out, "icon"));
+            Directory.CreateDirectory(Path.Combine(_out, "window"));
             File.Delete(Path.Combine(_out, "done.txt"));
             // this run only: the original textures (the handbook shows the game as installed) and, when given, the install
             var config = ClientConfig.Current;
@@ -146,6 +148,17 @@ namespace OpenVCO.Game
                 if (raw.Length == 0 || raw.StartsWith("#") || raw.StartsWith("key\t")) continue;
                 var f = raw.Split('\t');
                 if (f.Length < 3) continue;
+                if (f.Length > 3 && f[3].StartsWith("window:", StringComparison.Ordinal))
+                {
+                    // a whole window: "window:tutor:SKILL:US_a,US_b" (Stunt page) or "window:route:Window:Page"
+                    var p = f[3].Split(':');
+                    if (p.Length >= 4)
+                    {
+                        var wr = new Row { Key = f[0], IconKind = p[1] == "tutor" ? "window-tutor" : "window-route", IconKey = p[1] == "tutor" ? p[2] : p[3], IconWindow = p[1] == "tutor" ? p[3] : p[2] };
+                        if (_only == null || _only.Contains(wr.Key)) rows.Add(wr);
+                    }
+                    continue;
+                }
                 if (f.Length > 3 && f[3].StartsWith("icon:", StringComparison.Ordinal))
                 {
                     // icon: "icon:skill|stunt|route:KEY[:route window]"
@@ -282,32 +295,37 @@ namespace OpenVCO.Game
         /// </summary>
         IEnumerator Icons(List<Row> rows)
         {
-            _bag?.Hide();
+            // straight off the screen: Hide() would run the panels' close logic, which needs the game UI this run has not
+            if (_bag?.Window != null) _bag.Window.gameObject.SetActive(false);
             SkillTutorPanel tutor = null;
             var routes = new Dictionary<string, RouteWindowPanel>();
             UiPanel shown = null;
             foreach (var row in rows)
             {
-                string file = "icon/" + row.IconKey + ".png";
+                bool whole = row.IconKind.StartsWith("window-", StringComparison.Ordinal);
+                string picture = whole ? "window" : "icon";
+                string file = whole ? "window/" + row.Key.Replace(':', '_') + ".png" : "icon/" + row.IconKey + ".png";
                 string path = Path.Combine(_out, file);
-                if (File.Exists(path)) { Note(row.Key, "icon", "ok", file); continue; }
+                if (File.Exists(path)) { Note(row.Key, picture, "ok", file); continue; }
                 UiPanel panel;
-                if (row.IconKind == "route")
+                if (row.IconKind == "route" || row.IconKind == "window-route")
                 {
                     if (!routes.TryGetValue(row.IconWindow, out var rw)) routes[row.IconWindow] = rw = RouteWindowPanel.ForWindow(row.IconWindow);
                     panel = rw;
                 }
                 else panel = tutor ??= new SkillTutorPanel();
-                if (panel == null) { Note(row.Key, "icon", "no-window " + row.IconWindow, null); continue; }
-                if (shown != panel) { shown?.Hide(); panel.Show(); shown = panel; }
+                if (panel == null) { Note(row.Key, picture, "no-window " + row.IconWindow, null); continue; }
+                if (shown != panel) { if (shown?.Window != null) shown.Window.gameObject.SetActive(false); panel.Show(); shown = panel; }
                 if (EventSystem.current != null) EventSystem.current.enabled = false;
                 RectTransform box = null;
                 try
                 {
-                    box = panel is RouteWindowPanel r ? r.CaptureCell(row.IconKey) : tutor.CaptureBox(row.IconKey, row.IconKind == "stunt");
+                    if (row.IconKind == "window-tutor") box = tutor.CaptureStuntPage(row.IconKey, row.IconWindow.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                    else if (row.IconKind == "window-route") box = ((RouteWindowPanel)panel).CapturePage(row.IconKey);
+                    else box = panel is RouteWindowPanel r ? r.CaptureCell(row.IconKey) : tutor.CaptureBox(row.IconKey, row.IconKind == "stunt");
                 }
                 catch (Exception e) { Debug.LogWarning("[OpenVCO] item capture: icon " + row.IconKey + ": " + e.Message); }
-                if (box == null) { Note(row.Key, "icon", "no-icon", null); continue; }
+                if (box == null) { Note(row.Key, picture, whole ? "no-window" : "no-icon", null); continue; }
                 yield return null;
                 yield return new WaitForEndOfFrame();
                 var shot = ScreenCapture.CaptureScreenshotAsTexture();
@@ -329,12 +347,12 @@ namespace OpenVCO.Game
                     crop.Apply(false);
                     File.WriteAllBytes(path, crop.EncodeToPNG());
                     Destroy(crop);
-                    Note(row.Key, "icon", "ok", file);
+                    Note(row.Key, picture, "ok", file);
                 }
-                catch (Exception e) { Note(row.Key, "icon", "error " + e.Message, null); }
+                catch (Exception e) { Note(row.Key, picture, "error " + e.Message, null); }
                 finally { Destroy(shot); }
             }
-            shown?.Hide();
+            if (shown?.Window != null) shown.Window.gameObject.SetActive(false);
         }
 
         void Note(string key, string picture, string status, string file)

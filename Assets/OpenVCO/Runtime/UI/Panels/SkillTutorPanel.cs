@@ -360,6 +360,50 @@ namespace OpenVCO.UI
             return s.Box;
         }
 
+        /// <summary>
+        /// Handbook capture (ItemCapture): the Stunt page with a skill picked and its special skills in the four boxes, in the
+        /// order given (as the tutor lists them to a captain who has none yet), every skill box drawn as learned. Returns the
+        /// window. The skill rows scroll to the picked one, as a player would.
+        /// </summary>
+        public RectTransform CaptureStuntPage(string skill, IList<string> stunts)
+        {
+            if (Window == null || _pages[0] == null) return null;
+            for (int i = 0; i < 3; i++) _picked[i] = null;
+            _stunt = null;
+            _tab = StuntPage;
+            _picked[StuntPage] = skill;
+            Refresh();
+            foreach (var pair in _slots[StuntPage])
+            {
+                var v = pair.Value;
+                v.Box.gameObject.SetActive(true);
+                if (v.Label != null) v.Label.SetActive(true);
+                v.Cover.gameObject.SetActive(false);
+                v.Picked.gameObject.SetActive(pair.Key == skill);
+                v.Level.text = "";
+                if (v.Name != null) v.Name.color = NameOn;
+            }
+            for (int k = 0; k < _stuntViews.Count; k++)
+            {
+                var v = _stuntViews[k];
+                var sprite = k < stunts.Count ? UiData.SkillIcon(stunts[k]) : null;
+                v.Stunt = null;
+                v.Box.gameObject.SetActive(sprite != null);
+                if (sprite == null) continue;
+                v.Icon.sprite = sprite;
+                v.Icon.color = Color.white;
+                v.Level.text = "";
+                v.Picked.gameObject.SetActive(false);
+            }
+            var none = Label(StuntPage, "lblUSkillInfo");
+            if (none != null) none.gameObject.SetActive(false);
+            var prompt = Label(StuntPage, "lblUSkill");
+            if (prompt != null) prompt.text = Num("SkillTutor_USKILL", 0);
+            bool low = System.Array.Exists(Slots, s => s.Key == skill && (s.Group == "SkillGroup_MAKE" || s.Group == "SkillGroup_GATHER"));
+            if (_scroll != null) { _scroll.verticalNormalizedPosition = low ? 0f : 1f; PlaceThumb(); }
+            return Window.transform as RectTransform;
+        }
+
         void SetTab(int tab)
         {
             _tab = tab;
