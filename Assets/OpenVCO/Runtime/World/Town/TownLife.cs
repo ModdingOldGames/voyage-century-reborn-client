@@ -72,9 +72,26 @@ namespace OpenVCO.World.Town
         /// <summary>Seconds to blend into and out of the chair pose (sitting down, standing up).</summary>
         public static float SitBlendTime = 0.45f;
         /// <summary>Props from the 0.70 objects folder: the wine bottle 4000219 ("酒瓶") in a drinker's right hand (label s_weapon),
-        /// the goods crate 4000299 ("货物", drawn tumbling in the sea in 0.70) squared up and carried on a porter's head (s_cap).</summary>
+        /// the goods crate 4000299 ("货物", drawn tumbling in the sea in 0.70) squared up and carried in front with both hands.
+        /// 0.70 has no carry clip (man.ani / woman.ani: no load or carry set; the login harbour's NPCs carry nothing), so the
+        /// porter's arms are posed after the animation: see Carry().</summary>
         public const int BottleModel = 4000219, CrateModel = 4000299;
-        public static float CrateSize = 0.42f;
+        public static float CrateSize = 0.38f;
+        /// <summary>A front carry, as a dock hand holds a bale or crate: the load against the belly, below the chest, the hands
+        /// on its lower sides with the fingers under it, the elbows bent and the upper arms close to the body, the back leaning
+        /// a little back against the weight, and shorter, slower steps. CarryAt: the load's centre from the shoulders' bone
+        /// (the clavicles' parent) in the bearer's frame (right, up, forward), m. CarryGrip: the palm's gap to the load's side;
+        /// CarryWrist: the wrist behind and CarryLow below the load's centre; CarryElbow: where the elbows point (right / out,
+        /// up, forward); CarryLean: the back's lean (degrees) over the spine bones; CarryPace: the walking pace factor.</summary>
+        public static Vector3 CarryAt = new Vector3(0f, -0.38f, 0.29f), CarryElbow = new Vector3(0.6f, -1f, -0.5f);
+        /// <summary>The hands: CarryFinger, where the fingers point (right / out, up, forward); CarryPalm, the hand bone's local
+        /// axis out of the palm; CarryPalmTo, where the palm faces (right / out, up, forward).</summary>
+        public static Vector3 CarryFinger = new Vector3(0f, -0.35f, 1f), CarryPalm = new Vector3(0f, 0f, -1f), CarryPalmTo = new Vector3(-1f, 0f, 0f);
+        public static bool CarryPalmOverride;
+        /// <summary>How far the skin of the hands stays off the load (m): resting on it, not in it.</summary>
+        public static float CarryContact = 0.002f;
+        public static float CarryGrip = 0.003f, CarryWrist = 0.06f, CarryLow = 0.07f, CarryLean = 6f, CarryPace = 0.8f, CarryTilt = 0f;
+        public static bool CarryArms = true;
         public static Vector3 BottleEuler = Vector3.zero, BottleOffset = Vector3.zero;
         /// <summary>A townsperson says at most one line in this many seconds to the player.</summary>
         public static float TalkCooldown = 6f;
@@ -88,6 +105,21 @@ namespace OpenVCO.World.Town
             public Folk By;
         }
 
+        /// <summary>The bones a porter carries with, found once from the hand labels (s_weapon / s_weapon2, or the woman's
+        /// s_rhand / s_lhand) up the bone parents: hand, forearm, upper arm; the shoulders' bone; the spine down to the hips.</summary>
+        sealed class CarryRig
+        {
+            public Transform Shoulders; public readonly List<Transform> Spine = new List<Transform>();
+            public Transform[] Upper = new Transform[2], Fore = new Transform[2], Hand = new Transform[2], Finger = new Transform[2];
+            public int[] UpperB = new int[2], ForeB = new int[2], HandB = new int[2];
+            /// <summary>Per hand: how far the palm's skin is from the hand bone along CarryPalm (world m), from the skinned mesh.</summary>
+            public float[] Palm = { 0.03f, 0.03f }; public string Log = ""; public int Fitted;
+            /// <summary>Per hand: the hand bone's local axis out of the palm (rigs differ: found from the standing pose, where the
+            /// palms face the thighs).</summary>
+            public Vector3[] PalmAxis = { new Vector3(0f, 0f, -1f), new Vector3(0f, 0f, -1f) };
+            public bool Ok;
+        }
+
         sealed class Folk
         {
             public int Id; public Role Role; public int Model; public bool Woman;
@@ -99,8 +131,12 @@ namespace OpenVCO.World.Town
             public Action<Folk> Arrive;
             public Folk Leader; public Vector2? Look; public bool Speaker;
             public Seat Seat;
-            public ActorFactory.ActorData Data; public GameObject Bottle, Crate; public bool Carry;
+            public ActorFactory.ActorData Data; public GameObject Bottle, Crate; public bool Carry, Staged; public CarryRig Rig;
+            public Vector3 CrateHalf = Vector3.one * (0.38f * 0.5f);
             public Vector2 WorkA, WorkB; public int Step;
+            /// <summary>A porter: Inbound brings goods from the city to a pile; Lift +1 lifts the load (pickup0), -1 sets it down;
+            /// LiftAt / LiftRot: the load on the ground; Gone: walked into the city gate.</summary>
+            public bool Inbound, Gone; public int Lift; public Vector3 LiftAt; public Quaternion LiftRot = Quaternion.identity; public Pile Pile;
             public float TalkedAt = -100f, LineAt = -100f, CheckAt, CheckD; public int Stuck;
             public float Height => Role == Role.Child ? 1.4f : 2.0f;
             public bool Busy => State == State.Talk || State == State.Sit || State == State.Work || Leader != null;
@@ -126,6 +162,31 @@ namespace OpenVCO.World.Town
 
         // points of interest (NPC entities of the scene)
         Vector2? _keeper, _docker, _shipyard;
+        /// <summary>A pile of goods on the quay: crates, barrels and sacks of the scene's own models, found by their textures.</summary>
+        sealed class Pile { public Bounds Box; public readonly List<Vector2> Stands = new List<Vector2>(); }
+        readonly List<Pile> _piles = new List<Pile>();
+        bool _pilesDone; float _pilesRetry;
+        /// <summary>The port's way into the city: the exit whose name says City (the porters' far end).</summary>
+        Vector2? _gate;
+        int _gateRank;
+        static int GateRank(string name)
+        {
+            bool has(string w) => name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (has("City") || has("Town")) return 3;
+            if (has("Inland") || has("Suburb")) return 2;
+            if (has("Tavern")) return 1;
+            return 0;
+        }
+        readonly List<GameObject> _dropped = new List<GameObject>(), _stacked = new List<GameObject>();
+        /// <summary>Scene textures of goods (crate, box, barrel, sack): words in the texture name, lower case.</summary>
+        /// 018s.bmp is the 0.70 crate and barrel sheet (barrel heads, crate boards) most ports share (scene/011, 024, 035, 038 ...);
+        /// the others draw goods with their own sheets: Istanbul n03W012 (barrel heads), ngw004 / ngw005 (crates); London
+        /// sd055 (crates and sacks), ld028 (barrels and crates); Venice zawu (market goods); Algiers br009 / br012 (barrels,
+        /// crates), ssa0001.bmp (crates under canvas); Alexandria mahs009 (barrels); Las Palmas MAHSTHONIE (barrels); 1053002
+        /// 119003w (crates), tj015 (bolts of cloth). A port without any (Barcelona) gets a stack of the goods model by the Docker.
+        public static string[] CargoWords = { "018s.bmp", "n03w012.bmp", "ngw004.bmp", "ngw005.bmp", "sd055.bmp", "ld028.bmp", "zawu.bmp", "br009.bmp", "br012.bmp", "ssa0001.bmp", "mahs009.bmp", "mahsthonie", "119003w.bmp", "tj015.bmp" };
+        /// <summary>Scene texture words that are never goods (a word above inside a longer name).</summary>
+        public static string[] CargoNot = { };
         readonly List<Vector2> _shops = new List<Vector2>();
         Vector2? _danceFloor, _stage;
 
@@ -189,6 +250,7 @@ namespace OpenVCO.World.Town
             if (!_gossipSeen && Time.time - _sceneAt < 4f) return;
             if (_pool == null) _pool = TownCultures.Of(_culture);
             if (Time.time - _poiAt > 4f) FindPoints(wc);
+            if (!_pilesDone && _place == "dock" && Time.time - _sceneAt > 2f && Time.time >= _pilesRetry) FindPiles();
             if ((_place == "tavern" || _keeper.HasValue) && Time.time - _seatsAt > 20f) { _seatsAt = Time.time; c.Command("TownLife Seats"); }
             if (Time.time - _linesAt > 180f) { _linesAt = Time.time; c.Command("TownLife Gossip"); }
 
@@ -243,6 +305,10 @@ namespace OpenVCO.World.Town
             _said.Clear();
             _shops.Clear();
             _keeper = _docker = _shipyard = _danceFloor = _stage = null;
+            _piles.Clear(); _pilesDone = false; _gate = null; _gateRank = 0;
+            foreach (var d in _dropped) if (d != null) Destroy(d);
+            foreach (var d in _stacked) if (d != null) Destroy(d);
+            _dropped.Clear(); _stacked.Clear();
             if (_holder != null) Destroy(_holder.gameObject);
             _holder = null;
             _grid = null;
@@ -339,7 +405,18 @@ namespace OpenVCO.World.Town
             foreach (var kv in wc.Views)
             {
                 var v = kv.Value;
-                if (v != null && v.Entity != null && v.Entity.Category == EntityCategory.Door) _doors.Add(XZ(v.transform.position));
+                if (v != null && v.Entity != null && v.Entity.Category == EntityCategory.Door)
+                {
+                    _doors.Add(XZ(v.transform.position));
+                    if (_place == "dock")
+                    {
+                        // the way into town: the city exit, else (port towns without a city scene) the inland road, else
+                        // the tavern's door; never the quay's "Set sail", a dungeon or a palace
+                        string dn = v.Entity.Name ?? "";
+                        int rank = GateRank(dn);
+                        if (rank > 0 && rank >= _gateRank) { _gateRank = rank; _gate = XZ(v.transform.position); }
+                    }
+                }
                 if (v == null || v.Entity == null || v.Entity.Category != EntityCategory.Npc) continue;
                 string name = v.Entity.Name ?? "";
                 var p = XZ(v.transform.position);
@@ -479,10 +556,11 @@ namespace OpenVCO.World.Town
             for (int i = _folk.Count - 1; i >= 0; i--)
             {
                 var f = _folk[i];
+                if (f.Staged) continue;
                 float d = (f.P - me).magnitude;
                 bool far = _place != "tavern" && d > DespawnRange && !InView(f.P, f.Y);
                 bool surplus = _folk.Count > wanted && d > 30f && !InView(f.P, f.Y) && f.Role != Role.Guard;
-                if (f.Failed || far || surplus) Remove(f);
+                if (f.Failed || f.Gone || far || surplus) Remove(f);
             }
             if (_folk.Count >= wanted || Time.time < _spawnAt) return;
             _spawnAt = Time.time + (_folk.Count < wanted / 2 && Time.time - _sceneAt < 15f ? 0.05f : 0.6f);
@@ -564,9 +642,14 @@ namespace OpenVCO.World.Town
         {
             var role = PickRole();
             Vector2? at = null;
+            bool inbound = false;
             switch (role)
             {
-                case Role.Porter: at = Near(_docker.Value, 2f, 14f); break;
+                case Role.Porter:
+                    if (_piles.Count > 0 && _gate.HasValue && Random.value < 0.5f) { at = GateStand(); inbound = at.HasValue; }
+                    if (!at.HasValue && _piles.Count > 0) { var p = _piles[Random.Range(0, _piles.Count)]; at = Near(p.Stands[Random.Range(0, p.Stands.Count)], 2f, 8f); }
+                    if (!at.HasValue) at = Near(_docker.Value, 2f, 14f);
+                    break;
                 case Role.Shipwright: at = Near(_shipyard.Value, 3f, 10f); break;
                 case Role.Merchant: at = Near(_shops[Random.Range(0, _shops.Count)], 2f, 4f); break;
                 case Role.BarPatron: case Role.Barmaid: at = _keeper.HasValue ? Near(_keeper.Value, 1.5f, 4f) : null; break;
@@ -596,6 +679,7 @@ namespace OpenVCO.World.Town
                 Stride = Random.Range(2.5f, 4.5f), Yaw = Random.Range(0f, 360f),
             };
             f.Face = f.Yaw;
+            if (inbound) { f.Carry = f.Inbound = true; f.Face = f.Yaw = Random.Range(0f, 360f); }
             f.Model = PickModel(role, out f.Woman);
             if (role == Role.Guard) f.Pace = Random.Range(0.85f, 1.05f);
             if (role == Role.Child) { f.Pace = Random.Range(1.8f, 2.6f); f.Runs = true; }
@@ -703,6 +787,7 @@ namespace OpenVCO.World.Town
                 holder.transform.SetParent(f.Root.transform, false);
                 var go = ActorFactory.Instance.Instantiate(data, holder.transform);
                 SquareUp(go, CrateSize);
+                f.CrateHalf = HalfSize(holder.transform);
                 holder.SetActive(f.Carry);
                 f.Crate = holder;
             }
@@ -812,12 +897,25 @@ namespace OpenVCO.World.Town
                 }
                 case Role.Porter:
                 {
+                    if (f.Lift != 0) EndLift(f);
+                    if (_piles.Count > 0)
+                    {
+                        // goods move between the quay's piles and the city: lifted from a pile and carried into the city gate,
+                        // or brought out of the gate and set down at a pile; then off to the next load or back into the city
+                        if (f.Carry && !f.Inbound && _gate.HasValue && Go(f, GateStand(), g => g.Gone = true)) return;
+                        if (!f.Carry && f.Step > 0 && _gate.HasValue && Random.value < 0.4f && Go(f, GateStand(), g => g.Gone = true)) return;
+                        var pile = _piles[Random.Range(0, _piles.Count)];
+                        if (pile == f.Pile && _piles.Count > 1) pile = _piles[(_piles.IndexOf(pile) + 1) % _piles.Count];
+                        var stand = pile.Stands[Random.Range(0, pile.Stands.Count)];
+                        if (Go(f, stand, g => StartLift(g, pile, g.Carry ? -1 : 1))) return;
+                        Pause(f, 2f, "standing0");
+                        return;
+                    }
+                    // no goods in the scene's models: between the dock and the warehouse side, still lifting and setting down
                     f.Step++;
                     bool toShip = f.Step % 2 == 0;
-                    f.Carry = !toShip; // from the ship to the warehouse with a crate on the head
-                    if (f.Crate != null) f.Crate.SetActive(f.Carry);
                     var to = Near(toShip ? f.WorkA : f.WorkB, 0f, 1.5f);
-                    if (Go(f, to, g => Work(g, Random.Range(0.3f, 1.2f), "pickup0", "load0", "gather0"))) return;
+                    if (Go(f, to, g => StartLift(g, null, g.Carry ? -1 : 1))) return;
                     Pause(f, 3f, "standing0");
                     return;
                 }
@@ -1105,6 +1203,7 @@ namespace OpenVCO.World.Town
                 f.Root.SetActive(show);
                 if (show) Animate(f);
             }
+            if (f.Staged) return;
             if (f.Leader != null)
             {
                 Follow(f, dt);
@@ -1175,7 +1274,7 @@ namespace OpenVCO.World.Town
             float d = to.magnitude;
             bool last = f.RouteAt == f.Route.Count - 1;
             if (last && d < 0.2f) return true;
-            float speed = f.Pace * (last ? Mathf.Clamp(d / 0.8f, 0.35f, 1f) : 1f);
+            float speed = f.Pace * (last ? Mathf.Clamp(d / 0.8f, 0.35f, 1f) : 1f) * (Carrying(f) ? CarryPace : 1f);
             var desired = to / Mathf.Max(d, 1e-3f) * speed;
             float moved = Steer(f, desired, dt, null);
             f.BlockedFor = moved < speed * 0.25f * dt ? f.BlockedFor + dt : Mathf.Max(0f, f.BlockedFor - dt);
@@ -1711,14 +1810,434 @@ namespace OpenVCO.World.Town
         internal void AfterAnimation()
         {
             if (_scene == 0) return;
-            foreach (var f in _folk)
-            {
-                if (f.Crate == null || !f.Crate.activeSelf || f.Root == null || !f.Root.activeSelf) continue;
-                // a head load: the crate's bottom on the top of the head, square to the bearer
-                if (!Label(f, "s_cap", out var cap)) cap = f.Root.transform.position + Vector3.up * (f.Height * 0.88f);
-                f.Crate.transform.SetPositionAndRotation(cap + Vector3.up * (CrateSize * 0.5f + 0.02f), f.Root.transform.rotation);
-            }
+            foreach (var f in _folk) if (Carrying(f) && f.Root.activeSelf) Carry(f);
             SeatViews();
+        }
+
+
+        // ---- porters' goods: piles, the city gate, lifting and setting down ---------------------------------------------------
+
+        /// <summary>Seconds of pickup0 before the hands reach the ground (lift) and after which a set-down load is let go,
+        /// as parts of the clip (0.70 pickup0: squats, the hands at the ground from about 0.35 to 0.5, up again by 0.75).</summary>
+        public static float LiftFrom = 0.42f, LiftTo = 0.78f, SetFrom = 0.12f, SetTo = 0.45f;
+        /// <summary>The load on the ground this far in front of the porter's feet (m).</summary>
+        public static float LiftReach = 0.5f;
+
+        static bool IsCargo(Material m)
+        {
+            if (m == null) return false;
+            string n = ((m.mainTexture != null ? m.mainTexture.name : "") + " " + m.name).ToLowerInvariant();
+            foreach (var w in CargoNot) if (n.Contains(w)) return false;
+            foreach (var w in CargoWords) if (n.Contains(w)) return true;
+            return false;
+        }
+
+        /// <summary>The goods piles of a port: connected pieces of the scene models drawn with a goods texture, crate to
+        /// stack sized, gathered within 2 m, each with the open quay beside it where a porter stands to lift or set down.</summary>
+        void FindPiles()
+        {
+            var root = GameObject.Find("Scene " + _scene);
+            if (root == null) return;
+            _pilesDone = true;
+            _piles.Clear();
+            var boxes = new List<Bounds>();
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+            {
+                var mr = mf.GetComponent<MeshRenderer>();
+                var mesh = mf.sharedMesh;
+                var tod = mf.GetComponent<TimeOfDayModel>();
+                if (mr == null || mesh == null || (tod != null && tod.Night) || !mesh.isReadable) continue;
+                var mats = mr.sharedMaterials;
+                Vector3[] verts = null;
+                int[] parent = null;
+                for (int s = 0; s < mesh.subMeshCount && s < mats.Length; s++)
+                {
+                    if (!IsCargo(mats[s])) continue;
+                    verts ??= mesh.vertices;
+                    var tris = mesh.GetTriangles(s);
+                    parent = new int[verts.Length];
+                    for (int i = 0; i < parent.Length; i++) parent[i] = -1;
+                    int find(int a) { while (parent[a] != a) a = parent[a] = parent[parent[a]]; return a; }
+                    foreach (var t in tris) if (parent[t] < 0) parent[t] = t;
+                    for (int i = 0; i + 2 < tris.Length; i += 3) { int a = find(tris[i]), b = find(tris[i + 1]), c = find(tris[i + 2]); parent[a] = b; parent[find(b)] = find(c); }
+                    var part = new Dictionary<int, Bounds>();
+                    for (int i = 0; i < parent.Length; i++)
+                    {
+                        if (parent[i] < 0) continue;
+                        int r = find(i);
+                        var p = mf.transform.TransformPoint(verts[i]);
+                        if (part.TryGetValue(r, out var bb)) { bb.Encapsulate(p); part[r] = bb; } else part[r] = new Bounds(p, Vector3.zero);
+                    }
+                    foreach (var bb in part.Values)
+                    {
+                        // a face or a whole crate / barrel (the sheet's faces are often separate quads): two sides of crate size
+                        int big = (bb.size.x >= 0.2f ? 1 : 0) + (bb.size.y >= 0.2f ? 1 : 0) + (bb.size.z >= 0.2f ? 1 : 0);
+                        if (big >= 2 && bb.size.x <= 3f && bb.size.z <= 3f && bb.size.y <= 3f) boxes.Add(bb);
+                    }
+                }
+            }
+            // gather into piles
+            foreach (var b in boxes)
+            {
+                Pile into = null;
+                foreach (var p in _piles)
+                {
+                    var grown = p.Box; grown.Expand(new Vector3(1.2f, 1f, 1.2f));
+                    if (grown.Intersects(b)) { into = p; break; }
+                }
+                if (into == null) _piles.Add(new Pile { Box = b }); else into.Box.Encapsulate(b);
+            }
+            // a pile is a stack of goods: at least knee high, not a lone board
+            _piles.RemoveAll(p => p.Box.size.y < 0.4f || Mathf.Max(p.Box.size.x, p.Box.size.z) < 0.5f);
+            // where to stand: open, walkable quay just off the pile's edge, in sight of its middle
+            for (int i = _piles.Count - 1; i >= 0; i--)
+            {
+                var p = _piles[i];
+                float rad = Mathf.Max(p.Box.extents.x, p.Box.extents.z);
+                var c = XZ(p.Box.center);
+                for (int a = 0; a < 16; a++)
+                {
+                    float ang = a * Mathf.PI / 8f;
+                    var dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                    // from the middle out to the box's edge in this direction, then a step off it
+                    float edge = Mathf.Abs(dir.x) * p.Box.extents.x + Mathf.Abs(dir.y) * p.Box.extents.z;
+                    var s = c + dir * (Mathf.Min(edge, rad) + 0.5f + LiftReach);
+                    if (_grid.IsWalkable(s.x, s.y) && Roomy(s, 0.7f) && Mathf.Abs(GroundAt(s, p.Box.min.y, true) - p.Box.min.y) < 0.6f) p.Stands.Add(s);
+                }
+                if (p.Stands.Count == 0) _piles.RemoveAt(i);
+            }
+            if (_piles.Count == 0 && !_docker.HasValue && Time.time - _sceneAt < 30f) { _pilesDone = false; _pilesRetry = Time.time + 2f; return; }
+            if (_piles.Count == 0 && _docker.HasValue) _ = StackGoods(_docker.Value);
+            Debug.Log("[OpenVCO] town life: " + _scene + " goods piles " + _piles.Count + " from " + boxes.Count + " pieces, city gate " + (_gate.HasValue ? _gate.Value.ToString("F1") : "none"));
+        }
+
+        /// <summary>A port whose models have no goods: a stack of the 0.70 goods model on open quay near the Docker, as the pile.</summary>
+        async Task StackGoods(Vector2 near)
+        {
+            var spot = OpenSpot(near + new Vector2(2.5f, 0f), 1.6f, 8f);
+            if (!spot.HasValue) return;
+            ActorFactory.ActorData data = null;
+            try { data = await (_crateData ??= ActorFactory.Instance.GetAsync(CrateModel, new Dictionary<string, int>())); }
+            catch (Exception) { }
+            if (data == null || !data.Drawable || _holder == null) return;
+            float y = GroundAt(spot.Value, _meY, true);
+            var box = new Bounds(new Vector3(spot.Value.x, y, spot.Value.y), Vector3.zero);
+            Vector3[] at = { new Vector3(0f, 0f, 0f), new Vector3(CrateSize + 0.02f, 0f, 0.05f), new Vector3(0.1f, 0f, CrateSize + 0.02f), new Vector3(0.2f, CrateSize, 0.2f) };
+            foreach (var o in at)
+            {
+                var holder = new GameObject("goods stack");
+                holder.transform.SetParent(_holder, false);
+                var go = ActorFactory.Instance.Instantiate(data, holder.transform);
+                SquareUp(go, CrateSize);
+                var half = HalfSize(holder.transform);
+                holder.transform.SetPositionAndRotation(new Vector3(spot.Value.x + o.x, y + half.y + o.y, spot.Value.y + o.z), Quaternion.Euler(0f, Random.Range(-12f, 12f), 0f));
+                box.Encapsulate(holder.transform.position + half); box.Encapsulate(holder.transform.position - half);
+                _stacked.Add(holder);
+            }
+            var p = new Pile { Box = box };
+            for (int a = 0; a < 16; a++)
+            {
+                float ang = a * Mathf.PI / 8f;
+                var s = spot.Value + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * (0.9f + LiftReach);
+                if (_grid.IsWalkable(s.x, s.y) && Roomy(s, 0.7f)) p.Stands.Add(s);
+            }
+            if (p.Stands.Count > 0) _piles.Add(p);
+        }
+
+        /// <summary>The walkable spot at the city gate where a porter goes in (or comes out).</summary>
+        Vector2? GateStand()
+        {
+            if (!_gate.HasValue) return null;
+            var w = _grid.NearestWalkable(_gate.Value.x, _gate.Value.y, 6);
+            return w.HasValue ? new Vector2(w.Value.X, w.Value.Z) : (Vector2?)null;
+        }
+
+        /// <summary>At a pile (or the fallback spot): face the goods and squat (pickup0) to lift a load (+1) or set one down (-1).</summary>
+        void StartLift(Folk f, Pile pile, int dir)
+        {
+            f.Pile = pile;
+            Vector2 look = pile != null ? XZ(pile.Box.center) : f.P + new Vector2(Mathf.Sin(f.Face * Mathf.Deg2Rad), Mathf.Cos(f.Face * Mathf.Deg2Rad));
+            var to = look - f.P;
+            if (to.sqrMagnitude < 1e-4f) to = Vector2.up;
+            to.Normalize();
+            f.Face = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg;
+            f.Look = look;
+            var ground = f.P + to * LiftReach;
+            f.LiftRot = Quaternion.Euler(0f, f.Face, 0f);
+            f.LiftAt = new Vector3(ground.x, GroundAt(ground, f.Y, true) + f.CrateHalf.y, ground.y);
+            if (dir > 0)
+            {
+                // the load waiting there: one set down earlier at this spot, else a new one off the pile
+                foreach (var d in _dropped) if (d != null && (XZ(d.transform.position) - ground).magnitude < 0.8f) { _dropped.Remove(d); Destroy(d); break; }
+                f.Carry = true;
+                if (f.Crate != null) f.Crate.SetActive(true);
+            }
+            f.Lift = dir;
+            Work(f, 0f, "pickup0");
+        }
+
+        void EndLift(Folk f)
+        {
+            if (f.Lift < 0 && f.Crate != null)
+            {
+                // the load stays where it was set down
+                var copy = Instantiate(f.Crate, _holder);
+                copy.name = "goods set down";
+                copy.transform.SetPositionAndRotation(f.LiftAt, f.LiftRot);
+                _dropped.Add(copy);
+                while (_dropped.Count > 8) { if (_dropped[0] != null) Destroy(_dropped[0]); _dropped.RemoveAt(0); }
+                f.Carry = false;
+                f.Crate.SetActive(false);
+                f.Step++;
+            }
+            if (f.Lift > 0) f.Inbound = false;
+            f.Lift = 0;
+        }
+
+        static bool Carrying(Folk f) => f.Crate != null && f.Crate.activeSelf && f.Root != null && f.Loaded && f.A != null;
+
+        static int IndexOf(IReadOnlyList<Transform> bones, Transform t)
+        {
+            for (int i = 0; i < bones.Count; i++) if (bones[i] == t) return i;
+            return -1;
+        }
+
+        static CarryRig RigOf(Folk f)
+        {
+            if (f.Rig != null) return f.Rig;
+            var rig = f.Rig = new CarryRig();
+            var bones = f.A.Bones;
+            if (bones == null || bones.Count == 0 || f.Data == null) return rig;
+            int hand(string a, string b)
+            {
+                foreach (var p in f.Data.Points)
+                    if ((string.Equals(p.Name, a, StringComparison.OrdinalIgnoreCase) || string.Equals(p.Name, b, StringComparison.OrdinalIgnoreCase)) && p.Bone >= 0 && p.Bone < bones.Count)
+                        return p.Bone;
+                return -1;
+            }
+            int[] hands = { hand("s_weapon", "s_rhand"), hand("s_weapon2", "s_lhand") };
+            if (hands[0] < 0 || hands[1] < 0 || hands[0] == hands[1]) return rig;
+            for (int i = 0; i < 2; i++)
+            {
+                var h = bones[hands[i]];
+                var fore = h.parent;
+                var upper = fore != null ? fore.parent : null;
+                if (upper == null || upper.parent == null) return rig;
+                rig.Hand[i] = h; rig.Fore[i] = fore; rig.Upper[i] = upper;
+                rig.HandB[i] = hands[i]; rig.ForeB[i] = IndexOf(bones, fore); rig.UpperB[i] = IndexOf(bones, upper);
+                foreach (Transform c in h) if (IndexOf(bones, c) >= 0) { rig.Finger[i] = c; break; }
+            }
+            // the shoulders' bone: the clavicles' common parent (the neck or the top of the spine)
+            var c1 = rig.Upper[1].parent;
+            for (var t = rig.Upper[0].parent; t != null && rig.Shoulders == null; t = t.parent) if (c1 == t || c1.IsChildOf(t)) rig.Shoulders = t;
+            if (rig.Shoulders == null || !rig.Shoulders.IsChildOf(bones[0])) return rig;
+            // the spine bones below it, down to the hips' bone (the child of bone 0), which stays as the walk has it
+            // (only bones whose one bone child leads up here: the Biped's Spine also carries the thighs and stays)
+            var above = rig.Shoulders;
+            for (var t = rig.Shoulders.parent; t != null && t != bones[0]; above = t, t = t.parent)
+            {
+                bool only = true;
+                foreach (Transform c in t) if (c != above && IndexOf(bones, c) >= 0) only = false;
+                if (!only) break;
+                rig.Spine.Add(t);
+            }
+            var right = Vector3.Cross(Vector3.up, f.Root.transform.forward);
+            for (int i = 0; i < 2; i++)
+            {
+                if (rig.Finger[i] == null) continue;
+                Quaternion u0 = rig.Upper[i].localRotation, f0 = rig.Fore[i].localRotation, h0 = rig.Hand[i].localRotation;
+                if (f.A.ClipRotation("standing0", 0f, rig.UpperB[i], out var qu)) rig.Upper[i].localRotation = qu;
+                if (f.A.ClipRotation("standing0", 0f, rig.ForeB[i], out var qf)) rig.Fore[i].localRotation = qf;
+                if (f.A.ClipRotation("standing0", 0f, rig.HandB[i], out var qh)) rig.Hand[i].localRotation = qh;
+                float side = Vector3.Dot(rig.Upper[i].position - rig.Shoulders.position, right) >= 0f ? 1f : -1f;
+                var inward = -side * right;
+                var along = rig.Hand[i].InverseTransformVector(rig.Finger[i].position - rig.Hand[i].position).normalized;
+                float best = -2f;
+                foreach (var c in new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back })
+                {
+                    if (Mathf.Abs(Vector3.Dot(c, along)) > 0.7f) continue;
+                    float d = Vector3.Dot(rig.Hand[i].TransformVector(c).normalized, inward);
+                    if (d > best) { best = d; rig.PalmAxis[i] = c; }
+                }
+                rig.Upper[i].localRotation = u0; rig.Fore[i].localRotation = f0; rig.Hand[i].localRotation = h0;
+            }
+            for (int i = 0; i < 2; i++) { rig.Palm[i] = PalmDepth(f, rig.Hand[i], rig.Finger[i], rig.PalmAxis[i]); rig.Log += rig.PalmAxis[i] + " "; rig.Log += PalmLog + " scale " + rig.Hand[i].TransformVector(CarryPalm.normalized).magnitude.ToString("F3") + "; "; }
+            rig.Ok = true;
+            return rig;
+        }
+
+        /// <summary>Half the load's size on its own axes (holder space), from its meshes as squared up.</summary>
+        static Vector3 HalfSize(Transform holder)
+        {
+            Vector3 lo = Vector3.one * float.MaxValue, hi = Vector3.one * float.MinValue;
+            foreach (var mf in holder.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                foreach (var v in mf.sharedMesh.vertices)
+                {
+                    var p = holder.InverseTransformPoint(mf.transform.TransformPoint(v));
+                    lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p);
+                }
+            }
+            if (lo.x > hi.x) return Vector3.one * (CrateSize * 0.5f);
+            return Vector3.Max(-lo, hi);
+        }
+
+        /// <summary>How far the palm's skin is from the hand bone (world m): the furthest skinned vertex of the hand and its
+        /// fingers along CarryPalm, so the palm rests on the load rather than in it (hands differ: men's, women's).</summary>
+        /// <summary>Per hand: the skinned hand's (and fingers') nearest point to the load's box, m; negative inside it.</summary>
+        static float[] HandGaps(Folk f, CarryRig rig)
+        {
+            var near = new[] { float.MaxValue, float.MaxValue };
+            if (!rig.Ok || f.Crate == null) return near;
+            var holder = f.Crate.transform; var half = f.CrateHalf;
+            foreach (var smr in f.Root.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var shared = smr.sharedMesh; var sbones = smr.bones;
+                if (shared == null || sbones == null) continue;
+                var bw = shared.boneWeights;
+                bool any = false;
+                for (int k = 0; k < bw.Length && !any; k++) { int b = bw[k].boneIndex0; any = b >= 0 && b < sbones.Length && (sbones[b] == rig.Hand[0] || sbones[b] == rig.Hand[1] || sbones[b] == rig.Finger[0] || sbones[b] == rig.Finger[1]); }
+                if (!any) continue;
+                var baked = new Mesh();
+                smr.BakeMesh(baked, true);
+                var v = baked.vertices;
+                for (int k = 0; k < v.Length && k < bw.Length; k++)
+                {
+                    int b = bw[k].boneIndex0;
+                    if (b < 0 || b >= sbones.Length) continue;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        if (sbones[b] != rig.Hand[i] && sbones[b] != rig.Finger[i]) continue;
+                        var p = holder.InverseTransformPoint(smr.transform.TransformPoint(v[k]));
+                        var q = new Vector3(Mathf.Abs(p.x) - half.x, Mathf.Abs(p.y) - half.y, Mathf.Abs(p.z) - half.z);
+                        near[i] = Mathf.Min(near[i], Vector3.Max(q, Vector3.zero).magnitude + Mathf.Min(Mathf.Max(q.x, Mathf.Max(q.y, q.z)), 0f));
+                    }
+                }
+                Destroy(baked);
+            }
+            return near;
+        }
+
+        static string PalmLog = "";
+        static float PalmDepth(Folk f, Transform hand, Transform finger, Vector3 palmAxis)
+        {
+            var depths = new List<float>();
+            var axis = palmAxis.normalized;
+            foreach (var smr in f.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = smr.sharedMesh; var sb = smr.bones;
+                if (mesh == null || sb == null) continue;
+                var bp = mesh.bindposes; var bw = mesh.boneWeights; var v = mesh.vertices;
+                if (bw.Length != v.Length) continue;
+                for (int k = 0; k < v.Length; k++)
+                {
+                    int b = bw[k].boneIndex0;
+                    if (b < 0 || b >= sb.Length || b >= bp.Length || bw[k].weight0 < 0.5f || (sb[b] != hand && sb[b] != finger)) continue;
+                    var local = bp[b].MultiplyPoint3x4(v[k]);
+                    if (sb[b] == finger) local = hand.InverseTransformPoint(finger.TransformPoint(local));
+                    depths.Add(Vector3.Dot(local, axis));
+                }
+            }
+            if (depths.Count < 4) return 0.03f;
+            // the palm's surface, not a stray cuff or ring vertex: the 95th percentile
+            depths.Sort();
+            float best = depths[Mathf.Min(depths.Count - 1, (int)(depths.Count * 0.95f))];
+            PalmLog = depths[(int)(depths.Count * 0.1f)].ToString("F3") + "/" + best.ToString("F3") + " n" + depths.Count;
+            if (best <= 0f) return 0.03f;
+            return Mathf.Clamp(hand.TransformVector(axis * best).magnitude, 0.012f, 0.1f);
+        }
+
+        /// <summary>Turns a bone so that a world vector from it becomes another. Done in the parent's local space, so it holds
+        /// under the mirrored actor root (ActorFactory: localScale -1 on x), where world rotation setters do not.</summary>
+        static void Aim(Transform bone, Vector3 from, Vector3 to)
+        {
+            var p = bone.parent;
+            if (p == null || from.sqrMagnitude < 1e-8f || to.sqrMagnitude < 1e-8f) return;
+            bone.localRotation = Quaternion.FromToRotation(p.InverseTransformVector(from), p.InverseTransformVector(to)) * bone.localRotation;
+        }
+
+        /// <summary>Two-bone reach: the wrist to the target, the elbow bent towards the pole.</summary>
+        static void Reach(Transform upper, Transform fore, Transform hand, Vector3 target, Vector3 pole)
+        {
+            Vector3 s = upper.position;
+            float a = (fore.position - s).magnitude, b = (hand.position - fore.position).magnitude;
+            if (a < 1e-4f || b < 1e-4f) return;
+            var to = target - s;
+            float d = Mathf.Clamp(to.magnitude, Mathf.Abs(a - b) + 1e-3f, (a + b) * 0.999f);
+            var dir = to.normalized;
+            float cos = Mathf.Clamp((a * a + d * d - b * b) / (2f * a * d), -1f, 1f);
+            var bend = Vector3.ProjectOnPlane(pole, dir);
+            if (bend.sqrMagnitude < 1e-6f) bend = Vector3.ProjectOnPlane(Vector3.down, dir);
+            bend.Normalize();
+            var elbow = s + dir * (a * cos) + bend * (a * Mathf.Sqrt(1f - cos * cos));
+            Aim(upper, fore.position - s, elbow - s);
+            Aim(fore, hand.position - fore.position, s + dir * d - fore.position);
+        }
+
+        /// <summary>A porter's front carry, after the walk has posed the bones: the back leans, the load hangs from the shoulders
+        /// (so it bobs and sways with each step), and both wrists reach its lower sides from the standing pose's arms.</summary>
+        void Carry(Folk f)
+        {
+            var root = f.Root.transform;
+            Vector3 up = Vector3.up, fwd = root.forward, right = Vector3.Cross(up, fwd);
+            var rig = RigOf(f);
+            if (!rig.Ok)
+            {
+                f.Crate.transform.SetPositionAndRotation(root.position + up * (f.Height * 0.55f) + fwd * (CarryAt.z + 0.05f), root.rotation);
+                return;
+            }
+            if (CarryLean != 0f && rig.Spine.Count > 0 && f.Lift == 0)
+            {
+                var turn = Quaternion.AngleAxis(-CarryLean / rig.Spine.Count, right);
+                foreach (var b in rig.Spine)
+                {
+                    var axis = rig.Shoulders.position - b.position;
+                    Aim(b, axis, turn * axis);
+                }
+            }
+            var rot = Quaternion.AngleAxis(CarryTilt, right) * Quaternion.LookRotation(fwd, up);
+            var centre = rig.Shoulders.position + right * CarryAt.x + up * CarryAt.y + fwd * CarryAt.z;
+            if (f.Lift != 0)
+            {
+                // lifting or setting down (pickup0): the load moves between the ground and the arms while the hands hold it
+                float t = f.A.CurrentClip == "pickup0" ? f.A.Phase : 1f;
+                float held = f.Lift > 0 ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LiftFrom, LiftTo, t)) : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SetFrom, SetTo, t));
+                centre = Vector3.Lerp(f.LiftAt, centre, held);
+                rot = Quaternion.Slerp(f.LiftRot, rot, held);
+            }
+            f.Crate.transform.SetPositionAndRotation(centre, rot);
+            if (!CarryArms) return;
+            for (int i = 0; i < 2; i++)
+            {
+                if (f.A.ClipRotation("standing0", 0f, rig.UpperB[i], out var qu)) rig.Upper[i].localRotation = qu;
+                if (f.A.ClipRotation("standing0", 0f, rig.ForeB[i], out var qf)) rig.Fore[i].localRotation = qf;
+                if (f.A.ClipRotation("standing0", 0f, rig.HandB[i], out var qh)) rig.Hand[i].localRotation = qh;
+                float side = Vector3.Dot(rig.Upper[i].position - rig.Shoulders.position, right) >= 0f ? 1f : -1f;
+                // the palm's skin on the load's side: the wrist out by the load's half width and the palm's depth
+                var target = centre + rot * new Vector3(side * (f.CrateHalf.x + rig.Palm[i] + CarryGrip), -CarryLow, -CarryWrist);
+                var pole = rot * new Vector3(side * CarryElbow.x, CarryElbow.y, CarryElbow.z);
+                Reach(rig.Upper[i], rig.Fore[i], rig.Hand[i], target, pole);
+                var hand = rig.Hand[i];
+                if (rig.Finger[i] != null)
+                {
+                    var fingers = rot * new Vector3(side * CarryFinger.x, CarryFinger.y, CarryFinger.z);
+                    Aim(hand, rig.Finger[i].position - hand.position, fingers);
+                    // then turn about the fingers until the palm faces the load
+                    var along = (rig.Finger[i].position - hand.position).normalized;
+                    var palm = Vector3.ProjectOnPlane(hand.TransformVector(CarryPalmOverride ? CarryPalm : rig.PalmAxis[i]), along);
+                    var palmTo = Vector3.ProjectOnPlane(rot * new Vector3(side * CarryPalmTo.x, CarryPalmTo.y, CarryPalmTo.z), along);
+                    Aim(hand, palm, palmTo);
+                }
+            }
+            // the first carried frames: measure the posed, skinned hands against the load and move each palm onto its surface
+            // (the mesh estimate is off for rigs whose hand bone is not at the hand's centre)
+            if (rig.Fitted < 3)
+            {
+                rig.Fitted++;
+                var gaps = HandGaps(f, rig);
+                for (int i = 0; i < 2; i++) if (gaps[i] < 1f) rig.Palm[i] = Mathf.Clamp(rig.Palm[i] + (CarryContact - gaps[i]), 0f, 0.12f);
+            }
         }
 
         sealed class Sitter { public Seat Seat; public float Since, Left = -1f; public Vector3 Hips; }
@@ -1879,6 +2398,149 @@ namespace OpenVCO.World.Town
                 }
                 case "crate": CrateSize = F(w[1]); foreach (var f in _folk) if (f.Crate != null) { Destroy(f.Crate); f.Crate = null; _ = AttachProps(f); } return "crate " + CrateSize;
                 case "carry": foreach (var f in _folk) if (f.Role == Role.Porter) { f.Carry = true; if (f.Crate != null) f.Crate.SetActive(true); } return "carry";
+                case "carryhand":
+                    // carryhand fx fy fz px py pz tx ty tz: finger direction, palm's local axis, palm direction
+                    CarryFinger = new Vector3(F(w[1]), F(w[2]), F(w[3]));
+                    if (w.Length > 6) { CarryPalm = new Vector3(F(w[4]), F(w[5]), F(w[6])); CarryPalmOverride = CarryPalm != Vector3.zero; }
+                    if (w.Length > 9) CarryPalmTo = new Vector3(F(w[7]), F(w[8]), F(w[9]));
+                    return "carryhand " + CarryFinger + " " + CarryPalm + " " + CarryPalmTo;
+                case "carryat": CarryAt = new Vector3(F(w[1]), F(w[2]), F(w[3])); if (w.Length > 6) CarryElbow = new Vector3(F(w[4]), F(w[5]), F(w[6])); return "carryat " + CarryAt + " elbow " + CarryElbow;
+                case "carryk":
+                    // carryk grip wrist low lean pace [tilt [arms]]
+                    CarryGrip = F(w[1]); CarryWrist = F(w[2]); CarryLow = F(w[3]); CarryLean = F(w[4]); CarryPace = F(w[5]);
+                    if (w.Length > 6) CarryTilt = F(w[6]);
+                    if (w.Length > 7) CarryArms = w[7] != "0";
+                    return "carryk " + CarryGrip + " " + CarryWrist + " " + CarryLow + " " + CarryLean + " " + CarryPace + " " + CarryTilt + " " + CarryArms;
+                case "stage":
+                {
+                    // stage <model> <x> <z> <yaw> [clip] [w]: a porter with a load that stays at a spot (QA stills); unstage removes them
+                    var f = new Folk
+                    {
+                        Id = ++_nextId, Role = Role.Porter, Model = int.Parse(w[1]), P = new Vector2(F(w[2]), F(w[3])), Yaw = F(w[4]), Pace = 1.2f,
+                        Staged = true, Carry = true, Woman = w.Length > 6 && w[6] == "w", State = State.Work, Until = float.MaxValue,
+                        LoopNames = new[] { w.Length > 5 ? w[5] : "walking0" },
+                    };
+                    f.Face = f.Yaw;
+                    f.Y = f.GroundY = GroundAt(f.P, _meY, true);
+                    f.Root = new GameObject("folk " + f.Id + " staged " + f.Model);
+                    f.Root.transform.SetParent(_holder, false);
+                    f.Root.transform.SetPositionAndRotation(new Vector3(f.P.x, f.Y, f.P.y), Quaternion.Euler(0, f.Yaw, 0));
+                    _folk.Add(f);
+                    _ = Load(f);
+                    return "staged " + f.Id + " y " + f.Y.ToString("F2");
+                }
+                case "unstage": foreach (var f in _folk.ToArray()) if (f.Staged) Remove(f); return "unstaged";
+                case "phase":
+                {
+                    // phase <id|all> <0..1|-1>: freeze the clip at a position (Speed 0), -1 lets it run
+                    float p = F(w[2]);
+                    foreach (var f in _folk)
+                    {
+                        if (w[1] != "all" && f.Id.ToString() != w[1] || f.A == null) continue;
+                        if (p < 0f) f.A.Speed = 1f; else { f.A.Speed = 0f; f.A.Phase = p; }
+                    }
+                    return "phase " + p;
+                }
+                case "hold":
+                {
+                    // hold <id> <0|1>: the load shown or not
+                    var f = _folk.Find(x => x.Id.ToString() == w[1]);
+                    if (f == null) return "no folk";
+                    f.Carry = w[2] != "0"; if (f.Crate != null) f.Crate.SetActive(f.Carry);
+                    return "hold " + f.Carry;
+                }
+                case "lift":
+                {
+                    // lift <id> <1|-1>: a staged porter lifts (or sets down) a load in front of it (phase steps pickup0)
+                    var f = _folk.Find(x => x.Id.ToString() == w[1]);
+                    if (f == null || f.A == null) return "no folk";
+                    StartLift(f, null, int.Parse(w[2]));
+                    if (f.Crate != null) f.Crate.SetActive(true);
+                    return "lift " + f.Lift + " at " + f.LiftAt.ToString("F2");
+                }
+                case "cargo":
+                {
+                    // cargo [rescan|tex|words w1,w2,..]: the goods piles and the city gate; tex: the scene's texture names
+                    if (w.Length > 1 && w[1] == "words") { CargoWords = w[2].Split(','); _pilesDone = false; return "words " + w[2]; }
+                    if (w.Length > 1 && w[1] == "rescan") { _pilesDone = false; return "rescan"; }
+                    var sb = new StringBuilder();
+                    if (w.Length > 1 && w[1] == "pieces")
+                    {
+                        // per texture: small separate pieces (crate to cask sized), their count, vertex counts and where
+                        var root = GameObject.Find("Scene " + _scene);
+                        if (root == null) return "no scene";
+                        foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+                        {
+                            var mr = mf.GetComponent<MeshRenderer>(); var mesh = mf.sharedMesh;
+                            if (mr == null || mesh == null || !mesh.isReadable) continue;
+                            var mats = mr.sharedMaterials; var verts = mesh.vertices;
+                            for (int s = 0; s < mesh.subMeshCount && s < mats.Length; s++)
+                            {
+                                var tris = mesh.GetTriangles(s);
+                                var parent = new int[verts.Length];
+                                for (int i = 0; i < parent.Length; i++) parent[i] = -1;
+                                int find(int a) { while (parent[a] != a) a = parent[a] = parent[parent[a]]; return a; }
+                                foreach (var t in tris) if (parent[t] < 0) parent[t] = t;
+                                for (int i = 0; i + 2 < tris.Length; i += 3) { int a = find(tris[i]), b = find(tris[i + 1]), c3 = find(tris[i + 2]); parent[a] = b; parent[find(b)] = find(c3); }
+                                var part = new Dictionary<int, Bounds>(); var cnt = new Dictionary<int, int>();
+                                for (int i = 0; i < parent.Length; i++)
+                                {
+                                    if (parent[i] < 0) continue;
+                                    int r = find(i); var p = mf.transform.TransformPoint(verts[i]);
+                                    if (part.TryGetValue(r, out var bb)) { bb.Encapsulate(p); part[r] = bb; cnt[r]++; } else { part[r] = new Bounds(p, Vector3.zero); cnt[r] = 1; }
+                                }
+                                int n = 0; var where = new StringBuilder();
+                                foreach (var kv in part)
+                                {
+                                    var bb = kv.Value;
+                                    if (bb.size.x < 0.3f || bb.size.z < 0.3f || bb.size.y < 0.25f || bb.size.x > 2.5f || bb.size.z > 2.5f || bb.size.y > 2.5f) continue;
+                                    n++;
+                                    if (n <= 4) where.Append(' ').Append(bb.center.ToString("F0")).Append(bb.size.ToString("F1")).Append('v').Append(cnt[kv.Key]);
+                                }
+                                if (n > 0) sb.Append(mats[s] != null ? mats[s].name : "-").Append(" pieces ").Append(n).Append(where).Append('\n');
+                            }
+                        }
+                        return sb.ToString();
+                    }
+                    if (w.Length > 1 && w[1] == "tex")
+                    {
+                        var root = GameObject.Find("Scene " + _scene);
+                        var seen = new HashSet<string>();
+                        if (root != null) foreach (var mr in root.GetComponentsInChildren<MeshRenderer>()) foreach (var m in mr.sharedMaterials) if (m != null) seen.Add((m.mainTexture != null ? m.mainTexture.name : "-") + "|" + m.name);
+                        foreach (var s in seen) sb.Append(s).Append('\n');
+                        return sb.ToString();
+                    }
+                    sb.Append("gate ").Append(_gate.HasValue ? _gate.Value.ToString("F1") : "none").Append(" piles ").Append(_piles.Count).Append('\n');
+                    foreach (var p in _piles) sb.Append("pile ").Append(p.Box.center.ToString("F1")).Append(" size ").Append(p.Box.size.ToString("F1")).Append(" stands ").Append(p.Stands.Count).Append(' ').Append(p.Stands.Count > 0 ? p.Stands[0].ToString("F1") : "").Append('\n');
+                    foreach (var f in _folk) if (f.Role == Role.Porter) sb.Append("porter ").Append(f.Id).Append(' ').Append(f.State).Append(f.Carry ? " carry" : "").Append(f.Inbound ? " inbound" : "").Append(f.Lift != 0 ? " lift" + f.Lift : "").Append(" at ").Append(f.P.ToString("F1")).Append('\n');
+                    return sb.ToString();
+                }
+                case "gap":
+                {
+                    // gap <id>: per hand, the skinned hand's nearest point to the load (m; negative = inside the load)
+                    var f = _folk.Find(x => x.Id.ToString() == w[1]);
+                    if (f == null || f.A == null || f.Crate == null) return "no folk";
+                    var g = HandGaps(f, RigOf(f));
+                    return "hand0 " + g[0].ToString("F3") + " hand1 " + g[1].ToString("F3") + " palm " + f.Rig.Palm[0].ToString("F3") + " " + f.Rig.Palm[1].ToString("F3");
+                }
+                case "bones":
+                {
+                    var f = _folk.Find(x => x.Id.ToString() == w[1]);
+                    if (f == null || f.A == null) return "no folk";
+                    var bones = f.A.Bones; var root = f.Root.transform; var sb = new StringBuilder();
+                    for (int i = 0; i < bones.Count; i++)
+                        sb.Append(i).Append(' ').Append(bones[i].name).Append(" parent ").Append(IndexOf(bones, bones[i].parent)).Append(' ')
+                            .Append(root.InverseTransformPoint(bones[i].position).ToString("F3")).Append('\n');
+                    foreach (var p in f.Data.Points) sb.Append("label ").Append(p.Name).Append(' ').Append(p.Bone).Append('\n');
+                    var rig = RigOf(f);
+                    sb.Append("rig ").Append(rig.Ok).Append(" shoulders ").Append(IndexOf(bones, rig.Shoulders)).Append(" spine");
+                    foreach (var t in rig.Spine) sb.Append(' ').Append(IndexOf(bones, t));
+                    for (int i = 0; i < 2; i++) sb.Append(" arm ").Append(rig.UpperB[i]).Append('/').Append(rig.ForeB[i]).Append('/').Append(rig.HandB[i]);
+                    sb.Append("\npalm ").Append(rig.Palm[0].ToString("F3")).Append(' ').Append(rig.Palm[1].ToString("F3")).Append(" half ").Append(f.CrateHalf.ToString("F3")).Append(' ').Append(rig.Log);
+                    if (f.Crate != null) sb.Append("\ncrate ").Append(root.InverseTransformPoint(f.Crate.transform.position).ToString("F3"));
+                    for (int i = 0; i < 2; i++) if (rig.Hand[i] != null) sb.Append("\nhand").Append(i).Append(' ').Append(root.InverseTransformPoint(rig.Hand[i].position).ToString("F3"));
+                    return sb.ToString();
+                }
                 case "pose":
                 {
                     var sb = new StringBuilder();
