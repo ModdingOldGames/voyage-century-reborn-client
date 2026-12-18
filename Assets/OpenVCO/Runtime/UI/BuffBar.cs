@@ -238,11 +238,15 @@ namespace OpenVCO.UI
         /// <summary>The seasonal weather buffs (server EventBuffs) and the value of the 0.70 player state SnowflakeID they
         /// stand for: ini/objects/zt.ini [SnowflakeID] includes ini/objects/effect/&lt;value&gt;/5000032.ini, whose MODEL
         /// object\patel (1), object\rain (2), object\wySnow (3), object\Yinhua (4) carries "particles" labels naming the
-        /// particles.ini systems (nonstopemit, 20 m round the s_body point). Soldier96 EVENT-01: no snow with the buff.</summary>
+        /// particles.ini systems (nonstopemit, 20 m round the s_body point). Soldier96 EVENT-01: no snow with the buff.
+        /// The Christmas Snowflake (VIP003) draws no snow of its own: the snow falls only where the server's scene state says
+        /// SceneSnow 1 (Athens Port during Christmas, emulator ClientSession.HolidaySnow), so a player who leaves the port with
+        /// the state keeps the icon and sees no snow elsewhere.</summary>
         static readonly Dictionary<string, string> Weather = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["VIP001"] = "patel", ["VIP003"] = "wySnow", ["VIP004"] = "Yinhua",
+            ["VIP001"] = "patel", ["VIP004"] = "Yinhua",
         };
+        const string SceneSnowId = "scene/snow";
         static readonly Dictionary<string, List<GameObject>> WeatherLive = new Dictionary<string, List<GameObject>>();
         static readonly Dictionary<string, OpenVCO.Formats.Models.GmLabel[]> WeatherLabels = new Dictionary<string, OpenVCO.Formats.Models.GmLabel[]>();
 
@@ -341,6 +345,18 @@ namespace OpenVCO.UI
                             }
                             break;
                     }
+                }
+            }
+            // the holiday snow: the 0.70 wySnow systems round the player while the server says it snows in this scene
+            // (never indoors; the server sends it for Athens Port only)
+            if (!indoors && OpenVCO.World.SceneEnvironment.SceneInt(c.World.SceneProperties, "SceneSnow", 0) == 1
+                && wc.Views.TryGetValue(c.World.Self.Id, out var me) && me != null)
+            {
+                alive.Add(SceneSnowId);
+                if (!WeatherLive.TryGetValue(SceneSnowId, out var snow) || snow.TrueForAll(go => go == null))
+                {
+                    StopWeather(SceneSnowId);
+                    StartWeather(SceneSnowId, "wySnow", me);
                 }
             }
             Seen.IntersectWith(alive);
