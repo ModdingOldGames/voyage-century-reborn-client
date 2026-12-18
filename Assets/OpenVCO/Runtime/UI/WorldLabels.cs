@@ -358,8 +358,10 @@ namespace OpenVCO.UI
             rt.sizeDelta = new Vector2(w, h);
         }
 
-        /// <summary>The five 0.70 professions, property WorkType 1-5 (research070 Professions, ebooktask EB040901-905).</summary>
-        static readonly string[] Professions = { "Royal Military Officer", "Empery Guardian", "Caribbean Pirate", "Treasure Hunter", "Armed Businessman" };
+        /// <summary>The five 0.70 professions, property WorkType 1-5 (research070 Professions, ebooktask EB040901-905). The second is
+        /// "Imperial Guardian" as 0.70's own NewTask.idres names it ("Newbie Coutel (suitable for Imperial Guardian and Caribbean
+        /// Pirate)", and namelist "Imperial Guardian's Clothes"); only the handbook text ebooktask.ini spells it "Empery Guardian".</summary>
+        static readonly string[] Professions = { "Royal Military Officer", "Imperial Guardian", "Caribbean Pirate", "Treasure Hunter", "Armed Businessman" };
 
         /// <summary>"Caribbean Pirate  Lv 57" for a player or playerbot: the profession (none before the route is chosen) and the
         /// vocation level WorkLevel, the level the 0.70 HUD shows on the portrait (the total skill level before it arrives).</summary>
