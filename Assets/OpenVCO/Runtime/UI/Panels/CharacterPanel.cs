@@ -40,7 +40,7 @@ namespace OpenVCO.UI
         {
             Ui.Items += v => { if (IsOpen && v.Id == ViewId.Equipped) Refresh(); };
             Ui.Stats += _ => { if (IsOpen) Refresh(); };
-            Ui.Table += t => { if (IsOpen && (t.Name == "Skill" || t.Name == "SkillAdv")) Refresh(); };
+            Ui.Table += t => { if (IsOpen && (t.Name == "Skill" || t.Name == "SkillAdv" || t.Name == "CountryAmity")) Refresh(); };
         }
 
         static Sprite P1(int l, int t, int r, int b) => VcoUi.Sprites.Sub("part001", l, t, r, b);
@@ -568,7 +568,8 @@ namespace OpenVCO.UI
             _titleValue = UiKit.Label(titleBack.transform, 6, 9, tw - 12, 14, Common(10, "Title"), 12, UiStyle.Value, TextAnchor.UpperLeft, "value");
             FitText.Apply(_titleValue, tw - 12);
             UiKit.Label(p, 160, 209, W070 - 164, 14, RoleText(0, "Amity with other countries"), 12, UiStyle.Caption, TextAnchor.UpperLeft, "amityCaption");
-            _amity = UiKit.ScrollList(p, 160, 225, W070 - 164, 80, out _, "textgridRoleCity", false);
+            UiKit.ScrollList(p, 160, 225, W070 - 164, 80, out var amityScroll, "textgridRoleCity", false);
+            _amity = amityScroll.content;
         }
 
         void ShowTab070()
@@ -603,6 +604,22 @@ namespace OpenVCO.UI
             foreach (var a in _world) a.Value.text = a.Expr == "CountryName" ? self.Text("CountryName") : AttribValue(self, a.Expr);
             string title = self.Text("Title");
             _titleValue.text = title.Length > 0 ? UiText.Get(title) : Common(10, "Title");
+            FillAmity();
+        }
+
+        /// <summary>"Amity with other countries" (0.70 list textgridRoleCity): the server's CountryAmity table, nation and value.</summary>
+        void FillAmity()
+        {
+            if (_amity == null) return;
+            UiKit.Clear(_amity);
+            var t = UiData.Table("CountryAmity");
+            if (t == null) return;
+            foreach (var row in t.Rows)
+            {
+                var name = UiKit.Row(_amity, UiData.Cell(row, t, "Name"), null, UiStyle.Text, 12, 16);
+                var value = UiKit.Label(name.transform.parent, 0, 0, 40, 14, UiData.Cell(row, t, "Value"), 12, UiStyle.Value, TextAnchor.MiddleRight, "value");
+                value.raycastTarget = false;
+            }
         }
 
         static string SkillProgress(string key, string name)
