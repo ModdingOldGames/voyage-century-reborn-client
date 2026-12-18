@@ -250,7 +250,7 @@ namespace OpenVCO.Game
                             {
                                 if (arg.Length > 0 && n.Name.IndexOf(arg, StringComparison.OrdinalIgnoreCase) < 0 && n.Service.IndexOf(arg, StringComparison.OrdinalIgnoreCase) < 0) continue;
                                 sb.Append(OpenVCO.Bots.Navigation.NpcDirectory.Title(n.Group)).Append('\t').Append(n.Name).Append('\t').Append(n.Service).Append('\t').Append(n.Id)
-                                  .Append('\t').Append(n.SceneName).Append('\t').Append(F(fn.DistanceTo(n))).Append(n.InJournal ? "\tjournal" : "").Append(n.QuestAvailable ? "\tquest" : "").Append('\n');
+                                  .Append('\t').Append(n.SceneName).Append('\t').Append(F(fn.DistanceTo(n))).Append(n.InJournal ? "\tjournal" : "").Append(n.QuestAvailable ? "\tquest:" + n.AvailableQuest : "").Append(n.QuestReady ? "\tready:" + n.ReadyQuest : "").Append('\n');
                             }
                             return sb.ToString();
                         }

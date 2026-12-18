@@ -77,6 +77,40 @@
         <member name="M:OpenVCO.Formats.Actors.ActorResolver.Format(System.String,System.Int32[])">
             <summary>printf-style %d substitution, values in order (missing values become 0).</summary>
         </member>
+        <member name="T:OpenVCO.Formats.Actors.NpcPortraits">
+            <summary>
+            The client's NPC portrait &lt;-&gt; model table (people, ini/objects/32xxxxx.ini). The dialogue portrait is
+            TEXTURES/interface/icon/&lt;id&gt;.tga and the 3D model is ini/objects/&lt;id&gt;.ini with the same id: the game shows the portrait
+            of the model it draws. Some object ids have no icon of their own; they reuse the body GM, head GM and texture folder of
+            another id (3211005 = 3201005 with the "businessman" action set), so that id's icon is their portrait. Some icons are
+            pixel-identical (3205125 = 3206125 = 3207125); the table only compares models, never pictures.
+            docs/research/bbo-wiki-crossref-npc-models.md.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.NpcPortraits.Models">
+            <summary>Object ids of the people family (3200000-3299999) with an ini.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.NpcPortraits.Portraits">
+            <summary>Ids that have a portrait icon.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.NpcPortraits.HasModel(System.Int32)">
+            <summary>True when ini/objects/&lt;id&gt;.ini is a person (body GM).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.NpcPortraits.HasPortrait(System.Int32)">
+            <summary>True when TEXTURES/interface/icon/&lt;id&gt;.tga exists.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.NpcPortraits.Look(System.Int32)">
+            <summary>Body GM | head GM | texture folder of a model, or null when the id is no person.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.NpcPortraits.PortraitOf(System.Int32)">
+            <summary>The portrait the game shows for a model: its own icon, else the lowest icon id with the same look; 0 when none.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.NpcPortraits.ModelOf(System.Int32)">
+            <summary>The model drawn for a portrait: the object with the portrait's id; 0 when the icon has no object.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.NpcPortraits.Agree(System.Int32,System.Int32)">
+            <summary>True when the portrait shown (photo, or the model id when photo is 0) belongs to the model.</summary>
+        </member>
         <member name="T:OpenVCO.Formats.Animation.AnFile">
             <summary>
             Skeletal animation (.an / .AN): bone hierarchy + per-frame root translation + per-frame, per-bone local rotation.
@@ -1115,6 +1149,61 @@
             level, whose walk patch <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean)"/> leaves unconstrained for players) the walk patch grid itself; null
             without a walk patch.
             </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SeatPlace">
+            <summary>A place to sit: where the hips go (Y = seat top), which way the sitter faces, and the open floor point in front
+            of it where one stands before sitting down and after getting up.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatPlace.Heading">
+            <summary>Facing of the sitter, tenths of a degree (the protocol's orient: 0 = +Z, atan2(dx, dz)).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatPlace.Kind">
+            <summary>"bench", "chair", "stool" (a seat with no table or back found), "floor" (a place on the floor at a low table:
+            Edo, floor seating), or "authored".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatPlace.Rise">
+            <summary>Height of the seat top above the floor in front of it (m).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatPlace.AtTable">
+            <summary>A table in front of the seat (a drinker's seat).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SeatFinder">
+            <summary>
+            Finds seats in a scene's own geometry (OpenVCO addition, docs/city-life.md "Seats"). The 0.70 scenes carry no seat
+            data; their furniture is plain mesh (tavern benches and chairs are separate models such as SCENE/026/004/yizi.gm,
+            "yizi" = chair). A seat is a small flat, upward-facing patch of mesh (welded triangles, normal within 25 degrees of
+            up, height spread under 6 cm) 0.33-0.72 m above the walk patch below it, not itself walkable floor, 0.22-0.7 m
+            deep and up to 3.2 m long. A long patch is a bench and seats one person per 0.6 m; a short one is a chair or stool.
+            The sitter faces a table (a flat patch 0.62-1.1 m above the floor) within 1.3 m in front, else away from a back
+            rest (geometry rising 0.3 m over the seat just behind it), else the open walkable side. Every seat needs a walkable
+            floor point within 1 m in front of it. Seats closer than 0.5 m to one another are merged.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SeatFinder.LowTableSide">
+            <summary>A low table (floor seating): both sides at least this (m), 0.3-0.56 m high; floor places this far from its edge.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SeatFinder.FloorGap">
+            <summary>A low table (floor seating): both sides at least this (m), 0.3-0.56 m high; floor places this far from its edge.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatFinder.Get(System.String,System.Int32)">
+            <summary><see cref="M:OpenVCO.Formats.Navigation.SeatFinder.Find(System.String,System.Int32)"/>, once per resource folder and scene (thread-safe); empty when the scene has none.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatFinder.GroundOf(System.String,System.Int32)">
+            <summary>The scene's standing ground; an interior whose walk patch lies near y = 0 (Edo, Seoul, Beijing taverns) reads
+            as sea level to the movement grid, so its land grid (<see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForLand(System.String,System.Int32)"/>) is used.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatFinder.Find(System.String,System.Int32)">
+            <summary>The seats of a land scene (none without a walk patch).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatFinder.Surfaces(System.String,System.Int32)">
+            <summary>Diagnostics (OpenVCO.Dump seats --surfaces): every flat patch of the scene with its rise over the floor.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatFinder.PlaceFloor(OpenVCO.Formats.Navigation.StandingGround,OpenVCO.Formats.Navigation.SeatFinder.Patch,System.Single,System.Collections.Generic.List{OpenVCO.Formats.Navigation.SeatPlace})">
+            <summary>Floor places on each open side of a low table (a Japanese or Korean tavern: patrons sit on the floor), facing it,
+            with a stand point further out.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatFinder.FlatPatches(OpenVCO.Formats.Models.GmModel)">
+            <summary>Connected groups of upward-facing triangles of one model whose heights agree within 6 cm.</summary>
         </member>
         <member name="T:OpenVCO.Formats.Navigation.SpawnAudit">
             <summary>
