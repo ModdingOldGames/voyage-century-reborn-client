@@ -141,6 +141,8 @@ namespace OpenVCO.Game
                     return Screen(hit);
                 }
                 case "say": c?.Say(rest); return "ok";
+                // chat <text>: through the HUD chat input as typed (the 0.70 shortcuts /g /m /d /c /h, the chosen channel)
+                case "chat": return GameUi.Instance != null && GameUi.Instance.QaChat(rest) ? "sent" : "no hud";
                 case "cmd": c?.Command(rest); return "ok";
                 case "interact": c?.Interact(int.Parse(rest, CultureInfo.InvariantCulture)); return "ok";
                 case "option": { var p = rest.Split(' '); c?.ChooseOption(int.Parse(p[0], CultureInfo.InvariantCulture), int.Parse(p[1], CultureInfo.InvariantCulture)); return "ok"; }

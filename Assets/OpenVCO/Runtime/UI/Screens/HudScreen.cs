@@ -1204,18 +1204,36 @@ namespace OpenVCO.UI
             UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
         }
 
+        /// <summary>QA (AgentBridge "chat"): a line sent as if typed into the chat input and confirmed with Enter.</summary>
+        public void QaChat(string text) { if (!string.IsNullOrWhiteSpace(text)) Send(text.Trim()); }
+
         void Send(string text)
         {
             var c = Client;
             if (c == null) return;
-            if (text.StartsWith("/w ", StringComparison.OrdinalIgnoreCase) || text.StartsWith("@", StringComparison.Ordinal))
+            if (text.StartsWith("@", StringComparison.Ordinal))
             {
-                string rest = text.StartsWith("@") ? text.Substring(1) : text.Substring(3);
+                string rest = text.Substring(1);
                 int sp = rest.IndexOf(' ');
                 if (sp > 0) { _whisperTo = rest.Substring(0, sp); c.Whisper(_whisperTo, rest.Substring(sp + 1)); SetChannel(Channel.Private); }
                 return;
             }
-            if (text.StartsWith("/", StringComparison.Ordinal)) { c.Say(text); return; }
+            if (ChatShortcut(text, out Channel shortcut, out string said))
+            {
+                // the 0.70 chat shortcuts (window/SendChat.ini): "/g text" says it on that channel, "/g" alone switches to it
+                if (shortcut == Channel.Private)
+                {
+                    int sp = said.IndexOf(' ');
+                    _whisperTo = sp > 0 ? said.Substring(0, sp) : said;
+                    SetChannel(Channel.Private);
+                    if (sp > 0 && sp < said.Length - 1) c.Whisper(_whisperTo, said.Substring(sp + 1));
+                    return;
+                }
+                SetChannel(shortcut);
+                if (said.Length == 0) return;
+                text = said;
+            }
+            else if (text.StartsWith("/", StringComparison.Ordinal)) { c.Say(text); return; }
             switch (_channel)
             {
                 case Channel.Normal: c.Say(text); break;
@@ -1238,6 +1256,45 @@ namespace OpenVCO.UI
                 case Channel.Dept: c.SayOn(ChatChannel.Department, text); break;
                 case Channel.DeptNotice: c.SayOn(ChatChannel.DepartmentNotice, text); break;
             }
+        }
+
+        /// <summary>
+        /// The 0.70 chat shortcuts: window/SendChat.ini sections [0]..[8] are the chat modes in this order (Normal, Private,
+        /// Public, Team, City, Guild, Guild notice, Dept, Dept notice; its own comment: "shorcut=p means /p"), each with its
+        /// letter: /w normal, /m private ("/m name text"), /g public, /d team, /c city, /h guild, /a guild notice, /z and /x
+        /// the department [client]. Soldier96 2026-12-18 CHAT-01: "/g" (the only way to Public Chat, which has no button on the
+        /// 0.70 bar) went to the server as a command, and "/w" was taken for whispers.
+        /// </summary>
+        static Dictionary<string, Channel> _shortcuts;
+
+        static Dictionary<string, Channel> Shortcuts()
+        {
+            if (_shortcuts != null) return _shortcuts;
+            var map = new Dictionary<string, Channel>(StringComparer.OrdinalIgnoreCase);
+            var ini = UiText.IniOf("SendChat.ini");
+            for (int i = 0; i <= (int)Channel.DeptNotice; i++)
+            {
+                string key = ini?.GetSection(i.ToString(CultureInfo.InvariantCulture))?.Get("shorcut")?.Trim();
+                if (!string.IsNullOrEmpty(key) && !map.ContainsKey(key)) map[key] = (Channel)i;
+            }
+            if (map.Count == 0)
+            {
+                string[] letters = { "w", "m", "g", "d", "c", "h", "a", "z", "x" };
+                for (int i = 0; i < letters.Length; i++) map[letters[i]] = (Channel)i;
+            }
+            return _shortcuts = map;
+        }
+
+        static bool ChatShortcut(string text, out Channel channel, out string rest)
+        {
+            channel = Channel.Normal;
+            rest = "";
+            if (text.Length < 2 || text[0] != '/') return false;
+            int sp = text.IndexOf(' ');
+            string key = sp < 0 ? text.Substring(1) : text.Substring(1, sp - 1);
+            if (!Shortcuts().TryGetValue(key, out channel)) return false;
+            rest = sp < 0 ? "" : text.Substring(sp + 1).Trim();
+            return true;
         }
 
         /// <summary>Whisper someone from a window (target frame, friends list).</summary>
