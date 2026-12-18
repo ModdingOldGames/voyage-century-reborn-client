@@ -190,6 +190,7 @@
       el(dl, 'dd', kinds[k].title + '.');
     });
     el(page, 'p', 'Era priority: values from the 0.70 client come first, then guides of 2007-2009, then the later Bounty Bay Online client where 0.70 has nothing. BBO raised many rewards and monster HP, so BBO values are only used where they matched 0.70 or 0.70 has none. Estimates are shown in italics with a dotted underline: they are this server\'s choices and may change when a source turns up.');
+    el(page, 'p', 'Thanks to Supremus for sharing the 2008 fan VCO Almanac 1.09: it confirmed discovery grades, monster stats and gear values and corrected 106 estimates.');
     el(page, 'p', 'Hand-made server content (the first Athens tasks, some NPC positions) is marked as an estimate. Spotted a value a period source contradicts? Report it with the link.');
     link(el(page, 'p'), 'https://github.com/ModdingOldGames/vco-server-emulator/issues', 'Report a discrepancy');
   }
