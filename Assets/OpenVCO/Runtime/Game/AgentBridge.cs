@@ -764,7 +764,7 @@ namespace OpenVCO.Game
                     foreach (var rt in UnityEngine.Object.FindObjectsByType<RectTransform>())
                     {
                         if (!rt.gameObject.activeInHierarchy) continue;
-                        if (rest.Contains('/') ? !NodePath(rt).EndsWith("/" + rest, StringComparison.Ordinal) : rt.name != rest) continue;
+                        if (rest.Contains('/') ? !(NodePath(rt) == rest || NodePath(rt).EndsWith("/" + rest, StringComparison.Ordinal)) : rt.name != rest) continue;
                         UnityEngine.EventSystems.ExecuteEvents.Execute(rt.gameObject, new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current), UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
                         return "hovered " + NodePath(rt);
                     }
