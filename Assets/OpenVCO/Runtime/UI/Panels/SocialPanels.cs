@@ -653,8 +653,16 @@ namespace OpenVCO.UI
 
         internal static void ShowEmblem(Transform image, string flag)
         {
-            var img = image != null ? image.GetComponent<Image>() : null;
-            if (img == null) return;
+            if (image == null) return;
+            // the Join Guild rows' flag box (ConsortiaApply.xml SelectElement: C3DImageBox "imgFlag" 36 x 36) has no
+            // draw_default, so the builder gave it no Image: add one, below the row's hit area
+            var img = image.GetComponent<Image>();
+            if (img == null)
+            {
+                img = image.gameObject.AddComponent<Image>();
+                img.raycastTarget = false;
+                img.preserveAspect = true;
+            }
             var sprite = int.TryParse(flag, out int f) ? Emblem(f) : null;
             img.sprite = sprite;
             img.color = sprite != null ? Color.white : new Color(0, 0, 0, 0);
