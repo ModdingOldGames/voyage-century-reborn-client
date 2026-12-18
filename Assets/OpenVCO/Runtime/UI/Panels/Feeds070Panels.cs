@@ -250,6 +250,8 @@ namespace OpenVCO.UI
         readonly List<Cell> _cells = new List<Cell>();
         static readonly string[] Pages = { "SeaWnd", "LandWnd", "ProduceWnd" };
         int _page;
+        /// <summary>The stunt the handbook capture is drawing (CaptureCell): shown coloured, without its level label.</summary>
+        string _capture;
         static readonly string[] PagePoints = { "SeaPoints", "LandPoints", "MakePoints" };
 
         public static string KeyOf(string suspend)
@@ -322,7 +324,7 @@ namespace OpenVCO.UI
 
         protected override void OnShow()
         {
-            Ui.Panel<SelectWorkPanel>().Hide();
+            Ui?.Panel<SelectWorkPanel>().Hide();
             if (Remaining(_page) == 0)
                 for (int i = 0; i < Pages.Length; i++)
                     if (Remaining(i) > 0) { _page = i; break; }
@@ -384,14 +386,42 @@ namespace OpenVCO.UI
             {
                 if (c.Page != _page) continue;
                 int level = Level(c.Key) + c.Pending;
-                bool dim = level == 0 && Window.Find(c.DimButton) != null;
+                bool dim = level == 0 && c.Key != _capture && Window.Find(c.DimButton) != null;
                 Window.SetVisible(c.Button, !dim);
                 Window.SetVisible(c.DimButton, dim);
-                Window.SetText(c.Label, level + "/" + c.Max);
+                Window.SetText(c.Label, c.Key == _capture ? "" : level + "/" + c.Max);
                 var label = Window.Get<Text>(c.Label);
                 if (label != null) label.color = c.Pending > 0 ? Color.green : new Color32(255, 128, 0, 255);
             }
             Window.SetText("CreditRest", Remaining(_page).ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// Handbook capture (ItemCapture): shows the page holding the stunt with its coloured button, as for a learned stunt,
+        /// and returns that button; null when this route window has no such stunt.
+        /// </summary>
+        public RectTransform CaptureCell(string key)
+        {
+            var cell = _cells.Find(c => c.Key == key);
+            if (Window == null || cell == null) return null;
+            _capture = key;
+            _page = cell.Page;
+            Refresh();
+            return Window.Find(cell.Button);
+        }
+
+        /// <summary>A route window by its 0.70 name (RegiusArmy, CrossArmy, SeaRover, Hunter, WeaponDealer), for the capture.</summary>
+        public static RouteWindowPanel ForWindow(string window)
+        {
+            switch (window)
+            {
+                case "RegiusArmy": return new RegiusRoutePanel();
+                case "CrossArmy": return new CrossRoutePanel();
+                case "SeaRover": return new SeaRoverRoutePanel();
+                case "Hunter": return new HunterRoutePanel();
+                case "WeaponDealer": return new WeaponDealerRoutePanel();
+                default: return null;
+            }
         }
     }
 

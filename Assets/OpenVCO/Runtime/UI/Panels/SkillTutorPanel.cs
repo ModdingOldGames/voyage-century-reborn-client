@@ -328,6 +328,38 @@ namespace OpenVCO.UI
             _thumb.anchoredPosition = new Vector2(_thumb.anchoredPosition.x, -(_thumbTop + (1f - _scroll.verticalNormalizedPosition) * _thumbRange));
         }
 
+        /// <summary>
+        /// Handbook capture (ItemCapture): the 44 x 44 box of a skill on the Skill page, or the first stunt box of the Stunt
+        /// page holding the special skill, drawn as for a learned one (no cover, no level, not picked). Null when the window
+        /// has no such box or the stunt no picture.
+        /// </summary>
+        public RectTransform CaptureBox(string key, bool stunt)
+        {
+            if (Window == null || _pages[0] == null) return null;
+            for (int i = 0; i < 3; i++) _picked[i] = null;
+            _stunt = null;
+            _tab = stunt ? StuntPage : SkillPage;
+            Refresh();
+            if (stunt)
+            {
+                var sprite = UiData.SkillIcon(key);
+                if (_stuntViews.Count == 0 || sprite == null) return null;
+                var v = _stuntViews[0];
+                v.Stunt = null;
+                v.Box.gameObject.SetActive(true);
+                v.Icon.sprite = sprite;
+                v.Icon.color = Color.white;
+                v.Level.text = "";
+                v.Picked.gameObject.SetActive(false);
+                return v.Box;
+            }
+            if (!_slots[SkillPage].TryGetValue(key, out var s)) return null;
+            s.Cover.gameObject.SetActive(false);
+            s.Picked.gameObject.SetActive(false);
+            s.Level.text = "";
+            return s.Box;
+        }
+
         void SetTab(int tab)
         {
             _tab = tab;
