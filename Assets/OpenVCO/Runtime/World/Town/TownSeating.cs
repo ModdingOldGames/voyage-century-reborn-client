@@ -13,7 +13,7 @@ namespace OpenVCO.World.Town
         sealed class Sitter
         {
             public Seat Seat;
-            public float Since, Left = -1f, Depth, RiseFrom;
+            public float Since, Left = -1f, Depth, RiseFrom, Side, Entry;
             public bool WalkingAway;
             public Vector3 From, Floor;
             public Quaternion Facing;
@@ -28,14 +28,62 @@ namespace OpenVCO.World.Town
             _sitters.Clear(); _gone.Clear();
         }
 
+        // Use the exposed end of the bench. On a continuous row favour
+        // the nearer end, avoiding a scoot through an occupied neighbour.
+        Vector2 Entry(Seat seat, Vector2 from)
+        {
+            if (seat.Kind != "bench" || _grid == null) return seat.Stand;
+            var q = Quaternion.Euler(0, seat.Yaw, 0);
+            var right = XZ(q * Vector3.right);
+            var centre = XZ(seat.Pos);
+            var forward = XZ(q * Vector3.forward);
+            bool atTable = Vector2.Dot(seat.Stand - centre, forward) < .1f;
+            var front = centre + forward * (atTable ? -.07f : Mathf.Max(.63f, seat.FootReach + .08f));
+            float best = float.MaxValue;
+            Vector2 result = seat.Stand;
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                var side = right * sign;
+                float penalty = 0;
+                foreach (var other in _seats)
+                {
+                    if (other == seat || other.Kind != "bench") continue;
+                    if ((XZ(other.Pos) - centre - side * .56f).sqrMagnitude < .065f)
+                        penalty += other.Held || other.By != null ? 16 : 1;
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    var p = front + side * (atTable ? .61f + i * .12f : .61f - i * .15f);
+                    if (!_grid.IsWalkable(p.x, p.y) || !_grid.LineOfSight(p.x, p.y, seat.Stand.x, seat.Stand.y)) continue;
+                    float score = penalty + Vector2.Distance(p, from) * .25f + i * .34f;
+                    if (score < best) { result = p; best = score; }
+                }
+            }
+            return result;
+        }
+
         static Sitter Approach(Seat seat, Transform person)
         {
             var floor = new Vector3(seat.Stand.x, GroundAt(seat.Stand, seat.Pos.y, true), seat.Stand.y);
+            var rot = Quaternion.Euler(0, seat.Yaw, 0);
+            float across = 0;
+            if (seat.Kind == "bench")
+            {
+                var side = rot * Vector3.right;
+                float dx = Vector3.Dot(person.position - seat.Pos, side);
+                across = Mathf.Clamp(dx, -.58f, .58f);
+                if (Mathf.Abs(across) < .16f)
+                {
+                    float sign = Vector3.Dot(person.forward, side) >= 0 ? -1 : 1;
+                    across = sign * .42f;
+                }
+            }
             return new Sitter
             {
                 Seat = seat,
                 From = (person.position - floor).sqrMagnitude < 5f ? person.position : floor,
                 Floor = floor,
+                Side = across,
                 Facing = person.rotation,
                 Since = Time.time
             };
@@ -76,55 +124,100 @@ namespace OpenVCO.World.Town
 
         static float Ease(float from, float to, float t) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from, to, t));
 
-        // Root animation in world space. Keep the pelvis at standing height
-        // during the step and turn, then lower it onto the seat as knees fold.
-        // Recompute the compensation from this frame's bones, never the first
-        // frame of a blended clip (which differs across skins and weapons).
+        // The leg chains are planted independently of the sitting clip's
+        // authored chair height. The hips never travel through the seat edge.
         static void PoseChair(Sitter s, Transform root, ActorAnimator a, Vector3 exit, Quaternion facing)
         {
-            var seat = s.Seat;
-            float duration = Mathf.Max(.12f, SitBlendTime);
-            bool rise = s.Left >= 0f;
-            float t = rise ? Mathf.Clamp01((Time.time - s.Left) / (s.WalkingAway ? .55f : duration)) :
-                         Mathf.Clamp01((Time.time - s.Since) / (duration + .36f));
-            float depth = s.Depth = rise ? s.RiseFrom * (1 - Ease(.04f, .78f, t)) : Ease(.3f, .93f, t);
-            var rot = Quaternion.Euler(0, seat.Yaw, 0);
-            root.rotation = rise ? Quaternion.Slerp(rot, facing, Ease(.38f, 1, t)) : Quaternion.Slerp(s.Facing, rot, Ease(0, .41f, t));
-            Vector3 foot = rise ? Vector3.Lerp(s.Floor, exit, Ease(.32f, 1, t)) : Vector3.Lerp(s.From, s.Floor, Ease(0, .41f, t));
-            if (a.Bones == null || a.Bones.Count == 0) return;
-            // Do not blend through sitting0, the cross-legged ground pose.
-            a.SetHandsFree(true);
-            if (depth < 1) a.Overlay("standing0", Time.time, rise ? 1 - Ease(.66f, 1, t) : 1);
-            a.Overlay(ChairSitClip, Time.time, depth);
-            var hips = a.Bones[0];
-            float lean = Mathf.Sin(depth * Mathf.PI);
-            if (lean > 0) hips.rotation = Quaternion.AngleAxis(lean * 9f, root.right) * hips.rotation;
-            Vector3 anchor = SeatRoot(seat, root.InverseTransformPoint(hips.position));
-            // An intermediate forward weight shift before committing to the cushion.
-            var p = Vector3.Lerp(foot, anchor, depth) + rot * Vector3.forward * (.065f * lean);
-            p.y = Mathf.Lerp(foot.y, anchor.y, depth);
-            root.position = p;
-            if (depth > 0) PlantFeet(a, root, s, depth);
-        }
-
-        // Standard man/woman Biped chain. The stock clip assumes a taller
-        // chair than many stone steps. Fold the legs to the local floor.
-        static void PlantFeet(ActorAnimator a, Transform root, Sitter s, float depth)
-        {
             var bones = a.Bones;
-            if (bones.Count < 12) return;
+            if (bones == null || bones.Count == 0) return;
+            var seat = s.Seat;
+            var rot = Quaternion.Euler(0, seat.Yaw, 0);
+            var right = rot * Vector3.right;
+            var forward = rot * Vector3.forward;
+            bool rise = s.Left >= 0;
+            bool bench = seat.Kind == "bench";
+            float duration = Mathf.Max(.12f, SitBlendTime);
+            float t = rise ? Mathf.Clamp01((Time.time - s.Left) / (s.WalkingAway ? .59f : duration)) :
+                Mathf.Clamp01((Time.time - s.Since) / (duration + (bench ? .84f : .52f)));
+            float entry = rise ? s.Entry : (s.Entry = t);
+            float turn = Ease(0, .29f, entry);
+            float leave = rise ? Ease(.44f, 1, t) : 0;
+            float depth = s.Depth = rise ? s.RiseFrom * (1 - Ease(.08f, .75f, t)) : Ease(.26f, bench ? .7f : .84f, t);
+            float scoot = Ease(.68f, .985f, entry);
+            float rock = Mathf.Sin(scoot * Mathf.PI) * (1 - leave);
+            bool behind = Vector3.Dot(s.Floor - seat.Pos, forward) < .1f;
+            float clear = rise && behind ? Ease(.02f, .47f, t) * (1 - leave) : 0;
+            float across = s.Side * ((1 - scoot) * .41f + .62f * clear);
+            float fold = Mathf.Sin(depth * Mathf.PI);
+            float planted = seat.FootReach;
+
+            root.rotation = Quaternion.Slerp(Quaternion.Slerp(s.Facing, rot, turn), facing, leave);
+            a.SetHandsFree(true);
+            if (depth < 1) a.Overlay("standing0", Time.time, 1 - leave);
+            a.Overlay(ChairSitClip, Time.time, depth);
+            var hips = bones[0];
+            var rest = Fit(seat.Kind);
+            var ready = seat.Pos + forward * (behind ? .285f : planted + .055f);
+            ready.y = s.Floor.y;
+            var start = Vector3.Lerp(s.From, ready + right * (s.Side * .72f), turn);
+            // Lead around the end when the agreed stand point is in
+            // the aisle behind the seat, as on most tavern benches.
+            if (bench && behind)
+                start += right * s.Side * (.52f * Mathf.Sin(turn * Mathf.PI) + clear * .84f);
+            var anchor = seat.Pos + forward * (rest.x + Mathf.Max(0, planted - .56f) * .31f) + right * across + Vector3.up * rest.y;
+            // Sit back, transfer weight to the seat, unweight one hip to
+            // shuffle sideways. The stand starts with the chest over the feet.
+            var standing = start + (hips.position - root.position);
+            var pelvis = Vector3.Lerp(standing, anchor, depth);
+            if (behind && rise && bench)
+            {
+                // Step out on the same end before following the server into
+                // the rear aisle, even when the movement command is short.
+                pelvis += right * s.Side * (.56f * Mathf.Sin(leave * Mathf.PI));
+            }
+            pelvis += Vector3.up * (.028f * rock - .046f * fold) + forward * (.081f * fold + .026f * rock);
+            root.position = Vector3.Lerp(pelvis - (hips.position - root.position), exit, leave);
+            if (bones.Count < 16 || leave >= 1) return;
+            float hinge = (behind ? 15 : rise ? 35 : 28) * fold + rock * 9;
+            Bend(bones[3], right, hinge * .67f, Vector3.up);
+            Bend(bones[12], right, hinge * .33f, Vector3.up);
+            Bend(bones[13], forward, rock * Mathf.Sign(s.Side) * 6, Vector3.up);
+            Bend(bones[15], right, -hinge * .54f, forward);
+            Bend(bones[15], Vector3.up, -s.Side * 32 * rock, forward);
             for (int i = 4; i <= 8; i += 4)
             {
                 var thigh = bones[i]; var leg = bones[i + 1]; var foot = bones[i + 2]; var toe = bones[i + 3];
                 if (foot.parent != leg || leg.parent != thigh || toe.parent != foot) continue;
                 float side = i == 4 ? 1 : -1;
-                Vector3 ideal = s.Seat.Pos + root.right * (side * .16f) + root.forward * .47f;
-                ideal.y = s.Floor.y + .135f;
+                bool near = side * s.Side > 0;
+                float step = near ? Ease(.02f, .21f, entry) : Ease(.12f, .33f, entry);
+                float slide = near ? Ease(.8f, 1, entry) : Ease(.63f, .85f, entry);
+                float offset = s.Side * (.53f * (1 - slide) + clear * 1.12f);
+                float footDepth = behind ? Mathf.Lerp(.315f, planted, depth) : planted;
+                Vector3 plantedAt = seat.Pos + right * (side * .163f + offset) + forward * (footDepth + side * .029f);
+                plantedAt.y = s.Floor.y + .136f + .082f * Mathf.Sin(step * Mathf.PI)
+                    + Mathf.Abs(s.Side) * .108f * Mathf.Sin(slide * Mathf.PI);
                 var dir = toe.position - foot.position;
-                float w = Ease(0, .64f, depth);
-                Vector3 target = Vector3.Lerp(foot.position, ideal, w);
-                Reach(thigh, leg, foot, target, root.forward + root.right * (side * .21f));
-                Aim(foot, toe.position - foot.position, Vector3.Lerp(dir, root.forward * .188f - Vector3.up * .123f, w));
+                var target = Vector3.Lerp(s.From + s.Facing * new Vector3(side * .1f, .136f, -.062f), plantedAt, step);
+                if (bench && behind)
+                    target += right * s.Side * (.5f * Mathf.Sin(step * Mathf.PI));
+                float lockFoot = 1 - leave;
+                target = Vector3.Lerp(foot.position, target, lockFoot);
+                Reach(thigh, leg, foot, target, root.forward + root.right * side * .31f);
+                Aim(foot, toe.position - foot.position, Vector3.Lerp(dir, root.forward * .19f + right * side * .043f - Vector3.up * .123f, lockFoot));
+                // The original idle holds one fist in mid air. Brace each
+                // thigh above the knee during the transfer and relax on it.
+                if (bones.Count < 26) continue;
+                int j = i == 4 ? 17 : 22;
+                var arm = bones[j]; var elbow = bones[j + 1]; var hand = bones[j + 2]; var finger = bones[j + 3];
+                if (hand.parent != elbow || elbow.parent != arm || finger.parent != hand) continue;
+                float brace = Ease(.06f, .54f, depth);
+                if (brace <= 0) continue;
+                var palm = Vector3.Lerp(thigh.position, leg.position, .57f)
+                    + Vector3.up * .125f + right * (side * .063f);
+                Vector3 fingers = Vector3.Lerp(finger.position - hand.position, forward * .124f - right * (side * .046f) - Vector3.up * .04f, brace);
+                Reach(arm, elbow, hand, Vector3.Lerp(hand.position, palm, brace), right * side * .72f - forward - Vector3.up * .55f);
+                Aim(hand, finger.position - hand.position, fingers);
             }
         }
 
@@ -170,7 +263,7 @@ namespace OpenVCO.World.Town
                 // faster blend in that case so the knees never bend again.
                 s.WalkingAway |= moving;
                 if (moving || Under(v) != s.Seat || v.State != "sit" && Time.time - s.Since > 1.8f) Rise(s);
-                if (s.Left >= 0 && Time.time - s.Left >= (s.WalkingAway ? .55f : SitBlendTime))
+                if (s.Left >= 0 && Time.time - s.Left >= (s.WalkingAway ? .59f : SitBlendTime))
                 {
                     v.Animator.SetHandsFree(false);
                     _sitters.Remove(v);

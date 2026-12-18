@@ -256,46 +256,43 @@ namespace OpenVCO.World.Town
                 Bend(spine, right, (dip * 24 + 3 * w) / rig.Spine.Count, up);
             float tilt = drink ? -17 * sip : g.Kind == "Yawn" ? -14 * bite : 8 * bite + dip * 17 + 2 * Mathf.Sin(38 * t) * w;
             Bend(head, right, tilt, front);
-            var mouth = head.position + front * .115f + up * (.018f - .001f * tilt);
+            var mouth = rig.MouthLocal.HasValue ? head.TransformPoint(rig.MouthLocal.Value) :
+                head.position + front * .115f + up * (.018f - .001f * tilt);
             if (g.Kind == "Yawn")
             {
                 PoseArm(rig, root, 0, mouth + right * .081f + front * .05f - up * .063f, up - right * .6f, w);
                 return;
             }
-            Vector3 at, hand;
-            Quaternion angle;
-            if (drink)
+            // Drive the rim or bite point to the moving lips. The wrist
+            // follows an arc, with the elbow lifting as the bottle tips.
+            bool spoon = g.Kind == "Spoon";
+            bool meat = g.Kind == "Meat";
+            float reach = drink ? .169f : spoon ? .177f : meat ? .116f : g.Kind == "Bread" ? .06f : .044f;
+            float offset = meat ? .031f : g.Kind == "Bread" || g.Kind == "Cheese" ? .038f : g.Kind == "Fruit bite" ? .022f : 0;
+            float pitch = drink ? -23f * bite - 76f * sip : -43f * bite;
+            // Keep the bowl upright. Scoop across the plate from the right,
+            // then turn the handle horizontally rather than flipping it over.
+            var angle = spoon ? root.rotation * Quaternion.Euler(-87f - 27f * dip, 110f * (1 - bite), 0)
+                : root.rotation * Quaternion.Euler(pitch, -6, 8);
+            Vector3 start = neck.position + front * .332f + right * .229f - up * .345f;
+            if (f.Seat?.Plate) start.y = Mathf.Max(start.y, f.Seat.Plate.transform.position.y + (drink ? .16f : .12f));
+            if (g.FromPlate && f.Seat?.Plate)
             {
-                angle = root.rotation * Quaternion.Euler(-96f * sip, 0, 7);
-                Vector3 start = neck.position + front * .33f + right * .245f - up * .345f;
-                if (f.Seat?.Plate) start.y = Mathf.Max(start.y, f.Seat.Plate.transform.position.y + .18f);
-                at = Vector3.Lerp(start, mouth - angle * up * .166f, bite);
-                hand = at + right * .076f - front * .011f - up * .036f;
+                var dish = f.Seat.Plate.transform.position + up * .078f - front * .045f + right * .049f;
+                start = Vector3.Lerp(start, spoon ? dish - angle * up * .157f : dish, dip);
             }
-            else
-            {
-                float length = g.Kind == "Meat" ? .113f : g.Kind == "Spoon" ? .163f : .04f;
-                angle = root.rotation * Quaternion.Euler((g.Kind == "Spoon" ? -74 : -48) * bite, 0, 12);
-                Vector3 start = neck.position + front * .345f + right * .203f - up * .354f;
-                if (f.Seat?.Plate) start.y = Mathf.Max(start.y, f.Seat.Plate.transform.position.y + .12f);
-                if (g.FromPlate && f.Seat?.Plate)
-                {
-                    Vector3 plate = f.Seat.Plate.transform.position;
-                    start = Vector3.Lerp(start, plate + up * .084f - front * .104f + right * .06f, dip);
-                    if (g.Kind == "Spoon") angle = Quaternion.Slerp(angle, root.rotation * Quaternion.Euler(95, 0, 0), dip);
-                }
-                at = Vector3.Lerp(start, mouth - angle * up * length, bite);
-                hand = at + right * .066f - front * .017f - up * .066f;
-            }
-            PoseArm(rig, root, 0, hand, (at - hand).normalized, w);
-            // The prop stays with the hand through the approach, including
-            // different arm lengths. A morsel is only taken at the plate.
-            float size = g.FromPlate && g.Kind != "Spoon" ? Ease(.16f, .23f, t) * (1 - Ease(.53f, .62f, t)) :
+            var finish = mouth + front * (drink ? -.008f : .01f) - angle * up * reach;
+            var at = Vector3.Lerp(start, finish, bite) + front * (.053f * Mathf.Sin(Mathf.PI * bite));
+            float size = g.FromPlate && !spoon ? Ease(.16f, .23f, t) * (1 - Ease(.53f, .62f, t)) :
                 Ease(.04f, .16f, t) * (1 - Ease(.82f, .96f, t));
             if (g.Item)
             {
-                at += rig.Hand[0].position - hand;
-                g.Item.transform.SetPositionAndRotation(at, angle);
+                var frame = spoon ? root.rotation * Quaternion.Euler(9f * dip - 24f * bite, -26f - 23f * bite, -23f)
+                    : angle * Quaternion.Euler(0, -23f - 27f * bite, 0);
+                var pole = right * (.55f + .30f * bite) - up * (1f - .25f * sip) - front * .16f;
+                var shift = angle * up * (offset * size);
+                var grip = Hold(rig, 0, at - shift, frame, pole, w);
+                g.Item.transform.SetPositionAndRotation(grip + shift, angle);
                 g.Item.transform.localScale = Vector3.one * Mathf.Max(.001f, size);
             }
         }

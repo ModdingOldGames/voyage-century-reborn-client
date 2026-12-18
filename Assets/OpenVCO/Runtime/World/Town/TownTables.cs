@@ -29,11 +29,13 @@ namespace OpenVCO.World.Town
         // Old scenes have no table transforms. Probe the actual horizontal
         // polygons, including low dining tables. Require support under the rim
         // as well as the centre; an empty chair by the wall gets no floating plate.
-        void SetTables()
+        void FitFurniture()
         {
             var root = GameObject.Find("Scene " + _scene);
             if (!root || !_holder) return;
             _tablesDone = true;
+            bool tavern = _place == "tavern";
+            if (!tavern && !_seats.Exists(s => s.Kind == "bench")) return;
             var faces = new List<TableFace>();
             var props = new List<Vector3>();
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
@@ -44,7 +46,7 @@ namespace OpenVCO.World.Town
                 var v = m.vertices;
                 var ix = m.triangles;
                 for (int i = 0; i < v.Length; i++) v[i] = tx.MultiplyPoint3x4(v[i]);
-                props.AddRange(v);
+                if (tavern) props.AddRange(v);
                 for (int j = 0; j + 2 < ix.Length; j += 3)
                 {
                     Vector3 a = v[ix[j]], b = v[ix[j + 1]], c = v[ix[j + 2]];
@@ -53,6 +55,27 @@ namespace OpenVCO.World.Town
                     faces.Add(new TableFace(a, b, c));
                 }
             }
+            // The navigation mesh is often flat below decorative steps. Find
+            // the front edge of the last riser so neither boot enters its face.
+            foreach (var seat in _seats)
+            {
+                if (seat.Kind != "bench") continue;
+                var forward = XZ(Quaternion.Euler(0, seat.Yaw, 0) * Vector3.forward);
+                var centre = XZ(seat.Pos);
+                float floor = GroundAt(seat.Stand, seat.Pos.y, true);
+                foreach (var face in faces)
+                {
+                    if (face.Y < floor + .045f || face.Y > seat.Pos.y + .02f) continue;
+                    for (float d = .65f; d >= .28f && d + .155f > seat.FootReach; d -= .025f)
+                    {
+                        if (!face.Covers(centre + forward * d)) continue;
+                        seat.FootReach = d + .155f;
+                        break;
+                    }
+                }
+            }
+            if (!tavern) return;
+
             bool Support(Vector2 point, float y)
             {
                 foreach (var f in faces)
