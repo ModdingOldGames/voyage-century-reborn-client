@@ -757,10 +757,18 @@ namespace OpenVCO.UI
             int amount = UiText.Int(item, "Amount", 1);
             int index = cell.Index;
             string name = UiText.ItemName(item);
+            // 0.70 formatstring [SellInfoOnly] "Sell one X, you will obtain N Silver Coin." and, in dlgSell, [SellInfo]
+            // "Please enter the quantity of X (1~n) to be sold." over server_text [sellmoney] "Sell n, you will obtain N
+            // Silver Coin.": the price is the ShowPrice the server puts on own items while a shop is open (Cod rc8: selling
+            // "felt off", the dialogs named no price). No ShowPrice (an older server, or nothing sent yet) asks as before.
+            int unit = UiText.Int(item, "ShowPrice");
             if (amount <= 1)
-                Ui.Panel<MessageBoxPanel>().Ask("Sell " + name + "?", () => c?.SellItem(shop, view, index, 1), owner: this);
+                Ui.Panel<MessageBoxPanel>().Ask(unit > 0 ? "Sell one " + name + ", you will obtain " + UiText.Money(unit) + " Silver Coin." : "Sell " + name + "?",
+                    () => c?.SellItem(shop, view, index, 1), owner: this);
             else
-                Ui.Panel<QuantityPanel>().Ask("How many " + name + " do you want to sell?", "You have " + amount + ".", 1, amount, 0, n => c?.SellItem(shop, view, index, n), "dlgSell", owner: this);
+                Ui.Panel<QuantityPanel>().Ask("Please enter the quantity of " + name + " (1~" + amount + ") to be sold.", "", 1, amount, 0, n => c?.SellItem(shop, view, index, n), "dlgSell",
+                    live: unit > 0 ? (System.Func<int, string>)(n => n >= 1 && n <= amount ? "Sell " + n + ", you will obtain " + UiText.Money((long)n * unit) + " Silver Coin." : "You have " + amount + ".") : null,
+                    owner: this);
         }
     }
 
