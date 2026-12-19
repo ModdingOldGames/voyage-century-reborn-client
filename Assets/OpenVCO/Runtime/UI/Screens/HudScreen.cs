@@ -1523,7 +1523,8 @@ namespace OpenVCO.UI
             Bind("Option3", "Interaction", "Ctrl+X", "Team, <color=" + UiTooltip.Yellow + ">Guild</color>, Friends and special interaction", () => Ui.Panel<PartyPanel>().Toggle());
             Bind("Option4", "Instruction", "Ctrl+A", "Character Action Command, Game Function Command and Character Skill Command. <color=" + UiTooltip.Yellow + ">Right-click</color> an icon to use it; drag it onto the Shortcut Bar.", () => Ui.Panel<CommandPanel>().Toggle());
             Bind("Option5", "Control Panel", "Ctrl+Q", "Display, sound, chat, game functions, operation, exit", () => Ui.Panel<ControlPanel>().Toggle());
-            Bind("Option6", "Online Help", "Ctrl+G", "", () => Ui.Panel<HelpPanel>().Toggle());
+            Bind("Option6", "Codex", "Ctrl+G", "Guides, items, monsters, places, quests, ships, skills and pets; search and Go there",
+                () => Ui.Panel<CodexPanel>().Toggle());
             // 0.70 wheel (interface_main.ini [ControlPanel] Option7..9; hotkey.ini HOTKEY_EBOOK / HOTKEY_BUY / HOTKEY_SKILL)
             Bind("Option7", "E-book", "Ctrl+E", "The game guide: getting started, controls, cities, skills, ships and monsters", () => Ui.Panel<EbookPanel>().Toggle());
             Bind("Option8", "Item Mall", "Ctrl+B", "", () => Ui.Panel<MessageBoxPanel>().Info("The item mall is not available on this server."));

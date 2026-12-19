@@ -30,6 +30,8 @@ namespace OpenVCO.UI
             public int ReturnTo;
             public Hunt[] Hunts;
             public string[] Steps;
+            /// <summary>The Codex guide of a low-level quest (server CodexQuestLinks), "" when none.</summary>
+            public string Codex, CodexTitle;
         }
         [Serializable] sealed class Page { public Mission[] Tasks; }
         [Serializable] sealed class Entry { public int Group, Amount, Goal, Points, Site; public string Label; }
@@ -510,6 +512,20 @@ namespace OpenVCO.UI
                 Heading("CONTACTS");
                 foreach (var n in t.Contacts)
                     y = Paragraph(p, 4, y, 377, n.Name + "   -   " + UiData.SceneName(n.Scene), t);
+            }
+            if (!string.IsNullOrEmpty(t.Codex))
+            {
+                // an extra line under the 0.70 text: the guide this quest teaches
+                y += 8;
+                string caption = "Codex: " + (string.IsNullOrEmpty(t.CodexTitle) ? t.Codex : t.CodexTitle);
+                var link = Label(p, 4, y, 377, 19, caption, 13, Green);
+                link.name = "CodexLink";
+                float len = Mathf.Min(377, Mathf.Ceil(link.preferredWidth));
+                Fill(link.transform, "underline", 0, 18, len, 1, Green);
+                string guide = t.Codex;
+                Click(link, () => Ui.Panel<CodexPanel>().Open("guide", guide));
+                UiTooltip.Attach(link.rectTransform, "Open the guide in the Codex");
+                y += 20;
             }
             return y + 10;
         }

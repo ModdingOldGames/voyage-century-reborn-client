@@ -98,7 +98,7 @@ namespace OpenVCO.UI
                 "<color=#ffd66e>Camera keys</color>  Left/Right arrows turn, W/Up and S/Down move in and out.\n" +
                 "<color=#ffd66e>Chat</color>  Enter to type; Ctrl+2 private, Ctrl+3 cities, Ctrl+4 guild, Ctrl+5 team.\n" +
                 "<color=#ffd66e>Shortcut bar</color>  F1..F12, PageUp/PageDown change the page.\n\n" +
-                "<color=#ffd66e>Windows</color>  Ctrl+C character, Ctrl+A commands and emotes, Ctrl+Z ship, Ctrl+X interaction, Ctrl+F logbook, Ctrl+M overall map, Ctrl+G help, Ctrl+Q Control Panel, Alt+X exit, Esc closes the top window.\n" +
+                "<color=#ffd66e>Windows</color>  Ctrl+C character, Ctrl+A commands and emotes, Ctrl+Z ship, Ctrl+X interaction, Ctrl+F logbook, Ctrl+M overall map, Ctrl+G Codex, Ctrl+Q Control Panel, Alt+X exit, Esc closes the top window.\n" +
                 "<color=#ffd66e>Screenshots</color>  F12 or PrintScreen.\n" +
                 "<color=#ffd66e>Development</color>  Ctrl+Shift+F12 debug screens.",
                 12, UiStyle.Text, TextAnchor.UpperLeft, "text", true);

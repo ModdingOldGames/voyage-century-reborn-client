@@ -510,7 +510,7 @@ namespace OpenVCO.UI
                 if (kb.mKey.wasPressedThisFrame) SceneMapPanel.Toggle(this);
                 if (kb.xKey.wasPressedThisFrame) Panel<PartyPanel>().Toggle();
                 if (kb.fKey.wasPressedThisFrame) Panel<QuestLogPanel>().Toggle();
-                if (kb.gKey.wasPressedThisFrame) Panel<HelpPanel>().Toggle();
+                if (kb.gKey.wasPressedThisFrame) Panel<CodexPanel>().Toggle();
                 if (kb.zKey.wasPressedThisFrame) Panel<FleetPanel>().Toggle();
                 // 0.70 hotkey.ini: HOTKEY_EBOOK Ctrl+E, HOTKEY_TASKNAVIGATION Ctrl+T, HOTKEY_SKILL Ctrl+S
                 if (Client070Dialogs.Available)
@@ -573,7 +573,7 @@ namespace OpenVCO.UI
                 case "ctrl+m": SceneMapPanel.Toggle(this); return true;
                 case "ctrl+x": Panel<PartyPanel>().Toggle(); return true;
                 case "ctrl+f": Panel<QuestLogPanel>().Toggle(); return true;
-                case "ctrl+g": Panel<HelpPanel>().Toggle(); return true;
+                case "ctrl+g": Panel<CodexPanel>().Toggle(); return true;
                 case "ctrl+z": Panel<FleetPanel>().Toggle(); return true;
                 case "ctrl+e": Panel<EbookPanel>().Toggle(); return true;
                 case "ctrl+t": Panel<TaskNavigationPanel>().Toggle(); return true;

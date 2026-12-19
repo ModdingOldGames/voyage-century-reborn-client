@@ -248,9 +248,12 @@ namespace OpenVCO.Game
                     StopJourney();
                     return;
                 }
+                string reached = JourneyTarget;
                 StopJourney();
                 if (_contactScene == _client.World.SceneId && _client.World.Entities.TryGetValue(_contactId, out var npc)
                     && _see.DistanceTo(npc) <= 5) AutoPilot.Instance.ApproachNpc(npc);
+                // a place (Codex "Go there" to a port, suburb or battlefield entrance) has no contact to greet
+                else if (_contactId == 0) Note("Reached " + reached + ".");
                 else Note("The contact is unavailable at this location.");
             }
         }
