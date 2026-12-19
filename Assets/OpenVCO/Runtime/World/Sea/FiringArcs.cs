@@ -185,7 +185,7 @@ namespace OpenVCO.World
             {
                 var to = target.transform.position - me.transform.position;
                 to.y = 0f;
-                if (to.sqrMagnitude > 1e-4f && to.magnitude <= range)
+                if (to.sqrMagnitude > 1e-4f && to.magnitude < range)
                 {
                     bool right = Vector3.Cross(fwd, to).y > 0f;
                     hot = right == starboard && Mathf.Abs(Vector3.Angle(fwd, to) - 90f) <= arc * 0.5f;

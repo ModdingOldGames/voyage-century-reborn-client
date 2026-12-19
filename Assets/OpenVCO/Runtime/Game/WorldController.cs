@@ -694,7 +694,8 @@ namespace OpenVCO.Game
             // server's own slack then covers turning between this check and the shot)
             float half = Mathf.Clamp(FireArc * 0.5f, 5f, 90f);
             bool bears = Mathf.Abs(angle - 90f) <= half && (right ? armedR : armedL);
-            if (d <= FireRange && bears) { c.Interact(t.Id); return; }
+            // strictly within range, as the server (ClientSession.FireBroadside) and the 0.70/BBO dlgAutoPlay check
+            if (d < FireRange && bears) { c.Interact(t.Id); return; }
             if (Time.time < _nextSteer) return;
             _nextSteer = Time.time + 3f;
             Vector3 goal;

@@ -58,7 +58,7 @@ namespace OpenVCO.World
         {
             var w = m.Text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             if (w.Length < 10) return;
-            int side = Int(w[1]), shell = Int(w[2]), balls = Mathf.Clamp(Int(w[3]), 1, 16);
+            int side = Int(w[1]), shell = Int(w[2]), shots = Mathf.Max(1, Int(w[3]));
             var aim = new Vector3(Flt(w[4]), 0, Flt(w[6]));
             float scatter = Mathf.Max(1f, Flt(w[7])), speed = Mathf.Max(1f, Flt(w[8]));
             var rng = new System.Random(Int(w[9]));
@@ -69,6 +69,10 @@ namespace OpenVCO.World
             var ship = shooter.GetComponentInChildren<ShipModel>();
             var motion = ship != null ? ship.transform : shooter.transform;
             var guns = ship != null ? (side == 0 ? ship.LeftGuns : ship.RightGuns) : new List<Vector3> { Vector3.zero };
+            // BBO 203 DShipBase::_3dfd (GameProj 0xB1210): the shot count is capped at the side's gun mounts, then
+            // n - floor(n² / (n + 10)) shells are drawn (18 shots on 18 mounts: 7), each with its own small delay
+            if (ship != null && guns.Count >= 2) shots = Mathf.Min(shots, guns.Count);
+            int balls = VolleyVisuals(shots, 10);
             string cannonFx = CannonParticles(shooter, side);
             int cannonSound = CannonSound(shooter, side);
             var target0 = Resolve?.Invoke(m.SecondObjectId);
@@ -76,6 +80,10 @@ namespace OpenVCO.World
             var outward = motion.right * (side == 0 ? -1f : 1f);
             var target = Resolve?.Invoke(m.SecondObjectId);
             if (target != null) aim = new Vector3(target.transform.position.x, 0, target.transform.position.z);
+            // the shells' end height (same branch): the waterline, twice the firing ship's ShipSize for canister (type 3) and
+            // four times for chain (type 4), which fly at the rigging
+            float size = ship != null && ship.ShipSize > 0.01f ? ship.ShipSize : 1f;
+            aim.y = OceanWaves.SeaLevel + (shell == 3 ? 2f * size : shell == 4 ? 4f * size : 0f);
             for (int i = 0; i < balls; i++)
             {
                 var gun = motion.TransformPoint(guns[i % guns.Count] + new Vector3(0, 0, (i / guns.Count) * 0.8f));
@@ -85,7 +93,8 @@ namespace OpenVCO.World
                 if (i < 4) { var at = gun; StartCoroutine(Later(i * 0.12f, () => Audio.VcoAudio.Effect(cannonSound, at))); }
                 ParticleFx.Spawn("can_fire1,cancloud1", gun + outward * 0.5f, rot, 0.8f);
                 var to = aim + new Vector3((float)(rng.NextDouble() * 2 - 1), 0, (float)(rng.NextDouble() * 2 - 1)) * scatter * 0.5f;
-                float dist = Vector3.Distance(gun, to);
+                // flight time T = horizontal distance / speed (DBallContainer 0xD1120)
+                float dist = new Vector2(to.x - gun.x, to.z - gun.z).magnitude;
                 StartCoroutine(Fly(gun, to, Mathf.Clamp(dist / speed, 0.3f, 4f), i * 0.06f));
             }
         }
@@ -216,8 +225,11 @@ namespace OpenVCO.World
                 Volleys++;
                 if (victim.IsSelf) Audio.VcoAudio.Ensure().NoteCombat();
                 int shellSound = ShellSound(type);
-                int hits = Mathf.Clamp(Mathf.FloorToInt(chance * Mathf.Max(1, ammo)), 0, 16);
-                int misses = Mathf.Clamp(ammo - hits, 0, 16);
+                // BBO 203 3DA (GameProj 0xA2875): a = trunc(ammonum x chance) hits and b = ammonum - a misses, drawn as
+                // a - floor(a² / (a + 10)) hull hits and b - floor(b² / (b + 5)) splashes (18 at 0.5: 5 and 4)
+                int a = Mathf.Max(0, (int)(Mathf.Max(0, ammo) * chance));
+                int hits = VolleyVisuals(a, 10);
+                int misses = VolleyVisuals(Mathf.Max(0, ammo - a), 5);
                 var ship = victim.GetComponentInChildren<ShipModel>();
                 var b = ship != null ? ship.Bounds : new Bounds(Vector3.up, new Vector3(4, 2, 10));
                 var tr = ship != null ? ship.transform : victim.transform;
@@ -305,6 +317,10 @@ namespace OpenVCO.World
                 GUI.color = old;
             }
         }
+
+        /// <summary>Shells drawn for n shots: n - floor(n² / (n + k)) (BBO 203 GameProj 0xB1210 with k = 10, 0xA2875 with 10 for
+        /// hits and 5 for misses); 0 for none.</summary>
+        public static int VolleyVisuals(int n, int k) => n <= 0 ? 0 : n - n * n / (n + k);
 
         static int Int(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
         static float Flt(string s) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 0f;

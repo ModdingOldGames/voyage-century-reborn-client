@@ -417,6 +417,27 @@ namespace OpenVCO.Game
                     var p = rest.Split(' ');
                     return WorldController.Instance != null ? WorldController.Instance.PickAtScreen(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture)) : "no world";
                 }
+                case "mineaim":
+                {
+                    // mineaim: the aimed mine placement's state; mineaim <x> <y>: aim at that client pixel (top-left origin) as
+                    // the mouse would (World/Sea/MineAim)
+                    var aim = OpenVCO.World.MineAim.Instance;
+                    if (aim == null) return "no mine aim";
+                    if (rest.Length > 0)
+                    {
+                        var p = rest.Split(' ');
+                        aim.AimAtScreen(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture));
+                    }
+                    return aim.Describe();
+                }
+                case "mineclick":
+                {
+                    // mineclick: the select click of the aiming mode (lays the mine at the aimed point when within reach)
+                    var aim = OpenVCO.World.MineAim.Instance;
+                    if (aim == null) return "no mine aim";
+                    if (aim.Active && aim.Confirm() && OpenVCO.Game.WorldController.ClickSwitch != null) OpenVCO.Game.WorldController.EndClickSwitch();
+                    return aim.Describe();
+                }
                 case "sailclick":
                 {
                     // sailclick <x> <y>: a move click at sea at that client pixel (the anchor marker included); "sailclick" alone: marker state
@@ -1127,6 +1148,8 @@ namespace OpenVCO.Game
             if (wfx != null)
                 sb.Append("seaweapons mines ").Append(wfx.MinesShown).Append(" blasts ").Append(wfx.Blasts).Append(" accidents ").Append(wfx.Accidents)
                   .Append(" splashes ").Append(wfx.Splashes).Append(" throws ").Append(wfx.Throws).Append('\n');
+            if (OpenVCO.World.MineAim.Instance != null && (OpenVCO.World.MineAim.Instance.Active || OpenVCO.World.MineAim.Instance.Placed > 0))
+                sb.Append(OpenVCO.World.MineAim.Instance.Describe()).Append('\n');
             if (ui != null)
             {
                 sb.Append("open");
