@@ -45,7 +45,8 @@ public static class HandbookQuests
         var noRecord = new Origin(Provenance.Estimate, "no source recorded for this value: treat it as the server's choice", null);
         Regex T(string pattern) => new(pattern, RegexOptions.IgnoreCase);
         var topicTitle = T(@"Tasks\.ini|task\.ini|npc_menu|newplayertask|title|caption");
-        var topicGiver = T(@"giver|turn-in|starts at|quest NPC|quest-givers|\bNPC\b");
+        // "turn-in NPC" (NewTask lines), not a level gate's "one turn-in of its sourced pay" (rc10 trade gates)
+        var topicGiver = T(@"giver|turn-in NPC|starts at|quest NPC|quest-givers|\bNPC\b");
         var topicGoal = T(@"objective|parsed|requirement|counts|\bdrops\b|\btarget|curated|\bkill\b|\bbring\b|\barticle");
         var topicReward = T(@"reward|silver|\bEXP\b|experience|payment|prize");
         // A segment that estimates the EXP alone ("EXP estimate: ..."): it speaks for the EXP lines, not for silver or items.
@@ -181,7 +182,10 @@ public static class HandbookQuests
                 case QuestKind.Rank: Step($"Hold noble rank {q.Count}"); break;
                 case QuestKind.Level: Step($"Reach {SkillName(q.Skill)} level {q.Count}"); break;
                 case QuestKind.Discovery: Step($"Find and authenticate discovery #{q.DiscoveryId}"); break;
+                case QuestKind.Learn: Step(q.TargetName.Length > 0 ? $"Learn {SkillName(q.TargetName)} from a Skill Tutor" : "Take a lesson from a Skill Tutor (any skill or stunt)"); break;
+                case QuestKind.Deposit: Step($"Keep at least {q.Count:N0} silver coins in the bank (a Bank Clerk takes the deposit)"); break;
             }
+            if (q.Sailors > 0) Step($"Have {q.Sailors:N0} sailors aboard (at most what your ship holds)");
             if (q.Kind != QuestKind.Bring) foreach (var i in q.Requires) { Step($"Bring {Math.Max(1, i.Amount)} × {Name(i.Name)}", ItemHref(i.Name)); UseItem(i.Name, q.Id, "needed"); }
             if (q.Fee > 0) steps.Add(reward.On($"Pay {q.Fee:N0} silver coins"));
             if (q.Kind is not (QuestKind.Talk or QuestKind.Deliver) || q.ReturnTo != q.Target)
