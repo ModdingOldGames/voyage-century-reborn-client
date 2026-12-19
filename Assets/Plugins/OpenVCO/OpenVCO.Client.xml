@@ -50,7 +50,8 @@
             <summary>Property dictionary announced by the server (0x09).</summary>
         </member>
         <member name="P:OpenVCO.Client.GameClient.Now">
-            <summary>Monotonic seconds used for entity extrapolation (<see cref="M:OpenVCO.Client.World.Entity.PositionAt(System.Double)"/>).</summary>
+            <summary>Monotonic seconds used for entity extrapolation (<see cref="M:OpenVCO.Client.World.Entity.PositionAt(System.Double)"/>), on the game clock
+            (<see cref="T:OpenVCO.Protocol.GameClock"/>, real time unless a test speeds it up).</summary>
         </member>
         <member name="P:OpenVCO.Client.GameClient.Received">
             <summary>Messages applied by <see cref="M:OpenVCO.Client.GameClient.Pump(System.Int32)"/> so far, by id.</summary>

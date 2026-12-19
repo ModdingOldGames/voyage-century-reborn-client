@@ -127,6 +127,74 @@
         <member name="M:OpenVCO.Protocol.ClientPackets.NativePath(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single}})">
             <summary>Native path movement: '#', point count (1-31), then x/z float pairs, sent inside a 0x0b message.</summary>
         </member>
+        <member name="T:OpenVCO.Protocol.GameClock">
+            <summary>
+            The game's clock, shared by the server, the headless client and the bots: movement, cooldowns, timers, ticks and
+            expiries read it instead of the system clock.
+            <para>
+            It runs at real time. Until <see cref="P:OpenVCO.Protocol.GameClock.Speed"/> is changed every reading is exactly the system value
+            (<see cref="!:Environment.TickCount64"/>, <see cref="M:System.Diagnostics.Stopwatch.GetTimestamp"/>, <see cref="P:System.DateTime.UtcNow"/>), so a
+            server or client that never touches it behaves exactly as before. Tests speed it up (<see cref="M:OpenVCO.Protocol.GameClock.Faster(System.Double)"/>) to run
+            long simulations (voyages, crop growth, bot schedules) in a fraction of the wall time, or jump it forward
+            (<see cref="M:OpenVCO.Protocol.GameClock.Advance(System.TimeSpan)"/>); game time then runs ahead of real time but stays monotonic and continuous.
+            </para>
+            <para>
+            Upper-bound waits of a test (how long to wait for a packet) stay in real time; only game durations scale.
+            </para>
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.GameClock.State">
+            <summary>Immutable: game time = real time + Lead(now); Lead grows by (Speed - 1) per real tick after RealAnchor.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.State.Real">
+            <summary>Never changed: pass the system values through untouched.</summary>
+        </member>
+        <member name="E:OpenVCO.Protocol.GameClock.Changed">
+            <summary>Raised after the speed changes or the clock jumps (timers re-arm on it).</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.Speed">
+            <summary>Game seconds per real second (1 = real time).</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.Frequency">
+            <summary>Ticks per second of <see cref="P:OpenVCO.Protocol.GameClock.Timestamp"/> (that of <see cref="T:System.Diagnostics.Stopwatch"/>).</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.Timestamp">
+            <summary>Game-time <see cref="M:System.Diagnostics.Stopwatch.GetTimestamp"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.TickCount64">
+            <summary>Game-time milliseconds on a monotonic counter (what Environment.TickCount64 was used for: only differences
+            between two readings mean anything).</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.UtcNow">
+            <summary>Game-time <see cref="P:System.DateTime.UtcNow"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.Now">
+            <summary>Game-time <see cref="P:System.DateTime.Now"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.UnixSeconds">
+            <summary>Game-time <see cref="P:System.DateTimeOffset.UtcNow"/> in Unix seconds.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.GameClock.Seconds">
+            <summary>Seconds of game time since the process started counting (monotonic).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.GameClock.ToReal(System.TimeSpan)">
+            <summary>The real time a span of game time takes at the current speed.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.GameClock.SetSpeed(System.Double)">
+            <summary>Sets the speed (game seconds per real second, &gt; 0). Game time stays continuous.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.GameClock.Faster(System.Double)">
+            <summary>Runs the game clock <paramref name="speed"/> times faster until the returned scope is disposed.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.GameClock.Advance(System.TimeSpan)">
+            <summary>Jumps game time forward: due timers and delays fire.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.GameClock.Delay(System.TimeSpan,System.Threading.CancellationToken)">
+            <summary>Waits a span of game time (follows speed changes and jumps while it waits).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.GameClock.Delay(System.Int32,System.Threading.CancellationToken)">
+            <summary>Waits game milliseconds.</summary>
+        </member>
         <member name="T:OpenVCO.Protocol.Latin1">
             <summary>The beta client is single-byte (Latin-1 / Windows code page); strings map byte-for-char.</summary>
         </member>
@@ -169,6 +237,10 @@
             Property values on the wire are (u16 index, value) pairs; the index refers to this list.
             The server builds one from data/game/properties.json; a client builds one from the 0x09 message.
             </summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.PropertySchema.Table">
+            <summary>The definitions and their name index, built together and replaced whole on Define (never mutated in
+            place): servers and sessions on other threads read one consistent table, the old one or the new one.</summary>
         </member>
         <member name="M:OpenVCO.Protocol.PropertySchema.WriteValues(OpenVCO.Protocol.PacketWriter,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Object})">
             <summary>Writes u16 count followed by (u16 index, value) pairs.</summary>
