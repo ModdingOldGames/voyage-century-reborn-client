@@ -36,7 +36,9 @@ namespace OpenVCO.UI
             public NpcFinderController.SpawnPoint[] Spots;
         }
         [Serializable] sealed class Block { public string T, Text, Value, Mark; public Row[] Rows; public Go Go; }
-        [Serializable] sealed class Page { public string Kind, Id, Title, Sub; public int Icon; public bool Missing; public Block[] Blocks; }
+        [Serializable] sealed class Prop { public string N; public int V; }
+        [Serializable] sealed class View { public string Label, Kind, Slot; public int Model; public Prop[] Props; }
+        [Serializable] sealed class Page { public string Kind, Id, Title, Sub; public int Icon; public bool Missing; public Block[] Blocks; public View[] Views; }
 #pragma warning restore 0649
 
         static readonly (string Kind, string Label)[] Kinds =
@@ -64,6 +66,12 @@ namespace OpenVCO.UI
         Listing _navList;
         float _searchAt = -1f, _retryAt = -1f;
         bool _typing;
+        // the page's 3D picture (CodexPreview): rendered only while a page with a model is shown
+        CodexPreview _preview;
+        RawImage _modelImage;
+        Text _modelNote;
+        View[] _views;
+        int _view;
 
         public void Init()
         {
@@ -131,11 +139,19 @@ namespace OpenVCO.UI
         protected override void OnShow()
         {
             if (_at < 0) Visit(new Stop { Mode = "Page", Kind = "home", Id = "home" });
+            else if (_views != null && _preview == null && _modelImage != null) ShowView(_view);
         }
+
+        protected override void OnHide() => DropPreview();
 
         public override void Tick()
         {
-            if (Window == null || !IsOpen) return;
+            if (Window == null || !IsOpen) { DropPreview(); return; }
+            if (_preview != null && _modelNote != null)
+            {
+                string note = _preview.Failed ? "No model" : _preview.Loading ? "Loading..." : "";
+                if (_modelNote.text != note) _modelNote.text = note;
+            }
             if (_searchAt > 0f && Time.unscaledTime >= _searchAt)
             {
                 _searchAt = -1f;
@@ -258,6 +274,10 @@ namespace OpenVCO.UI
 
         void Begin()
         {
+            DropPreview();
+            _views = null;
+            _modelImage = null;
+            _modelNote = null;
             UiKit.Clear(_content);
             _content.anchoredPosition = Vector2.zero;
         }
@@ -303,9 +323,13 @@ namespace OpenVCO.UI
             Begin();
             float y = 4;
             if (page.Kind != "home" || !string.IsNullOrEmpty(page.Title)) y = Title(y, page.Kind, page.Title, page.Sub, page.Icon);
-            float width = ContentWidth;
+            float full = ContentWidth;
+            // the model picture stands at the right of the page's first blocks; text beside it is narrower
+            float modelBottom = page.Views != null && page.Views.Length > 0 ? ModelBox(y, page) : -1f;
+            float width = full;
             foreach (var b in page.Blocks ?? Array.Empty<Block>())
             {
+                width = y < modelBottom ? full - ModelWidth(page) - 12 : full;
                 switch (b.T)
                 {
                     case "h1": case "h2": case "h3":
@@ -362,7 +386,71 @@ namespace OpenVCO.UI
                 }
             }
             if (page.Missing) Status("Not in this world");
-            End(y);
+            End(Mathf.Max(y, modelBottom));
+        }
+
+        // ---- model picture -------------------------------------------------------------------------------------------
+
+        static bool ShipPage(Page page) => page.Views != null && page.Views.Length > 0 && page.Views[0].Kind == "ship";
+        static float ModelWidth(Page page) => ShipPage(page) ? 250 : 190;
+        static float ModelHeight(Page page) => ShipPage(page) ? 160 : page.Views[0].Slot == "Hat" ? 170 : 250;
+
+        /// <summary>The picture box of a page with models (server CodexView): the RawImage the preview renders into, a
+        /// button per look (Men / Women) and the drag hint. Returns the y under it.</summary>
+        float ModelBox(float y, Page page)
+        {
+            float w = ModelWidth(page), h = ModelHeight(page);
+            float x = ContentWidth - w;
+            UiKit.Image(_content, "modelFrame", x - 1, y - 1, w + 2, h + 2, UiStyle.White, Rule);
+            _modelImage = new GameObject("model", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            var rt = (RectTransform)_modelImage.transform;
+            rt.SetParent(_content, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+            rt.pivot = new Vector2(0, 1);
+            rt.anchoredPosition = new Vector2(x, -y);
+            rt.sizeDelta = new Vector2(w, h);
+            _modelImage.raycastTarget = true;
+            _modelImage.color = new Color(1, 1, 1, 0);
+            PreviewDrag.Attach(_modelImage.gameObject, deg => { if (_preview != null) _preview.Turn(deg); });
+            _modelNote = UiKit.Label(_content, x, y + h * 0.5f - 9, w, 18, "", 11, Dim, TextAnchor.MiddleCenter, "modelNote");
+            _views = page.Views;
+            float bottom = y + h + 4;
+            if (_views.Length > 1)
+            {
+                float bw = (w - 4 * (_views.Length - 1)) / _views.Length;
+                for (int i = 0; i < _views.Length; i++)
+                {
+                    int index = i;
+                    UiKit.Button(_content, x + i * (bw + 4), bottom, bw, 20, string.IsNullOrEmpty(_views[i].Label) ? "View " + (i + 1) : _views[i].Label,
+                        () => ShowView(index), "btnView" + i);
+                }
+                bottom += 24;
+            }
+            UiKit.Label(_content, x, bottom, w, 14, "Drag to turn", 10, Dim, TextAnchor.UpperCenter, "modelHint");
+            ShowView(0);
+            return bottom + 18;
+        }
+
+        void ShowView(int index)
+        {
+            if (_views == null || _modelImage == null || index < 0 || index >= _views.Length) return;
+            _view = index;
+            var rt = _modelImage.rectTransform;
+            if (_preview == null) _preview = CodexPreview.Create(rt.sizeDelta.x, rt.sizeDelta.y);
+            var v = _views[index];
+            var props = new Dictionary<string, int>();
+            if (v.Props != null) foreach (var p in v.Props) if (!string.IsNullOrEmpty(p.N)) props[p.N] = p.V;
+            _preview.Show(v.Kind, v.Model, props, v.Slot);
+            _modelImage.texture = _preview.Texture;
+            _modelImage.color = Color.white;
+        }
+
+        /// <summary>Destroys the preview (its model, camera and RenderTexture): a new page, or the window closed.</summary>
+        void DropPreview()
+        {
+            if (_preview != null) UnityEngine.Object.Destroy(_preview.gameObject);
+            _preview = null;
+            if (_modelImage != null) { _modelImage.texture = null; _modelImage.color = new Color(1, 1, 1, 0); }
         }
 
         void HitRow(ref float y, Hit h, float width)
