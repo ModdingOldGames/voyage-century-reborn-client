@@ -588,7 +588,9 @@ namespace OpenVCO.Game
             // as a plain selection; mark it as the attack target where an attack is what the click meant
             bool pvp = e != null && e.Category == EntityCategory.Player
                 && (InArena(c) || c.World.Self.Int("PKEnable") != 0);
-            AttackTarget = e != null && (e.Category == EntityCategory.Monster || pvp) ? id : 0;
+            // an own boarding-deck sailor (SelectState 28, the friendly arrow) is selected for a heal or buff, not attacked
+            bool friendly = e != null && e.Int("SelectState", 1) == FriendlySelectState;
+            AttackTarget = e != null && !friendly && (e.Category == EntityCategory.Monster || pvp) ? id : 0;
             Selected?.Invoke(id);
         }
 
@@ -597,6 +599,9 @@ namespace OpenVCO.Game
         // ---- selection function list (3DCO "f f f", docs/protocol.md in the server repo) ------------------------------
         /// <summary>Function id of Force Attack in the 3DCO list (7 exchange, 8 make friends, 9 make team).</summary>
         public const int FunctionForceAttack = 6;
+        /// <summary>SelectState of a friendly monster (an own boarding-deck sailor, vco-server-emulator
+        /// BoardingDirectory.FriendlySelectState): MOUSE.INI state 28, the plain arrow.</summary>
+        public const int FriendlySelectState = 28;
         static readonly HashSet<int> _functions = new HashSet<int>();
         /// <summary>The object the last function list belongs to.</summary>
         public static int FunctionTarget { get; private set; }
