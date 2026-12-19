@@ -827,6 +827,13 @@ namespace OpenVCO.Game
                     }
                     return "no input " + name;
                 }
+                case "names":
+                {
+                    // names all|off: every name tab at once, as holding Alt shows them (WorldLabels); names list: the plates drawn
+                    if (rest.Trim() == "list") return string.Join("\n", WorldLabels.Shown);
+                    WorldLabels.ForceAll = rest.Trim() == "all";
+                    return "names " + (WorldLabels.ForceAll ? "all" : "off");
+                }
                 case "key":
                 {
                     // key <ctrl+c|alt+x|...>: the hotkey's action without keyboard focus

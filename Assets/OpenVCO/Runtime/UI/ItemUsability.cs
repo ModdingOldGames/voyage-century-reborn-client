@@ -80,6 +80,14 @@ namespace OpenVCO.UI
 
         public static bool Unusable(IDictionary<string, object> item) => Unusable(item, _state);
 
+        /// <summary>Trade goods (ItemType 14) of a level the player may not buy yet: the server sells goods up to the level of
+        /// the Trade stunt (US_TRADE, at least 1; ClientSession.MayTrade, "Purchasing Skill Level insufficient, cannot Purchase
+        /// the Goods!" on suspend_goods.ini [Other_00001053]). Marked on the market shelf (dlgBourse) as any item the player
+        /// cannot use (tester rc8: "Trade goods above the player's level should show red").</summary>
+        public static bool GoodsAboveTrade(IDictionary<string, object> item, State s)
+            => item != null && s != null && UiText.Int(item, "ItemType") == MarketQuotes.TradeGoodsType
+               && Math.Max(1, UiText.Int(item, "Level")) > Math.Max(1, s.SkillLevel("US_TRADE"));
+
         static bool IsCannon(IDictionary<string, object> item) => UiText.Str(item, "GoodsType") == "Cannon" || UiText.Int(item, "ShipArmType") == 6;
 
         /// <summary>Per frame (ItemUsabilityRunner): at most four times a second, reads the player state; when it changed,

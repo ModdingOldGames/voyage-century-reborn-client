@@ -745,7 +745,11 @@ namespace OpenVCO.World
 
         // Both views use the original ActGroup idle for the current weapon or gathering tool.
         internal static void PlayStanding(ActorAnimator animator, int set)
-            => animator.Play(true, Locomotion("104", set, "standing0", "wait0", "stand0"));
+            => animator.Play(true, set != 0
+                // the NPC rigs (man.ani / woman.ani) have no standingN: their weapon stance is waitN (wait6 the long gun of the
+                // city guards, server CityGuards), next to their attackN_1-6
+                ? Locomotion("104", set, "wait" + set, "standing0", "wait0", "stand0")
+                : Locomotion("104", set, "standing0", "wait0", "stand0"));
 
         /// <summary>The ActGroup clip of a locomotion code in this action set first (when the set is not 0), then the set 0
         /// names, so models without the set's clips (creatures, NPC rigs) keep their plain ones.</summary>

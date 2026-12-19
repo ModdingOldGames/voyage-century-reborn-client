@@ -169,7 +169,8 @@ namespace OpenVCO.UI
         /// as the 0.70 grid draws its DrawDisable square.</summary>
         public void RefreshUnusable()
         {
-            bool on = _showUnusable && Payload is System.Collections.Generic.IDictionary<string, object> item && ItemUsability.Unusable(item);
+            bool on = _showUnusable && Payload is System.Collections.Generic.IDictionary<string, object> item
+                      && (ItemUsability.Unusable(item) || View == OpenVCO.Protocol.ViewId.TradeGoods && ItemUsability.GoodsAboveTrade(item, ItemUsability.Current));
             if (!on)
             {
                 if (_unusable != null) _unusable.enabled = false;
