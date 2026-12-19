@@ -199,6 +199,12 @@ namespace OpenVCO.UI
                 actions.Add((icon, tip, on ? ActionOf(f, icon) : () => { }, f.Name, f.Name == CommandFunctions.Discovery));
             }
             if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow", true));
+            // Lay mine (BBO-derived, server ClientSession.LayMineFunction): draggable onto the sea bar like the functions
+            if (tab == 2)
+            {
+                if (World.MineAim.Unusable() != null) disabled.Add(actions.Count);
+                actions.Add((World.MineAim.Icon(), World.MineAim.Tooltip(), World.MineAim.Toggle, World.MineAim.Function, false));
+            }
             for (int i = 0; i < _actions.Count; i++)
             {
                 var slot = _actions[i];

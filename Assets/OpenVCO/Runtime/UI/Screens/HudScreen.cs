@@ -1685,6 +1685,13 @@ namespace OpenVCO.UI
                     slot.View = kind;
                     slot.Set(VcoUi.Sprites.PetPortrait(3320205), 0, name, "Pet management" + HotHint);
                 }
+                else if (kind == UiData.CommandKind && name == OpenVCO.World.MineAim.Function)
+                {
+                    // Lay mine (BBO-derived sea action): the loaded mine's picture and count, grey when it cannot be used
+                    slot.View = kind;
+                    slot.Set(OpenVCO.World.MineAim.Icon(), OpenVCO.World.MineAim.MineCount, name, OpenVCO.World.MineAim.Tooltip() + HotHint);
+                    if (slot.Icon != null) slot.Icon.color = OpenVCO.World.MineAim.Unusable() == null ? Color.white : new Color(0.5f, 0.5f, 0.5f, 1f);
+                }
                 else if (kind == UiData.CommandKind)
                 {
                     // a Command window function (UI-01): its fun.ini icon and Suspend.ini tooltip
@@ -1717,6 +1724,7 @@ namespace OpenVCO.UI
             if (kind == PetPanel.Head) { Feeds.Send("PetRoster call " + name.Split(':')[0]); return; }
             if (kind == UiData.CommandKind && name == "PetWindow") { Feeds.Send("PetWindow"); return; }
             if (kind == UiData.CommandKind && name == CommandFunctions.Discovery) { CommandPanel.AskExplore(Ui); return; }
+            if (kind == UiData.CommandKind && name == OpenVCO.World.MineAim.Function) { OpenVCO.World.MineAim.Toggle(); return; }
             if (kind == UiData.CommandKind) { CommandPanel.UseFunction(Ui, name); return; }
             if (kind == UiData.SkillKind)
             {
@@ -1792,7 +1800,8 @@ namespace OpenVCO.UI
 
         void OnItems(ItemView v)
         {
-            if (v.Id >= 1 && v.Id <= 3 || v.Id == 9) RefreshHotbar();
+            // 10: the ship window, whose mine cell feeds the Lay mine action's count
+            if (v.Id >= 1 && v.Id <= 3 || v.Id == 9 || v.Id == 10) RefreshHotbar();
         }
 
         void TickCooldowns()

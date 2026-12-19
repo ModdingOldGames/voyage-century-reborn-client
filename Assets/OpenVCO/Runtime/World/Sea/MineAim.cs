@@ -29,6 +29,12 @@ namespace OpenVCO.World
 
         /// <summary>The own ship's mine cell (server ClientSession.MineSlot, ship window view 10).</summary>
         public const int MineView = 10, MineCell = 9;
+        /// <summary>The sea bar action "Lay mine" (server ClientSession.LayMineFunction; a BBO-derived addition after BBO's Torpedo
+        /// shortcut, 0.70 has none): SetupTorpedo as the mine cell's right-click, again while aiming cancels.</summary>
+        public const string Function = "LayMine";
+        /// <summary>The picture when the cell is empty: Mechanical Mine (IDName00004817) of the 0.70 item pictures (server
+        /// SeaWeapons.MineIcon, 190524 + 10).</summary>
+        const int EmptyPhoto = 190534;
         /// <summary>DPutSeaBomb: the marker radius is 8 x ShipSize when no override above 0.01 is given.</summary>
         public const float MarkerPerShipSize = 8f;
         const int Segments = 72;
@@ -171,13 +177,63 @@ namespace OpenVCO.World
             return size > 0.01f ? size : 1f;
         }
 
-        static Sprite MineIcon()
+        static Sprite MineIcon() => Icon();
+
+        /// <summary>The mine cell's article (view 10 cell 9), null when empty.</summary>
+        public static System.Collections.Generic.Dictionary<string, object> CellItem => UI.UiData.Item(MineView, MineCell);
+
+        /// <summary>Mines left in the cell.</summary>
+        public static int MineCount
         {
-            var item = UI.UiData.Item(MineView, MineCell);
-            int photo = 0;
-            if (item != null && item.TryGetValue("Photo", out object p) && p != null)
-                try { photo = Convert.ToInt32(p, CultureInfo.InvariantCulture); } catch (Exception) { photo = 0; }
-            return photo != 0 && UI.VcoUi.Sprites != null ? UI.VcoUi.Sprites.Icon(photo) : null;
+            get
+            {
+                var item = CellItem;
+                return item != null ? Math.Max(0, UI.UiText.Int(item, "Amount", 1)) : 0;
+            }
+        }
+
+        /// <summary>The loaded mine's picture, else the Mechanical Mine's.</summary>
+        public static Sprite Icon()
+        {
+            var item = CellItem;
+            int photo = item != null ? UI.UiText.Int(item, "Photo", 0) : 0;
+            if (photo == 0) photo = EmptyPhoto;
+            return UI.VcoUi.Sprites != null ? UI.VcoUi.Sprites.Icon(photo) : null;
+        }
+
+        /// <summary>Why Lay mine cannot be used now (ashore or in port, an empty cell), null when it can.</summary>
+        public static string Unusable()
+        {
+            if (!UI.UiData.AtSea) return "Mines are laid at sea.";
+            if (MineCount <= 0) return "The ship's mine cell is empty: load mines into it in port.";
+            return null;
+        }
+
+        /// <summary>Hover text: name, the loaded mine and its count.</summary>
+        public static string Tooltip()
+        {
+            var item = CellItem;
+            string mine = item != null ? UI.UiText.Get(UI.UiText.Str(item, "Name")) + " x" + MineCount.ToString(CultureInfo.InvariantCulture) : "no mines loaded";
+            string why = Unusable();
+            return "<color=" + UI.UiTooltip.Yellow + ">Lay mine</color>\n" + mine
+                + "\nAim at the sea and left-click to lay it; right-click on the sea or this key again cancels."
+                + (why != null ? "\n<color=#ff8060>" + why + "</color>" : "");
+        }
+
+        /// <summary>The Lay mine action (bar key, click, Command window): aiming starts (SetupTorpedo), or ends when on.</summary>
+        public static void Toggle()
+        {
+            var hud = UI.GameUi.Instance?.Screen as UI.HudScreen;
+            if (Instance != null && Instance.Active)
+            {
+                Instance.End();
+                hud?.ShowPrompt("Mine laying cancelled.");
+                return;
+            }
+            string why = Unusable();
+            if (why != null) { hud?.ShowPrompt(why); return; }
+            var c = OpenVCO.Net.NetSession.Instance != null ? OpenVCO.Net.NetSession.Instance.Client : null;
+            c?.Command("SetupTorpedo");
         }
 
         void LateUpdate()

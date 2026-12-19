@@ -430,6 +430,28 @@ namespace OpenVCO.Game
                     }
                     return aim.Describe();
                 }
+                case "mousebtn":
+                {
+                    // mousebtn <x> <y> <left|right> <down|up>: a real pointer state through the Input System (client pixels,
+                    // top-left origin), as the hardware mouse sends it - the world's press/release handling sees it
+                    var p = rest.Split(' ');
+                    var m = UnityEngine.InputSystem.Mouse.current;
+                    if (m == null || p.Length < 4) return "usage: mousebtn x y left|right down|up";
+                    var state = new UnityEngine.InputSystem.LowLevel.MouseState { position = new Vector2(float.Parse(p[0], CultureInfo.InvariantCulture), UnityEngine.Screen.height - float.Parse(p[1], CultureInfo.InvariantCulture)) };
+                    if (p[3] == "down") state = state.WithButton(p[2] == "right" ? UnityEngine.InputSystem.LowLevel.MouseButton.Right : UnityEngine.InputSystem.LowLevel.MouseButton.Left, true);
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, state);
+                    return "mouse " + p[2] + " " + p[3] + " at " + state.position;
+                }
+                case "inputkey":
+                {
+                    // inputkey <Key> down|up: a real keyboard state through the Input System (e.g. inputkey F10 down)
+                    var p = rest.Split(' ');
+                    var kb = UnityEngine.InputSystem.Keyboard.current;
+                    if (kb == null || p.Length < 2 || !Enum.TryParse(p[0], true, out UnityEngine.InputSystem.Key key)) return "usage: inputkey <Key> down|up";
+                    var state = p[1] == "down" ? new UnityEngine.InputSystem.LowLevel.KeyboardState(key) : new UnityEngine.InputSystem.LowLevel.KeyboardState();
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, state);
+                    return "key " + key + " " + p[1];
+                }
                 case "mineclick":
                 {
                     // mineclick: the select click of the aiming mode (lays the mine at the aimed point when within reach)
