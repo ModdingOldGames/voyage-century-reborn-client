@@ -2904,6 +2904,10 @@ namespace OpenVCO.UI
         {
             if (_leaveState == 2) return SuspendTips.Render("CanLeaveGroup2") ?? "Click to leave the collecting field.";
             string title = "<color=" + UiTooltip.Yellow + ">Leave</color>\n";
+            // a land instance floor (rc10): the same button takes the player back out to the instance's portal
+            if (!UiData.AtSea)
+                return _leaveState < 0 ? title + "You cannot leave during combat."
+                    : title + "Click to leave the instance: back outside at its entrance.";
             return _leaveState < 0 ? title + "You cannot leave yet: you are under attack."
                 : title + "Click to sail out to the open sea.";
         }
