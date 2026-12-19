@@ -41,6 +41,7 @@ namespace OpenVCO.UI
             ui.Panel<BoothOtherPanel>();
             ui.Panel<SysHistoryPanel>();
             ui.Panel<ExitOffingPanel>();
+            ui.Panel<BoardingPanel>();
             ui.Script += (cmd, m) => OnScript(ui, cmd, m);
             ui.SystemMessage += m =>
             {
@@ -67,6 +68,13 @@ namespace OpenVCO.UI
                     break;
                 case "HideShortWay":
                     ui.Panel<ExitOffingPanel>().Hide();
+                    break;
+                case "SeaEvent" when cmd.Word(0) == "BoardingState":
+                    // the deck fight's state: the 0.70 sailor order panel (map type 6) shows while it runs
+                    ui.Panel<BoardingPanel>().OnState(i => int.TryParse(cmd.Word(i), out int v) ? v : 0);
+                    break;
+                case "SeaEvent" when cmd.Word(0) == "BoardingEnd":
+                    ui.Panel<BoardingPanel>().OnEnd();
                     break;
                 case "SeaEvent" when cmd.Word(0) == "BribeClosed":
                     // the server resolved the pirates' demand another way (chat /bribe, no answer, battle, escape, scene
