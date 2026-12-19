@@ -117,78 +117,6 @@ namespace OpenVCO.Rendering
             return maxX > -minX + 0.02f ? SN.Matrix4x4.CreateScale(-1f, 1f, 1f) : SN.Matrix4x4.Identity;
         }
 
-        /// <summary>The 0.70 hoe as a player holds it: Inferior Hoe / Hoe / Superior Hoe (IDName00003403-3405) all wear the
-        /// long-handled hoe mesh object\4000050 (server item model audit, data/game/generated/items.json), carried on object\4999999's
-        /// label "02" in the left fist like the picks and felling axes, and sharing their ActionSet 3. Unlike those, its head
-        /// is one-sided (the blade out to the model's -X, label s_attack at its edge), and the tool clips standing3 / walking3,
-        /// made for the pick, carry it in one fist with the blade up: World/HoeGrip holds it in both hands there.</summary>
-        internal static bool IsHoe(string modelPath) =>
-            string.Equals(System.IO.Path.GetFileNameWithoutExtension(modelPath ?? ""), "4000050", StringComparison.OrdinalIgnoreCase);
-
-        /// <summary>The hoe's shaft and blade, and the right hand's grip, as actor points (mesh space on their bones, see
-        /// &lt;see cref="ActorPoint"/&gt;) for World/HoeGrip: hoe_grip the point of the shaft's axis nearest the left fist (the model
-        /// origin), hoe_head the axis level with the head, hoe_blade the blade's edge (label s_attack, else the head's point
-        /// farthest off the axis); hoe_rhand the right hand's weapon label (s_weapon, the woman's s_rhand) and hoe_rhand_z a
-        /// point 10 cm along its +Z, the way a held weapon's handle runs. 4000050: shaft from Z -0.18 to 1.05, head at Z 1.13,
-        /// blade out to X -0.20, 14 cm wide.</summary>
-        internal static void HoePoints(GmModel model, SN.Matrix4x4 mount, int bone, string section, List<ActorPoint> points, GmLabel rightHand)
-        {
-            var pts = new List<SN.Vector3>();
-            float zMin = float.MaxValue, zMax = float.MinValue;
-            foreach (var obj in model.Objects)
-            {
-                if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
-                var b = model.Buffers[obj.BufferIndex];
-                for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++)
-                {
-                    pts.Add(b.Positions[v]);
-                    zMin = MathF.Min(zMin, b.Positions[v].Z);
-                    zMax = MathF.Max(zMax, b.Positions[v].Z);
-                }
-            }
-            float len = zMax - zMin;
-            if (pts.Count == 0 || len < 0.5f) return;
-            // the shaft's axis: through the centres of its butt and of its middle
-            SN.Vector3 Mean(float from, float to)
-            {
-                SN.Vector3 s = SN.Vector3.Zero; int n = 0;
-                foreach (var p in pts) if (p.Z >= from && p.Z < to) { s += p; n++; }
-                return n > 0 ? s / n : SN.Vector3.Zero;
-            }
-            var butt = Mean(zMin, zMin + 0.05f);
-            var mid = Mean(zMin + len * 0.4f, zMin + len * 0.6f);
-            var axis = SN.Vector3.Normalize(mid - butt);
-            var grip = butt + axis * SN.Vector3.Dot(-butt, axis);
-            var headZ = Mean(zMax - 0.08f, zMax + 0.01f).Z;
-            var top = butt + axis * ((headZ - butt.Z) / MathF.Max(axis.Z, 0.1f));
-            SN.Vector3 blade = top;
-            var edge = Array.Find(model.Labels, l => string.Equals(l.Name, "s_attack", StringComparison.OrdinalIgnoreCase));
-            if (edge != null) blade = edge.Position;
-            else
-            {
-                float far = 0f;
-                foreach (var p in pts)
-                {
-                    if (p.Z < zMax - 0.13f) continue;
-                    var off = p - top - axis * SN.Vector3.Dot(p - top, axis);
-                    if (off.Length() > far) { far = off.Length(); blade = p; }
-                }
-            }
-            void Add(string name, SN.Vector3 p, SN.Matrix4x4 m, int b)
-            {
-                var q = SN.Vector3.Transform(p, m);
-                points.Add(new ActorPoint { Group = "hoe", Name = name, Section = section, Bone = b, Position = new Vector3(q.X, q.Y, q.Z) });
-            }
-            Add("hoe_grip", grip, mount, bone);
-            Add("hoe_head", top, mount, bone);
-            Add("hoe_blade", blade, mount, bone);
-            if (rightHand != null)
-            {
-                Add("hoe_rhand", SN.Vector3.Zero, rightHand.Matrix, rightHand.BoneIndex);
-                Add("hoe_rhand_z", SN.Vector3.UnitZ * 10f, rightHand.Matrix, rightHand.BoneIndex);
-            }
-        }
-
         /// <summary>The one-handed blade stances: falchion 2 / 9, sword and cutlass 4 / 10 / 11 (ActGroup.ini).</summary>
         static bool BladeSet(int actionSet) => actionSet == 2 || actionSet == 4 || actionSet == 9 || actionSet == 10 || actionSet == 11;
 
@@ -564,6 +492,14 @@ namespace OpenVCO.Rendering
                                     if (other.Source == part.Source && other.Section.Equals("Weapon", StringComparison.OrdinalIgnoreCase))
                                     { blade = meshModel; break; }
                             var carriedTurn = CarriedTurn(loaded.ActionSet, blade);
+                            // A tool worn in the left hand on a carrier (the hoes: weapon\0\4000050.ini, object\4000050 on
+                            // object\4999999's label "02" at [LeftWeapon] s_weapon2) mounts as the tools on s_weapon2 directly
+                            // (below), so it gets their half turn round its length. Bare, the hoe's one-sided blade pointed at the
+                            // sky in standing3 / walking3; turned, it hangs down at the right shoulder in both action sets, as a
+                            // BBO planter holds it (same model and mount as 0.70, animation_new clips), and in plant3 it strikes
+                            // edge first into the soil.
+                            if (carriedTurn.IsIdentity && !OffHandSet(loaded.ActionSet) && string.Equals(carrier.Point, "s_weapon2", StringComparison.OrdinalIgnoreCase))
+                                carriedTurn = SN.Matrix4x4.CreateRotationZ(MathF.PI);
                             if (!carriedTurn.IsIdentity) { rigidMatrix = carriedTurn * rigidMatrix; turned = carriedTurn.M11 < 0 && carriedTurn.M22 > 0 ? "|m" : "|t"; }
                             carried = true;
                             break;
@@ -644,8 +580,6 @@ namespace OpenVCO.Rendering
                     else if (skinned) lb = Mathf.Clamp(l.BoneIndex, 0, sk.BoneCount - 1);
                     data.Points.Add(new ActorPoint { Group = l.NodeName, Name = l.Name, Section = part.Section, Bone = lb, Position = new Vector3(lp.X, lp.Y, lp.Z) });
                 }
-                if (rigidBone > 0 && IsHoe(part.ModelPath))
-                    HoePoints(gm, rigidMatrix, rigidBone, part.Section, data.Points, FindLabel(loaded, "s_weapon") ?? FindLabel(loaded, "s_rhand"));
             }
             return data;
         }
@@ -898,7 +832,6 @@ namespace OpenVCO.Rendering
                 var obj = InstantiatePart(part, root.transform, bones);
                 if (animator != null && part.IsHandItem) animator.RegisterHandItem(obj);
             }
-            if (animator != null) OpenVCO.World.HoeGrip.Attach(root, animator, data);
             return root;
         }
 
