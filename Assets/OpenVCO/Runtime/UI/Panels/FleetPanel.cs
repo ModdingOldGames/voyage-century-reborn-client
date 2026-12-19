@@ -91,7 +91,11 @@ namespace OpenVCO.UI
             ("OTHER3", 6, "adminicleOnly", "Grappling hook (one only)"),
             ("OTHER2", 7, "Other_00000277_S/Hook", "Hook"),
             ("OTHER1", 8, "Other_00000277_S/Fishnet", "Fishnet"),
-            ("TORPEDO", 9, "Other_00000277_Other_00000458", "Mine"),
+            // rc10 "the mine icon for the ship is still missing": the ini's own TORPEDO draw (Other_00000277_Other_00000458,
+            // part2.tga 473,402-509,438) is an empty frame in 0.70 and BBO alike; the 0.70 ship window dlgShip_LXJ.xml draws its
+            // three auxiliary cells (view 10 slots 6-8; the cell at 284,118 is where the mine cell stands) with "adminicle"
+            // (part2.tga 393,325-428,362: the grey hook-and-net auxiliary picture), so the empty mine cell shows that
+            ("TORPEDO", 9, "adminicle", "Mine"),
         };
 
         /// <summary>[Ship] SAF0-2: sailors, sail, hull pictures with their count and a fill bar.</summary>
@@ -153,6 +157,12 @@ namespace OpenVCO.UI
             frameRect.sizeDelta = new Vector2(W, SheetH + GoodsArtH * _scale);
             var own = w.GetComponent<Image>();
             if (own != null) own.color = new Color(0, 0, 0, 0.001f); // the art is the frame; keep the window hit area
+            // the sheet's title band and purple interior (ship.tga, frame 12..345 x 22..203 and 208..322) are see-through, as the
+            // 0.70 window over the 3D scene; the HUD under the windows (the quest tracker, the sea figures) showed through the
+            // ship preview and the title (rc10 screenshot). An opaque backing of the interior purple under the art keeps the look
+            // and hides what is behind.
+            foreach (var (top, bottom) in new[] { (22f, 204f), (208f, 323f) })
+                UiKit.Image(w.transform, "backing" + top, 12, top, 334 + _wide, bottom - top, UiStyle.White, new Color32(4, 0, 16, 255)).raycastTarget = false;
             SheetArt(w.transform, frame);
             // title as the character sheet's "Stats" (BBO: both titles in the same italic gold)
             var title = UiKit.Label(w.transform, 0, 29, W, 18, "Ship Property", 14, CharacterPanel.TitleColor, TextAnchor.UpperCenter, "lblTitle");
@@ -560,6 +570,10 @@ namespace OpenVCO.UI
 
         const int ShipEquipmentType = 13;
 
+        /// <summary>rc10 player report "you still cant get rid of the ship goods": the drag-out discard (SHIP-10) was not
+        /// discoverable; the ship pages, goods and ammunition say how (the 0.70 way: drag it out of the window, confirm).</summary>
+        const string DiscardHint = "\n<color=#8a8070>Drag it out of the window to throw it away</color>";
+
         /// <summary>In a shop's (or the shipyard's) Sell mode a click on a ship page, the goods or the ammunition sells it.</summary>
         bool SellFirst(ItemSlot cell)
         {
@@ -680,7 +694,7 @@ namespace OpenVCO.UI
                     cell.enabled = !locked;
                     var item = locked ? null : UiData.Item(cell.View, cell.Index);
                     if (item != null)
-                        cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + UiText.RightClickHint(item));
+                        cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + UiText.RightClickHint(item) + DiscardHint);
                     else cell.Clear();
                 }
             }
@@ -699,7 +713,8 @@ namespace OpenVCO.UI
                         string tip = UiText.ItemTooltip(it);
                         if (tabView == ViewId.Ship) tip = (cell.Index == 1 ? "<color=" + UiTooltip.Yellow + ">Flagship</color>\n" : "") + "<b>" + UiText.Str(it, "S/Name", UiText.ItemName(it)) + "</b>\n" + UiText.Get(UiText.Str(it, "ShipType"))
                             + "\nHull " + UiText.Int(it, "S/HP") + "/" + UiText.Int(it, "S/MaxHP") + (cell.Index == 1 ? "" : "\n<color=" + UiTooltip.Yellow + ">Click: make it the flagship</color>");
-                        else if (tabView == 9) tip += "\n<color=" + UiTooltip.Yellow + ">Click: load this ammunition</color>";
+                        else if (tabView == 9) tip += "\n<color=" + UiTooltip.Yellow + ">Click: load this ammunition</color>" + DiscardHint;
+                        else if (tabView == ViewId.Cargo) tip += "\n<color=#8a8070>Sell it to a Trader</color>" + DiscardHint;
                         cell.Set(UiData.ItemIcon(it), UiText.Int(it, "Amount", 1), it, tip);
                     }
                     else cell.Clear();
