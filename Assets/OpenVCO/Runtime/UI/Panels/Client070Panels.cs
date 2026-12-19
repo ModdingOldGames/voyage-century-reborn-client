@@ -171,8 +171,18 @@ namespace OpenVCO.UI
         {
             string key = "EB" + (id.Length > 1 ? id.Substring(1) : id);
             string v = _ini?.Get(key, "info");
-            return string.IsNullOrEmpty(v) ? null : UiText.Readable(v.Trim());
+            if (string.IsNullOrEmpty(v)) return null;
+            string text = UiText.Readable(v.Trim());
+            // Pages whose numbers disagree with the server (and the skill's own 0.70 tooltip): Revival raises with 20% of the
+            // maximum HP (Suspend.ini WORK_USKILL_FH), not the "100 HP" of the 0.70 handbook page.
+            if (PageFixes.TryGetValue(key, out var fix)) text = System.Text.RegularExpressions.Regex.Replace(text, fix.From, fix.To);
+            return text;
         }
+
+        static readonly Dictionary<string, (string From, string To)> PageFixes = new Dictionary<string, (string From, string To)>
+        {
+            { "EB040456", (@"100\s*HP", "20% of the maximum HP") },
+        };
 
         public override void Refresh()
         {

@@ -141,7 +141,7 @@ namespace OpenVCO.UI
                     (ui.Screen as HudScreen)?.ShowMail(cmd.Int(0));
                     break;
                 case "HaveRecvItem":
-                    (ui.Screen as HudScreen)?.AddLine("<color=#ffd66e>[Mail] A parcel is waiting for you. Press N.</color>");
+                    (ui.Screen as HudScreen)?.AddLine("<color=#ffd66e>[Mail] A parcel is waiting for you: choose Mail in the command menu to take it.</color>");
                     break;
                 case "mail":
                     ui.Panel<MailPanel>().Show();
