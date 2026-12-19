@@ -112,5 +112,10 @@ if (args.Length == 5)
 File.WriteAllText(Path.Combine(output,"images.js"),"window.VOYAGE_IMAGES={};\n");
 // Crafting (Crafting.cs, site/crafting.js): recipes by craft and level, and the crafting side of item pages.
 var crafting = HandbookCrafting.Build(settings, data, quests, Name, Scene);
-var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items,crafting=crafting.Index,craftPages=crafting.Pages,skills=skillBook.Tree };
+// Guides (Guides.cs, site/guides.js): the server's player guides (docs/guides) with their links resolved; the screenshots'
+// index guide-shots.js is filled by Wiki/capture/guide-shots.py.
+var guides = HandbookGuides.Build(Path.GetFullPath(args[0]), data, quests, ships, Name, Scene);
+File.WriteAllText(Path.Combine(output,"guide-shots.js"),"window.VOYAGE_GUIDE_SHOTS={};\n");
+File.WriteAllLines(Path.Combine(output,"guide-shots.txt"),guides.Shots);
+var site = new { version=args[2],revision=args[3],tables,quests=book.Quests,npcs=book.Npcs,questItems=book.Items,crafting=crafting.Index,craftPages=crafting.Pages,skills=skillBook.Tree,guides=guides.Guides,guideLinks=guides.Links };
 File.WriteAllText(Path.Combine(output,"data.js"),"window.VOYAGE="+JsonSerializer.Serialize(site)+";\n");

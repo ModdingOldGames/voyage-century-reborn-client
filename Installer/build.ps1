@@ -8,7 +8,9 @@ param(
     [string]$Compiler = $env:ISCC,
     [switch]$WikiOnly,
     # with -WikiOnly: a release player (OpenVCO2007.exe) for the handbook's item pictures; a full build uses its own
-    [string]$CapturePlayer
+    [string]$CapturePlayer,
+    # the guides' in-game screenshots (PNG files named as the guides' shot: links); kept outside git
+    [string]$GuideShots = $env:REBORN_GUIDE_SHOTS
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -31,6 +33,12 @@ dotnet run --project "$Client/Wiki/Export" -c Release "-p:ServerRoot=$Server" --
 if ($LASTEXITCODE) { throw 'Handbook export failed.' }
 Copy-Item "$Client/Wiki/site/*" $site
 Copy-Item "$Client/Assets/OpenVCO/Branding/Resources/reborn-logo.png" "$site/logo.png"
+# Guide screenshots (Wiki/capture/guide-shots.py): the guides list them in guide-shots.txt
+if ($GuideShots) {
+    python "$Client/Wiki/capture/guide-shots.py" $site $GuideShots
+    if ($LASTEXITCODE) { throw 'Guide screenshots failed.' }
+} else { Write-Warning 'No -GuideShots: the guides have no screenshots.' }
+Remove-Item "$site/guide-shots.txt"
 if (Select-String -Quiet -Path "$site/data.js" -Pattern '(?i)[a-z]:[\\/]+users[\\/]+|/home/|/Users/|github_pat_|-----BEGIN .*PRIVATE KEY') { throw 'Unexpected private data in wiki' }
 # Item pictures (in-game captures, Wiki/capture): made by a release player, so a full build adds them after packaging
 function Add-ItemPictures([string]$player) {
