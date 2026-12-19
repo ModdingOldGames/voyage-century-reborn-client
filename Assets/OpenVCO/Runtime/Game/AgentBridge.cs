@@ -391,6 +391,26 @@ namespace OpenVCO.Game
                     var p = rest.Split(' ');
                     return WorldController.Instance != null ? WorldController.Instance.ClickAtScreen(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture)) : "no world";
                 }
+                case "cursorat":
+                {
+                    // cursorat <x> <y> [png]: the cursor state over the object at that client pixel, without moving the real
+                    // mouse; with a png path, the frame with that cursor drawn at the pixel (hotspot top-left, as the 0.70 client)
+                    var p = rest.Split(new[] { ' ' }, 3);
+                    float x = float.Parse(p[0], CultureInfo.InvariantCulture), y = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    var cam = Camera.main;
+                    if (cam == null) return "no camera";
+                    OpenVCO.World.EntityView hit = null;
+                    float best = float.MaxValue;
+                    foreach (var h in Physics.RaycastAll(cam.ScreenPointToRay(new Vector2(x, UnityEngine.Screen.height - y)), 4000f))
+                    {
+                        var v = h.collider.GetComponentInParent<OpenVCO.World.EntityView>();
+                        if (v != null && v.Entity != null && h.distance < best) { best = h.distance; hit = v; }
+                    }
+                    if (hit == null) return "nothing";
+                    int state = OpenVCO.UI.VcoCursor.StateOver(hit);
+                    if (p.Length > 2) StartCoroutine(ShotWithCursor(p[2].Trim().Trim('"'), state, Mathf.RoundToInt(x), Mathf.RoundToInt(y)));
+                    return "entity " + hit.Entity.Id + " " + hit.Entity.Name + " select " + hit.Entity.Int("SelectState", -1) + " cursor " + state;
+                }
                 case "pickat":
                 {
                     // pickat <x> <y>: what the world pick hovers at that client pixel (entity, SelectState, door pick route)
@@ -1019,6 +1039,30 @@ namespace OpenVCO.Game
             var tex = ScreenCapture.CaptureScreenshotAsTexture();
             try
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+            }
+            finally { Destroy(tex); }
+        }
+
+        System.Collections.IEnumerator ShotWithCursor(string path, int state, int x, int y)
+        {
+            yield return new WaitForEndOfFrame();
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            try
+            {
+                var cur = OpenVCO.UI.VcoCursor.FrameOf(state);
+                if (cur != null)
+                    for (int cy = 0; cy < cur.height; cy++)
+                        for (int cx = 0; cx < cur.width; cx++)
+                        {
+                            // cursor rows run bottom-up like the screen texture; the hotspot is its top-left pixel
+                            int sx = x + cx, sy = tex.height - 1 - y - (cur.height - 1 - cy);
+                            if (sx < 0 || sy < 0 || sx >= tex.width || sy >= tex.height) continue;
+                            var c = cur.GetPixel(cx, cy);
+                            if (c.a <= 0f) continue;
+                            tex.SetPixel(sx, sy, Color.Lerp(tex.GetPixel(sx, sy), new Color(c.r, c.g, c.b, 1f), c.a));
+                        }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllBytes(path, tex.EncodeToPNG());
             }

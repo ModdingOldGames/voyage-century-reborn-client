@@ -137,15 +137,23 @@ namespace OpenVCO.UI
                 switch (e.Category)
                 {
                     case EntityCategory.Monster: select = 1; break;
-                    case EntityCategory.Ship: select = 1; break;
+                    case EntityCategory.Ship: select = WorldController.SelfAtSea ? SeaHostile : 1; break;
                     case EntityCategory.Npc: select = 23; break;
                     case EntityCategory.Door: select = 5; break;
                     case EntityCategory.Goods: select = 12; break;
                     default: select = 0; break;
                 }
             }
+            // an older server's hostile 1 at sea: the sea attack cursor, not the captain's land weapon
+            if (select == 1 && WorldController.SelfAtSea) select = SeaHostile;
             return Shape(select, GameUi.Instance?.Client?.World.Self?.Int("ActionSet") ?? 0, _shape);
         }
+
+        /// <summary>SelectState of an attackable ship at sea (vco-server-emulator ClientSession.SeaHostileSelectState): MouseShape.ini
+        /// [3] (";炮台", gun / battery) gives MOUSE.INI state 2, the pa1 cannon crosshair, for every ActionSet - the cursor the 0.70
+        /// client uses for its own sea force attack. Under 1 the cursor followed the land weapon (fist, sword ...) at sea
+        /// (Soldier96 rc10). Player ships (SelectState 0) keep the cursor; left Ctrl with Force Attack shows the crosshair.</summary>
+        public const int SeaHostile = 3;
 
         /// <summary>
         /// The Ctrl force-attack cursor (wn_3dwnd 0x409 RE, live 0.70 2026-12-06): left Ctrl held, the pointer over the
@@ -216,6 +224,14 @@ namespace OpenVCO.UI
 
         /// <summary>True when the item cursor stands in for the drag ghost (the original carries the icon as the cursor).</summary>
         public static bool CarriesIcon(Sprite icon) => _instance != null && _instance._loaded && _instance.IconCursor(icon) != null;
+
+        /// <summary>QA (AgentBridge "cursorat"): the MOUSE.INI state the cursor shows over this object, -1 when it leaves the
+        /// cursor as it was.</summary>
+        public static int StateOver(EntityView v) => _instance != null && _instance._loaded && v != null ? _instance.ShapeFor(v) : -1;
+
+        /// <summary>QA: the first normal frame of a MOUSE.INI state (null before the cursors load).</summary>
+        public static Texture2D FrameOf(int state)
+            => _instance != null && _instance._states.TryGetValue(state, out var st) && st.Normal.Count > 0 ? st.Normal[0] : null;
 
         void LateUpdate()
         {
