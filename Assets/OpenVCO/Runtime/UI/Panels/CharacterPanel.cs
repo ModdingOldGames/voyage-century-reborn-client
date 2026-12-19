@@ -191,10 +191,15 @@ namespace OpenVCO.UI
         float _wide;
         float W070 => SheetW + _wide;
         float _colL = 90, _colR = 90, _capL = 33, _capR = 33;
-        // Skill: the 17 real skills of [Role] Skill0-23 (the "Repair" placeholders are left out) in two columns, top to
-        // bottom in the 0.70 order; the 0.70 grid of three 62 px columns cut "Bare-handed Fighting" to "Bare.."
+        // Skill: the 17 real skills of [Role] Skill0-23 (the "Repair" placeholders are left out). The 0.70 grid is three 62 px
+        // columns filled row by row (Skill.w 62: Skill0 Voyage | Skill1 Bare-handed | Skill2 Timber-felling, Skill3 Sea
+        // Battle | ...), which makes three groups read top to bottom: Voyage, Sea Battle, Eloquence; the fighting skills and
+        // Medicine; the gathering and making skills. It cut "Bare-handed Fighting" to "Bare..", so the whole names sit in two
+        // columns: the left one holds the first two 0.70 columns one after the other, the right one the third, each in the
+        // 0.70 order (Cod rc8: "Skills are not in order"; the earlier layout poured the row-by-row list down two columns and
+        // mixed the groups).
         readonly List<string> _skillOrder = new List<string>();
-        int _skillRows = 8;
+        int _skillRows = 8, _skillLeft = 8;
         readonly float[] _skillColW = { 62, 62 }, _skillName = { 32, 32 };
         readonly Dictionary<int, string> _basicCaption = new Dictionary<int, string>();
         readonly float[] _worldCap = new float[4];
@@ -264,17 +269,23 @@ namespace OpenVCO.UI
 
             // Skill: two columns of name + level
             _skillOrder.Clear();
+            int columns = Mathf.Max(1, Mathf.RoundToInt((SheetW - RoleNum(role, "Skill.x", 160)) / Mathf.Max(1f, RoleNum(role, "Skill.w", 62))));
+            var grid = new List<string>[columns];
+            for (int c = 0; c < columns; c++) grid[c] = new List<string>();
             for (int i = 0; i < 24; i++)
             {
                 string key = role?.Get("Skill" + i)?.Trim() ?? "";
-                if (key.StartsWith("SKILL_", System.StringComparison.Ordinal)) _skillOrder.Add(key);
+                if (key.StartsWith("SKILL_", System.StringComparison.Ordinal)) grid[i % columns].Add(key);
             }
-            _skillRows = Mathf.Max(1, (_skillOrder.Count + 1) / 2);
+            for (int c = 0; c < columns; c++) _skillOrder.AddRange(grid[c]);
+            _skillLeft = 0;
+            for (int c = 0; c < Mathf.Max(1, columns - 1); c++) _skillLeft += grid[c].Count;
+            _skillRows = Mathf.Max(1, Mathf.Max(_skillLeft, _skillOrder.Count - _skillLeft));
             float lvW = TextWidth(w, "888");
             for (int c = 0; c < 2; c++)
             {
                 float name = 32;
-                for (int j = c * _skillRows; j < Mathf.Min(_skillOrder.Count, (c + 1) * _skillRows); j++) name = Mathf.Max(name, TextWidth(w, UiText.Skill(_skillOrder[j])));
+                for (int j = c == 0 ? 0 : _skillLeft; j < (c == 0 ? _skillLeft : _skillOrder.Count); j++) name = Mathf.Max(name, TextWidth(w, UiText.Skill(_skillOrder[j])));
                 _skillName[c] = name;
                 _skillColW[c] = Mathf.Max(62, 4 + name + 7 + lvW + 4);
             }
@@ -510,7 +521,7 @@ namespace OpenVCO.UI
             for (int j = 0; j < _skillOrder.Count; j++)
             {
                 string key = _skillOrder[j];
-                int c = j / _skillRows, r = j % _skillRows;
+                int c = j < _skillLeft ? 0 : 1, r = c == 0 ? j : j - _skillLeft;
                 float x = x0 + (c == 0 ? 0 : _skillColW[0]);
                 var back = UiKit.Image(p, "Skill" + j, x, y0 + r * h, _skillColW[c] - 3, ch, cellArt ?? UiStyle.Slot, Color.white, true);
                 string full = UiText.Skill(key);
