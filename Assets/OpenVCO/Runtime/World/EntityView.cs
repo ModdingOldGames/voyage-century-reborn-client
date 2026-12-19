@@ -358,6 +358,14 @@ namespace OpenVCO.World
             }
         }
 
+        /// <summary>The top of an effect's drawn parts above the entity (m, at most 6.5), or 0 when it draws nothing.</summary>
+        float EffectTop(Transform fx)
+        {
+            float top = 0f;
+            foreach (var r in fx.GetComponentsInChildren<Renderer>()) top = Mathf.Max(top, r.bounds.max.y - transform.position.y);
+            return Mathf.Min(top, 6.5f);
+        }
+
         async void Rebuild(int model, Dictionary<string, int> props, string packId = null, bool selling = false)
         {
             int version = ++_buildVersion;
@@ -395,6 +403,10 @@ namespace OpenVCO.World
                 _collider.height = Mathf.Max(1.8f, 2 * cr);
                 // Let the player pick along the trunk without covering neighbouring props.
                 if (IsTrunkMarker) { _collider.radius = Mathf.Min(cr, 0.65f); _collider.height = 6f; }
+                // a door drawn by its effect alone (the instance gate 7000001: effect\fuben's 5 m light cone; the gate
+                // 4000190: the light column) picks over the effect's height, so the door cursor shows on the whole cone and
+                // not only at its foot (rc10 owner request: hovering the portal keeps the door cursor)
+                if (_fx != null && Entity.Kind == ObjectKind.Door) _collider.height = Mathf.Max(_collider.height, EffectTop(_fx.transform));
                 _collider.center = new Vector3(0, _collider.height / 2, 0);
                 // an offshore pier (SelectState 6, the anchor cursor; vco-server-emulator ClientSession.OffshoreDock): the
                 // harbour mouth in front of the port's gate is picked, a ball of CollideRadius (up to 12) lying on the water
