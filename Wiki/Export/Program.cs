@@ -86,6 +86,13 @@ Table("Title Courts","The rulers who grant titles, where they stand (map X, Z) a
         var origin = new Origin(menu ? Provenance.Game : Provenance.Guide, c.Source, null);
         return new object[]{new Cell(c.Name,$"#npc/{c.NpcId}"),c.Nation,noble.Ladder(c.Nation),Scene(c.Scene),$"{c.X:0.#}, {c.Z:0.#}",
             origin.On(menu?"0.70 menu":"Almanac + 0.70 pin")};}));
+// Wild plants of the suburbs' farmland (rc8 tester "the handbook lists them"; OpenVCO.Bots Crops070, 0.70 seeds and crops)
+Table("Wild Plants","Wild plants grow in the farmland of the city suburbs: hover over one, or hold Alt, for its name. With a hoe in hand and Planting learned, a click picks its seed and sometimes the crop; a picked plant is gone and grows again somewhere else in the fields a few minutes later. Sowing the seed needs Botany Study at the seed's level.",
+    ["Plant","Seed","Seed level","Suburb","Botany Study"],
+    OpenVCO.Bots.Knowledge.Crops070.All.SelectMany(k=>OpenVCO.Bots.Knowledge.Crops070.WildScenesOf(k.Seed).Select(s=>(Kind:k,Scene:s)))
+        .OrderBy(p=>p.Scene).ThenBy(p=>p.Kind.Level).ThenBy(p=>Name(p.Kind.Crop))
+        .Select(p=>new object[]{new Cell(Name(p.Kind.Crop),"#item/"+Uri.EscapeDataString(p.Kind.Crop)),new Cell(Name(p.Kind.Seed),"#item/"+Uri.EscapeDataString(p.Kind.Seed)),
+            p.Kind.Level,Scene(p.Scene),OpenVCO.Bots.Knowledge.Crops070.StuntFor(p.Kind.Level)}));
 ItemCatalog.Load(settings);
 var gathered = HandbookItems.Gathered(settings);
 var kinds = new Dictionary<string, HandbookItems.Kind>(StringComparer.Ordinal);
