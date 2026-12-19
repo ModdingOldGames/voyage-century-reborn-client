@@ -343,13 +343,61 @@ namespace OpenVCO.Rendering
             return index < 0 ? styles[0] : styles[(index + direction + styles.Count) % styles.Count];
         }
 
+        static bool StockFace(int face) => (face >= 3101001 && face <= 3101009) || (face >= 3102001 && face <= 3102006);
+
+        // Hair under hats. Each stock face ships three heads: head/0 with the full hair, head/1 with the crown cut away and
+        // head/2 with the crown and the back hair cut. No 0.70 table says which goes under which hat (Login.ini HairType 0,
+        // the hat recipes carry no hair key), so it comes from the hat: one whose mesh reaches more than WrapDepth below the
+        // cap point covers the back of the head (helmets, deep hats, wrapped headdresses), the others sit on the crown.
+        // Compared in the ItemCapture pictures of 13 hat models on the 15 creation faces (rc10 hair-under-hats audit):
+        // the men's full hair pokes through almost every hat; head/1 clears the crown hats, head/2 the helmets. The women's
+        // hair fits under a crown hat either way and head/2 drops their ponytails and leaves stray strands under helmets, so
+        // they keep head/1 under both.
+        public const float WrapDepth = -0.045f;
+        readonly Dictionary<int, bool> _hatWraps = new Dictionary<int, bool>();
+
+        int HatCut(int face, int hat)
+        {
+            bool female = face % 2 == 0;
+            return !female && HatWraps(hat) ? 2 : 1;
+        }
+
+        bool HatWraps(int hat)
+        {
+            if (_hatWraps.TryGetValue(hat, out bool wraps)) return wraps;
+            try
+            {
+                ActorRecipe recipe;
+                lock (_lock) recipe = _resolver.Resolve(3001001, name => name == "Hat" ? hat : 0);
+                var part = recipe?.Parts.Find(p => p.Visible && !string.IsNullOrEmpty(p.ModelPath)
+                    && (p.Source ?? "").Replace('\\', '/').IndexOf("/hat/", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (part != null)
+                {
+                    if (!_models.TryGetValue(part.ModelPath, out var gm)) gm = GmModel.Load(part.ModelPath);
+                    float low = float.MaxValue;
+                    foreach (var buffer in gm.Buffers)
+                        foreach (var p in buffer.Positions) low = Mathf.Min(low, p.Y);
+                    wraps = low < WrapDepth;
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[OpenVCO] hat " + hat + " depth: " + e.Message); }
+            _hatWraps[hat] = wraps;
+            return wraps;
+        }
+
         public Task<ActorData> GetAsync(int modelId, IReadOnlyDictionary<string, int> properties)
         {
             // Old saves can contain a style with no head mesh. Repair the render input only.
             if ((modelId == 3001001 || modelId == 3001002) && properties.TryGetValue("Face", out int face)
                 && properties.TryGetValue("Hair", out int hair))
             {
-                int style = HairStyle(face, hair, wearingHat: properties.TryGetValue("Hat", out int hat) && hat > 0);
+                bool hatOn = properties.TryGetValue("Hat", out int hat) && hat > 0;
+                int style = HairStyle(face, hair, wearingHat: hatOn);
+                if (hatOn && hair == 0 && StockFace(face) && Core.ClientConfig.Current.Is070)
+                {
+                    int cut = HatCut(face, hat);
+                    if (_hairStyles.TryGetValue(face, out var styles) && styles.Contains(cut)) style = cut;
+                }
                 if (style != hair) properties = new Dictionary<string, int>(properties) { ["Hair"] = style };
             }
             string key = modelId + "|" + AppearanceKey(properties) + "|w" + WeaponTurn;
