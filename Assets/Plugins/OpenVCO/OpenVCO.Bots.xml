@@ -1494,6 +1494,10 @@
         <member name="M:OpenVCO.Bots.Behaviours.Gear.HasTool(OpenVCO.Bots.BotContext,System.Collections.Generic.IList{System.String})">
             <summary>One of these tools is worn or carried and not worn out (no tools needed: true).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Gear.ShipGear(OpenVCO.Bots.BotContext)">
+            <summary>The ship's equipment cells (view 10: a fishing net bought at the shipyard is fitted at once, SHIP-09) and the
+            ship's Equip page (gear taken off).</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.Gear.WearTool(OpenVCO.Bots.BotContext,System.Collections.Generic.IList{System.String})">
             <summary>
             True when one of the tools is worn and usable. Otherwise right-clicks the best one carried (the later in the node's
