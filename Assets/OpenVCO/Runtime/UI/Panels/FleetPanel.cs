@@ -539,18 +539,17 @@ namespace OpenVCO.UI
             BuildCargoBar(host);
 
             // shipyard services the sheet kept (the shipyard NPC offers them too): a row under the equipment row of the model
-            // box (cells end at y 176, their bars at 184; the rule is at 205), so the footer stays the bag's (load bar, silver)
+            // box (cells end at y 176, their bars at 184; the rule is at 205), so the footer stays the bag's (load bar, silver).
+            // No hire / dismiss: 0.70 dlgShip.xml has only its close button, sailors are the Docker's and the Tavern Keeper's.
             var c2 = (System.Func<GameClient>)(() => Client);
-            string[] labels = { "Repair", "Hire", "Dismiss", "Rename" };
+            string[] labels = { "Repair", "Rename" };
             System.Action[] acts =
             {
                 () => c2()?.RepairShip(),
-                () => Ui.Panel<QuantityPanel>().Ask("How many sailors do you hire?", "Sailors are hired at a shipyard.", 1, 99, 0, n => c2()?.HireSailors(n), "dlgSailorConscribe"),
-                () => Ui.Panel<QuantityPanel>().AskDismiss(UiData.Item(ViewId.Ship, 1) is { } s ? UiText.Int(s, "NumSailor", 1) : 1, n => c2()?.DismissSailors(n)),
                 () => Ui.Panel<MessageBoxPanel>().Prompt("Please name the ship:", "", n => { if (n.Trim().Length > 0) c2()?.RenameShip(n.Trim()); }),
             };
-            string[] names = { "btnRepair", "btnHire", "btnDismiss", "btnRename" };
-            float bx = 50, span = 276 + _wide, bw = Mathf.Floor((span - 3 * 6) / 4);
+            string[] names = { "btnRepair", "btnRename" };
+            float bx = 50, span = 276 + _wide, bw = Mathf.Floor((span - (labels.Length - 1) * 6) / labels.Length);
             for (int i = 0; i < labels.Length; i++)
             {
                 var b = UiKit.Button(w.transform, bx + i * (bw + 6), 187, bw, 16, labels[i], acts[i], names[i]);
@@ -743,9 +742,7 @@ namespace OpenVCO.UI
             _ships = UiKit.ScrollList(w.transform, 14, 372, 322, 90, out _, "ships");
             var c = (System.Func<GameClient>)(() => Client);
             UiKit.Button(w.transform, 16, 470, 75, 22, "Repair", () => c()?.RepairShip(), "btnRepair");
-            UiKit.Button(w.transform, 96, 470, 75, 22, "Hire crew", () => Ui.Panel<QuantityPanel>().Ask("How many sailors do you hire?", "Sailors are hired at a shipyard.", 1, 99, 0, n => c()?.HireSailors(n), "dlgSailorConscribe"), "btnHire");
-            UiKit.Button(w.transform, 176, 470, 75, 22, "Dismiss", () => Ui.Panel<QuantityPanel>().AskDismiss(UiData.Self?.Int("NumSailor") ?? 1, n => c()?.DismissSailors(n)), "btnDismiss");
-            UiKit.Button(w.transform, 256, 470, 75, 22, "Rename", () => Ui.Panel<MessageBoxPanel>().Prompt("Please name the ship:", "", n => { if (n.Trim().Length > 0) c()?.RenameShip(n.Trim()); }), "btnRename");
+            UiKit.Button(w.transform, 96, 470, 75, 22, "Rename", () => Ui.Panel<MessageBoxPanel>().Prompt("Please name the ship:", "", n => { if (n.Trim().Length > 0) c()?.RenameShip(n.Trim()); }), "btnRename");
             return w;
         }
 

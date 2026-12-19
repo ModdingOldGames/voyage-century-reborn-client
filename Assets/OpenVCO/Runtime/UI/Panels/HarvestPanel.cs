@@ -59,8 +59,8 @@ namespace OpenVCO.UI
             ScriptUi.RowLabel(w.transform, M, oy + 22, 60, "Store", "When to go and store: after this many gathered articles (they stack in one bag slot), or only when the bag is full.");
             _storeAt = ScriptUi.ComboFace(w.transform, M + 64, oy + 22, CW, () => (StoreSteps.Select(StoreName).ToArray(), Array.IndexOf(StoreSteps, Profile?.StoreAt ?? 100)),
                 i => { var p = Profile; if (p != null) { p.StoreAt = StoreSteps[i]; Captain.Instance.Touch(); ShowOptions(); } }, "btnStoreAt", out _);
-            ScriptUi.RowLabel(w.transform, M, oy + 44, 60, "Store in", "Where a full bag is emptied: your own warehouse, or the shared storage all your characters open at a banker.");
-            _shared = ScriptUi.ComboFace(w.transform, M + 64, oy + 44, CW, () => (new[] { "own warehouse", "shared storage" }, Profile != null && Profile.SharedStorage ? 1 : 0),
+            ScriptUi.RowLabel(w.transform, M, oy + 44, 60, "Store in", "Where a full bag is emptied: your own warehouse, or the account storage every character of your account opens at a banker.");
+            _shared = ScriptUi.ComboFace(w.transform, M + 64, oy + 44, CW, () => (new[] { "own warehouse", "account storage" }, Profile != null && Profile.SharedStorage ? 1 : 0),
                 i => { var p = Profile; if (p != null) { p.SharedStorage = i == 1; Captain.Instance.Touch(); ShowOptions(); } }, "btnShared", out _);
             _buyShow = ScriptUi.Check(w.transform, M, oy + 66, IW, "Buy a new tool when none is left", () => Profile == null || Profile.BuyTools,
                 v => { var p = Profile; if (p != null) { p.BuyTools = v; Captain.Instance.Touch(); } },
@@ -155,7 +155,7 @@ namespace OpenVCO.UI
         void ShowOptions()
         {
             var p = Profile;
-            if (_shared != null) _shared.text = p != null && p.SharedStorage ? "shared storage" : "own warehouse";
+            if (_shared != null) _shared.text = p != null && p.SharedStorage ? "account storage" : "own warehouse";
             _buyShow?.Invoke();
             if (_storeAt != null) _storeAt.text = StoreName(p == null ? 100 : p.StoreAt);
         }

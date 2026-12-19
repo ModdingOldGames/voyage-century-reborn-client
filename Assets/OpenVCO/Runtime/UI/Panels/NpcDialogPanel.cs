@@ -39,6 +39,38 @@ namespace OpenVCO.UI
 
         protected override void OnHide() => SetSpeaker(null);
 
+        protected override void OnShow()
+        {
+            // the warehouse (DlgDepot) opens where this menu sits (0,185): keep its menu under it instead of over it
+            var depot = Ui.Panel<WarehousePanel>();
+            if (depot.IsOpen) DockUnder(depot);
+        }
+
+        Vector2? _home;
+
+        /// <summary>Moves the menu just under another NPC window that takes its place (the warehouse), so neither covers the
+        /// other; <see cref="Undock"/> puts it back.</summary>
+        public void DockUnder(UiPanel other)
+        {
+            if (Window == null || other?.Window == null) return;
+            var rt = (RectTransform)Window.transform;
+            var below = (RectTransform)other.Window.transform;
+            if (_home == null) _home = rt.anchoredPosition;
+            var mine = new Vector3[4];
+            var theirs = new Vector3[4];
+            rt.GetWorldCorners(mine);
+            below.GetWorldCorners(theirs);
+            // corners: 0 bottom-left, 1 top-left; the menu's top-left goes to the other window's bottom-left
+            rt.position += new Vector3(theirs[0].x - mine[1].x, theirs[0].y - mine[1].y, 0);
+            UiDragHandle.Clamp(rt);
+        }
+
+        public void Undock()
+        {
+            if (_home is Vector2 home && Window != null) ((RectTransform)Window.transform).anchoredPosition = home;
+            _home = null;
+        }
+
         /// <summary>The NPC menu on screen (QA: AgentBridge "dialog").</summary>
         public NpcDialogueMessage Current => IsOpen ? _dialogue : null;
 

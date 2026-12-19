@@ -93,7 +93,8 @@ namespace OpenVCO.UI
                 _npc = Ui.Panel<NpcDialogPanel>().NpcId;
                 _views.Add(v.Id);
                 _views.Sort((a, b) => Order(a).CompareTo(Order(b)));
-                _tab = _views.IndexOf(v.Id);
+                // the first tab of the sorted views (the shipyard's Equipment, YardOrder), not the view that arrived last
+                _tab = 0;
                 _scrollRow = 0;
                 _sell = false;
                 Show();

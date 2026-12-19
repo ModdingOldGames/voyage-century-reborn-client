@@ -30,6 +30,9 @@ namespace OpenVCO.UI
             Ui.Stats += s => { if (IsOpen && (s.ContainsKey("BankMoney") || s.ContainsKey("Money"))) Refresh(); };
         }
 
+        // DlgBank opens where the banker's menu was (0,185) and replaces it, as the shop does (UI overlap, rc8 report)
+        protected override void OnShow() => Ui.Panel<NpcDialogPanel>().Hide();
+
         protected override VcoWindow Build()
         {
             // DlgBank.xml left 0 top 185, like the other NPC windows

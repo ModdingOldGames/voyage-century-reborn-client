@@ -34,6 +34,15 @@ namespace OpenVCO.UI
             };
         }
 
+        // the NPC menu opens at the same 0,185: it moves under the warehouse while both are open (UI overlap, rc8 report)
+        protected override void OnShow()
+        {
+            var menu = Ui.Panel<NpcDialogPanel>();
+            if (menu.IsOpen) menu.DockUnder(this);
+        }
+
+        protected override void OnHide() => Ui.Panel<NpcDialogPanel>().Undock();
+
         protected override VcoWindow Build()
         {
             // DlgDepot.xml left 0 top 185 (1.21 audit: "Storage" at the left edge under the minimap, where the NPC menu was)
