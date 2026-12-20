@@ -68,4 +68,6 @@ foreach ($rid in 'win-x64','linux-x64','osx-x64','osx-arm64') {
 Add-ItemPictures "$Output/Win64/OpenVCO2007.exe"
 $assets = @(Get-ChildItem "$Output/dist/" -File)
 if ($assets.Count -ne 4) { throw 'Expected four platform packages.' }
-$assets | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name } | Set-Content "$Output/dist/SHA256SUMS" -Encoding ascii
+# LF line endings (sha256sum -c on Linux and macOS reads a CRLF file's names with a trailing CR)
+$sums = ($assets | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name }) -join "`n"
+[IO.File]::WriteAllText("$Output/dist/SHA256SUMS", $sums + "`n", [Text.Encoding]::ASCII)
