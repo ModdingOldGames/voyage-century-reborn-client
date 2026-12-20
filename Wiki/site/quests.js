@@ -124,12 +124,14 @@
     if (q.prev.length) { el(dl, 'dt', 'Needs first'); const dd = el(dl, 'dd'); q.prev.forEach((p, i) => { if (i) dd.append(', '); questLink(dd, p); }); }
     el(dl, 'dt', 'Repeat'); fill(el(dl, 'dd'), q.repeat);
     if (q.season) { el(dl, 'dt', 'Season'); el(dl, 'dd', q.season + ' (month-day)'); }
+    if (q.journal) { el(page, 'h3', 'Journal'); fill(el(page, 'p', null, 'journal'), q.journal); }
     el(page, 'h3', 'Steps');
     const ol = el(page, 'ol', null, 'steps');
     q.steps.forEach(s => fill(el(ol, 'li'), s));
     el(page, 'h3', 'Rewards');
     const ul = el(page, 'ul', null, 'rewards');
     if (q.rewards.length) q.rewards.forEach(r => fill(el(ul, 'li'), r)); else el(ul, 'li', 'No reward');
+    if (q.ending) { el(page, 'h3', 'How the story ends'); fill(el(page, 'p', null, 'journal'), q.ending); }
     const chain = chainOf.get(q.id);
     if (q.next.length) {
       el(page, 'h3', 'Leads to');

@@ -223,6 +223,9 @@ public static class HandbookQuests
                 repeat = (q.CooldownHours > 0 || q.Repeatable ? QuestOrigin(q, topicRepeat) : QuestRule(q, topicRepeat, "no repeat rule in the sources: offered once [server]")).On(repeat),
                 season = q.Event.Length > 0 ? q.Event : null,
                 place = Place(q.Giver),
+                // a 0.70 story step: its quest-log line and, on the last step, the story's ending (task.ini, word for word)
+                journal = q.Journal.Length > 0 ? new Origin(Provenance.Game, $"0.70 quest journal, resource/ini/window/task.ini {q.JournalKey}", null).On(q.Journal) : null,
+                ending = q.Ending.Length > 0 ? new Origin(Provenance.Game, $"0.70 quest journal, story ending {q.EndingKey}", null).On(q.Ending) : null,
             };
         }
         var pages = quests.OrderBy(q => q.Id).Select(QuestPage).ToList();
