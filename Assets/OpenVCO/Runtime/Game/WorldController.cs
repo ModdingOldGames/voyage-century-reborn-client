@@ -664,8 +664,12 @@ namespace OpenVCO.Game
             var c = NetSession.Instance?.Client;
             if (c == null || id == 0) return;
             if (_self != null && _self.IsShip) { c.Interact(id); FireTarget = id; }
-            else c.Interact(id);
+            else c.Send(OpenVCO.Protocol.ClientPackets.Interact(id, ForceAttackOption));
         }
+
+        /// <summary>The Interact's option byte (0x1e) of a land force attack (Ctrl+click, the Command Window): the server attacks
+        /// what a plain click would talk to, e.g. a city guard to an honest captain (who turns pink for it).</summary>
+        public const byte ForceAttackOption = 1;
 
         /// <summary>Raised when a sail click switches the automatic fire off (the Command Window prints it).</summary>
         public static event System.Action AutoFireCancelled;
@@ -930,6 +934,15 @@ namespace OpenVCO.Game
             if (_self != null && _self.IsShip && hoverEntity.IsShip)
             {
                 c.Interact(e);
+                return;
+            }
+            // Ctrl+click on land is the force attack: one Interact with the option byte set, no walk-up talk (a guard is
+            // attacked; the server walks up and keeps swinging)
+            if (_self != null && !_self.IsShip && VcoInput.Ctrl(VcoInput.Keys) && e.Id != _self.Entity.Id)
+            {
+                if (!Alive(c.World.Self) || !Alive(e)) return;
+                UI.GameUi.Instance?.Panel<UI.NpcDialogPanel>().Hide();
+                c.Send(OpenVCO.Protocol.ClientPackets.Interact(e.Id, ForceAttackOption));
                 return;
             }
             // Talk only on arrival. The same NPC object kind also covers resource nodes,
