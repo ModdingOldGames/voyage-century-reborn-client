@@ -707,6 +707,10 @@ namespace OpenVCO.World
             else if (Entity.Action == 12) state = "walk";
             else if (Entity.Action == 14 || Entity.Speed > 3f) state = "run";
             else state = "walk";
+            // a walking town guard (patrol): the walk clip at his real pace, as the townsfolk's (TownLife.Gait), so the stride
+            // matches the ground instead of the clip's own quicker march (owner rc10: patrols looked to walk at ~2 m/s)
+            if (Entity.IsCityGuard)
+                _anim.Speed = state == "walk" ? Mathf.Clamp(Entity.Speed / Town.TownLife.WalkClipSpeed, 0.6f, 1.3f) : 1f;
             // 0.70 drives standing / walking / running through ActGroup.ini like every other action: the code (104 / 109 /
             // 111) names a clip in the section of the ActionSet the server sends for the weapon in hand ([5] standing5 /
             // walking5 / running5 with a pistol, [6] ... with a long gun, [4] with a sword); set 0 keeps the plain clips.
