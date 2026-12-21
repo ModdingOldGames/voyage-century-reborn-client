@@ -538,6 +538,13 @@ namespace OpenVCO.Rendering
                             if (carriedTurn.IsIdentity && !OffHandSet(loaded.ActionSet) && string.Equals(carrier.Point, "s_weapon2", StringComparison.OrdinalIgnoreCase))
                                 carriedTurn = SN.Matrix4x4.CreateRotationZ(MathF.PI);
                             if (!carriedTurn.IsIdentity) { rigidMatrix = carriedTurn * rigidMatrix; turned = carriedTurn.M11 < 0 && carriedTurn.M22 > 0 ? "|m" : "|t"; }
+                            // an NPC rig's long gun (the city guards' musket) slides and tilts in the left fist until the stock's
+                            // wrist lies in the right fist (see NpcLongGunFit)
+                            if (loaded.ActionSet == 6 && !HasSkeletonModel(loaded))
+                            {
+                                var fit = NpcLongGunFit(loaded, sk, gm, part.ModelPath, rigidMatrix, socket);
+                                if (!fit.IsIdentity) { rigidMatrix = fit * rigidMatrix; turned += "|g"; }
+                            }
                             carried = true;
                             break;
                         }
@@ -690,6 +697,115 @@ namespace OpenVCO.Rendering
             }
             _headMirrors[(hair, head)] = gain > 0;
             return gain > 0;
+        }
+
+        /// <summary>Whether the actor is a player rig: a hidden skinned skeleton model (man.GM / woman.GM) under the visible
+        /// body parts. NPC rigs are one visible skinned model that carries the labels itself.</summary>
+        static bool HasSkeletonModel(Loaded loaded)
+        {
+            foreach (var (part, model) in loaded.Models)
+                if (!part.Visible && part.Kind == ActorPartKind.Skinned) return true;
+            return false;
+        }
+
+        static readonly Dictionary<string, SN.Matrix4x4> _gunFits = new Dictionary<string, SN.Matrix4x4>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The long gun of an NPC rig (ActionSet 6 on man.ani: the city guards, 3201047 / 3205009 / 3205127 with the
+        /// musket 4000191) in its left fist, s_weapon2. The rig's standing6 / walking6 put the right fist (s_weapon) on the gun
+        /// about 0.5 m behind the left one, but each NPC model has its own bone lengths (its .BON), and the musket is longer in
+        /// the butt than the players' long gun 4001350 the stance was fitted to (1473692): the right fist sat on the butt's
+        /// thick end (8-10 cm across, wider than the fist, so the stock covered the hand) and missed the stock's line by 2 cm
+        /// (3205127), 10 cm (3201047) or 20 cm (3205009). This turn, in the gun's own frame, first slides the gun along its
+        /// length so the slimmest section of the stock behind the lock (the wrist, 4.5 cm across on the musket) comes to the
+        /// right fist's depth, then tilts it about the left fist (which stays on the fore-stock) until the stock passes through
+        /// the right fist: the fist closes round the wrist, as the BBO Dungeon Guards hold it. The fist is averaged over the
+        /// standing6 and walking6 clips. Identity when the rig lacks those clips or the labels.</summary>
+        static SN.Matrix4x4 NpcLongGunFit(Loaded loaded, Skeleton sk, GmModel gun, string gunPath, SN.Matrix4x4 mount, GmLabel left)
+        {
+            var right = FindLabel(loaded, "s_weapon");
+            var clips = loaded.Skeleton?.Clips;
+            if (sk == null || right == null || left == null || clips == null) return SN.Matrix4x4.Identity;
+            string key = loaded.Skeleton.Key + "|" + gunPath + "|" + mount.GetHashCode();
+            lock (_gunFits) if (_gunFits.TryGetValue(key, out var cached)) return cached;
+            var fit = SN.Matrix4x4.Identity;
+            var grip = SN.Vector3.Zero;
+            int samples = 0;
+            foreach (string name in new[] { "standing6", "walking6" })
+            {
+                var clip = clips.Find(name);
+                if (clip == null) continue;
+                for (int k = 0; k < 4; k++)
+                {
+                    var world = sk.Evaluate(clip.StartFrame + (k + 0.5f) / 4f * (clip.EndFrame - clip.StartFrame));
+                    if (!SN.Matrix4x4.Invert(mount * sk.InverseBind[left.BoneIndex] * world[left.BoneIndex], out var toGun)) continue;
+                    var fist = SN.Vector3.Transform(right.Matrix.Translation, sk.InverseBind[right.BoneIndex] * world[right.BoneIndex]);
+                    grip += SN.Vector3.Transform(fist, toGun);
+                    samples++;
+                }
+            }
+            if (samples > 0)
+            {
+                grip /= samples;
+                float zMin = float.MaxValue;
+                foreach (var obj in gun.Objects)
+                {
+                    if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
+                    var b = gun.Buffers[obj.BufferIndex];
+                    for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++) zMin = Math.Min(zMin, b.Positions[v].Z);
+                }
+                // the wrist: the slimmest cross-section between 10 cm in from the butt and half way to the left fist
+                float wristZ = 0f, best = float.MaxValue;
+                SN.Vector2 centre = default;
+                for (float z = zMin + 0.1f; z < 0.5f * zMin; z += 0.01f)
+                {
+                    if (!GunSection(gun, z, out var lo, out var hi)) continue;
+                    float area = (hi.X - lo.X) * (hi.Y - lo.Y);
+                    if (area < best - 1e-6f) { best = area; wristZ = z; centre = (lo + hi) * 0.5f; }
+                }
+                // only a fist well behind the left one, on the rear half of the gun
+                if (best < float.MaxValue && grip.Z < -0.1f && grip.Z > zMin)
+                {
+                    float slide = grip.Z - wristZ;
+                    var from = SN.Vector3.Normalize(new SN.Vector3(centre.X, centre.Y, grip.Z));
+                    var to = SN.Vector3.Normalize(grip);
+                    var axis = SN.Vector3.Cross(from, to);
+                    float angle = MathF.Acos(Math.Clamp(SN.Vector3.Dot(from, to), -1f, 1f));
+                    var tilt = axis.LengthSquared() > 1e-10f && angle < 0.6f ? SN.Matrix4x4.CreateFromAxisAngle(SN.Vector3.Normalize(axis), angle) : SN.Matrix4x4.Identity;
+                    if (MathF.Abs(slide) < 0.3f) fit = SN.Matrix4x4.CreateTranslation(0f, 0f, slide) * tilt;
+                }
+            }
+            lock (_gunFits) _gunFits[key] = fit;
+            return fit;
+        }
+
+        /// <summary>The extent in X / Y of a model's surface where the plane at depth z cuts it (false: it does not).</summary>
+        static bool GunSection(GmModel model, float z, out SN.Vector2 lo, out SN.Vector2 hi)
+        {
+            lo = new SN.Vector2(float.MaxValue);
+            hi = new SN.Vector2(float.MinValue);
+            bool any = false;
+            var corner = new SN.Vector3[3];
+            foreach (var obj in model.Objects)
+            {
+                if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
+                var b = model.Buffers[obj.BufferIndex];
+                for (int t = 0; t < obj.TriangleCount; t++)
+                {
+                    int at = (obj.FirstTriangle + t) * 3;
+                    for (int c = 0; c < 3; c++) corner[c] = b.Positions[obj.FirstVertex + model.Indices[at + c]];
+                    for (int e = 0; e < 3; e++)
+                    {
+                        var p = corner[e];
+                        var q = corner[(e + 1) % 3];
+                        if ((p.Z - z) * (q.Z - z) >= 0f) continue;
+                        var cut = p + (q - p) * ((z - p.Z) / (q.Z - p.Z));
+                        lo = SN.Vector2.Min(lo, new SN.Vector2(cut.X, cut.Y));
+                        hi = SN.Vector2.Max(hi, new SN.Vector2(cut.X, cut.Y));
+                        any = true;
+                    }
+                }
+            }
+            return any;
         }
 
         static GmLabel FindLabel(Loaded loaded, string point) => FindLabel(loaded, point, out _);

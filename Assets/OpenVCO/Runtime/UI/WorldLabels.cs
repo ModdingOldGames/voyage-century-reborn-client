@@ -457,10 +457,13 @@ namespace OpenVCO.UI
         // are empty, which drew the 10 px bar one row short and the count over its top edge)
         static Sprite Frame => _frame != null ? _frame : (_frame = Sliced(P3(144, 31, 233, 41), 5));
         static Sprite _hull, _sail, _crew, _hp;
-        static Sprite HullFill => _hull != null ? _hull : (_hull = Sliced(P3(237, 57, 323, 63), 3));
-        static Sprite SailFill => _sail != null ? _sail : (_sail = Sliced(P3(237, 69, 323, 75), 3));
-        static Sprite CrewFill => _crew != null ? _crew : (_crew = Sliced(P3(237, 45, 323, 51), 3));
-        static Sprite HpFill => _hp != null ? _hp : (_hp = Sliced(P3(145, 10, 284, 16), 3));
+        // (and each fill crop is the art's opaque columns only, both rounded ends whole: the old crops kept a transparent
+        // column on the left, and the land red one on the right as well, so a full bar stopped a pixel short of the frame's
+        // right edge (the dark inside showed there), while the sea fills lost their right end's last column)
+        static Sprite HullFill => _hull != null ? _hull : (_hull = Sliced(P3(238, 57, 324, 63), 3));
+        static Sprite SailFill => _sail != null ? _sail : (_sail = Sliced(P3(238, 69, 324, 75), 3));
+        static Sprite CrewFill => _crew != null ? _crew : (_crew = Sliced(P3(238, 45, 324, 51), 3));
+        static Sprite HpFill => _hp != null ? _hp : (_hp = Sliced(P3(146, 10, 283, 16), 3));
 
         static Sprite Sliced(Sprite s, float side)
             => s == null ? null : Sprite.Create(s.texture, s.rect, new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(side, 0, side, 0));
@@ -487,19 +490,24 @@ namespace OpenVCO.UI
             frame.sprite = Frame;
             frame.type = Frame != null ? Image.Type.Sliced : Image.Type.Simple;
             frame.color = Frame != null ? Color.white : new Color(0.1f, 0.12f, 0.1f, 0.8f);
-            Place(frame, 0, y, BarWidth, BarHeight);
+            // on whole pixels: the frame crop starts with one empty column (the gold rim is columns 1..104 of the 105), so the
+            // frame's left edge at -53 centres the rim on the plate; a centred 105 px rect would sit on half pixels
+            float left = -Mathf.Ceil(BarWidth / 2f);
+            Place(frame, left + BarWidth / 2f, y, BarWidth, BarHeight);
             var bar = p.Fills[i];
             bar.enabled = ratio > 0f;
             bar.sprite = fill;
             bar.type = fill != null ? Image.Type.Sliced : Image.Type.Simple;
             bar.color = fill != null ? tint : fallback;
-            // the fill sits 2 px inside the frame (control.ini offsetX / offsetY 2) and shortens from the right
-            float inner = BarWidth - 4f;
+            // the fill covers the frame's opening, columns 3..102 inside the rim (the frame crop's first column is empty, then
+            // the gold rim and a black line), 2 rows in from the bottom (control.ini offsetY 2), and shortens from the right:
+            // a full bar reaches the black line on both sides alike
+            const float opening = 100f;
             var rt = bar.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0f, 0f);
-            rt.anchoredPosition = new Vector2(-inner / 2f, y + 2f);
-            rt.sizeDelta = new Vector2(Mathf.Max(6f, inner * ratio), BarHeight - 4f);
+            rt.anchoredPosition = new Vector2(left + 3f, y + 2f);
+            rt.sizeDelta = new Vector2(Mathf.Max(6f, Mathf.Round(opening * ratio)), BarHeight - 4f);
             var number = p.Numbers[i];
             number.enabled = text.Length > 0;
             number.text = text;
