@@ -75,6 +75,11 @@ namespace OpenVCO.UI
                     break;
                 case "SeaEvent" when cmd.Word(0) == "BoardingEnd":
                     ui.Panel<BoardingPanel>().OnEnd();
+                    BoardingCrew.Clear();
+                    break;
+                case "SeaEvent" when cmd.Word(0) == "BoardingCrew":
+                    // both crews with their HP: the HUD's crew portraits on the right (HudScreen.TickCrew)
+                    BoardingCrew.Read(cmd);
                     break;
                 case "SeaEvent" when cmd.Word(0) == "BribeClosed":
                     // the server resolved the pirates' demand another way (chat /bribe, no answer, battle, escape, scene

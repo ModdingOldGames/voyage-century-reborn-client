@@ -2770,6 +2770,7 @@ namespace OpenVCO.UI
             UiTooltip.Attach(_mail, () => _mailReceiving ? "Click to read your messages" : "You have new message(s)");
             box.gameObject.SetActive(false);
             _team = Place("team", 930, 262, 94, 330, true);
+            BuildCrew();
         }
 
         public void ShowMail(int count)
@@ -2830,7 +2831,8 @@ namespace OpenVCO.UI
             // Keep portraits usable while selecting a support skill or managing the team.
             if (t != null && t.Rows.Count > 1)
             {
-                var position = new Vector2(Ui.Panel<PartyPanel>().IsOpen || Ui.Panel<SkillPanel>().IsOpen ? -448 : -94, -262);
+                // left of the boarding deck's crew panel while it shows (teammates are not on the deck: their frames stay, "Away")
+                var position = new Vector2(Ui.Panel<PartyPanel>().IsOpen || Ui.Panel<SkillPanel>().IsOpen ? -448 : _crewShown ? -94 - CrewW - 6 : -94, -262);
                 if (_team.anchoredPosition != position) _team.anchoredPosition = position;
             }
             int n = 0;
@@ -2864,6 +2866,192 @@ namespace OpenVCO.UI
                     n++;
                 }
             for (int i = n; i < _teamRows.Count; i++) _teamRows[i].Root.gameObject.SetActive(false);
+        }
+
+        // ---- boarding deck crew panel (owner request 2026-12-20) ------------------------------------------------------
+        // On the boarding deck (map type 6) both crews stand as portraits on the right, under the status box and above the
+        // buttons over the ship wheel (y 184..576 on the 1024 x 768 reference): "Your crew" (the player, then his deck
+        // sailors) over "Enemy" (the captain, then his sailors), each row a compact copy of the team frame (the part003
+        // portrait frame, the green HP and blue SP bars, the name and HP under it). Data: SeaEvent BoardingCrew
+        // (BoardingCrew). A fallen unit stays in its place, greyed, with "Fallen". A click on an own portrait selects him
+        // for a heal or buff (TeamTarget, as a team frame), a click on an enemy is a click on him on the deck (attack). The
+        // team frames move left of the panel meanwhile, and the quest tracker gives way.
+        const float CrewW = 120, CrewRowH = 30, CrewHeadH = 14, CrewTop = 184, CrewGap = 4;
+        const int DeckMapType = 6;
+        sealed class CrewRow
+        {
+            public RectTransform Root;
+            public Image Frame, Face, Hp, Resource, Back;
+            public Text Name, Detail;
+            public int Id, Photo = -1;
+            public string FullName = "";
+        }
+        RectTransform _crew;
+        Text _crewOwnHead, _crewEnemyHead;
+        readonly List<CrewRow> _crewRows = new List<CrewRow>();
+        readonly Dictionary<int, string> _crewNames = new Dictionary<int, string>();
+        int _crewScene = -1;
+        bool _onDeck, _crewShown;
+
+        void BuildCrew()
+        {
+            _crew = Place("boardingCrew", 1024 - CrewW - 2, CrewTop, CrewW, 2 * CrewHeadH + 12 * CrewRowH + CrewGap, true);
+            _crewOwnHead = CrewHeader("ownCrew", "Your crew");
+            _crewEnemyHead = CrewHeader("enemyCrew", "Enemy");
+            _crew.gameObject.SetActive(false);
+        }
+
+        Text CrewHeader(string name, string caption)
+        {
+            var head = UiKit.Node(_crew, name, 0, 0, CrewW, CrewHeadH);
+            var label = UiKit.Label(head, 0, -1, CrewW - 2, CrewHeadH, caption, 11, Interact.Gold, TextAnchor.MiddleRight, "caption");
+            label.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1, -1);
+            // the divider under each group's caption
+            UiKit.Image(head, "line", 0, CrewHeadH - 2, CrewW, 1, UiStyle.White, new Color32(232, 191, 32, 170));
+            return label;
+        }
+
+        CrewRow MakeCrewRow(int n)
+        {
+            var root = UiKit.Node(_crew, "crew" + n, 0, 0, CrewW, CrewRowH);
+            var row = new CrewRow { Root = root };
+            row.Back = UiKit.Image(root, "back", 0, 1, CrewW, CrewRowH - 2, UiStyle.White, new Color(0f, 0f, 0f, 0.35f));
+            // the team frame's portrait (part003 46,4-98,58 around a 36 px face), scaled to the row: 28 px around 22 px
+            float fx = CrewW - 29;
+            row.Frame = Pic(root, "frame", fx, 1, 28, 28, P3(46, 4, 98, 58) ?? UiStyle.Frame);
+            row.Face = Pic(root, "portrait", fx + 3, 4, 22, 22, null);
+            float bw = fx - 4;
+            UiKit.Image(root, "bars", 2, 12, bw, 9, UiStyle.White, new Color(.07f, .05f, .03f, .9f));
+            row.Hp = UiKit.Image(root, "health", 3, 13, bw - 2, 4, UiStyle.White, new Color32(95, 205, 88, 255));
+            row.Resource = UiKit.Image(root, "resource", 3, 18, bw - 2, 2, UiStyle.White, new Color32(91, 174, 237, 255));
+            foreach (var img in new[] { row.Hp, row.Resource })
+            {
+                img.type = Image.Type.Filled;
+                img.fillMethod = Image.FillMethod.Horizontal;
+            }
+            row.Name = UiKit.Label(root, 2, 0, bw, 12, "", 10, Color.white, TextAnchor.MiddleLeft, "name");
+            row.Detail = UiKit.Label(root, 2, 20, bw, 10, "", 9, Interact.Gold, TextAnchor.MiddleLeft, "healthText");
+            foreach (var label in new[] { row.Name, row.Detail })
+            {
+                label.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1, -1);
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+            Interact.Hit(UiKit.Node(root, "crewTarget" + n, 0, 0, CrewW, CrewRowH), () => CrewClicked(row.Id));
+            UiTooltip.Attach(row.Frame, () => row.FullName);
+            return row;
+        }
+
+        /// <summary>A crew portrait was clicked: an own standing sailor (or the player himself) is selected for a heal or
+        /// buff, an enemy is clicked as on the deck (selected and attacked); a fallen unit does nothing.</summary>
+        void CrewClicked(int id)
+        {
+            var c = Client;
+            var unit = BoardingCrew.Find(id);
+            if (c == null || unit == null) return;
+            if (unit.Down)
+            {
+                ShowPrompt((unit.Own ? "Your " : "The enemy's ") + (unit.Kind == BoardingCrew.KindSailor ? "sailor" : "captain") + " has fallen.");
+                return;
+            }
+            if (unit.Own) Ui.PickDeckAlly(id, unit.Kind == BoardingCrew.KindPlayer);
+            else
+            {
+                Ui.TargetId = id;
+                if (WorldController.Instance != null) WorldController.Instance.StartAttack(id);
+                else c.Interact(id);
+            }
+        }
+
+        static string Fit(Text label, string text, float width)
+        {
+            label.text = text;
+            if (label.preferredWidth <= width || text.Length < 4) return text;
+            string cut = text;
+            while (cut.Length > 3)
+            {
+                cut = cut.Substring(0, cut.Length - 1).TrimEnd();
+                label.text = cut + "...";
+                if (label.preferredWidth <= width) break;
+            }
+            return label.text;
+        }
+
+        string CrewName(GameClient c, BoardingCrew.Unit u)
+        {
+            if (u.Kind == BoardingCrew.KindPlayer && u.Own) return c.World.Self.Name;
+            var e = c.World.Find(u.Id);
+            if (e != null && !string.IsNullOrEmpty(e.Name)) _crewNames[u.Id] = e.Name;
+            if (_crewNames.TryGetValue(u.Id, out var name)) return name;
+            return u.Kind == BoardingCrew.KindCaptain ? "Enemy Captain" : "Deck Sailor";
+        }
+
+        void TickCrew(GameClient c)
+        {
+            if (c.World.SceneId != _crewScene)
+            {
+                _crewScene = c.World.SceneId;
+                _onDeck = CommandFunctions.State == DeckMapType;
+                if (!_onDeck) _crewNames.Clear();
+            }
+            bool show = _onDeck && BoardingCrew.Active;
+            if (show != _crewShown)
+            {
+                _crewShown = show;
+                _crew.gameObject.SetActive(show);
+                // the quest tracker shares this corner: it gives way while the crews are shown
+                Ui.Panel<QuestLogPanel>().GiveWay = show;
+            }
+            if (!show) return;
+            var self = c.World.Self;
+            float y = 0;
+            int n = 0;
+            for (int side = 0; side < 2; side++)
+            {
+                var head = (side == 0 ? _crewOwnHead : _crewEnemyHead).transform.parent as RectTransform;
+                head.anchoredPosition = new Vector2(0, -y);
+                y += CrewHeadH;
+                foreach (var u in BoardingCrew.Units)
+                {
+                    if (u.Side != side || n >= 12) continue;
+                    if (n >= _crewRows.Count) _crewRows.Add(MakeCrewRow(n));
+                    var r = _crewRows[n++];
+                    r.Root.gameObject.SetActive(true);
+                    r.Root.anchoredPosition = new Vector2(0, -y);
+                    y += CrewRowH;
+                    r.Id = u.Id;
+                    // the player's own bars live (his entity), the others as the server last sent them
+                    bool me = u.Own && u.Kind == BoardingCrew.KindPlayer;
+                    int hp = me && !u.Down ? self.Int("HP", u.Hp) : u.Hp, maxHp = me ? self.Int("MaxHP", u.MaxHp) : u.MaxHp;
+                    int sp = me ? self.Int("SP", u.Sp) : u.Sp, maxSp = me ? self.Int("MaxSP", u.MaxSp) : u.MaxSp;
+                    int photo = me ? self.Int("Photo", u.Photo) : u.Photo;
+                    if (r.Photo != photo)
+                    {
+                        r.Photo = photo;
+                        r.Face.sprite = photo > 0 ? VcoUi.Sprites.Icon(photo) : null;
+                    }
+                    bool down = u.Down || hp <= 0;
+                    bool picked = Ui.TargetId == u.Id || (me && Ui.TargetId == self.Id);
+                    string name = CrewName(c, u);
+                    if (r.FullName != name)
+                    {
+                        r.FullName = name;
+                        Fit(r.Name, name, CrewW - 33);
+                    }
+                    Color tone = down ? Color.gray : picked ? Color.yellow : u.Own ? Color.white : new Color(1f, .78f, .74f);
+                    r.Frame.color = down ? Color.gray : picked ? Color.yellow : Color.white;
+                    r.Face.color = !r.Face.sprite ? Color.clear : down ? new Color(.35f, .35f, .35f, 1f) : Color.white;
+                    r.Name.color = tone;
+                    r.Back.color = down ? new Color(0f, 0f, 0f, 0.2f) : u.Own ? new Color(0f, 0f, 0f, 0.35f) : new Color(0.25f, 0f, 0f, 0.35f);
+                    r.Hp.fillAmount = down ? 0 : Ratio(hp, Mathf.Max(1, maxHp));
+                    r.Resource.fillAmount = maxSp > 0 && !down ? Ratio(sp, maxSp) : 0;
+                    r.Resource.gameObject.SetActive(maxSp > 0);
+                    r.Detail.text = down ? "Fallen" : hp + "/" + maxHp;
+                    r.Detail.color = down ? Color.gray : Interact.Gold;
+                }
+                if (side == 0) y += CrewGap;
+            }
+            for (int i = n; i < _crewRows.Count; i++) _crewRows[i].Root.gameObject.SetActive(false);
         }
 
         public void CycleTarget()
@@ -2935,6 +3123,7 @@ namespace OpenVCO.UI
             if (_leaveGroup != null)
                 _leaveGroup.gameObject.SetActive(_leaveState != 0 && c.World.SceneId == _leaveScene && self.Int("Dead") == 0);
             TickMinimap(c);
+            TickCrew(c);
             TickTeam(c);
             Ui.Panel<QuestLogPanel>().UpdateHud(_w.transform, c);
             Ui.Panel<WorldMapPanel>().Track();

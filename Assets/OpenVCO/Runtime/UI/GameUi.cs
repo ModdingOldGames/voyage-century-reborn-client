@@ -114,6 +114,24 @@ namespace OpenVCO.UI
             _pendingAid = null;
         }
 
+        /// <summary>A crew portrait of the own side on the boarding deck (HudScreen.TickCrew): an own sailor, or the player
+        /// himself, becomes the patient of the next heal or buff (TeamTarget, as a team frame: the server selects the sailor,
+        /// or clears the selection for the captain himself). A support skill chosen before (with a team: "Choose a teammate
+        /// portrait") goes to him at once.</summary>
+        public void PickDeckAlly(int id, bool self)
+        {
+            if (Client == null) return;
+            TargetId = self ? 0 : id;
+            Client.Command("TeamTarget " + id);
+            if (_pendingAid != null && Time.unscaledTime < _pendingUntil)
+            {
+                var t = UiData.Table("UniqueSkill");
+                int index = t?.Rows.FindIndex(row => UiData.Cell(row, t, "Name") == _pendingAid) ?? -1;
+                if (index >= 0) Client.UseSkill(index);
+            }
+            _pendingAid = null;
+        }
+
         public void CastSkill(int row)
         {
             var t = UiData.Table("UniqueSkill");
@@ -126,6 +144,9 @@ namespace OpenVCO.UI
             if (directed && UiData.Table("Team")?.Rows.Count > 1)
             {
                 if (Party.TryGetValue(TargetId, out var member) && member.Here)
+                    Client.Command("TeamTarget " + TargetId);
+                // on the boarding deck an own sailor picked on the deck or in the crew panel is the patient
+                else if (BoardingCrew.IsOwnSailor(TargetId))
                     Client.Command("TeamTarget " + TargetId);
                 else if (_pendingAid != key || Time.unscaledTime >= _pendingUntil)
                 {

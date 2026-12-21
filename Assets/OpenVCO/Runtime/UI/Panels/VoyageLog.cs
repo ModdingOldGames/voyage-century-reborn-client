@@ -565,11 +565,26 @@ namespace OpenVCO.UI
             Fill(arrow.transform, "hit", -7, -9, 33, 31, Color.clear, true);
         }
 
+        bool _giveWay;
+
+        /// <summary>The objectives tracker steps aside while another HUD part holds its corner (the boarding deck's crew
+        /// panel, HudScreen.TickCrew); it comes back as it was.</summary>
+        public bool GiveWay
+        {
+            get => _giveWay;
+            set
+            {
+                if (_giveWay == value) return;
+                _giveWay = value;
+                _redraw = true;
+            }
+        }
+
         void Tracker()
         {
             UiKit.Clear(_tracker);
             var watched = _tasks.Where(t => _tracked.Contains(t.Id)).ToList();
-            bool show = _visible && watched.Count > 0;
+            bool show = _visible && watched.Count > 0 && !_giveWay;
             _tracker.gameObject.SetActive(show);
             if (!show) return;
             float top = 0;
