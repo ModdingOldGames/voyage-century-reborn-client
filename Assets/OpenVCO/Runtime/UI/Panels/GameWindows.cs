@@ -53,6 +53,11 @@ namespace OpenVCO.UI
             };
         }
 
+        /// <summary>Until when the next MBox is the outcome of the pirates' demand (SeaEvent BribeClosed came first).</summary>
+        static float _bribeOutcomeUntil;
+        /// <summary>Seconds the bribe outcome box stays up (the 0.70 notices last 5-6 s).</summary>
+        const float BribeOutcomeSeconds = 6f;
+
         static void OnScript(GameUi ui, ScriptCommand cmd, ScriptMessage m)
         {
             var box = ui.Panel<MessageBoxPanel>();
@@ -60,8 +65,14 @@ namespace OpenVCO.UI
             switch (cmd.Verb)
             {
                 case "MBox":
-                    box.ServerBox(cmd.Rest, false, null);
+                {
+                    // the outcome of the pirates' demand (after BribeClosed): a notice that closes by itself instead of an OK
+                    // box left on screen through the fight (owner rc10); the server sends the same line as a system message
+                    bool outcome = UnityEngine.Time.unscaledTime < _bribeOutcomeUntil;
+                    if (outcome) _bribeOutcomeUntil = 0f;
+                    box.ServerBox(cmd.Rest, false, null, autoClose: outcome ? BribeOutcomeSeconds : 0f);
                     break;
+                }
                 case "ShowShortWay":
                     // offshore exit: "Please choose" Go to the Dock / Go to the Open Sea (0.70 dlgExitOffing)
                     ui.Panel<ExitOffingPanel>().Show();
@@ -81,10 +92,17 @@ namespace OpenVCO.UI
                     // both crews with their HP: the HUD's crew portraits on the right (HudScreen.TickCrew)
                     BoardingCrew.Read(cmd);
                     break;
+                case "SeaEvent" when cmd.Word(0) == "Fight" || cmd.Word(0) == "Bribed":
+                    // the demand is answered (a fight or the money paid): a bribe question still up (answered from another
+                    // path than its own buttons) goes too
+                    box.CloseServerQuestion("PirateAnswer");
+                    break;
                 case "SeaEvent" when cmd.Word(0) == "BribeClosed":
                     // the server resolved the pirates' demand another way (chat /bribe, no answer, battle, escape, scene
                     // change): their question goes; the MBox with the outcome follows
                     box.CloseServerQuestion("PirateAnswer");
+                    // after a scene change the server holds the MBox back until the load (2 s at the latest)
+                    _bribeOutcomeUntil = UnityEngine.Time.unscaledTime + 20f;
                     break;
                 case "QBox":
                 {

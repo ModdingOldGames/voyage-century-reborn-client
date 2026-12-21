@@ -52,6 +52,9 @@ namespace OpenVCO.UI
             public bool Server;
             /// <summary>The Yes command of a server question (to recognise the pirates' bribe box).</summary>
             public string Tag;
+            /// <summary>Seconds an OK box stays up before it closes by itself (0: until clicked); set when it is presented.</summary>
+            public float AutoClose;
+            public float CloseAt;
         }
 
         readonly Queue<Request> _queue = new Queue<Request>();
@@ -91,9 +94,9 @@ namespace OpenVCO.UI
         public void Info(string text, Action ok = null) => Enqueue(new Request { Text = text, Yes = ok });
 
         /// <summary>A server box (MBox / QBox / ShowQBox): replaces the server box on screen, else queues.</summary>
-        public void ServerBox(string text, bool question, Action yes, Action no = null, string tag = null)
+        public void ServerBox(string text, bool question, Action yes, Action no = null, string tag = null, float autoClose = 0f)
         {
-            var r = new Request { Text = text, Question = question, Yes = yes, No = no, Server = true, Tag = tag };
+            var r = new Request { Text = text, Question = question, Yes = yes, No = no, Server = true, Tag = tag, AutoClose = question ? 0f : autoClose };
             if (_current != null && _current.Server)
             {
                 _current = r;
@@ -183,10 +186,19 @@ namespace OpenVCO.UI
             Present();
         }
 
+        /// <summary>An OK box with a time limit (the pirates' bribe outcome) closes by itself, like the 0.70 notices; its line
+        /// is in the system messages as well.</summary>
+        public override void Tick()
+        {
+            var r = _current;
+            if (r != null && !_busy && r.CloseAt > 0f && Time.unscaledTime >= r.CloseAt) Answer(true);
+        }
+
         void Present()
         {
             Show();
             var r = _current;
+            r.CloseAt = r.AutoClose > 0f ? Time.unscaledTime + r.AutoClose : 0f;
             _text.text = r.Text ?? "";
             // long errors (server start-up, missing files) shrink to fit the parchment instead of running off it
             _text.resizeTextForBestFit = r.Error;
