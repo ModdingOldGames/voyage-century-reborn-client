@@ -98,6 +98,10 @@
         <member name="M:OpenVCO.Client.GameClient.Attack(System.Int32)">
             <summary>Attack a monster (the beta attacks by clicking; the server decides what a click means).</summary>
         </member>
+        <member name="M:OpenVCO.Client.GameClient.ForceAttack(System.Int32)">
+            <summary>Force attack (Ctrl+click: the Interact's option byte 1): attacks what a plain click would talk to, e.g. a city
+            guard (server ClientSession.TalkToGuard), or a player without the PK switch.</summary>
+        </member>
         <member name="M:OpenVCO.Client.GameClient.UseSkill(System.Int32)">
             <summary>Use an active ("unique") skill by its row in the UniqueSkill table.</summary>
         </member>
@@ -220,6 +224,25 @@
         </member>
         <member name="T:OpenVCO.Client.World.Entity">
             <summary>A scene object as the client knows it. Positions are on the ground plane (x, z) with height y.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Name">
+            <summary>The 0.70 name: for an NPC the key the services are known by ("Skill Tutor"). Show &lt;see cref="Shown"/&gt;.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.PersonalName">
+            <summary>An NPC's personal name ("Nico", server property PersonalName; docs/npc-names.md); "" = none.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.NpcTitle">
+            <summary>An NPC's title, shown under the personal name ("Skill Tutor", server property NpcTitle); "" = none.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Shown">
+            <summary>The name to show: an NPC's personal name, else &lt;see cref="Name"/&gt;.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.Label">
+            <summary>One line: "Nico, Skill Tutor" (the shown name alone without a title).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.IsCityGuard">
+            <summary>A city guard of the server (vco-server-emulator CityGuards: object ids 890000-899999). It wears a people model
+            and so counts as an NPC here; an honest captain talks to it, a marked one fights it.</summary>
         </member>
         <member name="M:OpenVCO.Client.World.Entity.IsMonsterModel(System.Int32)">
             <summary>Heuristic: creature models are numbered 33xxxxx (people 32xxxxx, player roles 30xxxxx).</summary>

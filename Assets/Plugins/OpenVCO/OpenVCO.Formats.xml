@@ -587,6 +587,47 @@
             Only files of that directory are listed (sub-folders have their own manifest). Not needed for rendering.
             </summary>
         </member>
+        <member name="T:OpenVCO.Formats.Misc.NpcNameRow">
+            <summary>One NPC of data/game/npc-names.csv.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Misc.NpcNameRow.Id">
+            <summary>The NPC id ("131"), or "event:&lt;key&gt;" for an NPC the server makes for an event (data/game/events.json).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Misc.NpcNameRow.City">
+            <summary>The city (or island, station, colony) the NPC stands in: names are unique within it.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Misc.NpcNameRow.Original">
+            <summary>The 0.70 name: the NPC's key, which every lookup (quests, bots, scripts, Find NPC services) keeps using.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Misc.NpcNameRow.Name">
+            <summary>Personal name shown over the NPC and in its windows ("Nico"); empty = the NPC shows its 0.70 name.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Misc.NpcNameRow.Title">
+            <summary>Title shown under the name ("Skill Tutor"); empty = none.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Misc.NpcNameRow.Source">
+            <summary>Where the name came from (the culture pool, the 0.70 name, a curated entry, "not a person").</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Misc.NpcNameTable">
+            <summary>
+            data/game/npc-names.csv (docs/npc-names.md): the personal name and title of every NPC. The content generator fills in
+            a row for every NPC it does not find there (a name from the culture pool of the NPC's city, picked by a seeded hash so
+            the same NPC always gets the same name) and keeps every row it finds, edits included; the server applies the table
+            when it loads its data. Columns: id, city, scene, original, name, title, source.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Misc.NpcNameTable.Shown(System.String,System.String)">
+            <summary>The name the NPC shows: its personal name, else its 0.70 name.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Misc.NpcNameTable.Label(System.String,System.String,System.String)">
+            <summary>One line: "Nico, Skill Tutor"; the shown name alone without a title.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Misc.NpcNameTable.Called(System.String,System.String,System.String)">
+            <summary>In a sentence: "Nico the Skill Tutor"; the shown name alone without a title.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Misc.NpcNameTable.Records(System.String)">
+            <summary>RFC 4180 records (quoted cells may hold commas, quotes and line breaks).</summary>
+        </member>
         <member name="T:OpenVCO.Formats.Models.GmCollisionNode">
             <summary>
             One 24-byte node of the GM collision tree (a BSP over the collision faces). +0x00 plane normal (3 floats),

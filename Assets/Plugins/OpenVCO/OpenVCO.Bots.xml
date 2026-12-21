@@ -509,8 +509,11 @@
         <member name="P:OpenVCO.Bots.Autopilot.SeaBattleBehaviour.StrategyOverride">
             <summary>A strategy for this fight instead of the settings' one (a trade route's own choice); null = the settings.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Autopilot.SeaBattleBehaviour.HookThrows">
+            <summary>Grappling stunts thrown (Boarding strategy): attempts, whether they held or not.</summary>
+        </member>
         <member name="P:OpenVCO.Bots.Autopilot.SeaBattleBehaviour.Boardings">
-            <summary>Grappling stunts thrown (Boarding strategy).</summary>
+            <summary>Throws that held (SeaWatch.Grapples since this battle began): a throw is no boarding until the server says so.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Autopilot.SeaBattleBehaviour.Outclassed">
             <summary>The escort broke off because the enemy is too strong or the ship too hurt: the route should sail on.</summary>
@@ -542,6 +545,19 @@
         </member>
         <member name="P:OpenVCO.Bots.Autopilot.SeaWatch.BoardedAt">
             <summary>When boarders last came over (SeaEvent Boarded / "board your ship").</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Autopilot.SeaWatch.Grapples">
+            <summary>Own grappling throws that held (SeaEvent Grapple 1): a throw that missed is GrappleMiss, a refusal costs no
+            event at all; only these are boardings.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Autopilot.SeaWatch.GrappleMisses">
+            <summary>Own (or enemy) throws that slipped off the netting (SeaEvent GrappleMiss).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Autopilot.SeaWatch.OnDeck">
+            <summary>On the boarding deck (SeaEvent Boarding .. BoardingEnd; server BoardingDirectory): the sea is out of reach.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Autopilot.SeaWatch.LastBoardingOutcome">
+            <summary>How the last deck fight ended (BoardingEnd: CaptainDefeated, MastDestroyed, HooksCut, Aborted, Interrupted).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Autopilot.SeaWatch.RecentBattle(System.Double)">
             <summary>The ship is in or about to be in a fight (encounter, aggro, ram, boarders) within the last seconds.</summary>
@@ -685,7 +701,9 @@
             <summary>The route waits for the player (pirates' demand under Ask, or a fight without auto battle).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Autopilot.TradeRouteBehaviour.ProvisionDays">
-            <summary>Keep this many days of provisions aboard (0 = do not buy).</summary>
+            <summary>Keep this many game days of full-sail provisions aboard (0 = do not buy): one covers a world-map leg of 5-8
+            game minutes several times over and leaves a starter's hold for the goods (a provision weighs 1; 10 sailors eat 48 a
+            game day, a starter ship loads 300).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Autopilot.TradeRouteBehaviour.Journal">
             <summary>Log of what happened at the stops (newest last, at most 40 lines).</summary>
@@ -694,8 +712,13 @@
             <summary>Back from a pause: the same stop with a fresh plan (Stop set the step back to Arrive), the rounds and the
             profit count on.</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Autopilot.TradeRouteBehaviour.MealsPerGameDay">
+            <summary>Meals of the crew in a game day: the server feeds it every 30 s (seanpcs.json SupplyMealSeconds) of a
+            24-minute game day (SupplyDaySeconds 1440).</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Autopilot.TradeRouteBehaviour.ProvisionsPerDay(OpenVCO.Bots.BotContext)">
-            <summary>Provisions per day: the server's SupplyCost (one per 10 sailors), else estimated from the crew.</summary>
+            <summary>Provisions per game day at full sail: the server's SupplyCost a meal (shown in port at full sail: one per
+            10 sailors), else estimated from the crew, times the meals of a day.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Autopilot.TradeRouteBehaviour.QuestProgress(OpenVCO.Bots.BotContext,System.Int32)">
             <summary>The journal's progress of a quest (Task_Record amount column): for carrying quests, what was delivered.</summary>
@@ -866,6 +889,12 @@
         <member name="P:OpenVCO.Bots.Behaviours.SeaPicture.Ammunition">
             <summary>Pick the cannonball for the target (off for a player's own autopilot, whose ammunition is the player's choice).</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Behaviours.SeaPicture.Pursuer">
+            <summary>The ship the bot is running from (SeaEvadeBehaviour): a mine goes into its path.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.SeaPicture.Mines">
+            <summary>Lay mines from the mine cell (off for a player's own autopilot).</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Behaviours.BotCombatSkills">
             <summary>
             Shared use of special skills (stunts), potions and cannonballs for every bot: population bots (GrindBehaviour,
@@ -909,6 +938,12 @@
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.State.Debuffed">
             <summary>Target id -> time its debuff strike lands (Stab / Power Slash / Thunder Hack last 20 s).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.State.NoMinesUntil">
+            <summary>The server refused the bot's mines for its ship (not a merchant ship of the mine's level): no more tries.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.BotCombatSkills.State.MinesLaid">
+            <summary>Mines laid (tests and the status line).</summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.State.BoardedAt">
             <summary>When grappling hooks last flew between the bot's ship and another (its own boarding or one against it):
@@ -1011,6 +1046,29 @@
         <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.AmmunitionView">
             <summary>The ship's ammunition view (SeaPackets.AmmunitionView).</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.ShipEquipmentView">
+            <summary>The ship window (view 10) and its mine cell (server ClientSession.MineSlot).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.MineCell">
+            <summary>The ship window (view 10) and its mine cell (server ClientSession.MineSlot).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.MineThrow">
+            <summary>How far from the ship the bot places a mine: well inside the server's default reach of 100 (seanpcs.json
+            Rules.MineReach) so a smaller configured reach still mostly takes it.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotCombatSkills.MineSeries(System.String)">
+            <summary>The mine series of a mine key (IDName00004807-4856: Time, Mechanical, Sticky, Half-submerge, Cross Wave, ten
+            levels each) [server SeaWeapons].</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotCombatSkills.LayMine(OpenVCO.Bots.BotContext,OpenVCO.Bots.Behaviours.BotCombatSkills.State,OpenVCO.Bots.Behaviours.SeaPicture)">
+            <summary>
+            Mines from the mine cell (server "csPutDownBomb x z", the aimed placement): a contact mine (Mechanical, Half-submerge)
+            across the path of a ship chasing the bot or closing on it; a sticky mine close to the pursuer or target (it fastens
+            to the nearest hostile ship and goes off 10 s later); a timed mine (Time, Cross Wave: 20 s fuse) only under a target
+            that has held still for five seconds. One every eight seconds (the server's lay interval is 5 s); a ship the server
+            refuses mines to (not a merchant ship of the mine's level) stops trying for ten minutes.
+            </summary>
+        </member>
         <member name="T:OpenVCO.Bots.Behaviours.IChatComposer">
             <summary>Rephrases a bot's chat line through a language model on this machine (host-provided; null = templates only).</summary>
         </member>
@@ -1052,7 +1110,8 @@
             <summary>The line to say, or null to fall back to the template.</summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.Fighting.ShotReach">
-            <summary>Reach of a gun (the server lets a shot land from 12; a gunner keeps some way off, as players do).</summary>
+            <summary>Reach of a gun (the server lets a shot land from 12 and walks a player gunner to 10.5 of it: the bot keeps the
+            same distance, a little inside the reach).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.Fighting.ReachOf(OpenVCO.Bots.BotContext)">
             <summary>The bot's own reach: shooting distance with a gun in hand (ActionSet 5 pistol, 6 long gun), else melee.</summary>
@@ -1062,6 +1121,10 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.Fighting.MaxMonsterLevel(OpenVCO.Bots.BotContext)">
             <summary>Highest monster level the bot dares to fight: grows with the total skill level.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Fighting.IsCityGuard(OpenVCO.Client.World.Entity)">
+            <summary>The city guards at the suburb gates (server CityGuards, ids 890000 up): never prey, attacking one turns the
+            name pink and they arrest.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.Fighting.Engage(OpenVCO.Bots.BotContext,OpenVCO.Client.World.Entity,System.Double@)">
             <summary>Walk into reach and swing (the server paces swings by weapon; extra clicks are ignored); in reach the
@@ -1075,6 +1138,13 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.GrindBehaviour.HuntingGround(OpenVCO.Bots.BotContext)">
             <summary>A land scene of this port (reachable on foot) with fightable monsters, nearest first.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.GrindBehaviour.LeaveInstance(OpenVCO.Bots.BotContext)">
+            <summary>
+            A grinding session ends on an instance floor (solo runs are allowed, rc10): a bot that is not under attack takes the
+            instance's Leave button (LeaveGroup) out to the portal instead of walking back through every floor; the server refuses
+            it in combat and on the shared open-world floors there is nothing to leave, so the walk home stays the fallback.
+            </summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.DefendBehaviour">
             <summary>Reacts to being attacked: fights back, or runs for it when badly hurt.</summary>
@@ -1270,6 +1340,14 @@
             <summary>
             Base for errands at a known NPC: travel to its scene (atlas route), walk up, open the dialogue, pick an option, then
             let the subclass work the open window. Subclasses drive <see cref="M:OpenVCO.Bots.Behaviours.ErrandBehaviour.Errand(OpenVCO.Bots.BotContext,System.Func{OpenVCO.Bots.Behaviours.NpcVisit,System.Int32},System.Func{System.Boolean})"/> from Tick.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.ErrandBehaviour.LessonAnswered(OpenVCO.Bots.BotContext,System.Double)">
+            <summary>
+            A lesson asked for at <paramref name="askedAt"/> (game time) has had its answer: the tutor's reply (a refusal, or the
+            skill table followed by "You learn ...") came, or half a minute passed without one. The caller checks the skill first.
+            (A flat 4 s was one real second on the 4x test clock: on a loaded machine the skill table came later, the bot took
+            a lesson it had paid for as refused and never tried the craft again, BotShipMaterialsTests' "could not learn".)
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.ErrandBehaviour.Errand(OpenVCO.Bots.BotContext,System.Func{OpenVCO.Bots.Behaviours.NpcVisit,System.Int32},System.Func{System.Boolean})">
@@ -1728,6 +1806,9 @@
         <member name="F:OpenVCO.Bots.Behaviours.Shopping.ShelfViews">
             <summary>Shelf views an NPC shop can open (equipment, items, shipyard, trade goods, materials, provisions).</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.Shopping.YardAmmunition">
+            <summary>The shipyard window's ammunition shelf (server SeaPackets.YardAmmunitionView), sold by the lot into the magazine.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.Shopping.Price(OpenVCO.Bots.BotContext,System.String)">
             <summary>Price of an item on the open shelves, 0 when not offered.</summary>
         </member>
@@ -1741,7 +1822,8 @@
             <summary>
             Party membership and party chat. When the bot is in a team led by someone else it becomes a party member
             (<see cref="P:OpenVCO.Bots.BotOrders.PartyLeader"/>) and obeys commands from the leader on the team channel: follow, stay,
-            attack, assist, loot me|you|share, leave, status, help. Runs before <see cref="T:OpenVCO.Bots.Behaviours.SocialReflex"/>, which ignores team lines.
+            attack, assist, leave, status, help. The loot orders (loot normal|me|share|&lt;name&gt;) are the server's team-chat shortcuts
+            (TeamDirectory.Chat): the leader's line sets the team's loot rule and never reaches the bots. Runs before <see cref="T:OpenVCO.Bots.Behaviours.SocialReflex"/>, which ignores team lines.
             </summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.PartyReflex._summonAsked">
@@ -1895,8 +1977,8 @@
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.AppraiseBehaviour">
             <summary>
-            Takes discovery records and dug-up art treasures to an identifier (tavern keepers, adventurer alliance masters,
-            Pascal: ClientSession.IsIdentifier) and has them authenticated (option 690) for silver and reputation. Starts when the
+            Takes discovery records and dug-up art treasures to a findings authenticator (Pascal and the port authenticators, the
+            NPCs with the Authenticate option: ClientSession.IsIdentifier) and has them authenticated (option 690) for silver and reputation. Starts when the
             server told it to ("Take the ... to an identifier", "An identifier will authenticate it") or the population host
             hands over an Appraise activity (Memory[PendingKey]).
             </summary>
@@ -1923,6 +2005,31 @@
             Attacked by a player outside a duel ("X attacks you!"): the bot does not fight back (that would need the PK switch and
             risk notoriety) but runs for the nearest safe scene (city or dock, where the server forbids PK).
             </summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.LeaveGuardedTownBehaviour">
+            <summary>
+            A marked captain (pink or red name) standing in a guarded town leaves it for the nearest scene the guards do not keep
+            (a suburb, else the sea): the town guards set on him on sight (server CityGuards, docs/research/town-guards.md). Ahead of
+            Resipiscence, which a guard's shot would only interrupt.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.LeaveGuardedTownBehaviour.Nearest(OpenVCO.Bots.BotContext,System.Int32,System.Boolean,System.Boolean)">
+            <summary>The nearest scene (fewest links) out of the guarded towns, walking through the town the bot is in.</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.RepentBehaviour">
+            <summary>
+            A pink name (notoriety 1, after attacking an innocent captain or a guard) is a prison term waiting at the next port:
+            the bot stops where it is and uses the Command window's Resipiscence (server ClientSession.StartResipiscence: three
+            minutes still and unattacked turn the name blue, 0.70 Suspend.ini [Resipiscence1]). Not in a fight, a duel or an
+            arena match; after an interruption it tries again a minute later. A red name cannot be repented: the bot lives with
+            it (the guards of the next port take it to prison, as any captain).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.RepentBehaviour.GiveUpSeconds">
+            <summary>How long the bot waits for the blue name before it gives up this try (the server's three minutes and slack).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.RepentBehaviour.RetrySeconds">
+            <summary>Wait after an interrupted try.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.VisitInteriorBehaviour">
             <summary>
@@ -2019,13 +2126,149 @@
         <member name="T:OpenVCO.Bots.Behaviours.QuestBehaviour">
             <summary>
             Takes and completes quests of the server's quest book (the atlas reads data/game quests.json + generated): talk,
-            deliver, visit and land kill quests whose giver it can reach. Accepts at the giver (Quests option, then the quest's
-            line), does the objective, returns to the NPC the quest is handed in to. Progress comes from the journal tables the
-            server sends (Task_Accepted / Task_Completed), so it resumes quests accepted in earlier sessions.
+            deliver, visit, land and sea kill, lesson, skill, bring and deposit quests whose giver it can reach. Accepts at the giver
+            (Quests option, then the quest's line), does the objective, returns to the NPC the quest is handed in to. A bring step's
+            articles are bought where a shop sells them (another port by sea if need be), else taken from the monsters that drop
+            them; goods for the hold are bought and handed in trip by trip; sailors the step wants are hired at the shipyard and a
+            deposit is paid in at a bank clerk. Sea targets are hunted in the battlefield or waters where they sail
+            (PirateBehaviour.Wanted). Progress comes from the journal tables the server sends (Task_Accepted / Task_Completed), so
+            it resumes quests accepted in earlier sessions.
             </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour._handed">
+            <summary>Articles handed in on earlier trips (goods ride in the hold, so a big step goes in trip by trip).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour._handedByQuest">
+            <summary>The articles handed in so far, per step (a step taken up again keeps its count; the server keeps it too).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour._unreachableSpawns">
+            <summary>Spawn points of the step's prey the navigator could not reach (off the walkable ground).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour._berthsFull">
+            <summary>The crew at which the shipyard hired no more (the ship's berths): no new trip there unless it shrank.</summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.Kinds">
             <summary>Kinds the bot knows how to do.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.LessonChoices">
+            <summary>Skills a bot learns for a Learn step that names none (cheap gathering lessons, each with its starter tool).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.QuestBehaviour.LongGiveUpSeconds">
+            <summary>A step that hunts at sea or buys over several voyages may take this long.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.ReserveQuestArticles(OpenVCO.Bots.BotContext)">
+            <summary>
+            Keeps the articles of the accepted quests out of the unload and loot sales (SellLootBehaviour.ReservedKey): a step's
+            plants or wool sold at the auction house before the hand-in would have to be found again.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour._questReserved">
+            <summary>The articles ReserveQuestArticles put into the shared reserved set.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.LessonKey(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>The lesson a Learn step asks for: its skill, else one this bot does not know yet.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Dropper(OpenVCO.Bots.BotContext,System.String)">
+            <summary>The weakest land monster in reach whose loot holds the article (a Kill step's Collect).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.HuntScene(OpenVCO.Bots.BotContext,System.String)">
+            <summary>The nearest land scene with monsters of that name the bot can take (another port's suburb by sea: 0.70 761
+            sends the Athens novice to the Genoese suburbs).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.QuestPreyLevel(OpenVCO.Bots.BotContext)">
+            <summary>
+            The strongest monsters a quest sends the bot after: the grinding limit (Fighting.MaxMonsterLevel, a sixth of the
+            total level), or its vocation level and five more, whichever is higher. The 0.70 chains send a vocation-7 novice
+            after level-10 goats and a vocation-19 one after level-15 wolves [server choice]; the bot rests when hurt.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Targets(OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>A kill step's prey: its Targets, else TargetName x Count.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.IsSeaTarget(OpenVCO.Bots.BotContext,System.String)">
+            <summary>A ship class (sea battlefield pirates, the atlas' sea NPCs) rather than a land monster.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.SeaHuntable(OpenVCO.Bots.BotContext,System.String)">
+            <summary>Waters with ships of that class within the bot's reach (a battlefield entrance on the world map, or a sea scene
+            with a route), and a ship to sail.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Counted(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>
+            The kills (and sinkings) since the step began, counted against its targets as the server counts them (CountKill):
+            each kill to the first target of that name with room left.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Missing(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>The targets still short of their count.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.SkillKey(OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>The skill or stunt a Skill step asks for.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.KnownLevel(OpenVCO.Bots.BotContext,System.String)">
+            <summary>A skill's level from the skill sheet, a stunt's from the stunt table.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.StuntSkill(System.String)">
+            <summary>The skill a stunt belongs to, as far as the bots know it (the sea stunts: Sea Battle).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Seller(OpenVCO.Bots.BotContext,System.String)">
+            <summary>The nearest NPC whose shelves list the article (this port first, else the nearest port by sea).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.LongStep(OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>Steps that sail (sea targets, goods from another port, trip-by-trip deliveries) or wait on harvests.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.RepairWreck(OpenVCO.Bots.BotContext)">
+            <summary>Repairs a wrecked ship at the yard (its "Repair hull" option shows the fee; RepairShip does it).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Sailors(OpenVCO.Bots.BotContext)">
+            <summary>Crew aboard, the wounded included (they take a berth and count for a step, ClientSession.SailorsAboard).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.SailorsWanted(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>The sailors a step wants, no more than the ship holds (the server's SailorsAboard).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.HireSailors(OpenVCO.Bots.BotContext)">
+            <summary>Hire the sailors a step wants at the shipyard (its "Hire sailors" option, then BuySailor n).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.HireSailorsOption">
+            <summary>ClientSession ShipyardOption.HireSailors [server].</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Learn(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>Learn: walk to this port's Skill Tutor and take one lesson ("Skill 1 key"), then report back.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.PickUpSpoils(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>The spoils window (view 25): take the articles the step wants (a kill step's Collect, a bring step's drops).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Hunt(OpenVCO.Bots.BotContext,System.String)">
+            <summary>Hunts land monsters of that name: the nearest in sight, else travels to the nearest scene they live in.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.SeaHunt(OpenVCO.Bots.BotContext,System.Collections.Generic.List{System.String})">
+            <summary>Sea targets: the pirate hunter (PirateBehaviour) limited to the wanted ship classes, in the waters where they
+            sail; it repairs at a shipyard when the hull is low and sails out again.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.LeaveWaters(OpenVCO.Bots.BotContext)">
+            <summary>Out of a battlefield after a sea hunt: its Leave button (LeaveGroup), asked every five seconds while it
+            refuses (no fighting for 30 s first). True while still inside.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Carried(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest,System.String)">
+            <summary>Carried toward a need: in the bag, hold and cabin, plus what earlier trips handed in, plus the shipyard's gear
+            aboard that the server counts too (ClientSession.QuestHeld): rounds in the magazine (view 9), the fitted armour and the
+            mounted guns (ship equipment view 10).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Procure(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest,System.Collections.Generic.List{System.ValueTuple{System.String,System.Int32}},System.Boolean)">
+            <summary>
+            Gets the articles a step wants: bought from the nearest shop that sells them, else taken from the monsters that
+            drop them (a kill step's articles: the droppers first). Null once everything is carried.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.BuyOption(OpenVCO.Bots.Knowledge.AtlasNpc,OpenVCO.Bots.Behaviours.NpcVisit,System.String)">
+            <summary>The option that opens the shelf with the article: the shipyard window (ShipyardOption.Buy) for the yard's
+            own goods, else Trade.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.SkillStep(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>Skill: the skill or stunt at the level asked. A tutor teaches the first level of a skill and the next level of
+            a stunt (its skill learned first); higher skill levels come with use, which the bot does not wait for here.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.DepositStep(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasQuest)">
+            <summary>Deposit: pay the amount in at a bank clerk (its Bank option opens the bank window; DepositMoney).</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.QuestDialogue">
             <summary>
@@ -2048,6 +2291,25 @@
             the battery on the side it is on, if it is in range and inside the firing arc). Breaks off and goes home to the
             shipyard when the hull is low.
             </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PirateBehaviour.Balls">
+            <summary>Plain Cannon Balls (the shipyard's own, 3 silver; seanpcs.json Ammunition, sold in lots of 10).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PirateBehaviour.MinCrew">
+            <summary>Crew below which the yard visit makes it up when the ship's berths are unknown; the ask the yard caps.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PirateBehaviour.MaxCrewAsk">
+            <summary>Crew below which the yard visit makes it up when the ship's berths are unknown; the ask the yard caps.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.Magazine(OpenVCO.Bots.BotContext)">
+            <summary>Rounds in the magazine (ammunition view 9).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.PirateBehaviour.Wanted">
+            <summary>Only ships whose name this accepts are prey, and only the waters where they sail are hunted (a quest's sea
+            targets: QuestBehaviour); null hunts whatever the bot can take.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.AnchorMark(OpenVCO.Bots.BotContext,System.Single,System.Single)">
+            <summary>The battlefield anchor mark in sight nearest the entrance (within 30 m of it).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.SeaLevel(OpenVCO.Bots.BotContext)">
             <summary>Sea Battle level of the bot (1 when the skill sheet is not known yet).</summary>
@@ -2075,10 +2337,15 @@
             At sea, runs from NPC ships the bot cannot take: a ship far above its Sea Battle level close by, or any hostile ship
             when its own hull is low (encounter pirates, instance fleets that turned on it). Sails straight away from the threat
             until it is well clear; repairs are then the Pirate/Repair behaviours' business. Encounter ships give up once the
-            quarry is far enough (server EscapeDistance).
+            quarry is far enough (server EscapeDistance). A bot with mines in its mine cell drops them across the chaser's path
+            (BotCombatSkills.LayMine).
             </summary>
         </member>
-        <member name="M:OpenVCO.Bots.Behaviours.SeaEvadeBehaviour.Threat(OpenVCO.Bots.BotContext,System.Single)">
+        <member name="F:OpenVCO.Bots.Behaviours.SeaEvadeBehaviour._ignored">
+            <summary>Threats the bot could not get away from and that did not close in: left alone for a while (time they are
+            ignored until), so a ship pinned in a corner of the chart by a boss that never attacks does not stand there for ever.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.SeaEvadeBehaviour.Ignored(OpenVCO.Bots.BotContext,System.Int32)">
             <summary>The nearest NPC ship within range that is too strong for the bot now, or a navy ship (patrol, frigate) while
             the bot has notoriety: they hunt notorious captains (server SeaWorld.Traffic).</summary>
         </member>
@@ -2089,7 +2356,7 @@
             picks the offer of its class (<see cref="T:OpenVCO.Bots.Personas.ShipClasses"/>: traders merchant ships, sea fighters battle ships, explorers
             adventure ships; Memory[<see cref="F:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.ClassKey"/>] when the population chose it), reads the requirement lines
             (RebuildShipNeed) and, when only materials are missing and its silver covers them and the fee, buys what the yard sells
-            (level 1 timber and metal from the supply list at the smith's BBO price, masts and helms on the item tab) and rebuilds.
+            (level 1 timber and metal from the supply list at the smith's BBO price; anything else the yard's item tab sells) and rebuilds.
             The yard's timber and metal are dear (Pig Iron 2,000 against a 90 base): materials in the bag (gathered, or bought
             from players) count, and until then the bot saves. Anything else missing
             (Voyage or the class's ship attribute too low, silver short, materials no yard sells, another port's yard) waits for
@@ -2129,7 +2396,7 @@
             <summary>The supply list (timber and metal of level 1): one article a click, the list comes back after each.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.BuyParts(OpenVCO.Bots.BotContext)">
-            <summary>Masts and helms (and anything else left) from the yard's item tab.</summary>
+            <summary>What is left from the yard's item tab (since rc10 no rebuild asks for a mast or helm, which no yard sells).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.ShipRebuildBehaviour.NoteNeeds(OpenVCO.Bots.BotContext)">
             <summary>
@@ -2679,9 +2946,12 @@
             Alexandria (Langdu, Catnip, Jute), Istanbul (Mystic Fruit, Rosemary, Thyme), Reykjavik (Pure White Lotus) and
             Semarang (American Ginseng, Reishi, Bloodthirsty Flower) [high]; the other districts [estimate, by region]. Three seeds the
             Labourers' Guild tasks need and no source places (data/game/research-070/labour_quests_070.csv) grow wild where their plant
-            is native [estimate]: Affine Cudweed in Alexandria (Beirut's novice planting task; Beirut has no fields), Graceful Jessamine
-            in Beijing (Secondary Poison), Crinum Lily in Semarang (High-level Poison, the Semarang task; fr.wikibooks 2008 names the
-            Congo dungeon, which has no fields).
+            is native [estimate]: Graceful Jessamine in Beijing (Secondary Poison), Crinum Lily in Semarang (High-level Poison, the
+            Semarang task; fr.wikibooks 2008 names the Congo dungeon, which has no fields). The BBO live server (BBO-Atlas, 2026-12-20)
+            shows the wild plants of 26 suburbs and islands: it agrees with StrategyWiki on all five listed districts, so its lists are
+            taken for the others it saw [bbo-live, medium], and its plant models replace the estimated ones (every model is in the 0.70
+            MODELS/object folder). Affine Cudweed grows wild in Beirut Suburb (was the Alexandria estimate); Beirut, the islands and
+            the suburbs without a field show their plants at the seen spots and can only be picked there (resources.json WildPlants).
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.Crops070.WildIn(System.Int32)">
@@ -2788,6 +3058,23 @@
         <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.ProfitDrive(OpenVCO.Bots.Knowledge.TraderKind)">
             <summary>[estimate] How strongly a personality chases a profitable article when choosing work (0 = never).</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Knowledge.TargetNames">
+            <summary>
+            Matching a journal's kill target against a killed monster's or sunk ship's name. The 0.70 journal texts use plurals and
+            spellings that differ from the namelist's monster names ("Bullfrogs" / "Bull Frog", "Spearman Goblins" / "Goblin
+            Spearman", "Bewitch Mummies" / "Bewitched Mummy", "Syren" / "Siren"); these are matched by normalised words, and a few
+            names no monster carries are mapped to the closest one [server].
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Knowledge.TargetNames.Aliases">
+            <summary>Journal names with no monster of that name -> the monster that stands in [server].</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.TargetNames.SameCreature(System.String,System.String)">
+            <summary>
+            The same creature by name (equal words, joined words, word order, or an alias), without the containment rule of
+            &lt;see cref="Matches"/&gt; that lets a ship class count longer ship names: "captain" is no "Mausoleum Guard Captain".
+            </summary>
+        </member>
         <member name="T:OpenVCO.Bots.Knowledge.TrafficShips">
             <summary>
             The ambient sea traffic by its ship names (server SeaWorld.Traffic, docs/sea-combat.md 4d): a nation's merchant
@@ -2807,11 +3094,32 @@
         <member name="T:OpenVCO.Bots.Knowledge.AtlasTameSpot">
             <summary>A tame place: a species of the client guide, where its marked animals live and the food that tames it.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Name">
+            <summary>The 0.70 name ("Skill Tutor"): the key every lookup matches on (data/game/npc-names.csv keeps it).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.PersonalName">
+            <summary>Personal name players see ("Nico"); "" = the 0.70 name (docs/npc-names.md).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Title">
+            <summary>Title shown under the personal name ("Skill Tutor"); "" = none.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Shown">
+            <summary>The name players see.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Label">
+            <summary>"Nico, Skill Tutor".</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Called">
+            <summary>"Nico the Skill Tutor", for a sentence.</summary>
+        </member>
         <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Options">
             <summary>Dialogue option names ("Trade", "Sail", "Bank", ...).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Knowledge.AtlasNpc.Shop">
             <summary>Shop shelves: view id -> item keys.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasMonster.Model">
+            <summary>The model and own loot table (the server's Gameplay.LootFor: own table, else the model's).</summary>
         </member>
         <member name="T:OpenVCO.Bots.Knowledge.AtlasAmmunition">
             <summary>A cannonball kind (seanpcs.json Ammunition): multipliers of a volley's damage to hull, sails and crew.</summary>
@@ -2825,6 +3133,10 @@
         <member name="P:OpenVCO.Bots.Knowledge.AtlasSeaGround.EntranceMap">
             <summary>A sea battlefield (seacombat.json "Battlefields"): Scene is the battlefield's sea scene, reached only by
             stopping in the entrance's anchor mark at (EntranceX, EntranceZ) on the world map EntranceMap; 0 for an instance.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasSeaGround.ShipNames">
+            <summary>The pirate ships of a battlefield entrance ("Crete Peg Leg Armed Ship": the battlefield's prefix, the rank's
+            name and the battlefield's kind), for quests that ask for ships of a class.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Knowledge.AtlasNode">
             <summary>A gathering district (mining, timber, agriculture) or fishing ground.</summary>
@@ -2840,6 +3152,28 @@
         </member>
         <member name="T:OpenVCO.Bots.Knowledge.AtlasQuest">
             <summary>A quest of the server's quest book (hand-made data/game/quests.json + generated), as far as bots need it.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Collect">
+            <summary>A Kill step's articles to bring along (0.70 742 "kill 1 Turtle ... collect 5 Crab Pincers"): monster loot.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Targets">
+            <summary>A Kill step's several kinds of prey and how many of each (0.70 744 "10 Pheasants and 10 Red Foxes"); empty
+            when TargetName alone is hunted.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Needs">
+            <summary>What a Bring step hands in: its Requires, else Count of its Item.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Sailors">
+            <summary>Sailors the quest wants aboard when it is handed in (0.70 751 "recruit 50 sailors").</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Skill">
+            <summary>The quest's skill (a Skill step's skill or stunt key, e.g. SKILL_HAND, US_HOOK).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Fee">
+            <summary>Silver the step takes when it is handed in (a story purchase: 0.70 5280600 "sold ... for 10000 silver coins").</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Story">
+            <summary>A story step (Category "Story"): its people live in several ports, so its errands may sail.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.ReturnTo">
             <summary>Where the quest is handed in: the giver for Kill/Visit/Earn/Skill/Rank, else the target (the server's ReturnTo).</summary>
@@ -2872,6 +3206,14 @@
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.GuessKind(System.Int32)">
             <summary>Kind from the id pattern (xx001 city, xx002 dock, xx003 offshore, xx999 suburb, 1000xxx ocean).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.GuardedTown(System.Int32,System.Boolean)">
+            <summary>
+            A scene whose guards take a marked captain (server PvpRules.Guarded with its default safe and haven groups): the
+            cities and docks (xx001/xx002, the second town scenes xx011/xx012), not the prologue and test copies (1900, 1999),
+            and not Tortue (1521) for a pirate. Where town guards stand (server CityGuards) they set on him on sight, elsewhere the
+            gate guards arrest him on entry: a marked bot keeps out of both (docs/research/town-guards.md).
+            </summary>
+        </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.PortOf(System.Int32)">
             <summary>The port/place group of a scene (Athens = 1024).</summary>
         </member>
@@ -2884,6 +3226,10 @@
             Returns the steps including the final scene, or null when unreachable. Sail links are only used when allowed.
             </summary>
         </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.Route(System.Int32,System.Int32,System.Boolean,System.Func{System.Int32,System.Boolean})">
+            <summary><see cref="M:OpenVCO.Bots.Knowledge.WorldAtlas.Route(System.Int32,System.Int32,System.Boolean)"/> that never passes through (or ends in) a scene &lt;paramref name="avoid"/&gt; rejects;
+            the start itself is never avoided.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.AshoreLink(System.Int32)">
             <summary>The walk-in "go ashore" link of an offshore scene, if the port has one.</summary>
         </member>
@@ -2895,6 +3241,10 @@
             Sailing back from an offshore scene without a walk-in "go ashore" exit lands at the docker that sailed off
             (the server's sail-back rule; the client asks for it with /land). Model it as a virtual link with a negative id.
             </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.LoadNpcNames(System.String)">
+            <summary>The personal names and titles of data/game/npc-names.csv (the server's NpcNames rule: by id when the 0.70
+            name matches), for the NPCs whose data carries none (the hand-made ones).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.PriceOf(System.String)">
             <summary>Base price of an article (items.json Goods Price; hand-made first, then generated); 0 = unknown.</summary>
@@ -2920,6 +3270,9 @@
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.IsMaterial(System.String)">
             <summary>A gathering yield (resources.json node yields): a crafting material.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.DroppersOf(System.String)">
+            <summary>Land monsters whose loot holds the article (their own table, else their model's), weakest first.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.IsTradeGood(System.String)">
             <summary>A good some port's trader sells (shelf 21, trade goods).</summary>
@@ -2966,6 +3319,9 @@
             the <see cref="T:OpenVCO.Bots.Knowledge.WorldAtlas"/> route: walk-in exits, asking a docker to sail off, sailing into sea links and coming
             ashore. Call <see cref="M:OpenVCO.Bots.Navigation.Navigator.Update"/> every tick while a goal is active.
             </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Navigation.Navigator.MarkedPirateNotoriety">
+            <summary>Notoriety at which a captain is a pirate (server PvpRules.PirateAtNotoriety): Tortue lets him in.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Navigation.Navigator.Goal">
             <summary>The goal of the current in-scene move, if any.</summary>
@@ -3021,6 +3377,15 @@
         <member name="T:OpenVCO.Bots.Navigation.NpcListing">
             <summary>One NPC of the city group as the "Find NPC" picker lists it.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Navigation.NpcListing.Name">
+            <summary>The 0.70 name (the key; services are classified by it). Players see &lt;see cref="Shown"/&gt; and &lt;see cref="Title"/&gt;.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Navigation.NpcListing.Shown">
+            <summary>The personal name players see ("Nico"), else the 0.70 name (docs/npc-names.md).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Navigation.NpcListing.Label">
+            <summary>"Nico, Skill Tutor".</summary>
+        </member>
         <member name="P:OpenVCO.Bots.Navigation.NpcListing.Service">
             <summary>Short service label ("Smithy", "Bank", "Skill Tutor", "Quests", ...).</summary>
         </member>
@@ -3060,6 +3425,9 @@
         </member>
         <member name="T:OpenVCO.Bots.Navigation.NpcPlace">
             <summary>One row of the server's Npc_Places table: an NPC of the player's city group where the server shows him.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Navigation.NpcPlace.PersonalName">
+            <summary>His personal name and title (docs/npc-names.md); "" when the server sends none.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Navigation.NpcPlace.Options">
             <summary>His dialogue options ("Trade", "Sail", "Bank", ...), as the atlas names them.</summary>
@@ -3394,6 +3762,13 @@
         </member>
         <member name="P:OpenVCO.Bots.Perception.BotPerception.Attacker">
             <summary>Monster that swung at the bot most recently (within a few seconds), if it is still here.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.SceneLockedAt">
+            <summary>When the server last refused to let this character leave the scene after an attack ("You are allowed to leave
+            if you can keep ..."); that message also stamps LastAttackedAt, so a reader can tell it from a real blow.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.HoldFullAt">
+            <summary>When the server last refused goods for a full hold ("Your ship cannot carry ...", SHIP-10).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Perception.BotPerception.TeamMembers">
             <summary>Names in the team table (the leader first), empty outside a team.</summary>
