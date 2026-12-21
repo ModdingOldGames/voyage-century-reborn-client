@@ -96,8 +96,13 @@ namespace OpenVCO.UI
                 return;
             }
             var (x, z) = npc.PositionAt(GameClient.Now);
+            _approachX = x;
+            _approachZ = z;
             SeekTo(x, z, npc.Id);
         }
+
+        // where the walk up to a clicked NPC heads: a walking one (a guard patrol) is followed when he moves on
+        float _approachX, _approachZ;
 
         void OnEnable() => WorldController.PlayerOrder += OnPlayerOrder;
         void OnDisable() => WorldController.PlayerOrder -= OnPlayerOrder;
@@ -208,6 +213,15 @@ namespace OpenVCO.UI
                     StopSeek("Arrived");
                     _navClient.Interact(speaker);
                     return;
+                }
+                // a walking NPC (guard patrol): follow him while he is near, give up when he gets away
+                if (_see.DistanceTo(speaker) > 30f) { StopSeek("NPC walked away"); return; }
+                var (sx, sz) = speaker.PositionAt(GameClient.Now);
+                if ((sx - _approachX) * (sx - _approachX) + (sz - _approachZ) * (sz - _approachZ) > 2.5f * 2.5f)
+                {
+                    _approachX = sx;
+                    _approachZ = sz;
+                    _nav.GoTo(sx, sz, NpcFinder.TalkDistance);
                 }
             }
             NavStatus st;

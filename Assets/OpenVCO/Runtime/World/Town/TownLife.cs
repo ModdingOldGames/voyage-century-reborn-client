@@ -278,6 +278,7 @@ namespace OpenVCO.World.Town
             Overheard(me);
             Pointer(c, me);
             SeatWalk(c, me);
+            FolkWalk(c, me);
             if (Time.time - _logAt > 60f)
             {
                 _logAt = Time.time;
@@ -327,6 +328,7 @@ namespace OpenVCO.World.Town
             _usedDoors.Clear(); _thresholds.Clear(); _doors.Clear();
             _keeper = _docker = _shipyard = _market = _danceFloor = _stage = null;
             _wild.Clear(); _zonesSeen = false;
+            _walkingToFolk = null;
             _piles.Clear(); _pilesDone = false; _gate = null; _gateRank = 0;
             ResetDocks();
             _pause.Clear(); _talkOf.Clear(); _talks.Clear();
@@ -1986,6 +1988,8 @@ namespace OpenVCO.World.Town
             var btn = VcoInput.Button(mouse, VcoInput.SelectButton);
             if (btn == null) return;
             if (btn.wasPressedThisFrame && !hover && !overUi && _walkingToSeat != null) { _walkingToSeat.Held = false; _walkingToSeat = null; }
+            // a click elsewhere calls off the walk up to a townsman
+            if (btn.wasPressedThisFrame && !overUi && _walkingToFolk != null && _hoverFolk != _walkingToFolk) _walkingToFolk = null;
             if (btn.wasPressedThisFrame && hover && !overUi && WorldController.WorldClickOverride == null && WorldController.ClickSwitch == null && ItemSlot.Held == null)
             {
                 _pressFolk = _hoverFolk;
@@ -1995,7 +1999,7 @@ namespace OpenVCO.World.Town
             }
             else if (btn.wasReleasedThisFrame && (_pressFolk != null || _pressSeat != null))
             {
-                if (_pressFolk != null && _pressFolk == _hoverFolk) Interact(_pressFolk, me);
+                if (_pressFolk != null && _pressFolk == _hoverFolk) TalkTo(c, _pressFolk, me);
                 else if (_pressSeat != null && _pressSeat == _hoverSeat) ClickSeat(c, _pressSeat, me);
                 _pressFolk = null;
                 _pressSeat = null;
@@ -2028,6 +2032,49 @@ namespace OpenVCO.World.Town
             f.Until = Time.time + 4.5f;
             if (f.Leader != null) { var l = f.Leader; f.Leader = null; if (l.State == State.Walk) { l.State = State.Idle; l.Until = Time.time + 4.5f; l.Look = f.P; Loop(l, "standing0"); } }
             Loop(f, TalkClips[Random.Range(0, TalkClips.Length)], "talking0", "standing0");
+        }
+
+        /// <summary>Talk distance (m) to a townsman: the same as to any NPC (the click on an NPC walks up to it first).</summary>
+        public static float TalkDistance = OpenVCO.Bots.Navigation.NpcFinder.TalkDistance;
+        Folk _walkingToFolk;
+        Vector2 _walkFolkGoal;
+        float _walkFolkSince;
+
+        /// <summary>A click on a townsman: within talk distance he answers; farther the player walks up first (FolkWalk), as to an NPC.</summary>
+        void TalkTo(GameClient c, Folk f, Vector2 me)
+        {
+            if ((f.P - me).magnitude <= TalkDistance)
+            {
+                _walkingToFolk = null;
+                Interact(f, me);
+                return;
+            }
+            _walkingToFolk = f;
+            _walkFolkGoal = f.P;
+            _walkFolkSince = Time.time;
+            c.MoveTo(f.P.x, f.P.y);
+        }
+
+        /// <summary>The walk up to a clicked townsman: talks on arrival within talk distance; follows him if he walks on; gives up
+        /// when he is gone, gets 30 m away, or after 20 s (another click calls it off in Pointer).</summary>
+        void FolkWalk(GameClient c, Vector2 me)
+        {
+            var f = _walkingToFolk;
+            if (f == null) return;
+            float d = (f.P - me).magnitude;
+            if (!_folk.Contains(f) || f.Departing || f.Root == null || d > 30f || Time.time - _walkFolkSince > 20f) { _walkingToFolk = null; return; }
+            if (d <= TalkDistance)
+            {
+                _walkingToFolk = null;
+                if (c.World.Self.IsMoving(GameClient.Now)) c.Stop();
+                Interact(f, me);
+                return;
+            }
+            if ((f.P - _walkFolkGoal).magnitude > 2f)
+            {
+                _walkFolkGoal = f.P;
+                c.MoveTo(f.P.x, f.P.y);
+            }
         }
 
         void ClickSeat(GameClient c, Seat s, Vector2 me)
