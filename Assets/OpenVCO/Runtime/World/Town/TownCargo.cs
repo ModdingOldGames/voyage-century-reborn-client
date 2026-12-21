@@ -30,6 +30,8 @@ namespace OpenVCO.World.Town
             public Berth Slot;
             public int LiftPending;
             public float LiftStarted;
+            /// <summary>Failed tries to set off for the gate (a monster zone or the crowd shuts the way).</summary>
+            public int Misses;
         }
         List<Berth> _arrivals = new List<Berth>(), _departures = new List<Berth>();
         readonly Queue<Freight> _warehouse = new Queue<Freight>();
@@ -64,28 +66,33 @@ namespace OpenVCO.World.Town
                 quay ??= _piles.Count > 0 ? _piles[0].Stands[0] : _shipyard;
                 if (_place == "city") quay ??= _shops.Count > 0 ? _shops[0] : _gate;
                 if (!quay.HasValue) return;
-                _city = GateStand();
-                if (!_city.HasValue && _thresholds.Count > 0) _city = _thresholds[0];
-                // Small supply ports without a town exit shuttle loads between
-                // two actual stacks. A worker never vanishes at an invented gate.
-                if (!_city.HasValue)
-                {
-                    if (Time.time - _sceneAt < 5f) return;
-                    var point = _grid.NearestWalkable(quay.Value.x, quay.Value.y, 8);
-                    if (!point.HasValue) return;
-                    _city = new Vector2(point.Value.X, point.Value.Z);
-                    _relay = true;
-                }
-                if (_city.HasValue && _access == null)
+                // The monster zones decide which gate the porters can reach (server
+                // "TownLife Zones"); wait a little longer for them than the crowd does.
+                if (!_zonesSeen && Time.time - _sceneAt < 8f) return;
+                if (_access == null)
                 {
                     if (_accessTask == null)
                     {
+                        // The way into town, best first: the city exit, the inland road,
+                        // the tavern door, then any walking exit; the nearest of a rank first.
+                        // The porters take the first one they reach from the quay without
+                        // entering a monster zone. Small supply ports without a town exit,
+                        // and ports whose quay the monsters cut off from every gate (the
+                        // crabs in the one street from the Istanbul Port pier), shuttle loads
+                        // between two actual stacks. A worker never vanishes at an invented gate.
+                        var gates = GateStands(quay.Value);
+                        if (gates.Count == 0 && Time.time - _sceneAt < 5f) return;
                         var grid = _grid;
-                        var city = _city.Value;
-                        _accessTask = Task.Run(() => new GateRoutes(grid, city));
+                        var wild = _wild.ToArray();
+                        var at = quay.Value;
+                        _accessTask = Task.Run(() => GateRoutes.Choose(grid, wild, gates, at));
                     }
                     if (!_accessTask.IsCompleted) { _dockCheck = Time.time + .05f; return; }
-                    if (!_accessTask.IsFaulted) _access = _accessTask.Result;
+                    if (_accessTask.IsFaulted || _accessTask.Result == null) { _accessTask = null; _dockCheck = Time.time + 5f; return; }
+                    _access = _accessTask.Result;
+                    _city = _access.Gate;
+                    _relay = _access.Relay;
+                    Debug.Log("[OpenVCO] town life: " + _scene + " porters " + (_relay ? "relay on the quay at " : "carry to the gate at ") + _city.Value.ToString("F1") + " (" + _wild.Count + " monster zones)");
                 }
                 _laidOut = true;
                 if (_docker.HasValue || _place == "dock") LayOutTrades(quay.Value);
@@ -371,16 +378,31 @@ namespace OpenVCO.World.Town
             }
             if (f.Carry && !f.Inbound)
             {
-                if (!ToDoor(f, _city)) Pause(f, 3, "standing0");
-                else f.Purpose = "deliver to city";
-                return;
+                if (ToDoor(f, _city)) { f.Purpose = "deliver to city"; f.Misses = 0; return; }
+                // No way to the gate from here: never stand holding the load for ever.
+                // After a second try it goes onto the dispatch stack, the quay's other end.
+                if (++f.Misses < 2) { Pause(f, 3, "standing0"); return; }
+                f.Slot = Available(_departures, false);
+                if (f.Slot == null)
+                {
+                    if (!InView(f.P, f.Y)) f.Failed = true;
+                    else Pause(f, 3, "standing0");
+                    return;
+                }
+                f.Slot.Reserved = f;
+                f.Inbound = true;
             }
             if (f.Slot == null)
             {
                 f.Slot = Available(_arrivals, true);
                 if (f.Slot == null)
                 {
-                    if (_relay || !ToDoor(f, _city)) Pause(f, 5, "standing0");
+                    if (_relay || !ToDoor(f, _city))
+                    {
+                        // nothing to lift and no way out: leave unseen rather than loiter for ever
+                        if (!_relay && ++f.Misses > 2 && !InView(f.P, f.Y)) f.Failed = true;
+                        else Pause(f, 5, "standing0");
+                    }
                     return;
                 }
                 f.Slot.Reserved = f;
@@ -390,7 +412,13 @@ namespace OpenVCO.World.Town
                 g.Look = XZ(g.Slot.Floor);
                 g.LiftPending = g.Carry ? -1 : 1;
                 Pause(g, .65f, "standing0");
-            })) Pause(f, 3, "standing0");
+            }))
+            {
+                Pause(f, 3, "standing0");
+                if (++f.Misses > 3 && !InView(f.P, f.Y)) f.Failed = true;
+                return;
+            }
+            f.Misses = 0;
             f.Purpose = f.Inbound ? "city to dispatch" : "collect import";
         }
 

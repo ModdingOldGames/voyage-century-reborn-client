@@ -180,6 +180,8 @@ namespace OpenVCO.World.Town
         /// <summary>The port's way into the city: the exit whose name says City (the porters' far end).</summary>
         Vector2? _gate;
         int _gateRank;
+        /// <summary>Every way into town of the port with its GateRank (the porters take the best one they can reach).</summary>
+        readonly List<(Vector2 P, int Rank)> _gates = new List<(Vector2 P, int Rank)>();
         static int GateRank(string name)
         {
             bool has(string w) => name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -439,7 +441,7 @@ namespace OpenVCO.World.Town
         {
             _poiAt = Time.time;
             _shops.Clear();
-            _doors.Clear(); _thresholds.Clear();
+            _doors.Clear(); _thresholds.Clear(); _gates.Clear();
             foreach (var kv in wc.Views)
             {
                 var v = kv.Value;
@@ -455,6 +457,7 @@ namespace OpenVCO.World.Town
                         int rank = _place == "city" && (dn.IndexOf("Port", StringComparison.OrdinalIgnoreCase) >= 0 ||
                             dn.IndexOf("Dock", StringComparison.OrdinalIgnoreCase) >= 0) ? 4 : GateRank(dn);
                         if (rank > 0 && rank >= _gateRank) { _gateRank = rank; _gate = XZ(v.transform.position); }
+                        if (rank > 0) _gates.Add((XZ(v.transform.position), rank));
                     }
                 }
                 if (v == null || v.Entity == null || v.Entity.Category != EntityCategory.Npc) continue;
@@ -1773,6 +1776,8 @@ namespace OpenVCO.World.Town
             List<(float X, float Z)> path;
             try { path = _grid.FindPath(f.P.x, f.P.y, goal.x, goal.y, 12000, 4); }
             catch (Exception) { path = null; }
+            // the shortest way can cut through a monster zone; a porter on duty then takes the gate flood's, which goes round
+            if (path != null && CrossesWild(f.P, path)) path = null;
             if (path == null && _access != null && OnDuty(f)) path = _access.Path(f.P, goal);
             if (path == null || path.Count == 0) return false;
             if (CrossesWild(f.P, path)) return false;
@@ -2309,12 +2314,22 @@ namespace OpenVCO.World.Town
             Debug.Log("[OpenVCO] town life: " + _scene + " goods piles " + _piles.Count + " from " + boxes.Count + " pieces, city gate " + (_gate.HasValue ? _gate.Value.ToString("F1") : "none"));
         }
 
-        /// <summary>The walkable spot at the city gate where a porter goes in (or comes out).</summary>
-        Vector2? GateStand()
+        /// <summary>The walkable stands of every way into town, best rank first and the nearest to the quay first within a rank,
+        /// then the other walking exits.</summary>
+        List<Vector2> GateStands(Vector2 quay)
         {
-            if (!_gate.HasValue) return null;
-            var w = _grid.NearestWalkable(_gate.Value.x, _gate.Value.y, 6);
-            return w.HasValue ? new Vector2(w.Value.X, w.Value.Z) : (Vector2?)null;
+            var list = new List<(Vector2 P, int Rank)>(_gates);
+            foreach (var t in _thresholds) list.Add((t, 0));
+            list.Sort((a, b) => a.Rank != b.Rank ? b.Rank.CompareTo(a.Rank) : (a.P - quay).sqrMagnitude.CompareTo((b.P - quay).sqrMagnitude));
+            var stands = new List<Vector2>();
+            foreach (var g in list)
+            {
+                var w = _grid.NearestWalkable(g.P.x, g.P.y, 6);
+                if (!w.HasValue) continue;
+                var s = new Vector2(w.Value.X, w.Value.Z);
+                if (!stands.Contains(s)) stands.Add(s);
+            }
+            return stands;
         }
 
         static bool Carrying(Folk f) => f.Crate != null && f.Crate.activeSelf && f.Root != null && f.Loaded && f.A != null;
