@@ -15,9 +15,10 @@ namespace OpenVCO.UI
     /// Name plates as the second audit (section 27) saw them: GAME FUNCTIONS "permanently display the player names" (off
     /// by default) gives every player (own and others) the blue ribbon banner (part003 scroll) with the white name and the
     /// yellow rank/title (interface_main.ini [TopPos]); player ships get plain white text on a dark band ("X's ship").
-    /// NPCs and monsters show a white name with a dark rim over the numbered HP bar while hovered, selected or with Alt; a
-    /// selected NPC ship shows its hull, sail and sailor bars with their counts, and its name above them with Alt or the
-    /// mouse over it (the BBO Alt plates, owner reference shots; the bar art is 0.70's part003 target-window bars).
+    /// NPCs and monsters show a white name on a half-black box over the numbered HP bar while hovered, selected or with Alt;
+    /// a selected NPC ship shows its hull, sail and sailor bars with their counts, and its name above them with Alt or the
+    /// mouse over it (the BBO Alt plates, owner reference shots; the bar art is 0.70's part003 target-window bars). Names
+    /// and counts use the 0.70 window font ST12 (VcoFonts).
     /// Speech bubbles: the white rounded part003 box with its tail, black 12 px text wrapped at ~100 px, shown for
     /// [time] chat_delay (5 s). Combat text: "Miss" in large grey serif, damage numbers in the server's colour, rising
     /// and fading.
@@ -40,7 +41,7 @@ namespace OpenVCO.UI
             // the numbered bars (hull / sail / sailors on a ship, HP on land): 0.70 part003 frame, fill and the count on it
             public readonly Image[] Frames = new Image[3], Fills = new Image[3];
             public readonly Text[] Numbers = new Text[3];
-            public Outline NameOutline;
+            public readonly Outline[] Halos = new Outline[3];
         }
         readonly List<Plate> _plates = new List<Plate>();
         sealed class Floater
@@ -292,13 +293,27 @@ namespace OpenVCO.UI
 
         static Sprite P3(int l, int t, int r, int b) => VcoUi.Sprites.Sub("part003", l, t, r, b);
         // part003: the scroll banner (0,336)-(240,383), the dark fading band (16,431)-(160,449), the red, white and dark bars
-        static Sprite Ribbon => P3(0, 336, 240, 383);
-        /// <summary>Bottom of the 16 px name box on the 250x40 ribbon: its centre on the band's (rows 4..27 of 47 -> 26.8 px up; the
-        /// capitals' ink sits ~1 px above the line box's centre).</summary>
-        const float RibbonNameY = 16f;
-        /// <summary>The scroll at BBO's size (bbo.jpg at 1024x768: ~226 x 36 with the bows), 0.9 of the 250 x 40 drawn before.</summary>
-        const float RibbonWidth = 226f, RibbonHeight = 36f;
-        static readonly Color PlayerNameColor = new Color32(255, 255, 96, 255);
+        // The scroll is drawn 9-sliced: the two bow ends (RibbonCap px each) keep their size and only the band between them
+        // stretches, so a long name widens the scroll instead of running over the bows.
+        static Sprite _ribbon;
+        static Sprite Ribbon => _ribbon != null ? _ribbon : (_ribbon = Sliced(P3(0, 336, 240, 383), RibbonCap));
+        /// <summary>The scroll at BBO's size and aspect (bbo.jpg, 1024x768: 227 px from bow tip to bow tip, the band 22 px
+        /// tall between its gold edges): the 240 x 47 art at 226 x 43.</summary>
+        const float RibbonWidth = 226f, RibbonHeight = 43f, RibbonCap = 56f;
+        /// <summary>The band's gold edges are part003 rows 4 and 26 of the 47: the band's lower edge and its middle, in
+        /// plate pixels up from the plate's bottom.</summary>
+        static float RibbonBandLow => Mathf.Round(RibbonHeight * (47f - 26f) / 47f);
+        static float RibbonBandMid => Mathf.Round(RibbonHeight * (47f - 15f) / 47f);
+        /// <summary>The HP bar's top a few pixels under the band's lower edge, between the bows (owner feedback on bbo.jpg:
+        /// the bar sits right under the ribbon).</summary>
+        const float RibbonBarGap = 4f;
+        /// <summary>Room the name leaves on each side of the band (the bows' rolls start ~48 px in, plus a few px of band).</summary>
+        const float RibbonNameMargin = 56f;
+        /// <summary>BBO's pale yellow player name (bbo.jpg glyph cores ~ 236,243,191 after the JPEG's colour smear).</summary>
+        static readonly Color PlayerNameColor = new Color32(240, 244, 160, 255);
+        /// <summary>The half-black box under an Alt plate's NPC, monster or ship name ("alt land bbo.jpg" / "alt sea bbo.jpg":
+        /// 13-14 px tall, ~2 px wider than the text each side, 1 px above the first bar).</summary>
+        const float AltNameBoxHeight = 13f, AltNameBoxPad = 2f;
         static Sprite Band => P3(16, 431, 160, 449);
         static Sprite RedBar => P3(238, 437, 462, 448);
         static Sprite WhiteBar => P3(238, 455, 462, 465);
@@ -321,6 +336,7 @@ namespace OpenVCO.UI
             p.Back2.raycastTarget = false;
             p.Back = UiKit.Image(p.Root, "back", 0, 0, 230, 34, null, Color.white);
             p.Back.raycastTarget = false;
+            p.Back2.type = p.Back.type = Image.Type.Sliced;
             p.BarBack = UiKit.Image(p.Root, "barBack", 0, 0, 106, 9, null, Color.white);
             p.Bar1Back = UiKit.Image(p.Root, "bar1Back", 0, 0, 106, 9, null, new Color(0, 0, 0, 0.75f));
             p.Bar1 = UiKit.Image(p.Root, "bar1", 0, 0, 106, 9, null, Color.white);
@@ -333,29 +349,32 @@ namespace OpenVCO.UI
                 p.Frames[i].raycastTarget = p.Fills[i].raycastTarget = false;
                 var ng = new GameObject("number" + i, typeof(RectTransform));
                 ng.transform.SetParent(p.Root, false);
-                p.Numbers[i] = UiKit.Text(ng, "", 10, Color.white, TextAnchor.MiddleCenter);
+                // the 0.70 window font ST12 (VcoFonts, the face of the 0.70 head names), crisp at its own pixel size
+                p.Numbers[i] = UiKit.Text(ng, "", 12, BarNumberColor, TextAnchor.MiddleCenter);
+                VcoFonts.Apply(p.Numbers[i], VcoFonts.Face.ST12);
                 p.Numbers[i].raycastTarget = false;
                 p.Numbers[i].alignByGeometry = true;
                 p.Numbers[i].horizontalOverflow = HorizontalWrapMode.Overflow;
+                p.Numbers[i].verticalOverflow = VerticalWrapMode.Overflow;
                 Object.Destroy(ng.GetComponent<Shadow>());
-                var halo = ng.AddComponent<Outline>();
-                halo.effectColor = new Color(0, 0, 0, 0.7f);
-                halo.effectDistance = new Vector2(1, -1);
+                // no rim on the dark bars; a soft one keeps the count readable on the white sail bar
+                p.Halos[i] = ng.AddComponent<Outline>();
+                p.Halos[i].effectDistance = new Vector2(1, -1);
             }
             var t = new GameObject("name", typeof(RectTransform));
             t.transform.SetParent(p.Root, false);
             p.Name = UiKit.Text(t, "", 12, Color.white, TextAnchor.MiddleCenter);
+            VcoFonts.Apply(p.Name, VcoFonts.Face.ST12);
             p.Name.raycastTarget = false;
+            p.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            p.Name.verticalOverflow = VerticalWrapMode.Overflow;
             // centred on the glyphs' ink, not their advances, and with a halo that is the same on both sides: UiKit's
             // drop shadow (1,-1) under the outline made the dark rim heavier on the right, so the white name read left of centre
             p.Name.alignByGeometry = true;
             // no outline or shadow: the 0.70 client prints head names plain white on a half-black box of the text's extent
             // (arena captures 53/56: box = text width + 1 px a side, 12 px tall, the scene at ~50 % under it)
             Object.Destroy(t.GetComponent<Shadow>());
-            // BBO's Alt plates print NPC, monster and ship names white with a dark rim and no box
-            p.NameOutline = t.AddComponent<Outline>();
-            p.NameOutline.effectColor = new Color(0, 0, 0, 0.85f);
-            p.NameOutline.effectDistance = new Vector2(1, -1);
+            // BBO's Alt plates print NPC, monster and ship names the same way: white on the half-black box
             p.NameBack = UiKit.Image(p.Root, "nameBack", 0, 0, 10, 12, null, NameBoxColor);
             p.NameBack.raycastTarget = false;
             p.NameBack.transform.SetSiblingIndex(t.transform.GetSiblingIndex());
@@ -417,14 +436,22 @@ namespace OpenVCO.UI
         // thin rounded bar with "now/max" centred in small white text. The art is 0.70's own, part003 as control.ini draws the
         // selected-object window: the sea frame 144,30-233,41 ([Other_00000556HPOther_00000554]) with the hull red 237,56-323,63,
         // the sail white 237,68-323,75 and the sailors teal 237,44-323,51 (each at offset 2,2), the land HP red 145,9-284,16.
-        const float BarWidth = 106f, BarHeight = 11f, BarPitch = 12f;
+        // BBO's bars (bbo.jpg, "alt land/sea bbo.jpg"): 105 x 10 with the frame, stacked at an 11 px pitch on a ship.
+        const float BarWidth = 105f, BarHeight = 10f, BarPitch = 11f;
+        /// <summary>BBO's HP and hull fill is a dark red (bbo.jpg ~ 90,20,10 at its brightest row): part003's red bar
+        /// darkened.</summary>
+        static readonly Color DarkRedTint = new Color(0.45f, 0.32f, 0.3f);
+        /// <summary>The count on a bar: BBO's small light figures with no rim (bbo.jpg "5690/5690", 7 px tall).</summary>
+        static readonly Color BarNumberColor = new Color32(236, 226, 222, 255);
         static Sprite _frame;
-        static Sprite Frame => _frame != null ? _frame : (_frame = Sliced(P3(144, 30, 233, 41), 5));
+        // (each crop starts at the art's first opaque row: the frame's and the fills' top rows in control.ini's rectangles
+        // are empty, which drew the 10 px bar one row short and the count over its top edge)
+        static Sprite Frame => _frame != null ? _frame : (_frame = Sliced(P3(144, 31, 233, 41), 5));
         static Sprite _hull, _sail, _crew, _hp;
-        static Sprite HullFill => _hull != null ? _hull : (_hull = Sliced(P3(237, 56, 323, 63), 3));
-        static Sprite SailFill => _sail != null ? _sail : (_sail = Sliced(P3(237, 68, 323, 75), 3));
-        static Sprite CrewFill => _crew != null ? _crew : (_crew = Sliced(P3(237, 44, 323, 51), 3));
-        static Sprite HpFill => _hp != null ? _hp : (_hp = Sliced(P3(145, 9, 284, 16), 3));
+        static Sprite HullFill => _hull != null ? _hull : (_hull = Sliced(P3(237, 57, 323, 63), 3));
+        static Sprite SailFill => _sail != null ? _sail : (_sail = Sliced(P3(237, 69, 323, 75), 3));
+        static Sprite CrewFill => _crew != null ? _crew : (_crew = Sliced(P3(237, 45, 323, 51), 3));
+        static Sprite HpFill => _hp != null ? _hp : (_hp = Sliced(P3(145, 10, 284, 16), 3));
 
         static Sprite Sliced(Sprite s, float side)
             => s == null ? null : Sprite.Create(s.texture, s.rect, new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(side, 0, side, 0));
@@ -444,7 +471,7 @@ namespace OpenVCO.UI
             return value + "/" + top;
         }
 
-        static void NumberBar(Plate p, int i, Sprite fill, float ratio, string text, float y, Color fallback)
+        static void NumberBar(Plate p, int i, Sprite fill, float ratio, string text, float y, Color fallback, Color tint, bool rim = false)
         {
             var frame = p.Frames[i];
             frame.enabled = true;
@@ -456,7 +483,7 @@ namespace OpenVCO.UI
             bar.enabled = ratio > 0f;
             bar.sprite = fill;
             bar.type = fill != null ? Image.Type.Sliced : Image.Type.Simple;
-            bar.color = fill != null ? Color.white : fallback;
+            bar.color = fill != null ? tint : fallback;
             // the fill sits 2 px inside the frame (control.ini offsetX / offsetY 2) and shortens from the right
             float inner = BarWidth - 4f;
             var rt = bar.rectTransform;
@@ -467,18 +494,16 @@ namespace OpenVCO.UI
             var number = p.Numbers[i];
             number.enabled = text.Length > 0;
             number.text = text;
-            number.font = UiStyle.Font;
-            number.fontSize = 10;
-            Place(number, 0, y, BarWidth, BarHeight);
+            p.Halos[i].effectColor = new Color(0, 0, 0, rim ? 0.45f : 0f);
+            // the figures' ink (8 px) centred in the 10 px bar: the font's ink box sits one pixel high of its line box
+            Place(number, 0, y - 1f, BarWidth, BarHeight);
         }
 
         static void Layout(Plate p, PlateKind kind, Entity e, string name, bool marked, bool hovered, bool pointed)
         {
             p.Root.gameObject.SetActive(true);
             p.Root.SetAsFirstSibling(); // under speech bubbles and combat text
-            p.Name.font = UiStyle.Font;
             p.Name.color = Color.white;
-            p.NameOutline.enabled = false;
             p.Name.enabled = true;
             p.BarBack.enabled = p.Bar1Back.enabled = p.Bar1.enabled = p.Bar2.enabled = false;
             for (int i = 0; i < 3; i++) p.Frames[i].enabled = p.Fills[i].enabled = p.Numbers[i].enabled = false;
@@ -493,9 +518,10 @@ namespace OpenVCO.UI
             if (info.Length > 0)
             {
                 p.Info.text = info;
+                // under the ribbon's bows (the HP bar now sits between them)
                 float width = Mathf.Clamp(p.Info.preferredWidth + 8, 40, 240);
-                Place(p.InfoBack, 0, -BarHeight - 22, width, 14);
-                Place(p.Info, 0, -BarHeight - 22, width, 14);
+                Place(p.InfoBack, 0, -17, width, 14);
+                Place(p.Info, 0, -17, width, 14);
             }
             // a stall owner (SelectState 21 + StallInfo, ClientSession.StartStall) carries the stall's title above the ribbon
             string stall = kind == PlateKind.Ribbon && e.Int("SelectState") == 21 ? e.Text("StallInfo") : "";
@@ -508,27 +534,31 @@ namespace OpenVCO.UI
                 Place(p.Stall, 0, RibbonHeight + 6, width - 8, 15);
             }
             float top; // upper edge of the plate's art, for the selection marker
-            float nameBoxY = -1;
+            float nameBoxY = -1, nameBoxH = 12f, nameBoxPad = 1f;
             switch (kind)
             {
                 case PlateKind.Ribbon:
                 {
-                    p.Back.enabled = true;
-                    p.Back.sprite = Ribbon;
-                    p.Back.color = p.Back.sprite != null ? Color.white : new Color(0.08f, 0.12f, 0.35f, 0.75f);
-                    Place(p.Back, 0, 0, RibbonWidth, RibbonHeight);
                     string title = e.Text("Title");
-                    p.Name.fontSize = 12;
                     // BBO prints the player's name yellow on the scroll (bbo.jpg); the rank / title keeps its own colour before it
                     p.Name.color = PlayerNameColor;
                     p.Name.text = (title.Length > 0 ? "<color=#ffffff>" + UiText.Get(title) + "</color> " : "") + name;
-                    // on the middle of the scroll's band: part003 rows 4..27 of the 47 (the bows hang below it)
-                    Place(p.Name, 0, RibbonNameY, 200, 16);
+                    // a name longer than the band widens the scroll (only the band between the bows stretches), centred
+                    float nameWidth = Mathf.Ceil(p.Name.preferredWidth);
+                    float ribbonWidth = Mathf.Max(RibbonWidth, nameWidth + 2f * RibbonNameMargin);
+                    p.Back.enabled = true;
+                    p.Back.sprite = Ribbon;
+                    p.Back.type = Ribbon != null ? Image.Type.Sliced : Image.Type.Simple;
+                    p.Back.color = p.Back.sprite != null ? Color.white : new Color(0.08f, 0.12f, 0.35f, 0.75f);
+                    Place(p.Back, 0, 0, ribbonWidth, RibbonHeight);
+                    if (p.Back2.enabled) Place(p.Back2, 0, 0, ribbonWidth, RibbonHeight);
+                    // centred on the middle of the scroll's band (part003 rows 4..26 of the 47; the bows hang below it)
+                    Place(p.Name, 0, RibbonBandMid - 8f, ribbonWidth - 2f * RibbonNameMargin + 8f, 16);
                     if (ribbonBar)
                     {
-                        // the bar 4 px under the bow tips (bbo.jpg: bows end 140, bar 145-155)
+                        // the bar right under the band's lower edge, between the bows
                         string hp = Count(e, "HP", "MaxHP", "RatioHP", out float fill);
-                        NumberBar(p, 0, HpFill, fill, hp, -BarHeight - 1, new Color(0.65f, 0.1f, 0.08f));
+                        NumberBar(p, 0, HpFill, fill, hp, RibbonBandLow - RibbonBarGap - BarHeight, new Color(0.65f, 0.1f, 0.08f), DarkRedTint);
                     }
                     top = stall.Length > 0 ? RibbonHeight + 21 : RibbonHeight;
                     break;
@@ -537,7 +567,6 @@ namespace OpenVCO.UI
                     // a gathering object or a planted crop: the white name on the name box, no HP bar (Planting video
                     // reference: "[Nederland]'s foliage" over the hovered plant, "Ore stack" over ore)
                     p.Back.enabled = false;
-                    p.Name.fontSize = 12;
                     p.Name.text = name;
                     Place(p.Name, 0, 0, 200, 18);
                     nameBoxY = 3;
@@ -546,24 +575,25 @@ namespace OpenVCO.UI
                 case PlateKind.PlayerShip:
                     p.Back.enabled = true;
                     p.Back.sprite = Band;
+                    p.Back.type = Image.Type.Simple;
                     p.Back.color = p.Back.sprite != null ? Color.white : new Color(0, 0, 0, 0.5f);
                     Place(p.Back, 0, 0, 160, 18);
-                    p.Name.fontSize = 12;
                     p.Name.text = name;
                     Place(p.Name, 0, 1, 200, 16);
                     top = 18;
                     break;
                 case PlateKind.Hover:
                 {
-                    // "alt land bbo.jpg": the white name with a dark rim right over the numbered HP bar, no box
+                    // "alt land bbo.jpg": the white name on a half-black box right over the numbered HP bar
                     p.Back.enabled = false;
-                    p.Name.fontSize = 12;
                     p.Name.text = name;
-                    p.NameOutline.enabled = true;
-                    Place(p.Name, 0, BarHeight, 200, 16);
                     string hp = Count(e, "HP", "MaxHP", "RatioHP", out float fill);
-                    NumberBar(p, 0, HpFill, fill, hp, 0, new Color(0.65f, 0.1f, 0.08f));
-                    top = BarHeight + 16;
+                    NumberBar(p, 0, HpFill, fill, hp, 0, new Color(0.65f, 0.1f, 0.08f), DarkRedTint);
+                    nameBoxY = BarHeight + 1;
+                    nameBoxH = AltNameBoxHeight;
+                    nameBoxPad = AltNameBoxPad;
+                    Place(p.Name, 0, nameBoxY, 240, nameBoxH);
+                    top = nameBoxY + nameBoxH;
                     break;
                 }
                 default: // NPC ship
@@ -575,20 +605,26 @@ namespace OpenVCO.UI
                     if (e.Int("S/MaxHP") <= 0) hullFill = Mathf.Clamp01(e.Int("RatioShipHP", e.Int("RatioHP", 100)) / 100f);
                     string sail = Count(e, "S/SailHP", "S/MaxSailHP", "RatioSailHP", out float sailFill);
                     string crew = Count(e, "NumSailor", "NumSailorMax", "RatioSailorHP", out float crewFill);
-                    NumberBar(p, 0, HullFill, hullFill, hull, 2 * BarPitch, new Color(0.65f, 0.1f, 0.08f));
-                    NumberBar(p, 1, SailFill, sailFill, sail, BarPitch, new Color(0.9f, 0.9f, 0.9f));
-                    NumberBar(p, 2, CrewFill, crewFill, crew, 0, new Color(0.15f, 0.6f, 0.6f));
+                    NumberBar(p, 0, HullFill, hullFill, hull, 2 * BarPitch, new Color(0.65f, 0.1f, 0.08f), DarkRedTint);
+                    NumberBar(p, 1, SailFill, sailFill, sail, BarPitch, new Color(0.9f, 0.9f, 0.9f), Color.white, true);
+                    NumberBar(p, 2, CrewFill, crewFill, crew, 0, new Color(0.15f, 0.6f, 0.6f), Color.white);
                     p.Name.enabled = hovered;
-                    p.Name.fontSize = 12;
                     p.Name.text = name;
-                    p.NameOutline.enabled = true;
-                    Place(p.Name, 0, 2 * BarPitch + BarHeight + 1, 220, 16);
-                    top = 2 * BarPitch + BarHeight + (hovered ? 17 : 0);
+                    top = 2 * BarPitch + BarHeight;
+                    if (hovered)
+                    {
+                        // the name on the half-black box right over the hull bar
+                        nameBoxY = top + 1;
+                        nameBoxH = AltNameBoxHeight;
+                        nameBoxPad = AltNameBoxPad;
+                        Place(p.Name, 0, nameBoxY, 260, nameBoxH);
+                        top = nameBoxY + nameBoxH;
+                    }
                     break;
                 }
             }
             p.NameBack.enabled = nameBoxY >= 0;
-            if (nameBoxY >= 0) Place(p.NameBack, 0, nameBoxY, Mathf.Ceil(p.Name.preferredWidth) + 2, 12);
+            if (nameBoxY >= 0) Place(p.NameBack, 0, nameBoxY, Mathf.Ceil(p.Name.preferredWidth) + 2f * nameBoxPad, nameBoxH);
             // the marker swaps its two crops every 3 frame steps of the animation table (~0.1 s at the 30 Hz UI tick)
             p.Marker.enabled = marked;
             if (marked)
