@@ -459,7 +459,7 @@ namespace OpenVCO.World
             var rs = _model.GetComponentsInChildren<Renderer>();
             if (rs.Length > 0)
             {
-                _model.AddComponent<CameraRig.ModelOccluder>().Bind(rs, h, IsSelf);
+                _model.AddComponent<CameraRig.ModelOccluder>().Bind(rs, h, IsSelf, Entity != null ? Entity.Id : 0);
                 var b = rs[0].bounds;
                 foreach (var rr in rs) b.Encapsulate(rr.bounds);
                 float top = b.max.y - transform.position.y;

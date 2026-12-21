@@ -13,10 +13,16 @@ namespace OpenVCO.CameraRig
         readonly List<(Renderer renderer, int slot)> _targets = new List<(Renderer, int)>();
         float _height, _radius;
         bool _self;
-        int _step;
+        // -1: nothing written yet, so the first Apply sets _VcoModelFade on every part. A part whose material keeps the
+        // shader's default -1 (scenery) would otherwise be dithered by fragment position in the sight tube like a wall,
+        // even while the actor is solid (step 0 was never written).
+        int _step = -1, _entity;
 
-        public void Bind(Renderer[] parts, float height, bool self)
+        /// <summary><paramref name="entity"/>: the actor's object id (0 = none), so the player's target stays solid.</summary>
+        public void Bind(Renderer[] parts, float height, bool self, int entity = 0)
         {
+            _entity = entity;
+            _step = -1;
             _height = height;
             // The picking collider can be several times wider than the character.
             _radius = Mathf.Min(height * 0.19f, 1.5f);
@@ -52,12 +58,19 @@ namespace OpenVCO.CameraRig
             Vector3 ray = target - camera;
             float length = ray.magnitude;
             if (length > 0f) ray /= length;
+            // the actor the player fights or has selected is never screened out for standing in the line of sight: a deck
+            // captain in melee between the camera and the player was drawn dithered at 75 % (boarding audit 02); only the
+            // near-lens cut applies to him, as to the player
+            int attack = Game.WorldController.AttackTarget, selected = UI.GameUi.Instance != null ? UI.GameUi.Instance.TargetId : 0;
             foreach (var model in Active)
-                model.Apply(on ? model.Occlusion(camera - model.transform.position, ray, length) : 0f);
+            {
+                bool solid = model._entity != 0 && (model._entity == attack || model._entity == selected);
+                model.Apply(on ? model.Occlusion(camera - model.transform.position, ray, length, solid) : 0f);
+            }
         }
 
         // Closest approach of the sight line to the actor's vertical axis, in metres relative to its feet.
-        float Occlusion(Vector3 eye, Vector3 ray, float length)
+        float Occlusion(Vector3 eye, Vector3 ray, float length, bool solid)
         {
             float low = _radius, high = _height - _radius;
             Vector3 axis = Vector3.up * Mathf.Clamp(eye.y, low, high);
@@ -65,7 +78,7 @@ namespace OpenVCO.CameraRig
             // Hide even the innermost face when the near plane enters a head. Keep ordinary
             // close-ups of the camera's own subject solid.
             float near = Mathf.InverseLerp(_radius + (_self ? 0.13f : 0.7f), _radius + 0.04f, lens);
-            if (_self || length <= 1.2f || near >= 1f || lens > length + _radius + 1f) return near;
+            if (_self || solid || length <= 1.2f || near >= 1f || lens > length + _radius + 1f) return near;
 
             float horizontal = ray.x * ray.x + ray.z * ray.z;
             float t = horizontal > 0.000001f

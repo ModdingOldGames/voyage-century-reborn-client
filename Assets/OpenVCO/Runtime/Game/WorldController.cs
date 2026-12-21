@@ -287,6 +287,7 @@ namespace OpenVCO.Game
             _self = View(c.World.Self);
             foreach (var e in c.World.Entities.Values) View(e);
             ConfigureCamera();
+            FaceDeckMiddle(sceneId);
             // No pop-in: the loading picture stays up until the own ship / character, the actors around it and the shore
             // water are loaded, the camera has drawn the scene under it, and then the world fades in at once.
             await WaitForActors(seq, env.SeaScene);
@@ -467,6 +468,27 @@ namespace OpenVCO.Game
         }
 
         void OnApplicationQuit() => SaveCameraContext();
+
+        /// <summary>
+        /// The boarding deck (map type 6, scene 1016014): the camera turns from the captain's start towards the middle of the
+        /// two decks (the map's centre), where the crews fight (vco-server-emulator BoardingRules Front), instead of keeping
+        /// the last land view, which could leave it facing the open sea with the fight behind the captain (boarding audit 01).
+        /// </summary>
+        void FaceDeckMiddle(int sceneId)
+        {
+            if (_cam == null || _self == null) return;
+            var g = OpenVCO.UI.UiText.IniOf("map/" + sceneId + ".ini")?.Global;
+            if (g == null || g.GetInt("maptype", 0) != DeckMapType) return;
+            float mx = g.GetFloat("centerx", 0) + g.GetFloat("width", 0) / 2f, mz = g.GetFloat("centerz", 0) + g.GetFloat("height", 0) / 2f;
+            Vector3 d = new Vector3(mx, 0f, mz) - _self.transform.position;
+            d.y = 0f;
+            if (d.sqrMagnitude < 1f) return;
+            _cam.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            _cam.Snap();
+        }
+
+        /// <summary>Map type of the boarding deck (map/1016014.ini maptype 6).</summary>
+        const int DeckMapType = 6;
 
         /// <summary>Control Panel OPERATION camera options changed: limits, collision set and follow mode apply at once.</summary>
         public void ApplyCameraOptions()
