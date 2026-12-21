@@ -847,48 +847,107 @@ namespace OpenVCO.UI
             {
                 _consign = UiKit.Slot(bk, 0, 0, Mathf.Min(bk.rect.width, bk.rect.height), false, "consign");
                 _consign.View = 40; _consign.Index = 1;
+                // the sale slot only shows the article (it stays in the bag until sold): never picked up from here
+                _consign.Draggable = false;
+                // A bag article dropped (sticky: clicked) on the sale slot. "AskPostSellPut view index" names the bag cell
+                // itself; the old ClickItem + "Select 40 0 1" pair toggled the server's hand, so a hand already set by an
+                // earlier click cleared it and the slot stayed empty (rc10: "I can't sell").
                 _consign.Dropped = (target, source) =>
                 {
                     if (!source.HasItem) return;
-                    UiData.Client?.ClickItem(source.View, source.Index);
-                    Feeds.Send("Select 40 0 1");
+                    Feeds.Send("AskPostSellPut " + source.View + " " + source.Index);
                 };
+                _consign.RightClick = s => { if (s.HasItem) Feeds.Send("Select 40 0 1"); };
             }
             for (int i = 0; i < 10; i++)
             {
                 int k = i;
                 var pic = w.Find("imgBKSellTGPic" + i);
-                if (pic != null) { var s = UiKit.Slot(pic, 0, 0, Mathf.Min(pic.rect.width, pic.rect.height), false, "lot" + i); s.Index = i + 1; _sellIcons.Add(s); s.RightClick = _ => Unsell(k + 1); }
-                foreach (string n in new[] { "lblSellName" + i, "imgBKSellTGName" + i }) w.On(n, () => { _selSell = k + 1; Refresh(); });
+                if (pic != null)
+                {
+                    var s = UiKit.Slot(pic, 0, 0, Mathf.Min(pic.rect.width, pic.rect.height), false, "lot" + i);
+                    s.Index = i + 1; s.Draggable = false;
+                    _sellIcons.Add(s);
+                    s.LeftClick = _ => SelectSell(k + 1);
+                    s.RightClick = _ => Unsell(k + 1);
+                }
+                // The row pictures and labels are C3DImageBox / C3DLabel, not buttons: w.On never fired for them and no row
+                // could be chosen (rc10). A transparent hit area over each row picture selects it.
+                foreach (string n in new[] { "imgBKSellTGName" + i, "imgBKSellTGPrice" + i, "imgBKSellTGTimeLeft" + i, "imgBKSellTGEncrpt" + i })
+                    Interact.Hit(w.Find(n), () => SelectSell(k + 1));
             }
             for (int i = 0; i < 7; i++)
             {
                 int k = i;
                 var pic = w.Find("imgBKBuyTGPic" + i);
-                if (pic != null) { var s = UiKit.Slot(pic, 0, 0, Mathf.Min(pic.rect.width, pic.rect.height), false, "res" + i); s.Index = i + 1; _buyIcons.Add(s); }
-                foreach (string n in new[] { "lblBuyName" + i, "imgBKBuyTGName" + i }) w.On(n, () => { _selBuy = k + 1; Refresh(); });
+                if (pic != null)
+                {
+                    var s = UiKit.Slot(pic, 0, 0, Mathf.Min(pic.rect.width, pic.rect.height), false, "res" + i);
+                    s.Index = i + 1; s.Draggable = false;
+                    _buyIcons.Add(s);
+                    s.LeftClick = _ => SelectBuy(k + 1);
+                    s.DoubleClick = _ => { SelectBuy(k + 1); Buy(); };
+                }
+                foreach (string n in new[] { "imgBKBuyTGName" + i, "imgBKBuyTGPrice" + i, "imgBKBuyTGAmountLeft" + i, "imgBKBuyTGConsigner" + i, "imgBKBuyTGEncrpt" + i })
+                    Interact.Hit(w.Find(n), () => SelectBuy(k + 1), () => { SelectBuy(k + 1); Buy(); });
             }
             w.On("btnLeaveSell", () =>
             {
-                string price = Feeds.Input(w, _payType == 4 ? "inputPoint" : "inputMoney").Trim();
+                if (_consign != null && !_consign.HasItem)
+                {
+                    Ui.Panel<MessageBoxPanel>().Info("Put an article into the sale slot first: pick it up in your bag and click the slot.");
+                    return;
+                }
+                string price = Feeds.Input(w, _payType == 4 ? "inputPoint" : "inputMoney").Trim().Replace(",", "").Replace(".", "").Replace(" ", "");
                 string pwd = Feeds.Input(w, "inputPwd").Trim();
-                if (price.Length == 0) { Ui.Panel<MessageBoxPanel>().Info("Enter a price."); return; }
-                Feeds.Send("AskPostSellSell " + _payType + " " + price + " " + _hours + (pwd.Length > 0 ? " " + pwd : ""));
+                if (price.Length == 0) { Ui.Panel<MessageBoxPanel>().Info("Enter a price in silver coins."); return; }
+                if (!long.TryParse(price, NumberStyles.None, CultureInfo.InvariantCulture, out long silver) || silver <= 0)
+                {
+                    Ui.Panel<MessageBoxPanel>().Info("Enter the price as a whole number of silver coins.");
+                    return;
+                }
+                if (pwd.IndexOf(' ') >= 0) { Ui.Panel<MessageBoxPanel>().Info("The password cannot contain spaces."); return; }
+                Feeds.Send("AskPostSellSell " + _payType + " " + silver.ToString(CultureInfo.InvariantCulture) + " " + _hours + (pwd.Length > 0 ? " " + pwd : ""));
             });
-            w.On("btnChangePrice", () => { if (_selSell > 0) Feeds.Send("AskPostSellModify " + _selSell); });
-            w.On("btnLeaveBuy", () =>
+            w.On("btnChangePrice", () =>
             {
-                if (_selBuy <= 0) return;
-                var row = Find(40, _selBuy);
-                string pwd = row != null ? row.Cell(5).Trim() : "";
-                if (pwd.Length > 0 && pwd != Feeds.Input(w, "inputBuyPwd").Trim()) { Ui.Panel<MessageBoxPanel>().Info("Wrong password."); return; }
-                string amount = Feeds.Input(w, "inputBuyAmount").Trim();
-                Feeds.Send("AskPostSellBuy " + _selBuy + " " + (int.TryParse(amount, out int n) && n > 0 ? n : 1));
+                if (_selSell <= 0 || Find(41, _selSell) == null) { Ui.Panel<MessageBoxPanel>().Info("Choose one of your lots in the list first."); return; }
+                Feeds.Send("AskPostSellModify " + _selSell);
             });
-            w.On("btnBuySearch", () => Feeds.Send("AskPostSellSearch " + Criteria()));
-            w.On("btnPrePage", () => Feeds.Send("AskPostSellPrev " + Criteria()));
-            w.On("btnNextPage", () => Feeds.Send("AskPostSellNext " + Criteria()));
+            w.On("btnLeaveBuy", Buy);
+            w.On("btnBuySearch", () => { _selBuy = 0; Feeds.Send("AskPostSellSearch " + Criteria()); });
+            w.On("btnPrePage", () => { _selBuy = 0; Feeds.Send("AskPostSellPrev " + Criteria()); });
+            w.On("btnNextPage", () => { _selBuy = 0; Feeds.Send("AskPostSellNext " + Criteria()); });
             return w;
+        }
+
+        void SelectSell(int index)
+        {
+            _selSell = Find(41, index) != null ? index : 0;
+            Refresh();
+        }
+
+        void SelectBuy(int index)
+        {
+            _selBuy = Find(40, index) != null ? index : 0;
+            Refresh();
+        }
+
+        void Buy()
+        {
+            var w = Window;
+            if (w == null) return;
+            var row = _selBuy > 0 ? Find(40, _selBuy) : null;
+            if (row == null) { Ui.Panel<MessageBoxPanel>().Info("Choose a lot in the list first (click its name or picture)."); return; }
+            string pwd = row.Cell(5).Trim();
+            if (pwd.Length > 0 && pwd != Feeds.Input(w, "inputBuyPwd").Trim())
+            {
+                Ui.Panel<MessageBoxPanel>().Info(Feeds.Input(w, "inputBuyPwd").Trim().Length == 0 ? "This lot is locked: type its password first." : "Wrong password.");
+                return;
+            }
+            string amount = Feeds.Input(w, "inputBuyAmount").Trim();
+            int n = int.TryParse(amount, NumberStyles.None, CultureInfo.InvariantCulture, out int typed) && typed > 0 ? typed : 1;
+            Feeds.Send("AskPostSellBuy " + _selBuy + " " + n);
         }
 
         bool _advanced;
@@ -931,8 +990,11 @@ namespace OpenVCO.UI
             int page = Feeds.SelfInt("PsSearchPage");
             Window.SetText("lblCurPage", page > 0 ? page.ToString(CultureInfo.InvariantCulture) : "");
             var held = UiData.Item(40, 1) ?? ItemAt(40, 1);
-            if (_consign != null) { if (held != null) _consign.Set(UiData.ItemIcon(held), UiText.Int(held, "Amount", 1), held, UiText.ItemTooltip(held)); else _consign.Clear(); }
-            for (int i = 0; i < 10; i++)
+            if (_consign != null)
+            {
+                if (held != null) _consign.Set(UiData.ItemIcon(held), UiText.Int(held, "Amount", 1), held, UiText.ItemTooltip(held) + "\n<color=#8a8070>Right-click: take it out of the sale slot</color>");
+                else { _consign.Clear(); _consign.Tooltip = "Sale slot: pick an article up in your bag and click here,\nthen enter a price and press Sell."; }
+            }            for (int i = 0; i < 10; i++)
             {
                 var r = Find(41, i + 1);
                 Color c = _selSell == i + 1 ? UiStyle.Gold : UiStyle.Text;
@@ -950,7 +1012,7 @@ namespace OpenVCO.UI
                 Window.SetText("lblBuyName" + i, r != null ? Feeds.Text(r.Cell(1)) : "");
                 Window.SetText("lblBuyPrice" + i, r != null ? r.Cell(3) : "");
                 Window.SetText("lblBuyAmountLeft" + i, r != null ? r.Cell(4) : "");
-                Window.SetText("lblBuyConsigner" + i, r != null ? "--" : "");
+                Window.SetText("lblBuyConsigner" + i, r != null ? Feeds.Text(r.Cell(6)) : "");
                 Window.SetVisible("imgBuyEncrypt" + i, r != null && r.Cell(5).Trim().Length > 0);
                 var lbl = Window.Find("lblBuyName" + i)?.GetComponentInChildren<Text>();
                 if (lbl != null) lbl.color = _selBuy == i + 1 ? UiStyle.Gold : UiStyle.Text;
