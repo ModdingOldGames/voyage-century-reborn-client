@@ -153,6 +153,10 @@ namespace OpenVCO.World.Town
         int _scene;
         float _sceneAt;
         string _place, _culture = "";
+        // the scene's monster zones (server "TownLife Zones": x, z, radius): townsfolk neither stand nor walk there (owner decision
+        // 2026-12-21, server docs/city-life.md "Settled ground"); a scene the server calls "wild" gets no townsfolk at all
+        readonly List<Vector3> _wild = new List<Vector3>();
+        bool _zonesSeen;
         bool _gossipSeen;
         Task<NavGrid> _gridTask;
         NavGrid _grid;
@@ -254,7 +258,7 @@ namespace OpenVCO.World.Town
                 if (_gridTask.Status != TaskStatus.RanToCompletion || _gridTask.Result == null) { _place = null; return; }
                 _grid = _gridTask.Result;
             }
-            if (!_gossipSeen && Time.time - _sceneAt < 4f) return;
+            if ((!_gossipSeen || !_zonesSeen) && Time.time - _sceneAt < 4f) return;
             if (_pool == null) _pool = TownCultures.Of(_culture);
             if (_seats.Count > 0 && !_tablesDone) FitFurniture();
             if (Time.time - _poiAt > 4f) FindPoints(wc);
@@ -288,6 +292,8 @@ namespace OpenVCO.World.Town
             _poiAt = Time.time - 5f;
             _spawnAt = 0f;
             _gossipSeen = false;
+            _zonesSeen = false;
+            _wild.Clear();
             _culture = "";
             _pool = null;
             switch (scene % 1000)
@@ -305,6 +311,7 @@ namespace OpenVCO.World.Town
             _linesAt = Time.time;
             _seatsAt = Time.time;
             c.Command("TownLife Gossip");
+            c.Command("TownLife Zones");
             c.Command("TownLife Seats");
         }
 
@@ -319,6 +326,7 @@ namespace OpenVCO.World.Town
             _shops.Clear();
             _usedDoors.Clear(); _thresholds.Clear(); _doors.Clear();
             _keeper = _docker = _shipyard = _market = _danceFloor = _stage = null;
+            _wild.Clear(); _zonesSeen = false;
             _piles.Clear(); _pilesDone = false; _gate = null; _gateRank = 0;
             ResetDocks();
             _pause.Clear(); _talkOf.Clear(); _talks.Clear();
@@ -356,6 +364,7 @@ namespace OpenVCO.World.Town
             {
                 if (m.Command == "TownGossip") OnGossip(m.Text);
                 else if (m.Command == "TownSeats") OnSeats(m.Text);
+                else if (m.Command == "TownZones") OnZones(m.Text);
             }
             catch (Exception e) { Debug.LogWarning("[OpenVCO] town life: " + m.Command + ": " + e.Message); }
         }
@@ -370,6 +379,12 @@ namespace OpenVCO.World.Town
             if (_scene != 0)
             {
                 if (place == "tavern" || place == "city" || place == "dock") { if (_place != null) _place = place; }
+                else if (place == "wild" || place == "suburb" || place == "sea")
+                {
+                    // no settled town (a wild island such as Lemnos): whoever was drawn before the answer goes
+                    foreach (var f in _folk.ToArray()) Remove(f);
+                    _place = null;
+                }
                 else if (_place == "interior" && _keeper.HasValue) _place = "tavern";
                 else if (_place != null && _folk.Count == 0) _place = null;
             }
@@ -465,6 +480,40 @@ namespace OpenVCO.World.Town
             }
         }
 
+        /// <summary>Reads "TownZones scene count (x z radius)...": the monster zones the townsfolk keep out of.</summary>
+        void OnZones(string text)
+        {
+            var w = text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (w.Length < 3 || !int.TryParse(w[1], out int scene) || scene != _scene) return;
+            _wild.Clear();
+            for (int i = 3; i + 2 < w.Length; i += 3) _wild.Add(new Vector3(F(w[i]), F(w[i + 1]), F(w[i + 2])));
+            _zonesSeen = true;
+            foreach (var f in _folk.ToArray()) if (!f.Staged && InWild(f.P)) Remove(f);
+        }
+
+        /// <summary>Inside a monster zone of the scene.</summary>
+        bool InWild(Vector2 p)
+        {
+            foreach (var z in _wild)
+                if ((new Vector2(z.x, z.y) - p).sqrMagnitude < z.z * z.z) return true;
+            return false;
+        }
+
+        /// <summary>Whether a walk from p along the path enters a monster zone (sampled every metre).</summary>
+        bool CrossesWild(Vector2 p, List<(float X, float Z)> path)
+        {
+            if (_wild.Count == 0) return false;
+            var from = p;
+            foreach (var q in path)
+            {
+                var to = new Vector2(q.X, q.Z);
+                int steps = Mathf.Max(1, Mathf.CeilToInt((to - from).magnitude));
+                for (int k = 1; k <= steps; k++) if (InWild(Vector2.Lerp(from, to, (float)k / steps))) return true;
+                from = to;
+            }
+            return false;
+        }
+
         /// <summary>A walkable point near p with every point within clear m of it walkable too, searching out to range.</summary>
         Vector2? OpenSpot(Vector2 p, float clear, float range)
         {
@@ -473,7 +522,7 @@ namespace OpenVCO.World.Town
                 {
                     float ang = a * Mathf.PI / 6f;
                     var q = p + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r;
-                    if (!_grid.IsWalkable(q.x, q.y)) continue;
+                    if (!_grid.IsWalkable(q.x, q.y) || InWild(q)) continue;
                     bool ok = true;
                     for (int b = 0; b < 8 && ok; b++)
                     {
@@ -497,6 +546,7 @@ namespace OpenVCO.World.Town
                 var w = _grid.NearestWalkable(q.x, q.y, 3);
                 if (!w.HasValue) continue;
                 var s = new Vector2(w.Value.X, w.Value.Z);
+                if (InWild(s)) continue;
                 float d = (s - p).magnitude;
                 if (d < min * 0.8f || d > max * 1.2f) continue;
                 // open ground only: no dead-end alcove, doorway of a shut building, stair top or gap between stalls
@@ -732,7 +782,7 @@ namespace OpenVCO.World.Town
                     if (q.HasValue && (anywhere || !InView(q.Value, GroundAt(q.Value, _meY, true)) || (q.Value - me).magnitude > 35f)) at = q;
                 }
             }
-            if (!at.HasValue) return;
+            if (!at.HasValue || InWild(at.Value)) return;
             var f = new Folk
             {
                 Id = ++_nextId, Role = role, P = at.Value, Pace = Random.Range(MinPace, MaxPace), Lane = Random.Range(-0.6f, 0.6f),
@@ -1723,6 +1773,7 @@ namespace OpenVCO.World.Town
             catch (Exception) { path = null; }
             if (path == null && _access != null && OnDuty(f)) path = _access.Path(f.P, goal);
             if (path == null || path.Count == 0) return false;
+            if (CrossesWild(f.P, path)) return false;
             var end = path[path.Count - 1];
             goal = new Vector2(end.X, end.Z);
             f.Goal = goal;
