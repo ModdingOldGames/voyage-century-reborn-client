@@ -34,9 +34,12 @@ namespace OpenVCO.UI
 
         readonly Button[] _buttons = new Button[3];
         readonly Text[] _captions = new Text[3];
-        Text _status;
-        Image _statusBack;
+        Text _status, _status2;
         const float StatusX = 52, StatusWidth = 242;
+        /// <summary>Top of the panel on the 1024 x 768 reference: below the target frame (HudScreen "target", 90 high at the
+        /// top centre), so a selected enemy captain's portrait, name and bar never sit under the read-out (owner rc10,
+        /// 1280 x 720: "Crew 3:5" ran under "Peg Leg Ship Captain").</summary>
+        const float PanelTop = 96;
         int _order = -1;
 
         /// <summary>The last order sent (or reported by the server), -1 before any.</summary>
@@ -50,7 +53,7 @@ namespace OpenVCO.UI
         protected override VcoWindow Build()
         {
             const float w = 298, h = 47;
-            var w0 = UiKit.Panel(WindowName, null, w, h + 20, (VcoUiBuilder.ReferenceWidth - w) / 2f, 64, closable: false,
+            var w0 = UiKit.Panel(WindowName, null, w, h + 20, (VcoUiBuilder.ReferenceWidth - w) / 2f, PanelTop, closable: false,
                 background: null);
             var bg = VcoUi.Sprites.Sub("part13", 1, 90, 299, 137);
             if (bg != null) UiKit.Paint(w0.gameObject, bg, Color.white, true);
@@ -78,11 +81,13 @@ namespace OpenVCO.UI
                 _buttons[i] = b;
                 w0.Add("btnSailorAi" + order, (RectTransform)b.transform);
             }
-            // the read-out to the right of the portrait, over the buttons, left-aligned with the first one, on the half-black
-            // box of the name plates so it reads over the deck
-            _statusBack = UiKit.Image(w0.transform, "statusBack", StatusX - 4, 4, StatusWidth + 6, 18, null, new Color(0, 0, 0, 0.55f));
+            // the read-out on the panel's own art, in two short lines inside the frame: the wheels to the right of the portrait
+            // over the buttons, hooks and sailors under the buttons (one line of all four ran past the frame's right edge at
+            // 1280 x 720; the half-black box behind it did not match the frame and is gone)
             _status = UiKit.Label(w0.transform, StatusX, 4, StatusWidth, 18, "", 12, UiStyle.Gold, TextAnchor.MiddleLeft, "lblBoardingState");
-            _statusBack.enabled = false;
+            _status2 = UiKit.Label(w0.transform, StatusX, 46, StatusWidth, 18, "", 12, UiStyle.Gold, TextAnchor.MiddleLeft, "lblBoardingState2");
+            _status.horizontalOverflow = _status2.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _status.verticalOverflow = _status2.verticalOverflow = VerticalWrapMode.Truncate;
             w0.Draggable = false;
             return w0;
         }
@@ -114,20 +119,10 @@ namespace OpenVCO.UI
             Mark();
             if (_status != null)
             {
-                _status.text = "Wheel " + word(4) + "/" + word(5) + "  Enemy wheel " + word(6) + "/" + word(7)
-                    + "  Hooks " + word(8) + "/" + word(9) + "  Sailors " + word(10) + ":" + word(11);
-                // shorter forms when the long one does not fit beside the portrait (the wheel's points are the hull's: four
-                // digits on a bigger ship)
-                if (_status.preferredWidth > StatusWidth)
-                    _status.text = "Wheel " + word(4) + "/" + word(5) + "  Enemy " + word(6) + "/" + word(7)
-                        + "  Hooks " + word(8) + "/" + word(9) + "  Crew " + word(10) + ":" + word(11);
-                if (_status.preferredWidth > StatusWidth)
-                    _status.text = "Wheel " + word(4) + "/" + word(5) + "  Enemy " + word(6) + "/" + word(7)
-                        + "  Hooks " + word(8) + "  Crew " + word(10) + ":" + word(11);
-                if (_status.preferredWidth > StatusWidth)
-                    _status.text = "Wheel " + word(4) + "  Enemy " + word(6) + "  Hooks " + word(8) + "  Crew " + word(10) + ":" + word(11);
-                _statusBack.enabled = true;
-                _statusBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(StatusWidth, Mathf.Ceil(_status.preferredWidth)) + 8, 18);
+                // the wheel's points are the hull's (four digits on a bigger ship): "Wheel 1,234/1,300  Enemy 1,234/1,300"
+                // still fits the 242 px line
+                _status.text = "Wheel " + word(4) + "/" + word(5) + "   Enemy " + word(6) + "/" + word(7);
+                _status2.text = "Hooks " + word(8) + "/" + word(9) + "   Sailors " + word(10) + " vs " + word(11);
             }
         }
 
