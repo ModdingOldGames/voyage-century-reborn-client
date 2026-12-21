@@ -324,7 +324,7 @@ namespace OpenVCO.UI
         /// <summary>"-autologin" or a Quick Start preset drives the login screens (they create a missing character themselves).</summary>
         public static bool Automating => AutoLoginArg || Game.QuickStart.Active != null;
         /// <summary>"-autologin-select": stop at character select (QA of the select and creation screens).</summary>
-        static readonly bool StopAtSelect = Array.IndexOf(Environment.GetCommandLineArgs(), "-autologin-select") >= 0;
+        static readonly bool StopAtSelect = Array.IndexOf(ClientArgs.All, "-autologin-select") >= 0;
         FlowState _autoDone = FlowState.Busy;
         float _autoAt;
 

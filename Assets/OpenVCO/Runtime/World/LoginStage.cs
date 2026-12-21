@@ -340,6 +340,15 @@ namespace OpenVCO.World
                 var cams = Track(2, "from");
                 if (cams.Count > 0) f = W(cams[cams.Count - 1]) - pos;
             }
+            else if (!select)
+            {
+                // the rolepos1 marks' own turns do not face the creation camera: pos00 is turned to it (-60 deg, the
+                // camera at -64), pos01/pos02 carry no turn (camera at -52 / -37) and pos03, on the poop deck at the right,
+                // is turned the mirrored way (+50 deg, camera at -45), so it stood in profile. Every archetype faces the
+                // overview at the end of camera path 3, which the chosen one's camera dollies from (within ~6 deg of it).
+                var cams = Track(3, "from");
+                if (cams.Count > 0) f = W(cams[cams.Count - 1]) - pos;
+            }
             f.y = 0;
             rot = Quaternion.LookRotation(f.sqrMagnitude > 1e-4f ? f : Vector3.forward);
             return true;
