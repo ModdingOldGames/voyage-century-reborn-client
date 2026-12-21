@@ -176,7 +176,7 @@ namespace OpenVCO.Game
 
         public bool StartFarm()
         {
-            if (Pilot == null) return false;
+            if (Pilot == null || !Loaded()) return false;
             EnsureProfile();
             StopOthers();
             // Auto-Attack lock: the kind of the monster selected now (else the farm takes the first one it attacks)
@@ -190,7 +190,7 @@ namespace OpenVCO.Game
 
         public bool StartSeaBattle()
         {
-            if (Pilot == null) return false;
+            if (Pilot == null || !Loaded()) return false;
             EnsureProfile();
             if (!AutoNavigator.AtSea(_client)) { Say("Sea auto battle works at sea only."); return false; }
             StopOthers();
@@ -202,7 +202,7 @@ namespace OpenVCO.Game
 
         public bool StartRoute(TradeRoute route, int stop = 0)
         {
-            if (Pilot == null || route == null) return false;
+            if (Pilot == null || route == null || !Loaded()) return false;
             EnsureProfile();
             StopOthers();
             ActiveRoute = route;
@@ -215,7 +215,7 @@ namespace OpenVCO.Game
         /// <summary>Harvests a district / fishing ground (resources.json id) until stopped (HarvestPanel).</summary>
         public bool StartHarvest(string node)
         {
-            if (Pilot == null || string.IsNullOrEmpty(node)) return false;
+            if (Pilot == null || string.IsNullOrEmpty(node) || !Loaded()) return false;
             EnsureProfile();
             StopOthers();
             bool ok = _pilot.StartHarvest(node);
@@ -230,7 +230,7 @@ namespace OpenVCO.Game
         /// </summary>
         public bool StartPlanting(string seed, string node)
         {
-            if (Pilot == null || string.IsNullOrEmpty(seed)) return false;
+            if (Pilot == null || string.IsNullOrEmpty(seed) || !Loaded()) return false;
             EnsureProfile();
             StopOthers();
             PlantingBehaviour.ItemName = key => UiText.Get(key);
@@ -261,7 +261,7 @@ namespace OpenVCO.Game
         /// </summary>
         public bool Resume()
         {
-            if (_pilot == null || !_pilot.Paused) return false;
+            if (_pilot == null || !_pilot.Paused || !Loaded()) return false;
             EnsureProfile();
             StopOthers();
             bool ok = _pilot.Resume();
@@ -291,6 +291,14 @@ namespace OpenVCO.Game
             if (_pilot.Mode == AutopilotMode.Farm || _pilot.Mode == AutopilotMode.SeaBattle || _pilot.Mode == AutopilotMode.Harvest) Pause("you took the wheel");
         }
 
+        /// <summary>A script starts or goes on only in a scene that is shown (not under the loading picture).</summary>
+        bool Loaded()
+        {
+            if (SceneGate.Shown(_client)) return true;
+            Say(SceneGate.WaitText);
+            return false;
+        }
+
         static void Say(string text)
         {
             if (!string.IsNullOrEmpty(text)) GameUi.Instance?.Panel<MessageBoxPanel>().Info(text);
@@ -300,8 +308,13 @@ namespace OpenVCO.Game
         {
             if (!Ensure()) return;
             if (_client.World.InScene) EnsureProfile();
-            try { _pilot.Tick(); }
-            catch (Exception e) { Debug.LogException(e); }
+            // a scene change: the script (farm, harvest, trade route, sea battle) waits under the loading picture and goes on
+            // only once the new scene is shown (no walk, click or NPC talk planned on the scene the server just left)
+            if (SceneGate.Shown(_client))
+            {
+                try { _pilot.Tick(); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
             if (_pilot.Mode == AutopilotMode.TradeRoute || Time.unscaledTime >= _nextSave)
             {
                 // prices learned at markets and route progress are worth keeping; at most every 20 s

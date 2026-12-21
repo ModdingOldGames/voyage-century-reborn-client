@@ -174,6 +174,7 @@ namespace OpenVCO.Game
         public bool SetCourse(PortDestination port)
         {
             if (port == null || !EnsurePilot()) return false;
+            if (!SceneGate.Shown(_client)) { Note(SceneGate.WaitText); return false; }
             if (!OnHighSeas(_client)) { Note("Auto Navigate can be set only on the high seas."); return false; }
             AutoPilot.Instance.StopSeek();
             if (Captain.Instance.Running) Captain.Instance.Stop("Autopilot stopped: Auto Navigate has the wheel");
@@ -186,6 +187,7 @@ namespace OpenVCO.Game
         public bool Resume()
         {
             if (!EnsurePilot() || !_pilot.CanResume) return false;
+            if (!SceneGate.Shown(_client)) { Note(SceneGate.WaitText); return false; }
             AutoPilot.Instance.StopSeek();
             if (!_pilot.Resume()) { Note(_pilot.Reason); return false; }
             return true;
@@ -297,6 +299,10 @@ namespace OpenVCO.Game
             }
             if (_pilot == null && !c.World.InScene) return;
             if (!EnsurePilot()) return;
+            if (!OptionOn && (_pilot.State == VoyageState.Sailing || _pilot.State == VoyageState.Stopped)) _pilot.Cancel("Auto Navigate switched off.");
+            // a scene change (high seas / offshore / berth): the voyage waits under the loading picture and sails on only
+            // once the new scene is shown, planned on that scene
+            if (!SceneGate.Shown(c)) return;
             // ship speeds for the ETA (units per second, high seas and other sea scenes apart)
             var self = c.World.Self;
             if (AtSea(c) && self.IsMoving(GameClient.Now) && self.Speed > 0.05f)
@@ -304,7 +310,6 @@ namespace OpenVCO.Game
                 if (self.Kind == ObjectKind.OceanSelf) _oceanSpeed = Mathf.Lerp(_oceanSpeed > 0 ? _oceanSpeed : self.Speed, self.Speed, 0.2f);
                 else _seaSpeed = Mathf.Lerp(_seaSpeed > 0 ? _seaSpeed : self.Speed, self.Speed, 0.2f);
             }
-            if (!OptionOn && (_pilot.State == VoyageState.Sailing || _pilot.State == VoyageState.Stopped)) _pilot.Cancel("Auto Navigate switched off.");
             try { _pilot.Update(); }
             catch (Exception e) { Debug.LogException(e); _pilot.Interrupt(VoyageStop.Failed, "Auto Navigate failed: " + e.Message); }
         }

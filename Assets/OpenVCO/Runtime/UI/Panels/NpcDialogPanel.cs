@@ -102,6 +102,9 @@ namespace OpenVCO.UI
         {
             // A delayed reply may arrive after the player has already walked away.
             if (!InRange(m.ObjectId)) return;
+            // Never over the loading picture: nothing of the player's talks to an NPC while a scene loads (the automatic
+            // drivers wait for SceneGate), so a menu arriving then answers a click from the scene before (stale).
+            if (!OpenVCO.Game.SceneGate.Shown(Client)) return;
             _dialogue = m;
             Show();
         }

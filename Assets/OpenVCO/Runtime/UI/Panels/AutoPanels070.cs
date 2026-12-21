@@ -88,7 +88,7 @@ namespace OpenVCO.UI
         // A world click works even if the optional Find NPC panel is disabled.
         internal void ApproachNpc(Entity npc)
         {
-            if (!EnsureNav()) return;
+            if (!EnsureNav() || !SceneGate.Shown(_navClient)) return;
             if (_see.DistanceTo(npc) <= NpcFinder.TalkDistance)
             {
                 _nav.Stop();
@@ -107,6 +107,7 @@ namespace OpenVCO.UI
         public bool SeekTo(float x, float z, int talkTo = 0)
         {
             if (!EnsureNav()) return false;
+            if (!SceneGate.Shown(_navClient)) { Say(SceneGate.WaitText); return false; }
             _seekScene = _see.SceneId;
             _nav.Stop();
             _nav.GoTo(x, z, talkTo != 0 ? NpcFinder.TalkDistance : 1.2f);
@@ -129,6 +130,7 @@ namespace OpenVCO.UI
         {
             _talkName = null;
             if (!EnsureNav()) return false;
+            if (!SceneGate.Shown(_navClient)) { Say(SceneGate.WaitText); return false; }
             _seekScene = 0;
             if (scene == _see.SceneId && x != null && z != null) return SeekTo(x.Value, z.Value, talkTo);
             if (Atlas.Route(_see.SceneId, scene) == null) { Say("No route to " + UiData.SceneName(scene) + " is known."); return false; }
@@ -165,7 +167,7 @@ namespace OpenVCO.UI
 
         static void Say(string text) => GameUi.Instance?.Panel<MessageBoxPanel>().Info(text);
 
-        int _pendingTalk;
+        int _pendingTalk, _pendingScene;
         float _talkAt;
 
         void UpdateSeek()
@@ -175,7 +177,8 @@ namespace OpenVCO.UI
                 // a click on the NPC once the walk has stopped (an Interact sent while still moving was not answered)
                 var contact = _navClient?.World.Find(_pendingTalk);
                 _pendingTalk = 0;
-                if (NetSession.Instance != null && NetSession.Instance.Client == _navClient && IsDialogueNpc(contact))
+                // only the NPC of the scene the walk ended in (an id from the scene before is somebody else's, or nobody's)
+                if (NetSession.Instance != null && NetSession.Instance.Client == _navClient && IsDialogueNpc(contact) && _see.SceneId == _pendingScene)
                     ApproachNpc(contact);
             }
             if (!Seeking || _nav == null) return;
@@ -229,7 +232,7 @@ namespace OpenVCO.UI
                 SetStatus("Arrived");
                 if (_talkTo == 0 && !string.IsNullOrEmpty(_talkName))
                     foreach (var e in _navClient.World.Npcs) if (string.Equals(e.Name, _talkName, StringComparison.Ordinal)) { _talkTo = e.Id; break; }
-                if (_talkTo != 0) { _pendingTalk = _talkTo; _talkAt = Time.unscaledTime + 0.7f; }
+                if (_talkTo != 0) { _pendingTalk = _talkTo; _pendingScene = _see.SceneId; _talkAt = Time.unscaledTime + 0.7f; }
                 _talkName = null;
                 return;
             }
@@ -300,6 +303,13 @@ namespace OpenVCO.UI
 
         void Update()
         {
+            // a scene change: the auto path (and the NPC talk at its end) waits under the loading picture and goes on only
+            // once the new scene is shown, planned on that scene; the pending talk's 0.7 s run from then
+            if (!SceneGate.Shown())
+            {
+                if (_pendingTalk != 0) _talkAt = Time.unscaledTime + 0.7f;
+                return;
+            }
             UpdateSeaDefence();
             UpdateSeek();
         }

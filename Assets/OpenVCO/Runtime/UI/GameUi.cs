@@ -393,10 +393,8 @@ namespace OpenVCO.UI
                 case FlowState.CharacterCreate: return typeof(CharCreateScreen);
                 case FlowState.InWorld:
                 {
-                    var c = Client;
-                    var wc = WorldController.Instance;
-                    bool loading = c == null || c.World.SceneId == 0 || wc == null || wc.Loading || wc.LoadedScene != c.World.SceneId;
-                    return loading ? typeof(LoadingScreen) : typeof(HudScreen);
+                    // the same test the automatic drivers and the NPC menu wait on (Game/SceneGate)
+                    return SceneGate.Shown(Client) ? typeof(HudScreen) : typeof(LoadingScreen);
                 }
                 default: return typeof(LoginScreen);
             }

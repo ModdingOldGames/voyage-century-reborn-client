@@ -162,6 +162,7 @@ namespace OpenVCO.Game
         bool BeginJourney(int id, string name, int scene)
         {
             if (!EnsureFinder() || !_client.World.InScene || _client.World.Self.Int("Dead") != 0) return false;
+            if (!SceneGate.Shown(_client)) { Note(SceneGate.WaitText); return false; }
             if (Atlas.Route(_client.World.SceneId, scene) == null && _client.World.SceneId != scene)
             {
                 Note("No route to " + name + " from here.");
@@ -249,14 +250,31 @@ namespace OpenVCO.Game
                     return;
                 }
                 string reached = JourneyTarget;
+                var npc = _contactScene == _client.World.SceneId ? ContactHere(reached) : null;
                 StopJourney();
-                if (_contactScene == _client.World.SceneId && _client.World.Entities.TryGetValue(_contactId, out var npc)
-                    && _see.DistanceTo(npc) <= 5) AutoPilot.Instance.ApproachNpc(npc);
+                if (npc != null && _see.DistanceTo(npc) <= 5) AutoPilot.Instance.ApproachNpc(npc);
                 // a place (Codex "Go there" to a port, suburb or battlefield entrance) has no contact to greet
                 else if (_contactId == 0) Note("Reached " + reached + ".");
                 else Note("The contact is unavailable at this location.");
             }
         }
+        /// <summary>The journey's contact among the NPCs the server shows in this scene (the entity list is the loaded
+        /// scene's: EnterScene clears it): his id when that NPC carries his name, else the nearest NPC of that name (an id
+        /// from older content data can belong to somebody else), else the id as before.</summary>
+        Entity ContactHere(string name)
+        {
+            bool Same(Entity e) => string.IsNullOrEmpty(name) || string.IsNullOrEmpty(e.Name)
+                || string.Equals(e.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase);
+            _client.World.Entities.TryGetValue(_contactId, out var byId);
+            if (_contactId == 0 || byId != null && !AutoPilot.IsDialogueNpc(byId)) byId = null;
+            if (byId != null && byId.Visible && Same(byId)) return byId;
+            Entity byName = null;
+            if (!string.IsNullOrEmpty(name))
+                foreach (var e in _client.World.Npcs)
+                    if (AutoPilot.IsDialogueNpc(e) && e.Visible && Same(e) && (byName == null || _see.DistanceTo(e) < _see.DistanceTo(byName))) byName = e;
+            return byName ?? byId;
+        }
+
         float _arrivedUntil;
         string _lastNote = "";
 
@@ -402,6 +420,7 @@ namespace OpenVCO.Game
         {
             if (n == null || !EnsureFinder()) return false;
             if (!OptionOn) return false;
+            if (!SceneGate.Shown(_client)) { Note(SceneGate.WaitText); return false; }
             if (!OnLand(_client)) { Note("Find NPC works only on land."); return false; }
             AutoPilot.Instance.StopSeek();
             StopJourney();
@@ -432,6 +451,7 @@ namespace OpenVCO.Game
         public bool Resume()
         {
             if (!EnsureFinder() || !_finder.CanResume) return false;
+            if (!SceneGate.Shown(_client)) { Note(SceneGate.WaitText); return false; }
             AutoPilot.Instance.StopSeek();
             StopJourney();
             if (!_finder.Resume()) { Note(_finder.Reason); return false; }
@@ -547,6 +567,9 @@ namespace OpenVCO.Game
             if (_finder.State == FindNpcState.Stopped && _finder.Target != null && c.World.InScene && c.World.SceneId != 0
                 && WorldAtlas.PortOf(c.World.SceneId) != WorldAtlas.PortOf(_finder.Target.Scene) && OnLand(c))
                 _finder.Cancel("Find NPC ended: you are no longer in " + PlaceOf(_finder.Target.Scene) + ".");
+            // a scene change: the walk (and the dialogue at its end) waits under the loading picture and goes on only once
+            // the new scene is shown, planned on that scene (the server switched GameClient.World to it long before)
+            if (!SceneGate.Shown(c)) return;
             try { _finder.Update(); TickJourney(); }
             catch (Exception e) { StopJourney(); Debug.LogException(e); _finder.Interrupt(FindNpcStop.Failed, "Find NPC failed: " + e.Message); }
         }
