@@ -123,6 +123,7 @@ namespace OpenVCO.UI
 
         bool Match(NpcListing n) => _filter.Length == 0
             || n.Name.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
+            || n.Label.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
             || n.Service.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
             || NpcDirectory.Title(n.Group).IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
             || n.SceneName.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
@@ -183,8 +184,10 @@ namespace OpenVCO.UI
         void NpcRow(NpcListing n)
         {
             var npc = n;
-            string label = "   " + Marks(n) + UiText.Readable(n.Name)
-                + (n.Service.Length > 0 && n.Group != NpcGroup.QuestGivers && !string.Equals(n.Service, n.Name, StringComparison.OrdinalIgnoreCase) ? "  <color=#b2ad8a>(" + n.Service + ")</color>" : "");
+            // "Nico, Skill Tutor" (docs/npc-names.md); the service in brackets only when the title does not already say it
+            string shown = Shown(n);
+            string label = "   " + Marks(n) + shown
+                + (n.Service.Length > 0 && n.Group != NpcGroup.QuestGivers && shown.IndexOf(n.Service, StringComparison.OrdinalIgnoreCase) < 0 ? "  <color=#b2ad8a>(" + n.Service + ")</color>" : "");
             var color = ColorOf(n);
             var name = UiKit.Row(_list, label, () => Click(npc), color, 12, 18);
             name.supportRichText = true;
@@ -236,7 +239,7 @@ namespace OpenVCO.UI
             string extra = (n.QuestReady ? "\n<color=#78e678>Ready to hand in: " + n.ReadyQuest + "</color>"
                     : n.InJournal ? "\n<color=#78e678>Journal: " + n.JournalQuest + "</color>" : "")
                 + (n.QuestAvailable ? "\n<color=#ffdc5a>Quest available: " + n.AvailableQuest + "</color>" : "");
-            _detail.text = "<color=#f0d060>" + UiText.Readable(n.Name) + "</color>" + (n.Service.Length > 0 ? "  (" + n.Service + ")" : "") + "\n"
+            _detail.text = "<color=#f0d060>" + Shown(n) + "</color>" + (n.Service.Length > 0 && Shown(n).IndexOf(n.Service, StringComparison.OrdinalIgnoreCase) < 0 ? "  (" + n.Service + ")" : "") + "\n"
                 + n.SceneName + "  (" + Mathf.RoundToInt(n.X) + ", " + Mathf.RoundToInt(n.Z) + ")  " + (d >= 0 ? NpcDirectory.Metres(d) : "no way from here") + extra;
         }
 
@@ -262,6 +265,9 @@ namespace OpenVCO.UI
             if (n == null) { Ui.Panel<MessageBoxPanel>().Info("Choose an NPC first."); return; }
             if (NpcFinderController.Instance.Walk(n)) Hide();
         }
+
+        /// <summary>The row's name: "Nico, Skill Tutor" when the server names him (docs/npc-names.md), else the 0.70 name.</summary>
+        static string Shown(NpcListing n) => !string.IsNullOrEmpty(n.Npc.PersonalName) ? n.Label : UiText.Readable(n.Name);
 
         /// <summary>QA: selects an NPC row by name (as a click).</summary>
         public bool Select(string name)

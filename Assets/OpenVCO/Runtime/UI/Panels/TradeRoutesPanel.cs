@@ -709,7 +709,7 @@ namespace OpenVCO.UI
             var ctx = Captain.Instance.Pilot?.Context;
             string state = ctx == null ? "" : TradeRouteBehaviour.Completed(ctx).Contains(id) && !TradeRouteBehaviour.Accepted(ctx).Contains(id) ? "completed"
                 : TradeRouteBehaviour.Accepted(ctx).Contains(id) ? "delivered " + TradeRouteBehaviour.QuestProgress(ctx, id) + " of " + q.Count : "not taken yet";
-            return q.Count + " x " + GoodsName(q.Item) + " to " + (Atlas.Npcs.FirstOrDefault(n => n.Id == q.ReturnTo)?.Name ?? "?") + " in " + PortName(NpcPort(q.ReturnTo)) + (state.Length > 0 ? "  (" + state + ")" : "");
+            return q.Count + " x " + GoodsName(q.Item) + " to " + (Atlas.Npcs.FirstOrDefault(n => n.Id == q.ReturnTo)?.Called ?? "?") + " in " + PortName(NpcPort(q.ReturnTo)) + (state.Length > 0 ? "  (" + state + ")" : "");
         }
 
         static string PriceText(int port, string goods, bool buy)

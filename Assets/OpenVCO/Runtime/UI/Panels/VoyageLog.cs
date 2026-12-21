@@ -14,7 +14,15 @@ namespace OpenVCO.UI
     public sealed class QuestLogPanel : UiPanel, IUiInit
     {
 #pragma warning disable 0649 // Filled by JsonUtility from the VoyageLog reply
-        [Serializable] sealed class Contact { public int Id, Scene; public float X, Z; public string Name; }
+        // Name: the 0.70 name; PersonalName, Title and Label ("Nico, Skill Tutor"): as players know him (docs/npc-names.md)
+        [Serializable] sealed class Contact { public int Id, Scene; public float X, Z; public string Name, PersonalName, Title, Label; }
+
+        /// <summary>How the server's quest texts name a contact (NpcNames.Personalize): "Nico the Skill Tutor", else his 0.70 name.</summary>
+        static string Called(Contact n)
+        {
+            if (string.IsNullOrEmpty(n.PersonalName)) return n.Name ?? "";
+            return string.IsNullOrEmpty(n.Title) || string.Equals(n.Title, n.PersonalName, StringComparison.OrdinalIgnoreCase) ? n.PersonalName : n.PersonalName + " the " + n.Title;
+        }
         [Serializable] sealed class Hunt
         {
             public string Name;
@@ -308,7 +316,7 @@ namespace OpenVCO.UI
             var links = new Dictionary<string, (string Id, string Tip, Action Go, Color Colour)>(StringComparer.OrdinalIgnoreCase);
             foreach (var n in task.Contacts)
                 if (!string.IsNullOrEmpty(n.Name))
-                    links[n.Name] = ("Contact" + n.Id, "Travel to " + n.Name, () =>
+                    links[Called(n)] = ("Contact" + n.Id, "Travel to " + Called(n), () =>
                     {
                         if (NpcFinderController.Instance.TravelToContact(n.Id, n.Name, n.Scene, n.X, n.Z)) Hide();
                     }, hud ? Gold : Green);
@@ -528,7 +536,7 @@ namespace OpenVCO.UI
             {
                 Heading("CONTACTS");
                 foreach (var n in t.Contacts)
-                    y = Paragraph(p, 4, y, 377, n.Name + "   -   " + UiData.SceneName(n.Scene), t);
+                    y = Paragraph(p, 4, y, 377, (string.IsNullOrEmpty(n.Label) ? n.Name : n.Label) + "   -   " + UiData.SceneName(n.Scene), t);
             }
             if (!string.IsNullOrEmpty(t.Codex))
             {
@@ -605,7 +613,7 @@ namespace OpenVCO.UI
             float y = 19;
             void Line(string text) => y = Paragraph(card, 6, y, Width - 15, text, t, true, 13);
             var turnIn = t.Contacts.FirstOrDefault(n => n.Id == t.ReturnTo);
-            if (t.Ready && turnIn != null) Line(turnIn.Name);
+            if (t.Ready && turnIn != null) Line(Called(turnIn));
             else if (t.Hunts != null && t.Hunts.Length > 0)
             {
                 foreach (var target in t.Hunts) Line($"{target.Amount}/{target.Goal}  {target.Name}");
@@ -621,9 +629,9 @@ namespace OpenVCO.UI
             }
             if (t.Hunts != null && t.Hunts.Length > 0) return y;
             foreach (var n in t.Contacts)
-                if (t.Description.IndexOf(n.Name, StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    t.Objective.IndexOf(n.Name, StringComparison.OrdinalIgnoreCase) < 0)
-                    Line(n.Name);
+                if (t.Description.IndexOf(Called(n), StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    t.Objective.IndexOf(Called(n), StringComparison.OrdinalIgnoreCase) < 0)
+                    Line(Called(n));
             return y;
         }
 

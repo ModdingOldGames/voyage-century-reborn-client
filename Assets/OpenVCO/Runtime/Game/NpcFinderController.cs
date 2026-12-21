@@ -347,7 +347,7 @@ namespace OpenVCO.Game
                 {
                     if (!e.Visible || string.IsNullOrEmpty(e.Name)) continue;
                     var (ex, ez) = e.PositionAt(GameClient.Now);
-                    var npc = new AtlasNpc { Id = e.Id, Scene = scene, Name = e.Name, X = ex, Z = ez };
+                    var npc = new AtlasNpc { Id = e.Id, Scene = scene, Name = e.Name, PersonalName = e.PersonalName, Title = e.NpcTitle, X = ex, Z = ez };
                     var (group, service) = NpcDirectory.Classify(npc);
                     list.Add(new NpcListing
                     {
@@ -382,6 +382,8 @@ namespace OpenVCO.Game
         {
             from ??= Listings();
             foreach (var n in from) if (string.Equals(n.Name, text, StringComparison.OrdinalIgnoreCase)) return n;
+            // his personal name ("Nico") or "Nico, Skill Tutor" (docs/npc-names.md)
+            foreach (var n in from) if (!string.IsNullOrEmpty(n.Npc.PersonalName) && (string.Equals(n.Shown, text, StringComparison.OrdinalIgnoreCase) || string.Equals(n.Label, text, StringComparison.OrdinalIgnoreCase))) return n;
             foreach (var n in from) if (n.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 || n.Service.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0) return n;
             return null;
         }
@@ -441,7 +443,7 @@ namespace OpenVCO.Game
             if (n == null)
             {
                 var (ex, ez) = e.PositionAt(GameClient.Now);
-                var npc = new AtlasNpc { Id = e.Id, Scene = _client?.World.SceneId ?? 0, Name = e.Name ?? "", X = ex, Z = ez };
+                var npc = new AtlasNpc { Id = e.Id, Scene = _client?.World.SceneId ?? 0, Name = e.Name ?? "", PersonalName = e.PersonalName, Title = e.NpcTitle, X = ex, Z = ez };
                 var (group, service) = NpcDirectory.Classify(npc);
                 n = new NpcListing { Npc = npc, Group = group, Service = service, SceneName = UiData.SceneName(npc.Scene), Distance = 0f };
             }

@@ -342,7 +342,8 @@ namespace OpenVCO.UI
             rt.pivot = new Vector2(0.5f, 0.5f);
             var img = UiKit.Paint(rt.gameObject, shape.Sprite ?? UiStyle.White, shape.Sprite != null ? Color.white : shape.Color, true);
             int id = e.Id;
-            string name = e.Name ?? "";
+            // an NPC as players know him: "Nico, Skill Tutor" (docs/npc-names.md)
+            string name = (e.Kind == ObjectKind.Npc ? e.Label : e.Name) ?? "";
             if (e.Kind == ObjectKind.Npc)
             {
                 // a larger invisible hit area around the 6 px dot; a click starts Find NPC (OpenVCO)

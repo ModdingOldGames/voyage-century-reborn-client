@@ -114,7 +114,8 @@ namespace OpenVCO.UI
             if (_list == null || _dialogue == null) return;
             var c = Client;
             var npc = c?.World.Find(_dialogue.ObjectId);
-            Window.SetText("lblTitle", npc != null ? npc.Name : "");
+            // "Nico, Skill Tutor": the personal name and title the server gives the NPC (docs/npc-names.md), else his 0.70 name
+            Window.SetText("lblTitle", npc != null ? npc.Label : "");
             var portrait = Window.Find("imgNpc");
             if (portrait != null)
             {

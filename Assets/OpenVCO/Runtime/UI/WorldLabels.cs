@@ -313,7 +313,16 @@ namespace OpenVCO.UI
         static readonly Color PlayerNameColor = new Color32(240, 244, 160, 255);
         /// <summary>The half-black box under an Alt plate's NPC, monster or ship name ("alt land bbo.jpg" / "alt sea bbo.jpg":
         /// 13-14 px tall, ~2 px wider than the text each side, 1 px above the first bar).</summary>
-        const float AltNameBoxHeight = 13f, AltNameBoxPad = 2f;
+        const float AltNameBoxHeight = 13f, AltNameBoxPad = 2f, AltTitleBoxHeight = 12f;
+
+        /// <summary>The title line of an NPC's Alt plate: his title when the server gives him a personal name and a title that
+        /// the name does not already say (docs/npc-names.md); "" for monsters, walkers and the NPCs known by a role.</summary>
+        static string TitleLine(Entity e, string shown)
+        {
+            string title = e.NpcTitle;
+            if (string.IsNullOrEmpty(title) || string.IsNullOrEmpty(e.PersonalName)) return "";
+            return string.Equals(title, shown, System.StringComparison.OrdinalIgnoreCase) ? "" : title;
+        }
         static Sprite Band => P3(16, 431, 160, 449);
         static Sprite RedBar => P3(238, 437, 462, 448);
         static Sprite WhiteBar => P3(238, 455, 462, 465);
@@ -590,6 +599,17 @@ namespace OpenVCO.UI
                     string hp = Count(e, "HP", "MaxHP", "RatioHP", out float fill);
                     NumberBar(p, 0, HpFill, fill, hp, 0, new Color(0.65f, 0.1f, 0.08f), DarkRedTint);
                     nameBoxY = BarHeight + 1;
+                    // OpenVCO (docs/npc-names.md, not 0.70): an NPC's title ("Skill Tutor") under his personal name, a size
+                    // smaller in the profession line's cream, on its own half-black box between the name and the HP bar
+                    string sub = e.Category == EntityCategory.Npc ? TitleLine(e, name) : "";
+                    if (sub.Length > 0)
+                    {
+                        p.Info.enabled = p.InfoBack.enabled = true;
+                        p.Info.text = sub;
+                        Place(p.InfoBack, 0, nameBoxY, Mathf.Ceil(p.Info.preferredWidth) + 2f * AltNameBoxPad, AltTitleBoxHeight);
+                        Place(p.Info, 0, nameBoxY, 240, AltTitleBoxHeight);
+                        nameBoxY += AltTitleBoxHeight;
+                    }
                     nameBoxH = AltNameBoxHeight;
                     nameBoxPad = AltNameBoxPad;
                     Place(p.Name, 0, nameBoxY, 240, nameBoxH);
@@ -694,7 +714,8 @@ namespace OpenVCO.UI
                     // NPCs and monsters: name and HP bar while hovered or selected
                     else if ((hover || e.Id == target) && (e.Category == EntityCategory.Npc || e.Category == EntityCategory.Monster)) kind = PlateKind.Hover;
                     else continue;
-                    string name = kind == PlateKind.PlayerShip ? ShipName(e) : e.Name;
+                    // an NPC by his personal name (the server's PersonalName, docs/npc-names.md), else his 0.70 name
+                    string name = kind == PlateKind.PlayerShip ? ShipName(e) : e.Category == EntityCategory.Npc ? e.Shown : e.Name;
                     if (string.IsNullOrEmpty(name)) continue;
                     var sp = cam.WorldToScreenPoint(view.transform.position + Vector3.up * view.LabelHeight);
                     if (sp.z < 0 || sp.z > (view.IsShip ? 600 : 70)) continue;

@@ -2517,7 +2517,7 @@ namespace OpenVCO.UI
                 case BannerScript.FindNpc:
                 {
                     var target = NpcFinderController.Instance.Finder?.Target;
-                    FitScriptBanner(head, target != null ? target.Name : "");
+                    FitScriptBanner(head, target != null ? target.Shown : "");
                     break;
                 }
                 default: FitScriptBanner("", ""); break;
@@ -2613,7 +2613,7 @@ namespace OpenVCO.UI
             _findMainText = _findMain.GetComponentInChildren<Text>();
             _findMainText.fontSize = 11;
             UiTooltip.Attach(_findMain, () => NpcFinderController.Instance.Walking ? "<color=" + UiTooltip.Yellow + ">Cancel Find NPC</color>"
-                : NpcFinderController.Instance.Stopped ? "<color=" + UiTooltip.Yellow + ">Resume Find NPC</color>\nWalks on to " + (NpcFinderController.Instance.Finder?.Target?.Name ?? "the NPC")
+                : NpcFinderController.Instance.Stopped ? "<color=" + UiTooltip.Yellow + ">Resume Find NPC</color>\nWalks on to " + (NpcFinderController.Instance.Finder?.Target?.Shown ?? "the NPC")
                 : "<color=" + UiTooltip.Yellow + ">Find NPC</color>, Shortcut Key <color=" + UiTooltip.Green + ">Ctrl+J</color>\nChoose anyone in this city, its port, suburbs and houses:\nyou walk there and the dialogue opens.\nIt stops at once when you are attacked or move yourself.");
             _findCancel = UiKit.Button(_findRoot, 83, 0, 66, 22, "Cancel", () => NpcFinderController.Instance.Cancel(), "btnFindNpcCancel");
             _findStatus = UiKit.Label(_findRoot, 0, 25, 420, 16, "", 12, new Color32(240, 220, 120, 255), TextAnchor.MiddleLeft, "lblFindNpc");
@@ -3217,7 +3217,8 @@ namespace OpenVCO.UI
             if (target != null)
             {
                 // the name only (the original prints no level here)
-                _targetName.text = target.Name;
+                // an NPC by his personal name (docs/npc-names.md), his title stays for the Alt plate and the dialogue
+                _targetName.text = target.Category == EntityCategory.Npc ? target.Shown : target.Name;
                 _targetNameBack.rectTransform.sizeDelta = new Vector2(Mathf.Ceil(_targetName.preferredWidth) + 4, 16);
                 _targetNameBack.rectTransform.anchoredPosition = new Vector2((142 - _targetNameBack.rectTransform.sizeDelta.x) / 2f, -56);
                 _targetNameBack.enabled = target.Name.Length > 0;
