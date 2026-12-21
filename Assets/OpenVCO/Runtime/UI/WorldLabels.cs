@@ -679,6 +679,23 @@ namespace OpenVCO.UI
             if (s == null) { var rt = img.rectTransform; rt.pivot = new Vector2(0f, 0f); rt.anchoredPosition = new Vector2(x - w / 2f, y); rt.sizeDelta = new Vector2(w * fill, h); }
         }
 
+        /// <summary>The gathering plates placed this frame (name, screen point): with Alt, every tree of a timber felling
+        /// district, ore heap and plant carries its district's or plant's name, and trees standing close together drew the
+        /// same "Timber Felling District" plate on top of itself (owner rc10, London City: three times). A plate with the
+        /// same name as one already placed within PickupMergeX x PickupMergeY reference pixels is left out; the hovered or
+        /// selected one always shows.</summary>
+        readonly List<(string Name, Vector2 At)> _pickupNames = new List<(string, Vector2)>();
+        const float PickupMergeX = 110f, PickupMergeY = 18f;
+
+        bool SameNameNear(string name, Vector3 sp, float scale)
+        {
+            var at = new Vector2(sp.x * scale, sp.y * scale);
+            foreach (var (n, p) in _pickupNames)
+                if (n == name && Mathf.Abs(p.x - at.x) < PickupMergeX && Mathf.Abs(p.y - at.y) < PickupMergeY) return true;
+            _pickupNames.Add((name, at));
+            return false;
+        }
+
         void LateUpdate()
         {
             var cam = Camera.main;
@@ -688,6 +705,7 @@ namespace OpenVCO.UI
             _canvas.enabled = show;
             int used = 0;
             Shown.Clear();
+            _pickupNames.Clear();
             float scale = _root.rect.height > 0 ? _root.rect.height / Screen.height : 1f;
             bool names = ClientConfig.Current.ShowPlayerNames;
             if (show)
@@ -727,6 +745,7 @@ namespace OpenVCO.UI
                     if (string.IsNullOrEmpty(name)) continue;
                     var sp = cam.WorldToScreenPoint(view.transform.position + Vector3.up * view.LabelHeight);
                     if (sp.z < 0 || sp.z > (view.IsShip ? 600 : 70)) continue;
+                    if (kind == PlateKind.Pickup && hovered != view && e.Id != target && SameNameNear(name, sp, scale)) continue;
                     if (used >= _plates.Count) _plates.Add(MakePlate());
                     var p = _plates[used++];
                     Layout(p, kind, e, name, e.Id == target && target != 0, hover, hovered == view);
