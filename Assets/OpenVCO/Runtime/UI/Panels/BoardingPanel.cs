@@ -7,11 +7,11 @@ namespace OpenVCO.UI
     /// <summary>
     /// The 0.70 boarding deck's sailor orders (research BBO-REA-Stats/boarding EVIDENCE.md, wn_3dwnd RE): on map type 6
     /// (scene 1016014) the client draws a panel of three controls in the order 0 / 1 / 2 and a click sends "SailorAi n":
-    /// Attack the sailors (0), Attack the mast (1), Attack the grappling hooks (2). Art: interface/part13.tga, panel
+    /// Attack the sailors (0), Attack the mast (1; Reborn: the steering wheel, as BBO), Attack the grappling hooks (2). Art: interface/part13.tga, panel
     /// 1,90,299,137 (draw.ini 6562); buttons at 48,26 / 131,26 / 213,26 in it with normal / pressed rects 328,138,410,156 /
     /// 410,138,492,156, 164,138,246,156 / 246,138,327,156, 1,138,82,156 / 82,138,164,156. Shown only while the server's
     /// BoardingState says a deck fight runs (vco-server-emulator BoardingDirectory), hidden on BoardingEnd and on leaving the
-    /// scene. The line beside the portrait (own / enemy mast, hooks, sailors) is a Reborn read-out: the original shows none.
+    /// scene. The line beside the portrait (own / enemy wheel, hooks, sailors) is a Reborn read-out: the original shows none.
     /// The order buttons keep the art's frame and background, but the captions are drawn as text: the art bakes them in, the
     /// third on two lines ("Attack the / Grappling Hooks") that overflowed its button, with the active one in a heavier face
     /// at another baseline. Now each button is the same 82 x 18 with one centred line, "Attack the Hooks" for the third.
@@ -24,7 +24,8 @@ namespace OpenVCO.UI
         static readonly (int X, int Y, string Caption)[] Orders =
         {
             (48, 26, "Attack the Sailors"),
-            (131, 26, "Attack the Mast"),
+            // BBO's order 1 goes for the enemy's steering wheel, whose points are her hull (server BoardingRules.Layouts)
+            (131, 26, "Attack the Wheel"),
             (214, 26, "Attack the Hooks"),
         };
         const float ButtonWidth = 82, ButtonHeight = 18;
@@ -102,7 +103,7 @@ namespace OpenVCO.UI
             }
         }
 
-        /// <summary>SeaEvent BoardingState id side order myMast myMastMax theirMast theirMastMax hooks hooksMax mySailors
+        /// <summary>SeaEvent BoardingState id side order myWheel myWheelMax theirWheel theirWheelMax hooks hooksMax mySailors
         /// theirSailors ended (words 1..12 of the script).</summary>
         public void OnState(Func<int, int> word)
         {
@@ -113,12 +114,18 @@ namespace OpenVCO.UI
             Mark();
             if (_status != null)
             {
-                _status.text = "Mast " + word(4) + "/" + word(5) + "  Enemy mast " + word(6) + "/" + word(7)
+                _status.text = "Wheel " + word(4) + "/" + word(5) + "  Enemy wheel " + word(6) + "/" + word(7)
                     + "  Hooks " + word(8) + "/" + word(9) + "  Sailors " + word(10) + ":" + word(11);
-                // the short form when the long one does not fit beside the portrait
+                // shorter forms when the long one does not fit beside the portrait (the wheel's points are the hull's: four
+                // digits on a bigger ship)
                 if (_status.preferredWidth > StatusWidth)
-                    _status.text = "Mast " + word(4) + "/" + word(5) + "  Enemy " + word(6) + "/" + word(7)
+                    _status.text = "Wheel " + word(4) + "/" + word(5) + "  Enemy " + word(6) + "/" + word(7)
                         + "  Hooks " + word(8) + "/" + word(9) + "  Crew " + word(10) + ":" + word(11);
+                if (_status.preferredWidth > StatusWidth)
+                    _status.text = "Wheel " + word(4) + "/" + word(5) + "  Enemy " + word(6) + "/" + word(7)
+                        + "  Hooks " + word(8) + "  Crew " + word(10) + ":" + word(11);
+                if (_status.preferredWidth > StatusWidth)
+                    _status.text = "Wheel " + word(4) + "  Enemy " + word(6) + "  Hooks " + word(8) + "  Crew " + word(10) + ":" + word(11);
                 _statusBack.enabled = true;
                 _statusBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(StatusWidth, Mathf.Ceil(_status.preferredWidth)) + 8, 18);
             }

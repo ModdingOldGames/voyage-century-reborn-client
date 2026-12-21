@@ -67,7 +67,7 @@ namespace OpenVCO.World
             FlagSegLen = Mathf.Max(0.1f, VcoIni.F(f, "fSegLen", FlagSegLen));
         }
 
-        /// <summary>Storm's globalWind.base: wind speed / maximum, here the server's WindLevel 0..4 (1 = a breeze).</summary>
+        /// <summary>Storm's globalWind.base: wind speed / maximum, here the server's WindLevel on the 0..4 visual scale (1 = a breeze; SceneEnvironment.VisualWind).</summary>
         public static float WindBase
         {
             get

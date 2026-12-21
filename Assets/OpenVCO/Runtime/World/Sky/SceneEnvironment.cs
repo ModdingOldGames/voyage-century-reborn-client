@@ -24,8 +24,8 @@ namespace OpenVCO.World
         int _hour = -1, _weather = -1;
         float _wind = -1;
         bool _stormCell;
-        /// <summary>The server says the ship is in a sea storm: WeatherType 5 with a gale (WindLevel 4 or more, the top of the
-        /// 0..4 scale; emulator StormRules). Rain, lightning, thunder and the storm sea show without Extended weather.</summary>
+        /// <summary>The server says the ship is in a sea storm: WeatherType 5 with a gale (WindLevel 12, the top of the 0.70
+        /// 0-12 scale, 4 on the visual one; emulator StormRules). Rain, lightning, thunder and the storm sea show without Extended weather.</summary>
         public bool StormCell => _stormCell;
         public int? HourOverride;
         int _lastKnownWeather = 3;
@@ -47,7 +47,12 @@ namespace OpenVCO.World
         /// rendering ignores them).</summary>
         float _rawWind = 1f;
         int _rawWeather = 3;
-        /// <summary>The server's WindLevel as sent (grass sway).</summary>
+        /// <summary>The server's WindLevel on the 0.70 0-12 scale (WeatherSound.ini levels, Login.ini WINDLEVEL 3; the server's
+        /// wind model sends BBO's 5-9 at sea, 3 on land, 12 in a storm) as the 0..4 the water, sounds, rigging and grass were
+        /// tuned on (1 = a breeze, 4 = a gale).</summary>
+        public static float VisualWind(float level) => level / 3f;
+
+        /// <summary>The server's WindLevel on the 0..4 visual scale (grass sway).</summary>
         public float RawWind => _rawWind;
         int _waterLevelApplied = -1;
 
@@ -128,7 +133,7 @@ namespace OpenVCO.World
                 if (weather >= 3 && weather <= 5) _lastKnownWeather = weather;
                 weather = _lastKnownWeather;
             }
-            float wind = SceneFloat(props, "WindLevel", 1f);
+            float wind = VisualWind(SceneFloat(props, "WindLevel", 3f));
             _rawWind = wind;
             bool stormCell = (WeatherOverride ?? SceneInt(props, "WeatherType", 0)) == 5 && wind >= 4f;
             _rawWeather = WeatherOverride ?? SceneInt(props, "WeatherType", 0);

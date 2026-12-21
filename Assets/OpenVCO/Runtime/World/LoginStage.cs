@@ -489,7 +489,7 @@ namespace OpenVCO.World
             {
                 _props["Hour"] = _dockHour;
                 _props["WeatherType"] = 3;
-                _props["WindLevel"] = 1;
+                _props["WindLevel"] = 3;   // 0-12 scale: a breeze, 1 on the visual scale
                 var denv = SceneEnvironment.Ensure();
                 if (_hour != _dockHour) { _hour = _dockHour; denv.HourOverride = null; }
                 denv.Tick(_props);
@@ -500,7 +500,7 @@ namespace OpenVCO.World
             int hour = _shot == Shot.Sea ? 0 : 2;
             _props["Hour"] = hour;
             _props["WeatherType"] = 3;
-            _props["WindLevel"] = 3;
+            _props["WindLevel"] = 9;   // 0-12 scale (SceneEnvironment.VisualWind): 3 on the visual scale, as before
             var env = SceneEnvironment.Ensure();
             if (_hour != hour) { _hour = hour; env.HourOverride = null; }
             env.Tick(_props);
