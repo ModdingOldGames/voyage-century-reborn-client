@@ -44,6 +44,9 @@ namespace OpenVCO.UI
             public Prize[] Rewards;
             public NpcFinderController.SpawnPoint[] Agents;
         }
+        /// <summary>A finished story chain (server ClientSession.FinishedStories): its journal lines and the 0.70 ending.</summary>
+        [Serializable] sealed class Story { public int Id; public string Title, Ending; public string[] Steps; }
+        [Serializable] sealed class StoryShelf { public Story[] Stories; }
 #pragma warning restore 0649
 
         static readonly Color Gold = new Color32(248, 208, 112, 255), Bone = new Color32(237, 232, 214, 255),
@@ -65,7 +68,11 @@ namespace OpenVCO.UI
         int _tab, _picked, _region, _abandon, _requests, _requestedSite;
         float _poll, _survey, _trackerHeight;
         readonly Vector3[] _historyCorners = new Vector3[4];
-        bool _expanded = true, _visible = true, _auto = true, _loaded, _exploring, _redraw, _onlyTracked;
+        bool _expanded = true, _visible = true, _auto = true, _loaded, _exploring, _redraw, _onlyTracked, _reading;
+        Story[] _stories;
+        int _story;
+        // Paragraph() links contacts and hunts of a task; a story page has none
+        static readonly Mission NoLinks = new Mission { Contacts = Array.Empty<Contact>(), Hunts = Array.Empty<Hunt>(), Steps = Array.Empty<string>() };
         string _key;
         string Key(string field) => "Journal." + _key + "." + field;
 
@@ -99,6 +106,11 @@ namespace OpenVCO.UI
                     if (!IsOpen || !_exploring || site.Id != _requestedSite) return;
                     _requestedSite = 0;
                     if (NpcFinderController.Instance.TravelToDiscovery(site)) Hide();
+                }
+                else if (w[0] == "Stories")
+                {
+                    _stories = JsonUtility.FromJson<StoryShelf>(json).Stories ?? Array.Empty<Story>();
+                    if (IsOpen && _reading) Refresh();
                 }
                 else if (w[0] == "Region")
                 {
@@ -389,14 +401,18 @@ namespace OpenVCO.UI
         {
             if (!IsOpen || _body == null) return;
             UiKit.Clear(_body);
-            _title.text = _exploring ? "Exploration Log" : "Voyage Log";
+            _title.text = _exploring ? "Exploration Log" : _reading ? "Finished Stories" : "Voyage Log";
             Fill(_body, "rule", 20, 72, W - 40, 1, ScriptUi.Rule);
-            Tab(_body, "Tasks", 20, 54, 118, "Tasks (" + _tasks.Length + ")", () => { _requestedSite = 0; _exploring = false; Refresh(); }, !_exploring);
+            Tab(_body, "Tasks", 20, 54, 118, "Tasks (" + _tasks.Length + ")", () => { _requestedSite = 0; _exploring = _reading = false; Refresh(); }, !_exploring && !_reading);
             Tab(_body, "Discoveries", 138, 54, 118, "Discoveries", () =>
             {
-                _exploring = true; RequestRegion(); Refresh();
+                _exploring = true; _reading = false; RequestRegion(); Refresh();
             }, _exploring);
-            Tab(_body, "Archive", 256, 54, 100, "Archive", () => { Hide(); Ui.Panel<VoyageArchivePanel>().Show(); }, false);
+            Tab(_body, "Stories", 256, 54, 118, "Finished stories", () =>
+            {
+                _reading = true; _exploring = false; _stories = null; Client?.Command("VoyageLog stories"); Refresh();
+            }, _reading);
+            Tab(_body, "Archive", 374, 54, 100, "Archive", () => { Hide(); Ui.Panel<VoyageArchivePanel>().Show(); }, false);
             ScriptUi.Button(_body, 664, ScriptUi.BandY(H), 84, "Exit", Hide, "Exit");
             if (!_loaded && _requests >= 3)
             {
@@ -405,6 +421,7 @@ namespace OpenVCO.UI
                 return;
             }
             if (_exploring) { Exploration(); return; }
+            if (_reading) { FinishedStories(); return; }
 
             ScriptUi.Check(_body, 20, 79, 144, "Show tracker", () => _visible, value =>
             {
@@ -528,6 +545,59 @@ namespace OpenVCO.UI
                 y += 20;
             }
             return y + 10;
+        }
+
+        /// <summary>
+        /// The "Finished stories" page: the stories whose last step was turned in (newest first) on the left, and on the paper page
+        /// every journal line of the chosen story in order, then its ending, which the turn-in showed only as a chat line.
+        /// </summary>
+        void FinishedStories()
+        {
+            var stories = _stories ?? Array.Empty<Story>();
+            var active = stories.FirstOrDefault(s => s.Id == _story) ?? stories.FirstOrDefault();
+            _story = active?.Id ?? 0;
+            ScriptUi.Label(_body, 20, 79, 500, stories.Length + (stories.Length == 1 ? " story finished" : " stories finished"), Gold, TextAnchor.MiddleLeft);
+            PageList("Stories", 20, 107, 300, 387, content =>
+            {
+                float y = 0;
+                foreach (var s in stories)
+                {
+                    bool selected = s.Id == _story;
+                    var row = Fill(content, "Story" + s.Id, 0, y, 274, 38, selected ? new Color32(52, 74, 91, 220) : Color.clear);
+                    if (selected) Fill(row.transform, "selection", 0, 0, 2, 38, Gold);
+                    var title = Label(row.transform, 11, 1, 255, 19, s.Title, 13, selected ? Gold : Bone);
+                    Fit(title, 255);
+                    if (title.text != s.Title) UiTooltip.Attach(row.rectTransform, s.Title);
+                    int steps = s.Steps?.Length ?? 0;
+                    Label(row.transform, 11, 19, 255, 17, steps + (steps == 1 ? " entry" : " entries") + (string.IsNullOrEmpty(s.Ending) ? "" : "     Ending"), 12, Muted);
+                    int id = s.Id;
+                    Click(row, () => { _story = id; Refresh(); });
+                    y += 39;
+                }
+                if (stories.Length == 0)
+                    Label(content, 10, 10, 275, 52, _stories == null ? "Reading your voyage log..." : "No story finished yet. Stories end when their last task is turned in.", 13, Muted);
+                return y;
+            });
+            PageList("StoryPage" + _story, 330, 107, 422, 387, content =>
+            {
+                if (active == null)
+                {
+                    Label(content, 0, 145, 382, 52, "No story selected", 14, Ink, TextAnchor.MiddleCenter);
+                    return 205;
+                }
+                float y = Paragraph(content, 4, 1, 377, active.Title, NoLinks, false, 17);
+                void Heading(string caption)
+                {
+                    y += 12;
+                    Label(content, 4, y, 370, 19, caption, 13, Green);
+                    Fill(content, "rule", 4, y + 20, 373, 1, new Color(.36f, .25f, .11f, .3f));
+                    y += 25;
+                }
+                Heading("JOURNAL");
+                foreach (string line in active.Steps ?? Array.Empty<string>()) { y = Paragraph(content, 4, y, 377, line, NoLinks); y += 6; }
+                if (!string.IsNullOrEmpty(active.Ending)) { Heading("ENDING"); y = Paragraph(content, 4, y, 377, active.Ending, NoLinks); }
+                return y + 10;
+            }, true);
         }
 
         float TrackerLines(RectTransform card, Mission t)
