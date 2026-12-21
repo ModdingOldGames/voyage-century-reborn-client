@@ -431,7 +431,7 @@ public static class HandbookSkills
     /// <summary>Skill Tutors (an NPC with the Skill Tutor option) and the highest special-skill level each teaches.</summary>
     public static IEnumerable<object[]> Tutors(GameData data, Func<string, string> name, Func<int, string> scene) =>
         data.Npcs.Values.Where(n => n.Options.Any(o => o.Action == OpenVCO.Protocol.DialogueAction.SkillTutor)).OrderBy(n => scene(n.Scene))
-            .Select(n => new object[] { new Cell(name(n.Name), $"#npc/{n.Id}"), scene(n.Scene), n.StuntCap, n.Id });
+            .Select(n => new object[] { new Cell(OpenVCO.Formats.Misc.NpcNameTable.Label(n.PersonalName, n.Title, name(n.Name)), $"#npc/{n.Id}"), scene(n.Scene), n.StuntCap, n.Id });
 
     static string Seconds(int s) => s % 60 == 0 && s >= 60 ? (s / 60).ToString(CultureInfo.InvariantCulture) + " min" : s.ToString(CultureInfo.InvariantCulture) + " s";
 }

@@ -59,7 +59,7 @@ public static class HandbookGuides
             {
                 case "guide" when titles.TryGetValue(id, out string? title): return new Cell(Shown(title), "#guide/" + id);
                 case "item": return new Cell(Shown(name(id)), "#item/" + Uri.EscapeDataString(id));
-                case "npc" when int.TryParse(id, out int npc) && data.Npcs.TryGetValue(npc, out var n): return new Cell(Shown(name(n.Name)), "#npc/" + npc);
+                case "npc" when int.TryParse(id, out int npc) && data.Npcs.TryGetValue(npc, out var n): return new Cell(Shown(OpenVCO.Formats.Misc.NpcNameTable.Label(n.PersonalName, n.Title, name(n.Name))), "#npc/" + npc);
                 case "quest" when int.TryParse(id, out int quest) && questNames.TryGetValue(quest, out string? q): return new Cell(Shown(name(q)), "#quest/" + quest);
                 case "monster" when int.TryParse(id, out int monster) && data.Monsters.TryGetValue(monster, out var m):
                     return new Cell(Shown(name(m.Name)), "#creature/" + HandbookModels.MonsterKey(m.Model));

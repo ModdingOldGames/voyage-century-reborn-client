@@ -60,7 +60,8 @@ Table("Skill XP","XP to advance from the indicated skill level. Promotion requir
 Table("Professions","Profession XP is tracked separately from skill XP. These are server rules for this release.",
     ["Level","Next level","XP needed"],Enumerable.Range(1,data.Rules.Vocation.MaxLevel-1).Select(i=>new object[]{i,i+1,data.Rules.Vocation.ToNext(i)}));
 Table("Characters","NPCs and where they stand (map X, Z), with how sure that position is. Open an NPC for the quests it gives.",
-    ["NPC","Area","Where","ID"],data.Npcs.Values.OrderBy(n=>n.Name).Select(n=>new object[]{new Cell(Name(n.Name),$"#npc/{n.Id}"),Scene(n.Scene),
+    // the personal name and title players see ("Nico, Skill Tutor", data/game/npc-names.csv), then the 0.70 name
+    ["NPC","0.70 name","Area","Where","ID"],data.Npcs.Values.OrderBy(n=>OpenVCO.Formats.Misc.NpcNameTable.Label(n.PersonalName, n.Title, Name(n.Name))).Select(n=>new object[]{new Cell(OpenVCO.Formats.Misc.NpcNameTable.Label(n.PersonalName, n.Title, Name(n.Name)),$"#npc/{n.Id}"),Name(n.Name),Scene(n.Scene),
         book.NpcPlace(n.Id).On($"{n.X:0.#}, {n.Z:0.#}", $"#npc/{n.Id}"),n.Id}));
 // Skills & Stunts and the Skill Tutors (Skills.cs): the table (an in-game icon per row), the trees (data.js "skills") and
 // the icons' capture lines; the section's landing page, family trees and "#skill/<KEY>" pages are site/skills.js.

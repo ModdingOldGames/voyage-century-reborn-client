@@ -127,7 +127,7 @@ public static class HandbookQuests
         {
             if (!data.Npcs.TryGetValue(id, out var n)) return new { role, name = id > 0 ? $"NPC {id}" : "—" };
             var at = NpcPlace(id);
-            return new { role, id, name = Name(n.Name), area = SceneName(n.Scene), scene = n.Scene, x = Math.Round(n.X, 1), z = Math.Round(n.Z, 1), where = at.On($"{SceneName(n.Scene)} ({n.X:0.#}, {n.Z:0.#})", $"#npc/{id}") };
+            return new { role, id, name = OpenVCO.Formats.Misc.NpcNameTable.Label(n.PersonalName, n.Title, Name(n.Name)), area = SceneName(n.Scene), scene = n.Scene, x = Math.Round(n.X, 1), z = Math.Round(n.Z, 1), where = at.On($"{SceneName(n.Scene)} ({n.X:0.#}, {n.Z:0.#})", $"#npc/{id}") };
         }
         string ItemHref(string key) => "#item/" + Uri.EscapeDataString(key);
         var monsterScenes = data.Monsters.Values.GroupBy(m => Name(m.Name)).ToDictionary(g => g.Key, g => g.Select(m => m.Scene).Distinct().ToList());
@@ -159,11 +159,11 @@ public static class HandbookQuests
                 : Provenance.Of(q.Source, topicReward, Provenance.Primary(q.Source, noRecord), topicExpEstimate.IsMatch)!;
             var expReward = q.Source.Length == 0 ? reward : Provenance.Of(q.Source, topicExpEstimate, reward)!;
             var steps = new List<object>();
-            steps.Add(QuestOrigin(q, topicGiver).On("Accept the task from " + (data.Npcs.TryGetValue(q.Giver, out var g) ? $"{Name(g.Name)} in {SceneName(g.Scene)}" : "the quest board"), q.Giver > 0 ? $"#npc/{q.Giver}" : null));
+            steps.Add(QuestOrigin(q, topicGiver).On("Accept the task from " + (data.Npcs.TryGetValue(q.Giver, out var g) ? $"{OpenVCO.Formats.Misc.NpcNameTable.Called(g.PersonalName, g.Title, Name(g.Name))} in {SceneName(g.Scene)}" : "the quest board"), q.Giver > 0 ? $"#npc/{q.Giver}" : null));
             void Step(string text, string? href = null) => steps.Add(goal.On(text, href));
             switch (q.Kind)
             {
-                case QuestKind.Talk: Step("Talk to " + (data.Npcs.TryGetValue(q.Target, out var t) ? $"{Name(t.Name)} in {SceneName(t.Scene)}" : "the giver"), q.Target > 0 ? $"#npc/{q.Target}" : null); break;
+                case QuestKind.Talk: Step("Talk to " + (data.Npcs.TryGetValue(q.Target, out var t) ? $"{OpenVCO.Formats.Misc.NpcNameTable.Called(t.PersonalName, t.Title, Name(t.Name))} in {SceneName(t.Scene)}" : "the giver"), q.Target > 0 ? $"#npc/{q.Target}" : null); break;
                 case QuestKind.Kill:
                     if (q.Targets.Count > 0) foreach (var k in q.Targets) Step($"Defeat {Math.Max(1, k.Amount)} × {Name(k.Name)}{Where(k.Name)}");
                     else Step($"Defeat {q.Count} × {Name(q.TargetName)}{Where(q.TargetName)}");
@@ -175,7 +175,7 @@ public static class HandbookQuests
                     break;
                 case QuestKind.Visit: Step("Reach " + SceneName(q.Scene)); break;
                 case QuestKind.Deliver:
-                    foreach (var i in q.GiveItems) { Step($"Carry {Name(i.Name)} × {Math.Max(1, i.Amount)} to " + (data.Npcs.TryGetValue(q.Target, out var d) ? $"{Name(d.Name)} in {SceneName(d.Scene)}" : "the target"), ItemHref(i.Name)); UseItem(i.Name, q.Id, "carried"); }
+                    foreach (var i in q.GiveItems) { Step($"Carry {Name(i.Name)} × {Math.Max(1, i.Amount)} to " + (data.Npcs.TryGetValue(q.Target, out var d) ? $"{OpenVCO.Formats.Misc.NpcNameTable.Called(d.PersonalName, d.Title, Name(d.Name))} in {SceneName(d.Scene)}" : "the target"), ItemHref(i.Name)); UseItem(i.Name, q.Id, "carried"); }
                     break;
                 case QuestKind.Earn: Step($"Carry at least {q.Count:N0} silver coins"); break;
                 case QuestKind.Skill: Step($"Raise {SkillName(q.Skill)} to level {q.Count}"); break;
@@ -189,7 +189,7 @@ public static class HandbookQuests
             if (q.Kind != QuestKind.Bring) foreach (var i in q.Requires) { Step($"Bring {Math.Max(1, i.Amount)} × {Name(i.Name)}", ItemHref(i.Name)); UseItem(i.Name, q.Id, "needed"); }
             if (q.Fee > 0) steps.Add(reward.On($"Pay {q.Fee:N0} silver coins"));
             if (q.Kind is not (QuestKind.Talk or QuestKind.Deliver) || q.ReturnTo != q.Target)
-                if (data.Npcs.TryGetValue(q.ReturnTo, out var back)) steps.Add(QuestOrigin(q, topicGiver).On($"Report to {Name(back.Name)} in {SceneName(back.Scene)}", $"#npc/{q.ReturnTo}"));
+                if (data.Npcs.TryGetValue(q.ReturnTo, out var back)) steps.Add(QuestOrigin(q, topicGiver).On($"Report to {OpenVCO.Formats.Misc.NpcNameTable.Called(back.PersonalName, back.Title, Name(back.Name))} in {SceneName(back.Scene)}", $"#npc/{q.ReturnTo}"));
             var rewards = new List<object>();
             if (q.Experience > 0) rewards.Add(expReward.On($"{q.Experience:N0} {SkillName(q.Skill)} EXP", SkillHref(q.Skill)));
             foreach (var (skill, xp) in q.SkillRewards.Where(p => p.Value > 0)) rewards.Add(expReward.On($"{xp:N0} {SkillName(skill)} EXP", SkillHref(skill)));
@@ -257,7 +257,8 @@ public static class HandbookQuests
         });
         var npcs = data.Npcs.Values.ToDictionary(n => n.Id.ToString(), n => (object)new
         {
-            name = Name(n.Name), area = SceneName(n.Scene), scene = n.Scene,
+            // as players see him ("Nico, Skill Tutor"; data/game/npc-names.csv), his title and the 0.70 name
+            name = OpenVCO.Formats.Misc.NpcNameTable.Label(n.PersonalName, n.Title, Name(n.Name)), title = n.Title, original = Name(n.Name), area = SceneName(n.Scene), scene = n.Scene,
             where = NpcPlace(n.Id).On($"{SceneName(n.Scene)} ({n.X:0.#}, {n.Z:0.#})"),
             quests = (npcQuests.GetValueOrDefault(n.Id) ?? []).Select(r => new { id = r.Id, role = r.Role }).ToArray(),
         });

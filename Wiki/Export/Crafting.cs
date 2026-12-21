@@ -74,7 +74,7 @@ public static class HandbookCrafting
         var drawings = book.DrawingBases.Keys.ToHashSet(StringComparer.Ordinal);
         foreach (NpcDefinition npc in data.Npcs.Values.Where(n => n.Shop != null).OrderBy(n => name(n.Name), StringComparer.Ordinal))
             foreach (string item in npc.Shop!.Values.SelectMany(p => p).Distinct())
-                if (drawings.Contains(item)) From(item, ShopRule.On($"Shop: {name(npc.Name)}, {Regex.Replace(scene(npc.Scene), @" · \d+$", "")}", $"#npc/{npc.Id}"));
+                if (drawings.Contains(item)) From(item, ShopRule.On($"Shop: {OpenVCO.Formats.Misc.NpcNameTable.Label(npc.PersonalName, npc.Title, name(npc.Name))}, {Regex.Replace(scene(npc.Scene), @" · \d+$", "")}", $"#npc/{npc.Id}"));
         foreach (QuestDefinition q in quests)
             foreach (QuestItem reward in q.RewardItems.Where(i => drawings.Contains(i.Name)))
             {
