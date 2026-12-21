@@ -328,12 +328,49 @@ namespace OpenVCO.Rendering
                 }
                 if (style != hair) properties = new Dictionary<string, int>(properties) { ["Hair"] = style };
             }
+            // A worn body the install cannot draw (no ini/objects recipe, no model) would leave the player rig's invisible
+            // base: a floating head and hands. It is drawn in the starter clothes of its archetype instead, and logged.
+            if ((modelId == 3001001 || modelId == 3001002) && properties.TryGetValue("BodyType", out int worn) && worn > 0)
+            {
+                int body = DrawableBody(modelId, worn);
+                if (body != worn) properties = new Dictionary<string, int>(properties) { ["BodyType"] = body, ["TexColor"] = 0 };
+            }
             string key = modelId + "|" + AppearanceKey(properties) + "|w" + WeaponTurn;
             if (_actors.TryGetValue(key, out var task)) return task;
             task = LoadAsync(modelId, new Dictionary<string, int>(properties));
             _actors[key] = task;
             return task;
         }
+
+        readonly Dictionary<int, bool> _drawableBodies = new Dictionary<int, bool>();
+
+        /// <summary>True when ini/objects/&lt;body&gt;.ini resolves to a visible model.</summary>
+        bool BodyDrawable(int body)
+        {
+            if (_drawableBodies.TryGetValue(body, out bool drawable)) return drawable;
+            try
+            {
+                ActorRecipe recipe;
+                lock (_lock) recipe = _resolver.Resolve(body, name => (int?)0);
+                drawable = recipe != null && recipe.Parts.Exists(p => p.Visible && !string.IsNullOrEmpty(p.ModelPath));
+            }
+            catch (Exception e) { Debug.LogWarning("[OpenVCO] body " + body + ": " + e.Message); }
+            _drawableBodies[body] = drawable;
+            return drawable;
+        }
+
+        /// <summary>The worn body, or when it cannot be drawn the starter clothes of the rig's archetype (Login.ini [Role0..3]
+        /// BodyType: 3401001 / 3401002 for the 3401xxx group, 3402001 / 3402002 for 3402xxx), logged once per body.</summary>
+        int DrawableBody(int rig, int body)
+        {
+            if (BodyDrawable(body)) return body;
+            int starter = (body / 1000 == 3402 ? 3402000 : 3401000) + (rig == 3001002 ? 2 : 1);
+            if (!BodyDrawable(starter)) return body;
+            if (_missingBodies.Add(body)) Debug.LogWarning($"[OpenVCO] body {body} has no model in this install: drawn in the starter clothes {starter}");
+            return starter;
+        }
+
+        readonly HashSet<int> _missingBodies = new HashSet<int>();
 
         public static readonly string[] AppearanceProperties =
             { "Face", "BodyType", "Hair", "HairColor", "TexColor", "Hat", "CapColor", "LeftHand", "RightHand", "ArmToxicLevel", "S/Flag", "S/SailTex", "ActionSet" };
