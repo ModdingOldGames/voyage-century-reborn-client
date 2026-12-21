@@ -683,9 +683,28 @@ namespace OpenVCO.UI
         /// district, ore heap and plant carries its district's or plant's name, and trees standing close together drew the
         /// same "Timber Felling District" plate on top of itself (owner rc10, London City: three times). A plate with the
         /// same name as one already placed within PickupMergeX x PickupMergeY reference pixels is left out; the hovered or
-        /// selected one always shows.</summary>
+        /// selected one always shows. NPC plates of one name (patrol pairs) are merged the same way.</summary>
         readonly List<(string Name, Vector2 At)> _pickupNames = new List<(string, Vector2)>();
         const float PickupMergeX = 110f, PickupMergeY = 18f;
+
+        /// <summary>NPC plates placed this frame with Alt (reference pixels): a plate that would land on one of them moves up
+        /// a row, so a patrol pair of two names ("Guard" and "Soldier", Hamburg City) reads as two plates, not one smudge.</summary>
+        readonly List<Vector2> _npcPlates = new List<Vector2>();
+        const float NpcStackX = 100f, NpcStackY = 24f;
+
+        Vector2 Unstacked(Vector2 at)
+        {
+            for (int guard = 0; guard < 6; guard++)
+            {
+                bool hit = false;
+                foreach (var p in _npcPlates)
+                    if (Mathf.Abs(p.x - at.x) < NpcStackX && Mathf.Abs(p.y - at.y) < NpcStackY) { hit = true; break; }
+                if (!hit) break;
+                at.y += NpcStackY;
+            }
+            _npcPlates.Add(at);
+            return at;
+        }
 
         bool SameNameNear(string name, Vector3 sp, float scale)
         {
@@ -706,6 +725,7 @@ namespace OpenVCO.UI
             int used = 0;
             Shown.Clear();
             _pickupNames.Clear();
+            _npcPlates.Clear();
             float scale = _root.rect.height > 0 ? _root.rect.height / Screen.height : 1f;
             bool names = ClientConfig.Current.ShowPlayerNames;
             if (show)
@@ -745,12 +765,17 @@ namespace OpenVCO.UI
                     if (string.IsNullOrEmpty(name)) continue;
                     var sp = cam.WorldToScreenPoint(view.transform.position + Vector3.up * view.LabelHeight);
                     if (sp.z < 0 || sp.z > (view.IsShip ? 600 : 70)) continue;
-                    if (kind == PlateKind.Pickup && hovered != view && e.Id != target && SameNameNear(name, sp, scale)) continue;
+                    // the same for NPCs of one name standing close (a guard patrol pair walks 1.6 m apart and drew two "Guard"
+                    // plates on top of each other, London City gate 890161/890162); monsters keep theirs (their HP differ)
+                    if ((kind == PlateKind.Pickup || kind == PlateKind.Hover && e.Category == EntityCategory.Npc)
+                        && hovered != view && e.Id != target && SameNameNear(kind + ":" + name, sp, scale)) continue;
                     if (used >= _plates.Count) _plates.Add(MakePlate());
                     var p = _plates[used++];
                     Layout(p, kind, e, name, e.Id == target && target != 0, hover, hovered == view);
                     Shown.Add(kind + ":" + name + " @" + p.Root.anchoredPosition);
-                    p.Root.anchoredPosition = new Vector2(Mathf.Round(sp.x * scale), Mathf.Round(sp.y * scale) + 4);
+                    var at = new Vector2(Mathf.Round(sp.x * scale), Mathf.Round(sp.y * scale) + 4);
+                    if (kind == PlateKind.Hover && e.Category == EntityCategory.Npc && hovered != view && e.Id != target) at = Unstacked(at);
+                    p.Root.anchoredPosition = at;
                 }
             }
             for (int i = used; i < _plates.Count; i++) if (_plates[i].Root.gameObject.activeSelf) _plates[i].Root.gameObject.SetActive(false);
