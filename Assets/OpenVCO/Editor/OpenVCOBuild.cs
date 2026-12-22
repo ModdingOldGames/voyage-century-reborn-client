@@ -35,10 +35,23 @@ namespace OpenVCO.EditorTools
             if (target == BuildTarget.StandaloneOSX)
                 PlayerSettings.SetArchitecture(UnityEditor.Build.NamedBuildTarget.Standalone, 2); // Universal
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = new[] { "Assets/Scenes/SampleScene.unity" }, target = target,
-                locationPathName = path, options = BuildOptions.None
-            });
+            // the release version (OPENVCO_RELEASE_VERSION, Installer/release.py) in the player (Application.version, the
+            // exe's version resource) for this build only; OpenVCOBuildStamp writes it to StreamingAssets/version.txt
+            string bundle = PlayerSettings.bundleVersion;
+            if (OpenVCOBuildStamp.ReleaseVersion != null) PlayerSettings.bundleVersion = OpenVCOBuildStamp.ReleaseVersion;
+            BuildReport report;
+            try
+            {
+                report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                    scenes = new[] { "Assets/Scenes/SampleScene.unity" }, target = target,
+                    locationPathName = path, options = BuildOptions.None
+                });
+            }
+            finally
+            {
+                PlayerSettings.bundleVersion = bundle;
+                AssetDatabase.SaveAssets();
+            }
             if (report.summary.result != BuildResult.Succeeded) throw new IOException("Build failed: " + report.summary.result);
             Debug.Log("[OpenVCO] Release player built at " + path);
         }

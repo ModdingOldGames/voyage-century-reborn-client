@@ -51,6 +51,12 @@ namespace OpenVCO.UI
             footer.rectTransform.pivot = new Vector2(0.5f, 0);
             footer.rectTransform.anchoredPosition = new Vector2(0, 6);
             footer.rectTransform.sizeDelta = new Vector2(0, 18);
+            // the version in the bottom-right corner ("Reborn 0.1.0-rc10", dev builds "Reborn dev <commit>"); Core/BuildInfo.cs
+            var version = UiKit.Label(_w.transform, 0, 744, 260, 18, BuildInfo.Short, 11, new Color(1, 1, 1, 0.65f), TextAnchor.MiddleRight, "lblVersion");
+            version.raycastTarget = false;
+            version.rectTransform.anchorMin = version.rectTransform.anchorMax = version.rectTransform.pivot = new Vector2(1, 0);
+            version.rectTransform.anchoredPosition = new Vector2(-10, 6);
+            version.rectTransform.sizeDelta = new Vector2(260, 18);
             if (_account != null) _account.ActivateInputField();
         }
 

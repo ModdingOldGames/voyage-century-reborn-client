@@ -64,7 +64,8 @@ namespace OpenVCO.UI
             Text(root, "wnd_gameVersion/mlistVersion",
                 "\n\n\n\nAbout <color=#f0d060>Massive Multiplayer 3D Online Game <Voyage Century> v1.0</color>\n\n" +
                 "Short Name <Voyage Century>\n\nClient-side Version <color=#f0d060>The Expedition of Lord 0.21</color>\n\n" +
-                "Copyright(C) 2004 SnailGame Entertainment Co.,Ltd.\n\n" + Core.Branding.ProductTitle + " " + Application.version);
+                "Copyright(C) 2004 SnailGame Entertainment Co.,Ltd.\n\n" + Core.Branding.ProductTitle + " <color=#f0d060>" + Core.BuildInfo.Version + "</color>" +
+                (Core.BuildInfo.Commits.Length > 0 ? "\n" + Core.BuildInfo.Commits : ""));
             return _w;
         }
 

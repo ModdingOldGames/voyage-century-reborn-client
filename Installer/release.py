@@ -27,11 +27,15 @@ target, app = targets[rid]
 player = out/target
 windows = rid.startswith('win')
 ext = '.exe' if windows else ''
+# the version every part reports (StreamingAssets/version.txt, Application.version, the server's /version and console)
+client_commit = sp.check_output(['git','rev-parse','HEAD'],cwd=client).decode().strip()
+server_commit = sp.check_output(['git','rev-parse','HEAD'],cwd=server).decode().strip()
 if not args.reuse_player:
     if not args.unity: p.error('Pass --unity or set UNITY_EDITOR')
     sp.run([args.unity,'-batchmode','-quit','-nographics','-job-worker-count','3','-buildTarget',target,'-projectPath',client,
             '-executeMethod','OpenVCO.EditorTools.OpenVCOBuild.BuildRelease','-logFile',out/(target+'.log')],
-           check=True,env={**os.environ,'OPENVCO_RELEASE_PLAYER':str(player/app)})
+           check=True,env={**os.environ,'OPENVCO_RELEASE_PLAYER':str(player/app),'OPENVCO_RELEASE_VERSION':args.version,
+                                'OPENVCO_CLIENT_COMMIT':client_commit,'OPENVCO_SERVER_COMMIT':server_commit})
 if not (player/app).exists(): raise SystemExit('Missing player '+app)
 publish = out/'publish'/rid
 tools = [(client/'Installer/Setup','ImportAssets','Tools'),
@@ -51,12 +55,15 @@ for name in [app]+(['OpenVCO2007_Data','UnityPlayer.dll','UnityCrashHandler64.ex
                     ['OpenVCO2007_Data','UnityPlayer.so','UnityCrashHandler64','libdecor-0.so.0','libdecor-cairo.so'] if rid.startswith('linux') else []):
     if (player/name).exists(): copy(player/name,payload/name)
 if not rid.startswith('osx') and not (payload/'OpenVCO2007_Data').is_dir(): raise SystemExit('Missing player data')
+stamp = payload/(app+'/Contents/Resources/Data' if rid.startswith('osx') else 'OpenVCO2007_Data')/'StreamingAssets'/'version.txt'
+if not stamp.is_file() or 'version='+args.version+'\n' not in stamp.read_text():
+    raise SystemExit('Player lacks the version stamp '+args.version+' ('+str(stamp)+')')
 for proj, exe, folder in tools:
     published = publish/proj.name
     if not args.reuse_tools:
         sp.run(['dotnet','publish',proj,'-r',rid,'--self-contained','true','-c','Release',
                 '--artifacts-path',out/'compiler'/rid, '-p:PublishSingleFile=true',
-                '-p:IncludeNativeLibrariesForSelfExtract=true','-p:DebugType=None','-p:DebugSymbols=false',
+                '-p:IncludeNativeLibrariesForSelfExtract=true','-p:DebugType=None','-p:DebugSymbols=false','-p:Version='+args.version,
                 '-o',published],check=True)
     copy(published/(exe+ext),payload/folder/(exe+ext))
 # Source-controlled generator inputs only. Never copy the publish directory wholesale.
