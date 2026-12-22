@@ -6,20 +6,98 @@ A Unity 6 (6000.4.3f1, URP) remake of the **Voyage Century Online** client, aimi
 [Mikael/vco-server-emulator](https://github.com/Mikael/vco-server-emulator)). Project direction (a slow journey, no
 shortcuts, era rules for data): see `AGENTS.md`.
 
-## Start here
+## Download and play
 
-[Download the RC6 installers](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/tag/0.1.0-rc6) for Windows, Linux or macOS. Each includes the local server and an offline HD texture generator.
+**[Download the latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest)** for Windows, Linux or macOS · [all releases](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases) · [Captain's Handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/)
 
-**Already playing Reborn?** Close the game, server and HD generator. Choose **Update an older version** and select your existing Reborn folder. Setup reuses your imported game files and keeps your characters, bots, settings and HD textures. [Update instructions](docs/setup.md#update-an-older-version).
+The newest build is always at the top of the release page. Each package includes the local server, so you can play
+offline on one PC, and an offline HD texture generator. These are unsigned test builds (release candidates).
 
-**First installation** — Install the [original English 0.70 client](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) first and select its `voyage` folder in setup.
+### Install on Windows
 
-Keep the original textures, generate HD locally, or import an existing pack. To try it on one texture first, choose **Original textures** and open **Settings → Generate HD → Preview** after installation. [HD options and disk space](docs/setup.md#generate-hd-textures).
+[![Watch: How to install Voyage Century Online: Reborn on Windows, step by step, with updating](https://img.youtube.com/vi/VDadKLn0xjg/maxresdefault.jpg)](https://www.youtube.com/watch?v=VDadKLn0xjg)
 
-- [Install and play on Windows, Linux or macOS](docs/setup.md) covers the original game path, optional HD textures, local server, controls for startup and save locations.
-- [Make your own player model](docs/custom-player-models.md) describes the GLB and outfit formats. No custom model ships with the client.
-- [Build installers and the live data handbook](docs/releasing.md) explains the pinned server revision, local build and release checks.
-- [Captain’s Handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/) lists gameplay data from the matching server revision.
+*Video guide: [How to install Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=VDadKLn0xjg)
+(click the picture to watch it on YouTube).*
+
+1. **Install the original game.** Download the
+   [English Voyage Century Online 0.70 client from ModDB](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70)
+   and install it. Reborn reads the original art and data from this install; nothing from it is shipped with Reborn.
+   Note where it went: you need its `voyage` folder, for example
+   `C:\Games\Voyage Century Online 0.70\voyage` (the folder that holds `resource\ini`, `resource\UI` and
+   `resource\MODELS`). Later Bounty Bay Online clients do not work.
+2. **Download Reborn.** Open the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) and download the file ending in
+   **`win-x64.exe`** (under *Assets*). Optional: check the download. In PowerShell, in your Downloads folder, run
+   `Get-FileHash .\Voyage-Century-Reborn-*-win-x64.exe` and compare the SHA-256 with the line for that file in
+   `SHA256SUMS` from the same release.
+3. **Run setup.**
+   1. Start the downloaded `win-x64.exe`. If Windows SmartScreen says *Windows protected your PC*, see
+      [Troubleshooting](#troubleshooting).
+   2. Choose **New installation**.
+   3. Choose the install folder. The default, `%LOCALAPPDATA%\Programs\Voyage Century Reborn`, is fine. Use a
+      folder in your user account, not Program Files, and not the 0.70 folder itself.
+   4. Select the 0.70 `voyage` folder from step 1 (or the folder above it).
+   5. **Texture quality:** **Original textures** (default, smallest), **Generate HD** (makes HD textures on your PC
+      in the background after setup; can take hours) or **Import** (an HD pack you already have, unpacked). You
+      can switch later in the game's settings. [HD options and disk space](docs/setup.md#generate-hd-textures)
+   6. Click through to **Finish**. Setup copies the game files and builds your local world, which takes a few
+      minutes. Allow about 6 GB of space (13 GB with generated HD).
+4. **First launch.** Start **Voyage Century Reborn** from the Start menu. Select the local server and **Enter**;
+   the local server starts by itself. Type a new account name and password (the account is created on the first
+   login; never use your old IGG login), create your captain and enter the world. The first load can take a while
+   and the town fills with people over the first minutes. Leave the game normally so the server saves.
+5. **Updating to a newer release.** Close the game (and the HD generator if it runs), download the new
+   `win-x64.exe` from the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) and run it. Choose **Update an older version** and select
+   your existing Reborn folder (the one with `OpenVCO2007.exe`). Accounts, characters, bots, settings and HD
+   textures are kept, and setup backs up your saves first in `Backups`. You do not need to select the 0.70 folder
+   again. [Update details](docs/setup.md#update-an-older-version)
+
+### Troubleshooting
+
+- **"Windows protected your PC" (SmartScreen).** The test builds are not code-signed, so Windows warns about them.
+  Check that the file came from this repository's release page (and its SHA-256, step 2), then click **More info** →
+  **Run anyway**. Do not turn SmartScreen or your antivirus off.
+- **Setup says "Select the original 0.70 voyage folder."** The folder is not an English 0.70 install. Select the
+  `voyage` folder that contains the `resource` folder (or its parent), not the Reborn folder, a shortcut or a
+  Bounty Bay Online install. If you are not sure, reinstall 0.70 from ModDB and pick its `voyage` folder.
+- **Where are my saves?** In the Reborn install folder: `Server\data` holds accounts, characters and the world,
+  `openvco.json` the game settings. Back up `Server\data` while the game is closed. The uninstaller can leave these
+  behind; check them before deleting the folder.
+- **Which version do I have?** Windows **Settings → Apps → Installed apps**: find *Voyage Century Reborn*; the
+  version (for example `0.1.0-rc10`) is shown with it. Compare it with the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest). A later
+  release will also show the version in the game.
+- **"Local server not running".** Wait a moment and click **Retry**; the first start of the server can take a
+  while. If it keeps failing, see [running the server yourself](docs/setup.md#if-you-want-to-run-the-server-yourself).
+- **Something else?** [Report a bug](https://github.com/ModdingOldGames/voyage-century-reborn-client/issues) with a
+  short excerpt of `import.log`, `update.log` or `Server\logs` (remove personal paths and names).
+
+### Linux and macOS
+
+Download the archive for your system from the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest): `linux-x64.tar.gz`, `osx-arm64.tar.gz`
+(Apple silicon) or `osx-x64.tar.gz` (Intel Mac). Install the English 0.70 client first (step 1 above; copy its
+`voyage` folder over from a Windows PC if needed), then extract the archive, outside the game folder, and run the
+installer in a terminal:
+
+```sh
+tar -xzf Voyage-Century-Reborn-*-linux-x64.tar.gz   # or the osx archive
+cd "Voyage Century Reborn Setup"
+./Install.sh          # macOS: ./Install.command
+```
+
+Choose **1** for a new installation (**2** to update an older one), the destination, and the full path of the 0.70
+`voyage` folder, then the texture option. Start `./OpenVCO2007.x86_64` (Linux) or `OpenVCO2007.app` (macOS) in the
+installed folder. Details, checksums and prerequisites: [setup guide](docs/setup.md#linux-and-macos).
+
+### More guides
+
+- [Install and play on Windows, Linux or macOS](docs/setup.md): full setup guide, HD textures, running the server
+  yourself, folders and recovery.
+- [Captain's Handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/): gameplay data and player
+  guides from the matching server revision.
+- [Make your own player model](docs/custom-player-models.md) describes the GLB and outfit formats. No custom model
+  ships with the client.
+- [Build installers and the live data handbook](docs/releasing.md) explains the pinned server revision, local build
+  and release checks.
 
 ## What is (and is not) in this repository
 

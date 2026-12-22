@@ -1,6 +1,6 @@
 # Install and play on a PC
 
-Voyage Century Reborn runs a Unity player and a separate local server. One machine can host both. Use the package for your operating system from the [RC6 release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/tag/0.1.0-rc6). Check its SHA-256 against the published checksums.
+Voyage Century Reborn runs a Unity player and a separate local server. One machine can host both. Use the package for your operating system from the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) (older builds: [all releases](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases)). Check its SHA-256 against the published checksums. A video guide for Windows: [How to install Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=VDadKLn0xjg).
 
 ## Update an older version
 
@@ -44,7 +44,7 @@ Type absolute paths at the prompts, without surrounding quotes. For a new instal
 
 ## Generate HD textures
 
-RC5 includes the upscaler and model in every installer. It works offline on your copy of the game. You don't need Python, a separate model download or an HD pack. Setup leaves your original installation untouched.
+Every installer includes the upscaler and model. It works offline on your copy of the game. You don't need Python, a separate model download or an HD pack. Setup leaves your original installation untouched.
 
 1. To try one texture, choose **Original textures** during setup. Open **Settings → Generate HD** at login or **Ctrl+Q → Set Display → Generate HD** in game. If you chose **Generate HD** in setup, the full job is already running. Use this panel to check progress.
 2. Click the group name to cycle through all textures, ports and terrain, characters, ships and sails, or other objects and effects. Choose **Preview**, then **View PNG** to compare the original on the left with the result on the right. Preview does not install an override.
