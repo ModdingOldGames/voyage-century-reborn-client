@@ -1,10 +1,20 @@
 #ifndef Payload
 #error Specify /DPayload and /DVersion
 #endif
+; AppTitle and AppBaseId only change for installer tests, so a test build never touches a real installation's entries
+#ifndef AppTitle
+#define AppTitle "Voyage Century Reborn"
+#endif
+#ifndef AppBaseId
+#define AppBaseId "VoyageCenturyReborn"
+#endif
 [Setup]
-AppName=Voyage Century Reborn
+AppName={#AppTitle}
 AppVersion={#Version}
-AppId=VoyageCenturyReborn
+; one uninstall entry and one set of Start menu shortcuts per installation folder (EntryId): a second
+; installation in another folder gets its own entry instead of taking over the first one's
+AppId={code:EntryId}
+UninstallDisplayName={#AppTitle}{code:EntrySuffix} version {#Version}
 DefaultDirName={localappdata}\Programs\Voyage Century Reborn
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
@@ -12,6 +22,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UsePreviousAppDir=yes
+UsePreviousLanguage=no
 DirExistsWarning=no
 CloseApplications=no
 RestartApplications=no
@@ -23,20 +34,101 @@ WizardStyle=modern
 SetupIconFile=reborn.ico
 UninstallDisplayIcon={app}\OpenVCO2007.exe
 ExtraDiskSpaceRequired=5100000000
+; Inno Setup 6.7 blocks junctions and symbolic links made without elevation (RedirectionGuard), which rejected a
+; 0.70 voyage folder given through a link. This setup never elevates (PrivilegesRequired=lowest) and writes only
+; to the user's own folders, so the guard protects nothing here; the folders are resolved to their targets below.
+RedirectionGuard=no
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: not Updating
 Source: "{#Payload}\*"; DestDir: "{tmp}\payload"; Flags: recursesubdirs createallsubdirs ignoreversion deleteafterinstall; Check: Updating
 
 [Icons]
-Name: "{userprograms}\Voyage Century Reborn"; Filename: "{app}\OpenVCO2007.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
+Name: "{userprograms}\{#AppTitle}{code:EntrySuffix}"; Filename: "{app}\OpenVCO2007.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
 
-Name: "{userprograms}\Voyage Century Reborn HD Generator"; Filename: "{app}\Tools\GenerateHD.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
+Name: "{userprograms}\{#AppTitle} HD Generator{code:EntrySuffix}"; Filename: "{app}\Tools\GenerateHD.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
 
 [Code]
 var Sources, HDSource: TInputDirWizardPage;
     InstallMode, Textures: TInputOptionWizardPage;
     ImportFailed: Boolean;
+    Entry, Suffix, Source, HD, Target: String;
+
+const UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\';
+
+function CreateFileW(Name: String; Access, Share: Cardinal; Security: THandle; Disposition, Flags: Cardinal; Template: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function GetFinalPathNameByHandleW(Handle: THandle; Path: String; Size, Flags: Cardinal): Cardinal;
+  external 'GetFinalPathNameByHandleW@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// The real folder behind a path: junctions, symbolic links, subst and mapped drives resolved; '' when it is no folder.
+function FinalDir(Path: String): String;
+var H: THandle; N: Cardinal;
+begin
+  Result := '';
+  if Trim(Path) = '' then exit;
+  // OPEN_EXISTING (3), FILE_FLAG_BACKUP_SEMANTICS opens a folder, share read/write/delete (7)
+  H := CreateFileW(RemoveBackslashUnlessRoot(Path), 0, 7, 0, 3, $02000000, 0);
+  if (H = 0) or (H = THandle(-1)) then exit;
+  SetLength(Result, 32767);
+  N := GetFinalPathNameByHandleW(H, Result, 32767, 0);
+  CloseHandle(H);
+  if (N = 0) or (N >= 32767) then Result := '' else SetLength(Result, N);
+  if Copy(Result, 1, 8) = '\\?\UNC\' then Result := '\\' + Copy(Result, 9, Length(Result))
+  else if Copy(Result, 1, 4) = '\\?\' then Result := Copy(Result, 5, Length(Result));
+  if (Result <> '') and not DirExists(Result) then Result := '';
+end;
+
+// FinalDir for a folder that may not exist yet (a fresh installation folder): its nearest existing parent resolved.
+function FinalPath(Path: String): String;
+var Parent: String;
+begin
+  Path := RemoveBackslashUnlessRoot(Path);
+  Result := FinalDir(Path);
+  if Result <> '' then exit;
+  Parent := ExtractFileDir(Path);
+  if (Parent = '') or (Parent = Path) then Result := Path
+  else Result := AddBackslash(FinalPath(Parent)) + ExtractFileName(Path);
+end;
+
+// The 0.70 voyage folder (or its parent) given, resolved; '' when it holds no 0.70 resources.
+function VoyageDir(Path: String): String;
+begin
+  Result := FinalDir(Path);
+  if (Result <> '') and DirExists(Result + '\resource\animation_new') then exit;
+  if Result <> '' then Result := FinalDir(Result + '\voyage');
+  if (Result = '') or not DirExists(Result + '\resource\animation_new') then Result := '';
+end;
+
+function EntryId(Param: String): String;
+begin
+  Result := Entry;
+  if Result = '' then Result := '{#AppBaseId}';
+end;
+
+function EntrySuffix(Param: String): String;
+begin
+  Result := Suffix;
+end;
+
+// The first installation keeps the plain entry ("{#AppBaseId}"); another folder, while that one is still
+// installed, gets an entry of its own and shortcuts named after its folder. An update finds its own entry again.
+procedure ChooseEntry(Dir: String);
+var Own, Previous: String;
+begin
+  Own := '{#AppBaseId}-' + Copy(GetSHA256OfString(Lowercase(Dir)), 1, 16);
+  Entry := '{#AppBaseId}';
+  Suffix := '';
+  if not RegKeyExists(HKA, UninstallKey + Own + '_is1') then
+  begin
+    if not RegQueryStringValue(HKA, UninstallKey + Entry + '_is1', 'Inno Setup: App Path', Previous) or (Previous = '')
+       or not FileExists(AddBackslash(Previous) + 'installed.local') or (CompareText(FinalPath(Previous), Dir) = 0) then exit;
+  end;
+  Entry := Own;
+  Suffix := ' (' + ExtractFileName(Dir) + ')';
+end;
 
 function Updating: Boolean;
 begin
@@ -85,9 +177,17 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var V, D, H: String;
 begin
-  V := Sources.Values[0];
-  D := WizardDirValue;
+  // the folders as given may be junctions or symbolic links (mklink /J, /D) or on subst or mapped drives:
+  // validate and import their targets
+  V := VoyageDir(Sources.Values[0]);
+  D := FinalPath(WizardDirValue);
   H := HDPath;
+  if FinalDir(H) <> '' then H := FinalDir(H);
+  Source := V;
+  HD := H;
+  Target := D;
+  WizardForm.DirEdit.Text := D;
+  ChooseEntry(D);
   Result := '';
   if Updating then
   begin
@@ -98,7 +198,7 @@ begin
       Result := 'Choose the existing Voyage Century Reborn folder containing OpenVCO2007.exe and installed.local.';
     exit;
   end;
-  if (V = '') or not (DirExists(V + '\resource\animation_new') or DirExists(V + '\voyage\resource\animation_new')) then
+  if V = '' then
     Result := 'Select the original 0.70 voyage folder.';
   if (Textures.SelectedValueIndex = 2) and ((H = '') or not FileExists(H + '\hd-manifest.tsv')) then
     Result := 'Select the unpacked HD pack or choose a different texture option.';
@@ -113,7 +213,7 @@ begin
   if Updating then
   begin
     WizardForm.StatusLabel.Caption := 'Updating Reborn and rebuilding the world. Please wait...';
-    Params := '--update "' + RemoveBackslashUnlessRoot(ExpandConstant('{app}')) + '"';
+    Params := '--update "' + RemoveBackslashUnlessRoot(Target) + '"';
     if not Exec(ExpandConstant('{tmp}\payload\Tools\ImportAssets.exe'), Params, ExpandConstant('{tmp}\payload'), SW_HIDE, ewWaitUntilTerminated, Code)
        or (Code <> 0) then
     begin
@@ -124,9 +224,9 @@ begin
     exit;
   end;
   WizardForm.StatusLabel.Caption := 'Importing assets and generating your local world. This can take several minutes.';
-  H := HDPath;
+  H := HD;
   if H = '' then H := '-';
-  Params := '--source "' + RemoveBackslashUnlessRoot(Sources.Values[0]) + '" --hd "' + RemoveBackslashUnlessRoot(H) + '"';
+  Params := '--source "' + RemoveBackslashUnlessRoot(Source) + '" --hd "' + RemoveBackslashUnlessRoot(H) + '"';
   if not Exec(ExpandConstant('{app}\Tools\ImportAssets.exe'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code)
      or (Code <> 0) or not FileExists(ExpandConstant('{app}\installed.local')) then
   begin

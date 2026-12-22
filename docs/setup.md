@@ -22,7 +22,7 @@ You do not need to import 0.70 again. This option is for complete installer-base
 ## Windows x64
 
 1. In PowerShell, run `Get-FileHash .\Voyage-Century-Reborn-<version>-win-x64.exe` after substituting the downloaded filename. Compare SHA-256 with the published checksum.
-2. Run the setup EXE. For a first install, choose **New installation** and a new directory under your user account, outside Program Files. Select the original voyage folder or its parent. On **Texture quality**, choose **Original textures** (default), **Generate HD** or **Import**. Only Import needs an unpacked pack.
+2. Run the setup EXE. For a first install, choose **New installation** and a new directory under your user account, outside Program Files. Select the original voyage folder or its parent; a junction, symbolic link or subst drive pointing to it also works. A second installation in another folder gets its own Start menu shortcuts and uninstall entry, named after its folder. On **Texture quality**, choose **Original textures** (default), **Generate HD** or **Import**. Only Import needs an unpacked pack.
 3. Wait for setup to copy game resources and shaders, generate server data and finish any pack import. If selected, HD generation starts in the background after a successful import. It does not launch Core.exe or copy the original login information. A successful import ends with **Ready** in `import.log`. If it fails, check that file before retrying in a new directory.
 4. Start **Voyage Century Reborn** from Start or open `OpenVCO2007.exe` from the destination.
 
