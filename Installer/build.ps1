@@ -10,7 +10,10 @@ param(
     # with -WikiOnly: a release player (OpenVCO2007.exe) for the handbook's item pictures; a full build uses its own
     [string]$CapturePlayer,
     # the guides' in-game screenshots (PNG files named as the guides' shot: links); kept outside git
-    [string]$GuideShots = $env:REBORN_GUIDE_SHOTS
+    [string]$GuideShots = $env:REBORN_GUIDE_SHOTS,
+    # minisign-format release key (Installer/sign.py); its password comes from REBORN_SIGNING_PASSWORD or <key>.password.
+    # Keep it outside every repository; docs/releasing.md "Release signing".
+    [string]$SigningKey = $(if ($env:REBORN_SIGNING_KEY) { $env:REBORN_SIGNING_KEY } else { Join-Path $HOME '.reborn-signing/reborn-release.key' })
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -51,6 +54,7 @@ if ($WikiOnly) {
 if (!$Unity -or !(Test-Path $Unity)) { throw 'Set UNITY_EDITOR to the Unity 6000.4.3f1 editor.' }
 if (!$Compiler) { $Compiler = "$env:LocalAppData/Programs/Inno Setup 6/ISCC.exe" }
 if (!(Test-Path $Compiler)) { throw 'Set ISCC to the Inno Setup 6 compiler.' }
+if (!(Test-Path -LiteralPath $SigningKey)) { throw "Release signing key not found ($SigningKey). See docs/releasing.md, Release signing." }
 # Refresh the exact four shared libraries, without absolute paths in embedded debug records.
 foreach ($lib in 'OpenVCO.Bots','OpenVCO.Formats') {
     dotnet build "$Server/src/$lib" -c Release --artifacts-path "$Output/compiler/shared" --no-incremental -p:DebugType=None -p:DebugSymbols=false -o "$Output/shared"
@@ -67,7 +71,13 @@ foreach ($rid in 'win-x64','linux-x64','osx-x64','osx-arm64') {
 }
 Add-ItemPictures "$Output/Win64/OpenVCO2007.exe"
 $assets = @(Get-ChildItem "$Output/dist/" -File)
-if ($assets.Count -ne 4) { throw 'Expected four platform packages.' }
+# four platform packages and the standalone Windows launcher (Voyage-Century-Reborn-Launcher.exe)
+if ($assets.Count -ne 5) { throw 'Expected four platform packages and the launcher.' }
 # LF line endings (sha256sum -c on Linux and macOS reads a CRLF file's names with a trailing CR)
 $sums = ($assets | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name }) -join "`n"
 [IO.File]::WriteAllText("$Output/dist/SHA256SUMS", $sums + "`n", [Text.Encoding]::ASCII)
+# SHA256SUMS.minisig: the launcher installs an update only when this signature by the release key checks out
+python "$PSScriptRoot/sign.py" sign --key $SigningKey --trusted-comment "Voyage Century Reborn $Version SHA256SUMS" "$Output/dist/SHA256SUMS"
+if ($LASTEXITCODE) { throw 'Signing SHA256SUMS failed.' }
+python "$PSScriptRoot/sign.py" verify --pub "$PSScriptRoot/reborn-release.pub" "$Output/dist/SHA256SUMS"
+if ($LASTEXITCODE) { throw 'SHA256SUMS.minisig does not verify with Installer/reborn-release.pub.' }

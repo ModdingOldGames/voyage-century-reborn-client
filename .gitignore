@@ -10,6 +10,8 @@ MemoryCaptures/
 *.csproj
 !Installer/Setup/Setup.csproj
 !Installer/GenerateHD/GenerateHD.csproj
+!Installer/Launcher/Launcher.csproj
+!Installer/Launcher.Tests/Launcher.Tests.csproj
 !Wiki/Export/Export.csproj
 *.sln
 *.slnx

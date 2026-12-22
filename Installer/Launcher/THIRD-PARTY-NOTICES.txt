@@ -1,0 +1,32 @@
+Voyage Century Reborn launcher - third-party notices
+
+The launcher (OpenVCO2007.exe in the game folder, Voyage-Century-Reborn-Launcher.exe on the release page) is part of the
+Voyage Century Reborn client (GPL-3.0, see LICENSE-client.txt). It contains:
+
+- .NET runtime and Windows Forms (MIT License, Copyright (c) .NET Foundation and Contributors).
+- BouncyCastle.Cryptography (MIT License, Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc.):
+  Ed25519 and BLAKE2b for checking the release signature.
+- innoextract 1.9 (release builds of the standalone launcher only; zlib License, Copyright (C) 2011-2020 Daniel Scharrer),
+  https://constexpr.org/innoextract/ - used to unpack the original Voyage Century Online 0.70 setup without running it.
+  The Windows build links Boost (Boost Software License 1.0), liblzma (public domain) and the GCC runtime (GPL-3.0 with
+  the GCC Runtime Library Exception 3.1). Their licence texts: https://github.com/dscharrer/innoextract/tree/1.9
+
+The launcher shows pictures it reads at run time from the player's own Voyage Century Online 0.70 launcher
+(voyagecentury.exe). Those pictures are not part of Reborn and are not distributed with it.
+
+MIT License (BouncyCastle; .NET)
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and
+this permission notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+
+zlib License (innoextract)
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable
+for any damages arising from the use of this software. Permission is granted to anyone to use this software for any
+purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following
+restrictions: 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original
+software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but
+is not required. 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the
+original software. 3. This notice may not be removed or altered from any source distribution.

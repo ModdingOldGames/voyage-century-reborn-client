@@ -31,10 +31,13 @@ internal static class InstallUpdate
         string server = Path.Combine(root, "Server");
         string voyage = Path.Combine(root, "GameData", "voyage");
         string exe = OperatingSystem.IsWindows() ? "VoyageCentury.Server.exe" : "VoyageCentury.Server";
-        string player = OperatingSystem.IsWindows() ? "OpenVCO2007.exe" :
+        // Windows: the player is "Reborn Game.exe" + "Reborn Game_Data"; OpenVCO2007.exe, the file every shortcut starts, is the
+        // launcher. An installation from before the launcher still has the player as OpenVCO2007.exe + OpenVCO2007_Data.
+        string player = OperatingSystem.IsWindows() ? "Reborn Game.exe" :
                         OperatingSystem.IsMacOS() ? "OpenVCO2007.app" : "OpenVCO2007.x86_64";
+        string entry = OperatingSystem.IsWindows() ? "OpenVCO2007.exe" : player;
         Require(File.Exists(Path.Combine(root,"installed.local")) && File.ReadAllText(Path.Combine(root,"installed.local")).Trim() == "0.70"
-            && Path.Exists(Path.Combine(root,player)) && File.Exists(Path.Combine(server,exe))
+            && Path.Exists(Path.Combine(root,entry)) && File.Exists(Path.Combine(server,exe))
             && File.Exists(Path.Combine(root,"openvco.json")) && File.Exists(Path.Combine(server,"config","emulator.json"))
             && Directory.Exists(Path.Combine(voyage,"resource","animation_new"))
             && File.Exists(Path.Combine(server,"data","game","generated","summary.json")),
@@ -68,8 +71,9 @@ internal static class InstallUpdate
                 string[] parts = name.Split(Path.DirectorySeparatorChar);
                 Require(parts[0] == "Server" ? name == Path.Combine("Server",exe) ||
                         name.StartsWith(game + Path.DirectorySeparatorChar, StringComparison.Ordinal) :
-                        parts[0] is "Tools" or "D3D12" or "MonoBleedingEdge" or "OpenVCO2007_Data" or "OpenVCO2007.app"
-                        || (parts.Length == 1 && (name == player || name is "UnityCrashHandler64.exe" or "UnityCrashHandler64"
+                        parts[0] is "Tools" or "D3D12" or "MonoBleedingEdge" or "OpenVCO2007_Data" or "OpenVCO2007.app" or "Reborn Game_Data"
+                        || (parts.Length == 1 && (name == player || name == entry || name is "UnityCrashHandler64.exe" or "UnityCrashHandler64"
+                            or "LAUNCHER-NOTICES.txt"
                             or "UnityPlayer.dll" or "UnityPlayer.so" or "dstorage.dll" or "dstoragecore.dll" or "libdecor-0.so.0"
                             or "libdecor-cairo.so" or "HD-NOTICES.txt" or "LICENSE-client.txt")),
                     "Unexpected file in package: " + name);
@@ -96,6 +100,7 @@ internal static class InstallUpdate
             log("Backing up saves and settings in Backups/" + stamp);
             foreach (var name in new[] { "openvco.json", "installed.local", config })
                 Copy(Path.Combine(root,name),Path.Combine(backup,name));
+            if (File.Exists(Path.Combine(root,"launcher.json"))) Copy(Path.Combine(root,"launcher.json"),Path.Combine(backup,"launcher.json"));
             foreach (var file in Directory.EnumerateFiles(Path.Combine(server,"data")))
                 Copy(file,Path.Combine(backup,"Server","data",Path.GetFileName(file)));
 
@@ -139,6 +144,7 @@ internal static class InstallUpdate
                 throw;
             }
             MergeSettings(Path.Combine(server,exe), Path.Combine(payload,config), Path.Combine(root,config), log);
+            RemoveOldPlayerData(root, log);
             log("Updated. Your saves, settings, models and imported textures are unchanged.");
         }
         finally
@@ -177,6 +183,24 @@ internal static class InstallUpdate
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or TimeoutException)
         {
             log("Server settings kept unchanged; new settings use their defaults. " + e.Message);
+        }
+    }
+
+    // The player's data folder from before the launcher (rc10 and earlier) once "Reborn Game_Data" is installed: its exe,
+    // OpenVCO2007.exe, is the launcher now. Removed only after every new file is in place, so a failed update can roll back.
+    static void RemoveOldPlayerData(string root, Action<string> log)
+    {
+        string old = Path.Combine(root,"OpenVCO2007_Data");
+        if (!OperatingSystem.IsWindows() || !Directory.Exists(old) || !Directory.Exists(Path.Combine(root,"Reborn Game_Data"))) return;
+        if (File.GetAttributes(old).HasFlag(FileAttributes.ReparsePoint)) return;
+        try
+        {
+            Directory.Delete(old,true);
+            log("Removed the old player folder OpenVCO2007_Data (the player is Reborn Game.exe; OpenVCO2007.exe opens the launcher).");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log("Could not remove the old player folder OpenVCO2007_Data; delete it by hand. " + e.Message);
         }
     }
 

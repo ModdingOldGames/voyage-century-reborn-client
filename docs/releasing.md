@@ -21,13 +21,43 @@ For just the handbook, use the same command with `-WikiOnly` and a fresh output 
 
 ## Verify the outputs
 
-- **dist** must hold one Windows setup EXE, Linux x64 and macOS Intel and Apple silicon tar archives, plus SHA256SUMS. The Mac app is universal with separate native setup and server binaries in the respective archives. The Unix setup scripts and binaries must retain executable bits.
+- **dist** must hold one Windows setup EXE, the standalone Windows launcher `Voyage-Century-Reborn-Launcher.exe` ([docs/launcher.md](launcher.md)), Linux x64 and macOS Intel and Apple silicon tar archives, plus SHA256SUMS and its signature SHA256SUMS.minisig (see [Release signing](#release-signing)). The Mac app is universal with separate native setup and server binaries in the respective archives. The Unix setup scripts and binaries must retain executable bits.
 - **site** must hold the static HTML, CSS, JS, logo, generated data.js and images.js, and the item pictures in `items/`, with the correct release version and server SHA. The site has no dependency on a running emulator. Check mobile layout, search and pagination, and open a few item pages (a weapon, a hat, clothes for each sex, a material).
 - Publish only dist and site. The intermediate publish folders can contain generated data. The packager takes explicit binaries, tracked config and data inputs. Never upload the working tree, setup test installation, build logs, character packs or private paths.
 - Verify that a clean install in a path containing spaces can reach Athens. Test both a populated HD field and original textures. Check missing or invalid sources, a second installation over a previous save, a return login and shutdown. For an unattended local Windows test, use `/VERYSILENT /NORESTART /DIR="fresh destination" /VOYAGE="voyage folder" /HD="HD folder"`. Use `/GENERATEHD=1` instead of `/HD` to start local generation. Omit both flags to use original textures. For a limited test, choose originals and run `Tools\GenerateHD.exe --preview` and `Tools\GenerateHD.exe --limit 4`. Check the status, DDS mipmaps and masks, then confirm a second run with the same group skips the existing files. Inspect the installer exit code, installed.local and import.log. A preview package should be tested on its target platform.
 - Confirm rights for the upstream server and its bundled libraries before distributing binaries. Review the licenses of data inputs and dependencies. Current automation produces unsigned installers. Sign and notarize for public Mac distribution, then regenerate checksums if any package changes.
 
 For an unattended Windows upgrade test use `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /UPDATE=1 /DIR="existing Reborn folder"` on an isolated copy. Compare SHA-256 of every save file and openvco.json before and after the update, check that the server's emulator.json keeps every existing value and gains only the new default settings (update.log lists them), check the dated backup, and verify that the player and server match the new package. Test rejection of a fresh install over the copy and of an update to an unrelated folder.
+
+## Release signing
+
+The [launcher](launcher.md) installs an update only when `SHA256SUMS.minisig` is a valid signature of `SHA256SUMS`
+by the release key and the setup's SHA-256 matches. [build.ps1](../Installer/build.ps1) signs at the end of a full build
+with [Installer/sign.py](../Installer/sign.py) (the minisign format, Ed25519, prehashed; `pip install cryptography`)
+and verifies the signature with the public key [Installer/reborn-release.pub](../Installer/reborn-release.pub), which
+the launcher embeds. The `minisign` tool reads and writes the same files (`minisign -Vm SHA256SUMS -p
+Installer/reborn-release.pub` checks a release by hand; `minisign -Sm SHA256SUMS -s <key>` signs too).
+
+- **Secret key:** `%USERPROFILE%\.reborn-signing\reborn-release.key` (key id `EBCE1145E352B8EC`), outside every
+  repository and readable only by the owner's account. It is encrypted with a password (scrypt, as minisign does).
+  `build.ps1 -SigningKey <file>` or `REBORN_SIGNING_KEY` points elsewhere.
+- **Password:** `REBORN_SIGNING_PASSWORD`, else the file `<key>.password` beside the key
+  (`reborn-release.key.password`, a random 43-character password, also readable only by the owner's account), else
+  sign.py asks for it. If you would rather type it, store it in a password manager, delete the `.password` file, and
+  build in a console.
+- **Back it up now:** copy `reborn-release.key` and its password (preferably separately: the key file to an offline USB
+  stick or encrypted backup, the password into a password manager). Both are needed to sign. Never commit them or put them
+  in a release, CI secret or shared folder.
+- **If the key is lost or leaks:** installed launchers can no longer receive automatic updates signed with a new key.
+  Generate a new pair (`python Installer/sign.py keygen --key <new key> --pub Installer/reborn-release.pub`), and publish
+  one release whose setup players download and run **by hand** from the release page. Its launcher embeds the new public
+  key; from then on updates work again. After a leak, say so in the release notes.
+
+Check a finished build before publishing:
+
+```powershell
+python Installer/sign.py verify --pub Installer/reborn-release.pub C:\Builds\Reborn-rc11\dist\SHA256SUMS
+```
 
 ## Handbook pictures
 
@@ -46,7 +76,7 @@ Check `capture/pictures/capture.tsv` for items whose status is not `ok` (`no-ico
 ## Publish on GitHub
 
 1. Push the reviewed client commit and verify that the pinned server commit is publicly available.
-2. Create a draft GitHub release targeting that exact client commit. Use a new version tag and attach only the four packages and SHA256SUMS from dist. Publish it as the **latest release**, not as a pre-release, release candidates included (`gh release create TAG --draft --latest`, or untick *Set as a pre-release* and tick *Set as the latest release*). GitHub's `/releases/latest` skips pre-releases, and the README and the setup guide link there, so a build marked pre-release would not be offered to new players. The title and notes still say it is a release candidate.
+2. Create a draft GitHub release targeting that exact client commit. Use a new version tag and attach only the four packages, `Voyage-Century-Reborn-Launcher.exe`, SHA256SUMS and SHA256SUMS.minisig from dist. The launcher installs an update only when SHA256SUMS.minisig verifies, so a release without it is never offered as an automatic update. Publish it as the **latest release**, not as a pre-release, release candidates included (`gh release create TAG --draft --latest`, or untick *Set as a pre-release* and tick *Set as the latest release*). GitHub's `/releases/latest` skips pre-releases, and the README and the setup guide link there, so a build marked pre-release would not be offered to new players. The title and notes still say it is a release candidate.
 3. Include the setup guide, server revision, original client requirement, signing status and scope of testing. Compare every uploaded digest with the local files, then publish. Deploy the contents of site, including `items/` and images.js, to the gh-pages branch.
 4. Open https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest and check that it shows the new tag. The landing page (README.md) and docs/setup.md name no version and need no edit per release; keep it that way (link `/releases/latest`, write `Voyage-Century-Reborn-*-win-x64.exe` or "the file ending in `win-x64.exe`" rather than a versioned file name). Verify all four downloads and [the live handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/). Check its version label and link to the server commit. Announce the release only after those checks.
 

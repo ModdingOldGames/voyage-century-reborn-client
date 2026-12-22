@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Voyage Century Reborn launcher. Installed as OpenVCO2007.exe, the file the game's shortcuts always started;
+       the Unity player is "Reborn Game.exe". MIT-compatible code only (no GPL); BouncyCastle is MIT. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>OpenVCO2007</AssemblyName>
+    <RootNamespace>Reborn.Launcher</RootNamespace>
+    <ApplicationIcon>..\reborn.ico</ApplicationIcon>
+    <Product>Voyage Century Reborn</Product>
+    <AssemblyTitle>Voyage Century Reborn Launcher</AssemblyTitle>
+    <Company>ModdingOldGames</Company>
+    <Version>0.0.0-dev</Version>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ReleaseKey Condition="'$(ReleaseKey)' == ''">..\reborn-release.pub</ReleaseKey>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+    <!-- the public release key; a test build may embed a test key: -p:ReleaseKey=<file> -->
+    <EmbeddedResource Include="$(ReleaseKey)" LogicalName="reborn-release.pub" />
+    <!-- innoextract.exe (Installer/innoextract.py, release builds): unpacks the original 0.70 setup in the standalone launcher -->
+    <EmbeddedResource Include="$(InnoExtract)" LogicalName="innoextract.exe" Condition="'$(InnoExtract)' != ''" />
+    <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
+    <InternalsVisibleTo Include="Launcher.Tests" />
+  </ItemGroup>
+</Project>

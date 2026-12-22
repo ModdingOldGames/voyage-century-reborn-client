@@ -11,9 +11,17 @@ shortcuts, era rules for data): see `AGENTS.md`.
 **[Download the latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest)** for Windows, Linux or macOS · [all releases](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases) · [Captain's Handbook](https://moddingoldgames.github.io/voyage-century-reborn-client/)
 
 The newest build is always at the top of the release page. Each package includes the local server, so you can play
-offline on one PC, and an offline HD texture generator. These are unsigned test builds (release candidates).
+offline on one PC, and an offline HD texture generator. These are test builds (release candidates); the programs are not
+code-signed, but each release's checksum list is signed (see [Launcher, updates and signing](#launcher-updates-and-signing)).
 
-### Install on Windows
+**Windows, the simple way: [download the launcher](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe)**
+(`Voyage-Century-Reborn-Launcher.exe`, one file) and start it. It asks for a folder and for your English 0.70 client:
+point it to an existing 0.70 installation, or let it open the ModDB page, download `vc_setup_0.70.exe` there with your
+browser, and the launcher checks and unpacks it by itself (the old setup is not run). It then downloads the newest
+Reborn, checks its signature and installs it. From then on, start the game with the launcher; it also keeps it up to
+date. [How the launcher works](docs/launcher.md)
+
+### Install on Windows with the setup
 
 [![Watch: How to install Voyage Century Online: Reborn on Windows, step by step, with updating](https://img.youtube.com/vi/VDadKLn0xjg/maxresdefault.jpg)](https://www.youtube.com/watch?v=VDadKLn0xjg)
 
@@ -42,15 +50,37 @@ offline on one PC, and an offline HD texture generator. These are unsigned test 
       can switch later in the game's settings. [HD options and disk space](docs/setup.md#generate-hd-textures)
    6. Click through to **Finish**. Setup copies the game files and builds your local world, which takes a few
       minutes. Allow about 6 GB of space (13 GB with generated HD).
-4. **First launch.** Start **Voyage Century Reborn** from the Start menu. Select the local server and **Enter**;
+4. **First launch.** Start **Voyage Century Reborn** from the Start menu. This opens the launcher (news, **Start Game**,
+   **Update**, **Options**); click **Start Game**. Select the local server and **Enter**;
    the local server starts by itself. Type a new account name and password (the account is created on the first
    login; never use your old IGG login), create your captain and enter the world. The first load can take a while
    and the town fills with people over the first minutes. Leave the game normally so the server saves.
-5. **Updating to a newer release.** Close the game (and the HD generator if it runs), download the new
+5. **Updating to a newer release.** When a new release is out, the launcher shows it: click **Update**. It downloads
+   the new setup, checks its signature and installs it, keeping your saves and settings
+   ([details](docs/launcher.md#update)). Releases up to 0.1.0-rc10 have no launcher. To update one of those, or by hand:
+   close the game (and the HD generator if it runs), download the new
    `win-x64.exe` from the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) and run it. Choose **Update an older version** and select
    your existing Reborn folder (the one with `OpenVCO2007.exe`). Accounts, characters, bots, settings and HD
    textures are kept, and setup backs up your saves first in `Backups`. You do not need to select the 0.70 folder
-   again. [Update details](docs/setup.md#update-an-older-version)
+   again. [Update details](docs/setup.md#update-an-older-version). After this update, `OpenVCO2007.exe` (and every
+   shortcut or taskbar pin to it) opens the launcher; the game itself is `Reborn Game.exe`.
+
+**Linux and macOS** have no launcher: install and update with the `tar.gz` package as described in the
+[setup guide](docs/setup.md).
+
+### Launcher, updates and signing
+
+- **The only network access** of the launcher is one request to GitHub's public release list when it starts
+  (`api.github.com/repos/ModdingOldGames/voyage-century-reborn-client/releases`, User-Agent
+  `VoyageCenturyRebornLauncher/<version>`, no account, cookies or personal data), plus the download when you click
+  **Update**. **Turn it off:** launcher **Options** → untick **Check for updates when the launcher starts**
+  (`"CheckForUpdates": false` in `launcher.json`). The game and its local server never contact the internet.
+- **Signed updates:** every release has `SHA256SUMS` and `SHA256SUMS.minisig`, a [minisign](https://jedisct1.github.io/minisign/)
+  signature by the project's release key ([public key](Installer/reborn-release.pub)). The launcher installs an update
+  only when the signature and the SHA-256 of the setup match, and refuses it otherwise. Check a download by hand with
+  `minisign -Vm SHA256SUMS -P RWTsuFLjRRHO6wxz36EIWgcDanetQp3rULy2NZneyFxEkAisGKIcU8kU`, then compare
+  `Get-FileHash <file>` with its line in `SHA256SUMS`.
+- **Channel:** stable by default; **Options** → *Pre-releases too* also offers test builds marked as pre-release.
 
 ### Troubleshooting
 
@@ -63,9 +93,8 @@ offline on one PC, and an offline HD texture generator. These are unsigned test 
 - **Where are my saves?** In the Reborn install folder: `Server\data` holds accounts, characters and the world,
   `openvco.json` the game settings. Back up `Server\data` while the game is closed. The uninstaller can leave these
   behind; check them before deleting the folder.
-- **Which version do I have?** Windows **Settings → Apps → Installed apps**: find *Voyage Century Reborn*; the
-  version (for example `0.1.0-rc10`) is shown with it. Compare it with the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest). A later
-  release will also show the version in the game.
+- **Which version do I have?** The launcher shows it at the bottom, and so does Windows **Settings → Apps → Installed
+  apps** (*Voyage Century Reborn*, for example `0.1.0-rc10`). Compare it with the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest).
 - **"Local server not running".** Wait a moment and click **Retry**; the first start of the server can take a
   while. If it keeps failing, see [running the server yourself](docs/setup.md#if-you-want-to-run-the-server-yourself).
 - **Something else?** [Report a bug](https://github.com/ModdingOldGames/voyage-century-reborn-client/issues) with a

@@ -1,7 +1,7 @@
 """Build the player, publish offline tools for the target and assemble a data-free installer."""
 import argparse, os, re, shutil, subprocess as sp, tarfile
 from pathlib import Path
-import upscaler
+import upscaler, innoextract
 
 client = Path(__file__).resolve().parents[1]
 targets = {'win-x64': ('Win64','OpenVCO2007.exe'), 'linux-x64': ('Linux64','OpenVCO2007.x86_64'),
@@ -50,12 +50,16 @@ def copy(src,dst):
     if src.is_dir(): shutil.copytree(src,dst,symlinks=True)
     else: shutil.copy2(src,dst)
 # Explicit allow-list. A regular dev build can also contain a server, audit scenes and saves.
+# Windows: the launcher takes over OpenVCO2007.exe, the file every existing shortcut and taskbar pin starts; the Unity
+# player becomes "Reborn Game.exe" with its "Reborn Game_Data" (Unity finds <exe name>_Data beside the exe).
+rename = {'OpenVCO2007.exe':'Reborn Game.exe','OpenVCO2007_Data':'Reborn Game_Data'} if windows else {}
+data_dir = rename.get('OpenVCO2007_Data','OpenVCO2007_Data')
 for name in [app]+(['OpenVCO2007_Data','UnityPlayer.dll','UnityCrashHandler64.exe','MonoBleedingEdge',
                     'D3D12','dstorage.dll','dstoragecore.dll'] if windows else
                     ['OpenVCO2007_Data','UnityPlayer.so','UnityCrashHandler64','libdecor-0.so.0','libdecor-cairo.so'] if rid.startswith('linux') else []):
-    if (player/name).exists(): copy(player/name,payload/name)
-if not rid.startswith('osx') and not (payload/'OpenVCO2007_Data').is_dir(): raise SystemExit('Missing player data')
-stamp = payload/(app+'/Contents/Resources/Data' if rid.startswith('osx') else 'OpenVCO2007_Data')/'StreamingAssets'/'version.txt'
+    if (player/name).exists(): copy(player/name,payload/rename.get(name,name))
+if not rid.startswith('osx') and not (payload/data_dir).is_dir(): raise SystemExit('Missing player data')
+stamp = payload/(app+'/Contents/Resources/Data' if rid.startswith('osx') else data_dir)/'StreamingAssets'/'version.txt'
 if not stamp.is_file() or 'version='+args.version+'\n' not in stamp.read_text():
     raise SystemExit('Player lacks the version stamp '+args.version+' ('+str(stamp)+')')
 for proj, exe, folder in tools:
@@ -66,6 +70,19 @@ for proj, exe, folder in tools:
                 '-p:IncludeNativeLibrariesForSelfExtract=true','-p:DebugType=None','-p:DebugSymbols=false','-p:Version='+args.version,
                 '-o',published],check=True)
     copy(published/(exe+ext),payload/folder/(exe+ext))
+# The launcher (Installer/Launcher): OpenVCO2007.exe in the installation, and the same file as the standalone
+# Voyage-Century-Reborn-Launcher.exe release asset, which installs 0.70 + Reborn on a computer without either.
+standalone = None
+if windows:
+    published = publish/'Launcher'
+    if not args.reuse_tools:
+        sp.run(['dotnet','publish',client/'Installer/Launcher','-r',rid,'--self-contained','true','-c','Release',
+                '--artifacts-path',out/'compiler'/rid,'-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true',
+                '-p:DebugType=None','-p:DebugSymbols=false','-p:Version='+args.version,
+                '-p:InnoExtract='+str(innoextract.fetch(out/'vendor')),'-o',published],check=True)
+    copy(published/'OpenVCO2007.exe',payload/'OpenVCO2007.exe')
+    copy(client/'Installer/Launcher/THIRD-PARTY-NOTICES.txt',payload/'LAUNCHER-NOTICES.txt')
+    standalone = published/'OpenVCO2007.exe'
 # Source-controlled generator inputs only. Never copy the publish directory wholesale.
 inputs = sp.check_output(['git','ls-files','-z','--','data/game','config/emulator.json'],cwd=server).decode().split('\0')
 for path in filter(None,inputs):
@@ -117,6 +134,7 @@ dest.mkdir(exist_ok=True)
 if windows:
     sp.run([args.iscc,'/Qp','/DPayload='+str(payload),'/DVersion='+args.version,'/O'+str(dest),
             client/'Installer/Windows.iss'],check=True)
+    copy(standalone,dest/'Voyage-Century-Reborn-Launcher.exe')
 else:
     launcher = 'Install.command' if rid.startswith('osx') else 'Install.sh'
     (package/launcher).write_bytes((client/'Installer/Install.sh').read_bytes().replace(b'\r\n',b'\n'))

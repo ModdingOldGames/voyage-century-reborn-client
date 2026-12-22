@@ -43,10 +43,30 @@ RedirectionGuard=no
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: not Updating
 Source: "{#Payload}\*"; DestDir: "{tmp}\payload"; Flags: recursesubdirs createallsubdirs ignoreversion deleteafterinstall; Check: Updating
 
-[Icons]
-Name: "{userprograms}\{#AppTitle}{code:EntrySuffix}"; Filename: "{app}\OpenVCO2007.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
+[Tasks]
+; Start menu entries as a task (default on, also in silent installs and updates): with the Start Menu folder page disabled,
+; Inno Setup's "no icons" box defaulted to checked, so "Check: not WizardNoIcons" created no shortcut at all.
+Name: "startmenu"; Description: "Create a Start menu entry"
+Name: "directplay"; Description: "Also add a ""Play without launcher"" shortcut (starts the game directly, no update check)"; Flags: unchecked
 
-Name: "{userprograms}\{#AppTitle} HD Generator{code:EntrySuffix}"; Filename: "{app}\Tools\GenerateHD.exe"; WorkingDir: "{app}"; Check: not WizardNoIcons
+[Icons]
+; OpenVCO2007.exe is the launcher (news, Start Game, updates, options). It keeps the player's old file name, so every
+; shortcut and taskbar pin made for an older version opens the launcher after an update. The game is "Reborn Game.exe".
+Name: "{userprograms}\{#AppTitle}{code:EntrySuffix}"; Filename: "{app}\OpenVCO2007.exe"; WorkingDir: "{app}"; Tasks: startmenu
+Name: "{userprograms}\{#AppTitle} - Play without launcher{code:EntrySuffix}"; Filename: "{app}\Reborn Game.exe"; WorkingDir: "{app}"; Tasks: directplay
+
+Name: "{userprograms}\{#AppTitle} HD Generator{code:EntrySuffix}"; Filename: "{app}\Tools\GenerateHD.exe"; WorkingDir: "{app}"; Tasks: startmenu
+
+[Run]
+Filename: "{app}\OpenVCO2007.exe"; WorkingDir: "{app}"; Description: "Open the Voyage Century Reborn launcher"; Flags: postinstall nowait skipifsilent; Check: ImportOk
+
+[UninstallDelete]
+; files an update added after the first installation (the uninstaller only knows the files of the first setup)
+Type: filesandordirs; Name: "{app}\Reborn Game_Data"
+Type: files; Name: "{app}\Reborn Game.exe"
+Type: files; Name: "{app}\LAUNCHER-NOTICES.txt"
+Type: files; Name: "{app}\launcher.json"
+Type: filesandordirs; Name: "{app}\OpenVCO2007_Data"
 
 [Code]
 var Sources, HDSource: TInputDirWizardPage;
@@ -202,8 +222,28 @@ begin
     Result := 'Select the original 0.70 voyage folder.';
   if (Textures.SelectedValueIndex = 2) and ((H = '') or not FileExists(H + '\hd-manifest.tsv')) then
     Result := 'Select the unpacked HD pack or choose a different texture option.';
-  if FileExists(D + '\installed.local') or DirExists(D + '\Server') or DirExists(D + '\GameData') or FileExists(D + '\openvco.json') or FileExists(D + '\OpenVCO2007.exe') then
+  if FileExists(D + '\installed.local') or DirExists(D + '\Server') or DirExists(D + '\GameData') or FileExists(D + '\openvco.json') or FileExists(D + '\OpenVCO2007.exe') or FileExists(D + '\Reborn Game.exe') then
     Result := 'Use Update an older version for an existing installation or choose a fresh folder.';
+end;
+
+function ImportOk: Boolean;
+begin
+  Result := not ImportFailed;
+end;
+
+function JsonText(S: String): String;
+begin
+  StringChangeEx(S, '\', '\\', True);
+  StringChangeEx(S, '"', '\"', True);
+  Result := '"' + S + '"';
+end;
+
+procedure SaveLauncherSettings;
+var F: String;
+begin
+  F := ExpandConstant('{app}\launcher.json');
+  if not FileExists(F) then
+    SaveStringToFile(F, '{' + #13#10 + '  "OriginalClientPath": ' + JsonText(RemoveBackslashUnlessRoot(Source)) + #13#10 + '}' + #13#10, False);
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
@@ -233,11 +273,28 @@ begin
     ImportFailed := True;
     SuppressibleMsgBox('Asset import failed. Check import.log in the installation folder before retrying in a new folder.', mbError, MB_OK, IDOK);
   end
-  else if Textures.SelectedValueIndex = 1 then
+  else
+    // the launcher shows the 0.70 launcher's pictures from the player's own 0.70 folder
+    SaveLauncherSettings;
+  if not ImportFailed and (Textures.SelectedValueIndex = 1) then
   begin
     if not Exec(ExpandConstant('{app}\Tools\GenerateHD.exe'), '--background', ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code) then
       SuppressibleMsgBox('The game is installed. Start the HD generator manually from Settings.', mbInformation, MB_OK, IDOK);
   end;
+end;
+
+// Uninstall keeps characters, bots, settings, backups and the copied 0.70 files unless the player asks to delete them
+// (a question after uninstalling, default No; silent: /DELETEDATA=1).
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var Dir: String;
+begin
+  if Step <> usPostUninstall then exit;
+  Dir := ExpandConstant('{app}');
+  if not DirExists(Dir) then exit;
+  if (ExpandConstant('{param:DELETEDATA|0}') = '1') or (not UninstallSilent and
+     (MsgBox('Also delete your characters, bots, settings, backups and the copied 0.70 game files in' + #13#10 + Dir + '?' + #13#10#13#10 +
+             'Choose No to keep them for a later installation.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)) then
+    DelTree(Dir, True, True, True);
 end;
 
 function GetCustomSetupExitCode: Integer;
