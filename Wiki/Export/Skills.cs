@@ -175,7 +175,8 @@ public static class HandbookSkills
             object sp = info.SpCost > 0 ? Client.On(info.SpCost) : "Passive";
             object cooldown = info.CooldownSeconds <= 0 ? "" : (sea ? SeaCooldown : ServerCooldown).On(Seconds(info.CooldownSeconds));
             int gate = ClientSession.StuntSkillNeeded(rules, info.Key, 1);
-            object price = StuntFee.On(info.MaxLevel == 1 ? $"{rules.StuntPrice:N0} silver + 1 stunt point" : $"{rules.StuntPrice:N0} x level silver + 1 stunt point a level (level {info.MaxLevel}: {rules.StuntPrice * info.MaxLevel:N0})");
+            object price = StuntFee.On(info.MaxLevel == 1 ? $"{rules.StuntPrice(1):N0} silver + 1 stunt point"
+                : $"{string.Join(" / ", Enumerable.Range(1, info.MaxLevel).Select(l => rules.StuntPrice(l).ToString("N0")))} silver for levels 1-{info.MaxLevel} + 1 stunt point a level");
             object description = Client.On(tip == null ? "" : Clean(tip.Lines));
             nodes[info.Key] = new Node
             {
