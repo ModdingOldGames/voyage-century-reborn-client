@@ -557,7 +557,7 @@
             <summary>On the boarding deck (SeaEvent Boarding .. BoardingEnd; server BoardingDirectory): the sea is out of reach.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Autopilot.SeaWatch.LastBoardingOutcome">
-            <summary>How the last deck fight ended (BoardingEnd: CaptainDefeated, MastDestroyed, HooksCut, Aborted, Interrupted).</summary>
+            <summary>How the last deck fight ended (BoardingEnd: CaptainDefeated, WheelDestroyed, HooksCut, Aborted, Interrupted).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Autopilot.SeaWatch.RecentBattle(System.Double)">
             <summary>The ship is in or about to be in a fight (encounter, aggro, ram, boarders) within the last seconds.</summary>
@@ -949,6 +949,10 @@
             <summary>When grappling hooks last flew between the bot's ship and another (its own boarding or one against it):
             the boarding fight in which Urgent Repair works.</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.State.NoBoardingUntil">
+            <summary>After a lost deck fight (the ship counts as sunk, docs/research/boarding.md) the bot sinks its targets
+            with the guns for a while instead of boarding them again: a novice lost every boarding of 766's Peg Legs.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.State.MarkedNow">
             <summary>Target marked debuffed by the strike about to be used (Mark), then by the pending one (Use): a refused
             strike never landed, so its mark goes again (OnSystem).</summary>
@@ -1149,6 +1153,9 @@
         <member name="T:OpenVCO.Bots.Behaviours.DefendBehaviour">
             <summary>Reacts to being attacked: fights back, or runs for it when badly hurt.</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.DefendBehaviour.ShakeOff">
+            <summary>A monster lets go of a player farther away than this (Combat.MonsterReach 14 m, World.TickMonsters).</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Behaviours.GuardBehaviour">
             <summary>
             Holds its post and attacks the players named in the blackboard set <see cref="F:OpenVCO.Bots.Behaviours.GuardBehaviour.FoesKey"/> (the host fills it: colony
@@ -1157,7 +1164,20 @@
             </summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.RestBehaviour">
-            <summary>Stands still to recover HP when hurt and safe (the server regenerates over time).</summary>
+            <summary>
+            Stands still to recover HP when hurt and safe (the server regenerates over time). A monster nearby is left behind first:
+            the bot walks off to &lt;see cref="SafeDistance"/&gt; from every live monster within it (past the aggro radius and the chase),
+            so an aggressive one does not break the rest (owner decision 2026-12-21).
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Behaviours.RestBehaviour.SafeDistance">
+            <summary>Metres a resting bot keeps from live monsters (the server's aggro radius is 10 m).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.RestBehaviour.BeforeFightKey">
+            <summary>Blackboard flag a behaviour sets to have the bot rest to full before a hard fight (QuestBehaviour: a boss).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.RestBehaviour.Retreat(OpenVCO.Bots.BotContext)">
+            <summary>Walks away from the live monsters within SafeDistance (their centre), on open ground; false when none is near.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.WanderBehaviour">
             <summary>Strolls around near where it is (the fallback when nothing else is worth doing).</summary>
@@ -1588,6 +1608,9 @@
             the strongest carried). True when the hand already holds a weapon or nothing needs changing; the fight goes on
             either way (a tool swings as an axe).
             </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Gear.MayWield(OpenVCO.Bots.BotContext,System.String)">
+            <summary>Not refused by the server, and its skill (itemprops.json, when known) learned to the level it asks.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.HangAroundBehaviour">
             <summary>
@@ -2259,6 +2282,41 @@
             drop them (a kill step's articles: the droppers first). Null once everything is carried.
             </summary>
         </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.LostTo(OpenVCO.Bots.BotContext,System.String)">
+            <summary>
+            One more fight lost to the prey: driven off below 35 % HP with no kill of it since the last time (a hunt that wears
+            the bot down while it still kills is slow, not lost). After three in a row, with other quests open, this one is set
+            aside for half an hour: with no recovery in a fight (owner decision 2026-12-21) a novice beaten again and again by
+            the Bellwethers of side task 615 never got to 744's pheasants (BotProfessionChainTests). The only open quest is kept:
+            the bot rests, stocks potions and tries again.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.PotionsWanted">
+            <summary>HP potions a bot wants in the bag before a tough kill step, and the share of its silver it spends on them.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.PotionBudgetPercent">
+            <summary>HP potions a bot wants in the bag before a tough kill step, and the share of its silver it spends on them.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.Tough(OpenVCO.Bots.BotContext,System.String)">
+            <summary>A boss or elite, or anything that could take half the bot's HP: an aggressive monster with 100+ HP, or HP
+            near the bot's own.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.StockPotions(OpenVCO.Bots.BotContext,System.String)">
+            <summary>
+            Before a tough kill step (or with no potion left), healing potions from the nearest Apothecary that sells them, at its
+            normal price, up to &lt;see cref="PotionsWanted"/&gt; and at most &lt;see cref="PotionBudgetPercent"/&gt; % of the silver
+            (owner decision 2026-12-21: no standing recovery in a fight, so the slow-journey bot fights as a player does, with
+            potions; Fighting / BotCombatSkills.Sustain drinks them under the server's cooldowns). Again when the bag runs low
+            (under 2), at most every 4 minutes; a shop that cannot be reached or sells none is skipped. Null when nothing (more) is to be bought.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.ArmUp(OpenVCO.Bots.BotContext,System.String)">
+            <summary>
+            Before a tough prey with no weapon it may wield (worn or carried), the strongest one on sale within reach that its
+            learned skills allow, for at most 40 % of its silver. A novice fought 749's Depressed Poet bare-handed (one point a
+            blow against his 175 HP): with no recovery in a fight that could not be won.
+            </summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.BuyOption(OpenVCO.Bots.Knowledge.AtlasNpc,OpenVCO.Bots.Behaviours.NpcVisit,System.String)">
             <summary>The option that opens the shelf with the article: the shipyard window (ShipyardOption.Buy) for the yard's
             own goods, else Trade.</summary>
@@ -2292,6 +2350,22 @@
             shipyard when the hull is low.
             </summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PirateBehaviour.ProvisionItem">
+            <summary>Provisions (the Docker's; the crew eats them on the world map, docs/research/bbo-deep/sea.md).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PirateBehaviour.ProvisionHomeMinutes">
+            <summary>Minutes of provisions left at which the hunt goes home, and the minutes the Docker visit buys up to: a crew
+            eats about half a provision a sailor a minute (BotProfessionChain764: thirty sailors ate 288 in twenty minutes on
+            766's pirate hunt, then starved to none).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.PirateBehaviour.ProvisionBuyMinutes">
+            <summary>Minutes of provisions left at which the hunt goes home, and the minutes the Docker visit buys up to: a crew
+            eats about half a provision a sailor a minute (BotProfessionChain764: thirty sailors ate 288 in twenty minutes on
+            766's pirate hunt, then starved to none).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.ProvisionShop(OpenVCO.Bots.BotContext,System.Int32)">
+            <summary>The Docker of the port that sells provisions, when they run short of an hour's worth.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Behaviours.PirateBehaviour.Balls">
             <summary>Plain Cannon Balls (the shipyard's own, 3 silver; seanpcs.json Ammunition, sold in lots of 10).</summary>
         </member>
@@ -2307,6 +2381,9 @@
         <member name="P:OpenVCO.Bots.Behaviours.PirateBehaviour.Wanted">
             <summary>Only ships whose name this accepts are prey, and only the waters where they sail are hunted (a quest's sea
             targets: QuestBehaviour); null hunts whatever the bot can take.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.ToProvisions(OpenVCO.Bots.BotContext,System.Int32)">
+            <summary>After the yard: the Docker for provisions when they run short, else back to sea.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PirateBehaviour.AnchorMark(OpenVCO.Bots.BotContext,System.Single,System.Single)">
             <summary>The battlefield anchor mark in sight nearest the entrance (within 30 m of it).</summary>
@@ -3256,6 +3333,9 @@
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.HealOf(System.String)">
             <summary>HP an article heals (items.json Goods Heal; potions), 0 = none or unknown.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Knowledge.WorldAtlas.HealItems">
+            <summary>Every article that heals HP (potions and provisions with a Heal).</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.Restores(System.String)">
             <summary>Potions and provisions: articles that restore HP or SP (items.json Goods Heal / Sp).</summary>
         </member>
@@ -3280,6 +3360,15 @@
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.ProcessOf(System.String)">
             <summary>How a gathering skill makes an article itself (the 0.70 recipes of Mining and Lumber: ore smelted into
             metal, logs sawn into timber): the skill, its level and the raw inputs; null = not a gatherer's product.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.LoadWeapons(System.String)">
+            <summary>The weapons of itemprops.json (Kind 5-8): the skill and level they ask for and the attack they add.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.WeaponOf(System.String)">
+            <summary>A weapon's need and attack (itemprops.json), null for an article that is not a known weapon.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.WorldAtlas.Weapons">
+            <summary>Every known weapon (itemprops.json).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.DisplayName(System.String)">
             <summary>The display name of an item, NPC or skill key (strings.json); the key itself when unknown.</summary>
