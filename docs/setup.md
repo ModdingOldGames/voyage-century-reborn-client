@@ -1,30 +1,67 @@
 # Install and play on a PC
 
-Voyage Century Reborn runs a Unity player and a separate local server. One machine can host both. Use the package for your operating system from the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) (older builds: [all releases](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases)). Check its SHA-256 against the published checksums. A video guide for Windows: [How to install Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=VDadKLn0xjg).
+Voyage Century Online: Reborn is a game program and its own small server. Both run on your PC, offline. On Windows the easiest way is the **launcher**: [download Voyage-Century-Reborn-Launcher.exe](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe). The other packages are on the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) page (older versions: [all releases](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases)). A video guide for Windows: [How to install Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=VDadKLn0xjg).
+
+- [What you need](#what-you-need)
+- [Windows: with the launcher](#windows-with-the-launcher) (the easy way)
+- [Windows: with the setup file](#windows-with-the-setup-file)
+- [Update an older version](#update-an-older-version), also from rc10
+- [Linux and macOS](#linux-and-macos)
+
+## What you need
+
+- **Windows 10 or 11 (64-bit)**, Linux x64 or macOS.
+- **The original game: English Voyage Century Online 0.70.** On Windows, the launcher can unpack it for you from the file on ModDB, so you don't have to install it first. For the setup file, Linux and macOS, [download it from ModDB](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) and install it yourself. Later Bounty Bay Online versions do not work.
+- **Free disk space on a fast drive.** These are estimates with some reserve:
+
+| What you do | Free space |
+| --- | --- |
+| Launcher, and it gets the original game from ModDB | about **15 GB** while installing |
+| Launcher, and you already have the original game | about **9 GB** while installing |
+| Setup file, original textures | about **6 GB** (without the original game and the downloads) |
+| HD textures made on your PC | about **7 GB** more |
+| A full HD pack that you import | about **12 GB** more |
+
+You don't need Unity, .NET, an account or a payment.
+
+## Windows: with the launcher
+
+1. Download [Voyage-Century-Reborn-Launcher.exe](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe) and start it. If Windows says *Windows protected your PC*: the program is not signed with a paid certificate. Check that it came from our release page, then click **More info** and **Run anyway**. Do not turn off SmartScreen or your antivirus.
+2. Choose a folder outside Program Files, or keep the suggested one (`Games\Voyage Century Reborn` in your user folder). The game goes into its `Reborn` subfolder.
+3. Give it the original game. Either select the folder of your 0.70 installation (a green **OK** appears), or click **Open the ModDB download page** and download `vc_setup_0.70.exe` with your browser. Don't start that file. The launcher finds it in your Downloads folder.
+4. Click **Install** and wait several minutes, until the launcher opens again.
+5. Click **Start Game**. From now on, start **Voyage Century Reborn** from the Windows Start menu. Continue with [First voyage](#first-voyage).
+
+The game starts with the original textures. Language and HD textures are in the launcher's **Options**. More: [the launcher](launcher.md).
+
+## Windows: with the setup file
+
+1. Install the original 0.70 game and remember its folder.
+2. Download the file ending in `win-x64.exe` from the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest). To check it, download `SHA256SUMS` too, run `Get-FileHash .\Voyage-Century-Reborn-*-win-x64.exe` in PowerShell and compare the number with the file's line in `SHA256SUMS`. For the launcher, use `Get-FileHash .\Voyage-Century-Reborn-Launcher.exe`.
+3. Start it and choose **New installation**.
+4. Choose a new folder in your user account, outside Program Files. The suggested one is `%LOCALAPPDATA%\Programs\Voyage Century Reborn` (the launcher suggests another folder; both work). A second installation in another folder gets its own Start menu entry and uninstall entry, named after its folder.
+5. Select the original game's `voyage` folder (the one with `resource/ini`, `resource/UI`, `resource/MODELS` and `resource/animation_new`) or the folder above it. A junction, symbolic link or subst drive also works.
+6. **Texture quality:** keep **Original textures**, or choose **Generate HD** (made in the background after setup) or **Import** (needs an unpacked pack).
+7. **Additional tasks:** keep *Create a Start menu entry*. *Play without launcher* adds a second shortcut that starts the game directly.
+8. Click **Install**. Setup copies the game files and builds your world. It does not start the old game or copy old login data. When it is done, `import.log` in the folder ends with **Ready**. If it fails, read that file before you try again in a new folder.
+9. On the last page, leave *Open the Voyage Century Reborn launcher* ticked and click **Finish**. In the launcher, click **Start Game**. `OpenVCO2007.exe` in the folder is the launcher; the game itself is `Reborn Game.exe`.
 
 ## Update an older version
 
-1. Close the game, the local server and the HD generator. Keep a separate copy of your saves before testing a release candidate. Leave the existing installation in place.
-2. Run the new Windows setup EXE or extract the new Linux or Mac setup archive outside the game folder and run the installer as described below.
-3. Choose **Update an older version** (option **2** on Linux and macOS). Select the **existing Reborn installation** containing `installed.local`, `openvco.json`, `GameData` and `Server`. On Windows this is the folder containing `OpenVCO2007.exe`.
-4. Wait for setup to rebuild the world tables from the installed game data. Start the game from the same directory and log in with the same account.
+**With the launcher.** When there is a new version, the launcher says so. Close the game and click **Update**.
+
+**From 0.1.0-rc10 or older.** These versions have no launcher. Close the game, download the [new launcher](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe) and start it. It finds the old version and asks whether to update it: click **Yes**. If it doesn't find it, type or browse to your Reborn folder as the install folder and click **Install**; it then asks the same.
+
+**By hand** (also Linux and macOS):
+
+1. Close the game, the local server and the HD generator. Leave the old installation where it is.
+2. Windows: start the new `win-x64.exe`. Linux and macOS: extract the new archive outside the game folder and run the installer as described below.
+3. Choose **Update an older version** (option **2** on Linux and macOS). Select the **existing Reborn folder**, the one with `installed.local`, `openvco.json`, `GameData` and `Server`. On Windows it also holds `OpenVCO2007.exe`.
+4. Wait until setup has built the world again, then start the game as before and log in with the same account. On Windows the old shortcut now opens the launcher; click **Start Game** there.
 
 Setup keeps accounts, characters, bots, guilds, market data, settings, model packs and installed HD textures. It backs up save files, settings and replaced program files in a dated folder under `Backups`. Keep that folder private. Back up any manual edits to shipped files in `Server/data/game` separately. Those definitions are updated with the server. Your `Server/config/emulator.json` is kept as it is: setup only adds settings introduced by the new version and leaves every existing value unchanged.
 
 You do not need to import 0.70 again. This option is for complete installer-based copies on the same platform. For a development checkout, an incomplete installation or a different platform, use a separate new installation. If an update fails, read `update.log` and keep the backup before retrying.
-
-## What to bring
-
-- **English Voyage Century Online 0.70.** If you don’t already have it, [download the original 0.70 client from ModDB](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70) and install it before running Reborn setup. When prompted, select the `voyage` folder containing `resource/animation_new`, `resource/ini`, `resource/UI` and `resource/MODELS`. Later Bounty Bay Online installations are incompatible.
-- A fast writable drive. Allow about **6 GB** for Reborn with original textures, **13 GB total** for local HD generation or **18 GB total** with a full imported pack on a typical NTFS volume. These are estimates, excluding the original installation and downloaded installer. Large allocation units can use much more space. Keep the original data and destination in different folders.
-- The package for your system and SHA256SUMS from the same [release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases). No Unity editor or .NET SDK is required to play. These test builds are unsigned. Verify the source and checksum before installing. Do not turn off platform security checks.
-
-## Windows x64
-
-1. In PowerShell, run `Get-FileHash .\Voyage-Century-Reborn-<version>-win-x64.exe` after substituting the downloaded filename. Compare SHA-256 with the published checksum.
-2. Run the setup EXE. For a first install, choose **New installation** and a new directory under your user account, outside Program Files. Select the original voyage folder or its parent; a junction, symbolic link or subst drive pointing to it also works. A second installation in another folder gets its own Start menu shortcuts and uninstall entry, named after its folder. On **Texture quality**, choose **Original textures** (default), **Generate HD** or **Import**. Only Import needs an unpacked pack.
-3. Wait for setup to copy game resources and shaders, generate server data and finish any pack import. If selected, HD generation starts in the background after a successful import. It does not launch Core.exe or copy the original login information. A successful import ends with **Ready** in `import.log`. If it fails, check that file before retrying in a new directory.
-4. Start **Voyage Century Reborn** from Start or open `OpenVCO2007.exe` from the destination.
 
 ## Linux and macOS
 

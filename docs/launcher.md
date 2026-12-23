@@ -15,7 +15,14 @@ Source: [Installer/Launcher](../Installer/Launcher) (C#, .NET 9, Windows Forms, 
 When the launcher finds your own Voyage Century Online 0.70 installation, it shows the original 0.70 launcher's frame,
 buttons and progress bar. It reads these pictures at run time from that installation's `voyagecentury.exe` (loaded
 as data, never run). Nothing of it is shipped with Reborn. Without it the launcher uses a plain dark look. The 0.70 folder
-comes from setup (`launcher.json`), an uninstall entry for 0.70, or **Options**.
+comes from setup (`launcher.json`) or **Options**. When neither knows it, for example after an update from rc10, the
+launcher looks in this order: `ClientPath` in `openvco.json` and in `Server\config\emulator.json` (setup points
+both at the copy in `GameData`, which has no launcher pictures and is skipped), a 0.70 folder beside the installation,
+the Windows uninstall entry for 0.70, then the usual folders on each fixed drive. If it finds nothing, the news panel
+says how to choose the folder.
+
+The original picture for the options button reads "Update Settings"; the launcher writes "Options" on it. The button
+"Official Website" opens the releases page on GitHub.
 
 The news panel shows the GitHub release notes of the newest release (when it is newer than yours) and of the installed
 version.
@@ -68,7 +75,7 @@ Then the launcher:
   (it only gains new settings) and imported textures, and backs them up in `Backups\<date>` first;
 - opens the new launcher ("Updated to ..."), and deletes the downloaded setup and the temporary copy.
 
-If setup fails, the installation is rolled back from the backup (see `update.log`) and the old launcher opens again.
+If setup fails, the installation is rolled back from the backup (see `update.log`) and the old launcher opens again (if there was one).
 
 ## Options
 
@@ -110,7 +117,12 @@ Language and textures are greyed out while the game runs, because the game write
    manual installation, with Start menu entry and uninstall entry.
 5. **Play**: the installed launcher (`Reborn\OpenVCO2007.exe`) opens. From then on it is the launcher described above.
 
-If Reborn is already installed, the standalone launcher offers to open that installation's launcher instead.
+If Reborn is already installed (an uninstall entry, a suggested folder, or the folder you choose), the standalone launcher
+offers to open that installation's launcher. **An installation from before the launcher (0.1.0-rc10 and older)** has none:
+its `OpenVCO2007.exe` is the game. The standalone launcher offers to **update** it instead: it downloads the newest
+release, checks it and runs the setup in update mode as described under [Update](#update), with characters, bots and
+settings kept. If that update fails, the old game is unchanged and is not started.
+
 **Cancel** stops a download or the unpack; **Install** again continues where it stopped (an unpacked 0.70 folder and a
 checked setup download are reused). The Reborn setup itself cannot be interrupted once it runs.
 
