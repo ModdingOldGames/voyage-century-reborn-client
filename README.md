@@ -85,7 +85,7 @@ goes to the `Backups` folder.
 
 1. Close the game (and the HD generator, if it runs).
 2. [Download the launcher](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe) and start it. It finds your old version and asks *Update it to the newest version
-   now?* Click **Yes** and wait until the launcher opens again.
+   now?* Click **Update now** and wait until the launcher opens again.
 
 By hand: start the new `win-x64.exe` from the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest), choose **Update an older version** and select
 your Reborn folder (the one with `OpenVCO2007.exe`). You don't need to select the original game again.

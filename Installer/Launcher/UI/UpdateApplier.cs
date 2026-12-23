@@ -52,7 +52,7 @@ public static class UpdateApplier
         {
             string? failure = await Task.Run(() => Apply(installer, sha, root, version, a.GetValueOrDefault("--wait")));
             result = failure == null ? 0 : 1;
-            if (failure != null) MessageBox.Show(form, failure, form.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (failure != null) Ask.Message(form, form.Text, failure);
             // after a failed update from before the launcher OpenVCO2007.exe is still the old game: do not start it
             if (OpensLauncher(root)) try
             {
@@ -60,7 +60,7 @@ public static class UpdateApplier
                 if (failure == null) { info.ArgumentList.Add("--updated"); info.ArgumentList.Add(version); }
                 Process.Start(info);
             }
-            catch (System.ComponentModel.Win32Exception e) { MessageBox.Show(form, "Start the game from the Start menu. " + e.Message, form.Text); }
+            catch (System.ComponentModel.Win32Exception e) { Ask.Message(form, form.Text, "Start the game from the Start menu. " + e.Message); }
             form.Close();
         };
         Application.Run(form);

@@ -102,7 +102,7 @@ public sealed class SetupForm : Form
         _cancel.Click += (_, _) => { if (_busy != null) _busy.Cancel(); else Close(); };
         FormClosing += (_, e) =>
         {
-            if (_installing) { e.Cancel = true; MessageBox.Show(this, "The Reborn setup is running. Wait for it to finish.", Text); }
+            if (_installing) { e.Cancel = true; Ask.Message(this, Text, "The Reborn setup is running. Wait for it to finish."); }
             else _busy?.Cancel();
         };
         Shown += (_, _) => { ExistingInstallations(); Watch(); _watch.Start(); };
@@ -115,14 +115,14 @@ public sealed class SetupForm : Form
 
     void ExistingInstallations()
     {
-        if (Bootstrap.Installed().FirstOrDefault() is { } found) OfferExisting(found, "\n\n(No: install another copy.)");
+        if (Bootstrap.Installed().FirstOrDefault() is { } found) OfferExisting(found, "\n\nNot now: you can install another copy in a different folder.");
     }
 
     /// <summary>Opens an installation's launcher; one from before the launcher (rc10 and earlier) is updated instead, because
     /// its OpenVCO2007.exe is the old game. False when the player says no.</summary>
     bool OfferExisting(Bootstrap.Existing found, string no)
     {
-        if (MessageBox.Show(this, ExistingQuestion(found) + no, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+        if (!Ask.Question(this, Text, ExistingQuestion(found) + no, found.HasLauncher ? "Open the launcher" : "Update now", "Not now")) return false;
         if (found.HasLauncher)
             Process.Start(new ProcessStartInfo(Path.Combine(found.Folder, Installation.LauncherExe)) { WorkingDirectory = found.Folder, UseShellExecute = false });
         else UpdateFolder = found.Folder;
@@ -210,12 +210,12 @@ public sealed class SetupForm : Form
     async Task InstallAsync()
     {
         string location;
-        try { location = Location2; } catch (Exception e) when (e is ArgumentException or NotSupportedException) { MessageBox.Show(this, "Choose a valid folder."); return; }
-        if (Chosen() is { } found) { OfferExisting(found, "\n\n(No: choose another folder.)"); return; }
+        try { location = Location2; } catch (Exception e) when (e is ArgumentException or NotSupportedException) { Ask.Message(this, Text, "Choose a valid folder."); return; }
+        if (Chosen() is { } found) { OfferExisting(found, "\n\nNot now: choose another folder."); return; }
         if (File.Exists(Path.Combine(RebornDir, "installed.local")) || File.Exists(Path.Combine(RebornDir, Installation.LauncherExe)))
-        { MessageBox.Show(this, RebornDir + " already holds Reborn. Choose another folder or start its launcher.", Text); return; }
+        { Ask.Message(this, Text, RebornDir + " already holds Reborn. Choose another folder or start its launcher."); return; }
         var missing = Bootstrap.MissingSpace(location, _download.Checked && Bootstrap.Unpacked(OriginalDir) == null, 2_000_000_000, Program.UpdateCache);
-        if (missing.Count > 0) { MessageBox.Show(this, "Not enough disk space: " + string.Join("; ", missing), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        if (missing.Count > 0) { Ask.Message(this, Text, "Not enough disk space: " + string.Join("; ", missing)); return; }
         _busy = new CancellationTokenSource();
         var ct = _busy.Token;
         // the source and folder are fixed now; "Open the ModDB download page" and "I have the file..." stay usable while waiting

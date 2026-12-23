@@ -52,7 +52,7 @@ public sealed class OptionsForm : Form
         Controls.Add(At(_original, 24, 24));
         Controls.Add(At(_hd, 24, 28));
         var generator = new Button { Text = "HD texture generator...", AutoSize = true };
-        generator.Click += (_, _) => { try { _install.StartHdGenerator(); } catch (System.ComponentModel.Win32Exception e) { MessageBox.Show(this, e.Message); } };
+        generator.Click += (_, _) => { try { _install.StartHdGenerator(); } catch (System.ComponentModel.Win32Exception e) { Ask.Message(this, Text, e.Message); } };
         generator.Enabled = File.Exists(install.HdGenerator);
         Controls.Add(At(generator, 24, 34));
         if (_gameRunning)
@@ -110,7 +110,7 @@ public sealed class OptionsForm : Form
     void Save()
     {
         string? dir = CheckFolder();
-        if (dir == null) { MessageBox.Show(this, _folderState.Text, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        if (dir == null) { Ask.Message(this, Text, _folderState.Text); return; }
         _settings.CheckForUpdates = _check.Checked;
         _settings.Channel = _channel.SelectedIndex == 1 ? UpdateChannel.PreRelease : UpdateChannel.Stable;
         _settings.OriginalClientPath = dir;
@@ -129,7 +129,7 @@ public sealed class OptionsForm : Form
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            MessageBox.Show(this, "Could not save: " + e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Ask.Message(this, Text, "Could not save: " + e.Message);
             return;
         }
         DialogResult = DialogResult.OK;

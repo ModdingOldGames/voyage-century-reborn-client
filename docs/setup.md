@@ -50,7 +50,7 @@ The game starts with the original textures. Language and HD textures are in the 
 
 **With the launcher.** When there is a new version, the launcher says so. Close the game and click **Update**.
 
-**From 0.1.0-rc10 or older.** These versions have no launcher. Close the game, download the [new launcher](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe) and start it. It finds the old version and asks whether to update it: click **Yes**. If it doesn't find it, type or browse to your Reborn folder as the install folder and click **Install**; it then asks the same.
+**From 0.1.0-rc10 or older.** These versions have no launcher. Close the game, download the [new launcher](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe) and start it. It finds the old version and asks whether to update it: click **Update now**. If it doesn't find it, type or browse to your Reborn folder as the install folder and click **Install**; it then asks the same.
 
 **By hand** (also Linux and macOS):
 

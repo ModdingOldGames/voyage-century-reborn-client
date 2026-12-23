@@ -71,6 +71,15 @@ public class ExistingInstallationTests : IDisposable
     }
 
     [Fact]
+    public void QuestionsHaveTheirOwnEnglishButtons()
+    {
+        var page = Ask.Page("Title", "Text", System.Windows.Forms.TaskDialogIcon.Information, "Update now", "Not now");
+        Assert.Equal(["Update now", "Not now"], page.Buttons.Select(b => b.Text));
+        Assert.Same(page.Buttons[0], page.DefaultButton);
+        Assert.True(page.AllowCancel);      // Esc and the close button count as Not now
+    }
+
+    [Fact]
     public void AfterAFailedUpdateTheOldGameIsNotStarted()
     {
         Assert.False(UpdateApplier.OpensLauncher(Reborn("old", false)));

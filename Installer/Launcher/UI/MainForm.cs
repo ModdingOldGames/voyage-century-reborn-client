@@ -97,7 +97,7 @@ public sealed class MainForm : Form
         _website.Click += (_, _) => OpenUrl(_offer?.PageUrl is { Length: > 0 } u ? u : Releases.PageUrl);
         AcceptButton = null;
         Shown += async (_, _) => await CheckAsync();
-        FormClosing += (_, e) => { if (_busy != null && !Confirm("Stop the download? It continues next time.")) e.Cancel = true; else _busy?.Cancel(); };
+        FormClosing += (_, e) => { if (_busy != null && !Ask.Question(this, Title, "Stop the download? It continues next time.", "Stop", "Keep downloading")) e.Cancel = true; else _busy?.Cancel(); };
         SetProgress(null);
     }
 
@@ -277,6 +277,6 @@ public sealed class MainForm : Form
         catch (System.ComponentModel.Win32Exception) { }
     }
 
-    void Error(string text) => MessageBox.Show(this, text, "Voyage Century Reborn", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    bool Confirm(string text) => MessageBox.Show(this, text, "Voyage Century Reborn", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    const string Title = "Voyage Century Reborn";
+    void Error(string text) => Ask.Message(this, Title, text);
 }
