@@ -15,6 +15,7 @@ public sealed class MainForm : Form
     readonly LauncherSettings _settings;
     readonly LauncherArt? _art;
     readonly string? _updatedTo;
+    bool _updateNow;    // update as soon as the release list has arrived (the player agreed to it already)
     readonly RichTextBox _news;
     readonly Label _status;
     readonly Control _start, _update, _options, _exit, _cancel, _website;
@@ -25,9 +26,9 @@ public sealed class MainForm : Form
     ReleaseInfo? _offer;
     CancellationTokenSource? _busy;
 
-    public MainForm(Installation install, LauncherSettings settings, LauncherArt? art, string? updatedTo)
+    public MainForm(Installation install, LauncherSettings settings, LauncherArt? art, string? updatedTo, bool updateNow = false)
     {
-        _install = install; _settings = settings; _art = art; _updatedTo = updatedTo;
+        _install = install; _settings = settings; _art = art; _updatedTo = updatedTo; _updateNow = updateNow;
         _installed = install.InstalledVersion(out _);
         Text = "Voyage Century Reborn";
         StartPosition = FormStartPosition.CenterScreen;
@@ -52,7 +53,7 @@ public sealed class MainForm : Form
             var newsBack = new Panel { Bounds = new Rectangle(115, 396, 418, 175), BackColor = Parchment };
             _update = new ArtButton(art.Update, "Update") { Location = new Point(540, 402) };
             _start = new ArtButton(art.StartGame, "Start Game") { Location = new Point(540, 463) };
-            _options = new ArtButton(art.Options, "Options") { Location = new Point(538, 535) };
+            _options = new ArtButton(art.OptionsLabelled, "Options") { Location = new Point(538, 535) };
             _exit = new ArtButton(art.Exit, "Exit") { Location = new Point(627, 535) };
             _website = new ArtButton(art.Website, "Releases on GitHub") { Location = new Point(627, 362) };
             _cancel = new ArtButton(art.Cancel, "Cancel") { Location = new Point(610, 589) };
@@ -87,8 +88,9 @@ public sealed class MainForm : Form
         }
         _cancel.Visible = false;
         _update.Enabled = false;
+        _start.Enabled = !_updateNow;       // the old game is not started while its update is on the way
         _start.Click += (_, _) => StartGame();
-        _update.Click += async (_, _) => await UpdateAsync();
+        _update.Click += async (_, _) => { if (_offer == null) await CheckAsync(); else await UpdateAsync(); };
         _options.Click += (_, _) => ShowOptions();
         _exit.Click += (_, _) => Close();
         _cancel.Click += (_, _) => _busy?.Cancel();
@@ -117,7 +119,7 @@ public sealed class MainForm : Form
     {
         if (_updatedTo != null) SetStatus("Updated to " + _updatedTo + ". Your characters and settings were kept.");
         ShowNews();
-        if (!_settings.CheckForUpdates)
+        if (!_settings.CheckForUpdates && !_updateNow)
         {
             if (_updatedTo == null) SetStatus("Version " + InstalledText + ". Checking for updates is off (Options).");
             return;
@@ -133,12 +135,19 @@ public sealed class MainForm : Form
             {
                 _update.Enabled = true;
                 SetStatus("Version " + _offer.Version + " is available (you have " + InstalledText + "). Press Update.");
+                if (_updateNow) { _updateNow = false; await UpdateAsync(); }
             }
-            else if (_updatedTo == null) SetStatus("Version " + InstalledText + ". You have the newest " + (_settings.Channel == UpdateChannel.Stable ? "release." : "version."));
+            else
+            {
+                if (_updatedTo == null) SetStatus("Version " + InstalledText + ". You have the newest " + (_settings.Channel == UpdateChannel.Stable ? "release." : "version."));
+                _updateNow = false; _start.Enabled = true;
+            }
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or IOException)
         {
-            SetStatus("Version " + InstalledText + ". Could not check for updates (" + Short(e) + ").");
+            SetStatus(_updateNow ? "Could not reach GitHub (" + Short(e) + "). Press Update to try again."
+                : "Version " + InstalledText + ". Could not check for updates (" + Short(e) + ").");
+            if (_updateNow) _update.Enabled = _start.Enabled = true;
         }
     }
 
@@ -173,18 +182,24 @@ public sealed class MainForm : Form
             Add(_settings.CheckForUpdates ? (_releases.Count == 0 ? "Release notes appear here once the launcher has reached GitHub." : "This version has no release notes on GitHub.")
                 : "The release notes come from GitHub. Checking for updates is off; turn it on in Options to see them.", body, Ink);
         }
+        if (_art == null && _settings.OriginalClientPath.Length == 0)
+        {
+            Add("", body, Ink);
+            Add("The original launcher look", heading, Ink);
+            Add("Open Options and choose your Voyage Century Online 0.70 folder: the launcher then shows its pictures. The game works without it.", body, Ink);
+        }
         _news.SelectionStart = 0;
         _news.ScrollToCaret();
     }
 
     void StartGame()
     {
-        if (!File.Exists(_install.GamePath))
+        if (!File.Exists(_install.PlayerPath) || _install.PlayerPath.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
         {
             Error("The game (" + Installation.GameExe + ") is missing in " + _install.Root + ". Run the setup again with Update an older version.");
             return;
         }
-        if (_install.RunningPrograms().Any(p => p.Name.Equals(Installation.GameExe, StringComparison.OrdinalIgnoreCase)))
+        if (_install.RunningPrograms().Any(p => p.Path.Equals(_install.PlayerPath, StringComparison.OrdinalIgnoreCase)))
         {
             Error("The game is already running.");
             return;
@@ -210,6 +225,7 @@ public sealed class MainForm : Form
         }
         _busy = new CancellationTokenSource();
         _update.Enabled = false; _options.Enabled = false;
+        if (!_install.HasLauncher) _start.Enabled = false;
         _cancel.Visible = true;
         string? installer = null;
         try
@@ -242,7 +258,7 @@ public sealed class MainForm : Form
         _busy?.Dispose();
         _busy = null;
         _cancel.Visible = false;
-        _update.Enabled = true; _options.Enabled = true;
+        _update.Enabled = true; _options.Enabled = true; _start.Enabled = true;
         SetProgress(null);
     }
 

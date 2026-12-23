@@ -53,7 +53,8 @@ public static class UpdateApplier
             string? failure = await Task.Run(() => Apply(installer, sha, root, version, a.GetValueOrDefault("--wait")));
             result = failure == null ? 0 : 1;
             if (failure != null) MessageBox.Show(form, failure, form.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            try
+            // after a failed update from before the launcher OpenVCO2007.exe is still the old game: do not start it
+            if (OpensLauncher(root)) try
             {
                 var info = new ProcessStartInfo(Path.Combine(root, Installation.LauncherExe)) { WorkingDirectory = root, UseShellExecute = false };
                 if (failure == null) { info.ArgumentList.Add("--updated"); info.ArgumentList.Add(version); }
@@ -65,6 +66,8 @@ public static class UpdateApplier
         Application.Run(form);
         return result;
     }
+
+    internal static bool OpensLauncher(string root) => new Installation(root).HasLauncher;
 
     /// <summary>Null when the update installed, else the message for the player.</summary>
     static string? Apply(string installer, string sha, string root, string version, string? waitPid)

@@ -40,6 +40,43 @@ public static class OriginalClient
         return null;
     }
 
+    /// <summary>The 0.70 installation whose pictures this Reborn installation can show, without asking (an update from before the
+    /// launcher has no launcher.json): what its settings know (ClientPath in openvco.json and the server's emulator.json; the
+    /// installer points both at its copy in GameData, which has no voyagecentury.exe and is skipped), then a 0.70 folder
+    /// beside the installation, then <see cref="Find"/> and the usual folders of every fixed drive.</summary>
+    public static string? FindFor(Installation install, bool searchComputer = true)
+    {
+        static string? WithPictures(string? dir) => dir != null && Validate(dir, out _) is { } ok && LauncherExe(ok) != null ? ok : null;
+        foreach (string file in new[] { install.Profile, Path.Combine(install.Root, "Server", "config", "emulator.json") })
+            if (WithPictures(ClientPath(file)) is { } known) return known;
+        string? parent = install.Root;
+        for (int i = 0; i < 2 && (parent = Path.GetDirectoryName(parent)) != null; i++)
+            foreach (string name in FolderNames)
+                if (WithPictures(Path.Combine(parent, name)) is { } beside) return beside;
+        if (!searchComputer) return null;
+        if (WithPictures(Find()) is { } found) return found;
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try { if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue; } catch (IOException) { continue; }
+            foreach (string folder in new[] { "", "Games", "Program Files (x86)", @"Program Files (x86)\IGG", "Program Files" })
+                foreach (string name in FolderNames)
+                    if (WithPictures(Path.Combine(drive.Name, folder, name)) is { } usual) return usual;
+        }
+        return null;
+    }
+
+    static readonly string[] FolderNames = ["Voyage Century Online 0.70", "Voyage Century Online", "VCO 0.70", "Voyage Century 0.70"];
+
+    static string? ClientPath(string json)
+    {
+        try
+        {
+            return File.Exists(json) && System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(json)) is System.Text.Json.Nodes.JsonObject o
+                && o["ClientPath"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? path) && path.Length > 0 ? path : null;
+        }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>A 0.70 installation the launcher can find without asking: a "Voyage Century" uninstall entry, then the usual folder.</summary>
     public static string? Find()
     {

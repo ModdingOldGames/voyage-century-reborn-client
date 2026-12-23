@@ -109,20 +109,38 @@ public sealed class SetupForm : Form
         Refresh2();
     }
 
+    /// <summary>Set when the player chose to update an installation from before the launcher: Program opens the launcher window
+    /// for that folder, which downloads, checks and installs the newest release.</summary>
+    public string? UpdateFolder { get; private set; }
+
     void ExistingInstallations()
     {
-        var installed = Bootstrap.Installed();
-        if (installed.Count == 0) return;
-        var (folder, version) = installed[0];
-        if (MessageBox.Show(this, "Voyage Century Reborn " + version + " is already installed in\n" + folder + "\n\nOpen its launcher instead? (No: install another copy.)",
-                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        Process.Start(new ProcessStartInfo(Path.Combine(folder, Installation.LauncherExe)) { WorkingDirectory = folder, UseShellExecute = false });
-        Close();
+        if (Bootstrap.Installed().FirstOrDefault() is { } found) OfferExisting(found, "\n\n(No: install another copy.)");
     }
+
+    /// <summary>Opens an installation's launcher; one from before the launcher (rc10 and earlier) is updated instead, because
+    /// its OpenVCO2007.exe is the old game. False when the player says no.</summary>
+    bool OfferExisting(Bootstrap.Existing found, string no)
+    {
+        if (MessageBox.Show(this, ExistingQuestion(found) + no, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+        if (found.HasLauncher)
+            Process.Start(new ProcessStartInfo(Path.Combine(found.Folder, Installation.LauncherExe)) { WorkingDirectory = found.Folder, UseShellExecute = false });
+        else UpdateFolder = found.Folder;
+        Close();
+        return true;
+    }
+
+    internal static string ExistingQuestion(Bootstrap.Existing found) =>
+        ("Voyage Century Reborn " + found.Version).TrimEnd() + " is already installed in\n" + found.Folder + "\n\n" + (found.HasLauncher
+            ? "Open its launcher instead?"
+            : "Update it to the newest version now? Your characters, bots and settings are kept, and a backup is made first.");
 
     string Location2 => Path.GetFullPath(Environment.ExpandEnvironmentVariables(_location.Text.Trim().Trim('"')));
     string RebornDir => Path.Combine(Location2, Bootstrap.RebornFolder);
     string OriginalDir => Path.Combine(Location2, Bootstrap.OriginalFolder);
+
+    /// <summary>The installation in the chosen folder, or in its Reborn subfolder.</summary>
+    Bootstrap.Existing? Chosen() => Bootstrap.Describe(Location2) ?? Bootstrap.Describe(RebornDir);
 
     void Refresh2()
     {
@@ -147,7 +165,10 @@ public sealed class SetupForm : Form
             _space.ForeColor = missing.Count == 0 ? Color.DarkGreen : Color.DarkRed;
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { _space.Text = "Choose a valid folder."; _space.ForeColor = Color.DarkRed; }
-        _install.Enabled = _busy == null && (_have.Checked ? ok != null : _download.Enabled);
+        bool here = false;
+        try { here = Chosen() != null; } catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
+        if (here) { _space.Text = "Reborn is already in this folder. Press Install to open or update it."; _space.ForeColor = Color.DarkGreen; }
+        _install.Enabled = _busy == null && (here || (_have.Checked ? ok != null : _download.Enabled));
         if (_busy == null) Mark(0);
     }
 
@@ -190,6 +211,7 @@ public sealed class SetupForm : Form
     {
         string location;
         try { location = Location2; } catch (Exception e) when (e is ArgumentException or NotSupportedException) { MessageBox.Show(this, "Choose a valid folder."); return; }
+        if (Chosen() is { } found) { OfferExisting(found, "\n\n(No: choose another folder.)"); return; }
         if (File.Exists(Path.Combine(RebornDir, "installed.local")) || File.Exists(Path.Combine(RebornDir, Installation.LauncherExe)))
         { MessageBox.Show(this, RebornDir + " already holds Reborn. Choose another folder or start its launcher.", Text); return; }
         var missing = Bootstrap.MissingSpace(location, _download.Checked && Bootstrap.Unpacked(OriginalDir) == null, 2_000_000_000, Program.UpdateCache);

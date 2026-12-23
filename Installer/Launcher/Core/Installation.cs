@@ -23,6 +23,10 @@ public sealed class Installation(string root)
     public string HdGenerator => Path.Combine(Root, "Tools", "GenerateHD.exe");
     public string HdFolder => Path.Combine(Root, "GameData", "HD");
     public bool IsInstalled => File.Exists(Path.Combine(Root, "installed.local"));
+    /// <summary>False for an installation from before the launcher (rc10 and earlier): its OpenVCO2007.exe is the game itself.</summary>
+    public bool HasLauncher => File.Exists(GamePath);
+    /// <summary>The player: "Reborn Game.exe", or the old OpenVCO2007.exe of an installation from before the launcher.</summary>
+    public string PlayerPath => HasLauncher || !Directory.Exists(Path.Combine(Root, OldGameData)) ? GamePath : Path.Combine(Root, LauncherExe);
 
     /// <summary>The version stamp of the installed player (StreamingAssets/version.txt "version=..."), else the version the
     /// setup recorded in this folder's uninstall entry, else null.</summary>
@@ -79,7 +83,7 @@ public sealed class Installation(string root)
     /// <summary>Start Game: the player, as the Start menu shortcut used to start it (working folder = installation). The player
     /// starts the local server itself (openvco.json AutoStartLocalServer).</summary>
     public Process StartGame() =>
-        Process.Start(new ProcessStartInfo(GamePath) { WorkingDirectory = Root, UseShellExecute = false })
+        Process.Start(new ProcessStartInfo(PlayerPath) { WorkingDirectory = Root, UseShellExecute = false })
         ?? throw new InvalidOperationException("The game did not start.");
 
     public void StartHdGenerator() =>

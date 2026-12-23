@@ -165,10 +165,14 @@ public static class Bootstrap
 
     public static string Gb(long bytes) => (bytes / 1e9).ToString("0.0") + " GB";
 
-    /// <summary>Reborn installations of this user (the setup's uninstall entries): folder and version.</summary>
-    public static List<(string Folder, string Version)> Installed()
+    /// <summary>A Reborn installation found on this computer. HasLauncher is false for rc10 and earlier, whose OpenVCO2007.exe is
+    /// the game itself: such an installation is updated, never opened as if it had a launcher.</summary>
+    public sealed record Existing(string Folder, string Version, bool HasLauncher);
+
+    /// <summary>Reborn installations of this user: the setup's uninstall entries and the folders setup and launcher suggest.</summary>
+    public static List<Existing> Installed()
     {
-        var list = new List<(string, string)>();
+        var entries = new List<(string, string?)>();
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
@@ -176,12 +180,33 @@ public static class Bootstrap
             {
                 if (!name.StartsWith(Installation.AppBaseId, StringComparison.OrdinalIgnoreCase) || !name.EndsWith("_is1")) continue;
                 using var entry = key!.OpenSubKey(name);
-                if (entry?.GetValue("Inno Setup: App Path") is string dir && File.Exists(Path.Combine(dir, "installed.local")))
-                    list.Add((dir, entry.GetValue("DisplayVersion") as string ?? ""));
+                if (entry?.GetValue("Inno Setup: App Path") is string dir) entries.Add((dir, entry.GetValue("DisplayVersion") as string));
             }
         }
         catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException) { }
-        return list;
+        entries.Add((Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Voyage Century Reborn"), null));
+        entries.Add((Path.Combine(DefaultLocation, RebornFolder), null));
+        return Installed(entries);
+    }
+
+    /// <summary>The entries that still are installations, one per folder: those with a launcher first, then the newest version.</summary>
+    public static List<Existing> Installed(IEnumerable<(string Folder, string? Version)> entries)
+    {
+        var list = new List<Existing>();
+        foreach (var (dir, version) in entries)
+            if (Describe(dir, version) is { } e && !list.Any(x => x.Folder.Equals(e.Folder, StringComparison.OrdinalIgnoreCase))) list.Add(e);
+        return [.. list.OrderByDescending(e => e.HasLauncher).ThenByDescending(e => ReleaseVersion.Parse(e.Version))];
+    }
+
+    /// <summary>The Reborn installation in a folder, null when there is none.</summary>
+    public static Existing? Describe(string folder, string? version = null)
+    {
+        try
+        {
+            var install = new Installation(folder);
+            return install.IsInstalled ? new(install.Root, install.InstalledVersion(out _)?.Text ?? version ?? "", install.HasLauncher) : null;
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException) { return null; }
     }
 
     /// <summary>Runs the Reborn setup silently as a new installation; returns its exit code.</summary>

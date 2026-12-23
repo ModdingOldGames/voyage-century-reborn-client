@@ -26,17 +26,21 @@ public static class Program
         // the standalone launcher (Voyage-Century-Reborn-Launcher.exe) outside an installation: install 0.70 + Reborn first
         if (a.ContainsKey("--setup") || (!install.IsInstalled && !Directory.Exists(Path.Combine(install.Root, "Server"))))
         {
-            Application.Run(new SetupForm(a.GetValueOrDefault("--location")));
-            return 0;
+            var setup = new SetupForm(a.GetValueOrDefault("--location"));
+            Application.Run(setup);
+            if (setup.UpdateFolder == null) return 0;
+            // an installation from before the launcher: this launcher updates it (and opens the new one afterwards)
+            install = new Installation(setup.UpdateFolder);
+            a["--update"] = "";
         }
         var settings = LauncherSettings.Load(install.Root);
-        if (string.IsNullOrEmpty(settings.OriginalClientPath) && OriginalClient.Find() is { } found)
+        if (OriginalClient.LauncherExe(settings.OriginalClientPath) == null && OriginalClient.FindFor(install) is { } found)
         {
             settings.OriginalClientPath = found;
             try { settings.Save(install.Root); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         using var art = a.ContainsKey("--plain") ? null : LauncherArt.Load(OriginalClient.LauncherExe(settings.OriginalClientPath));
-        Application.Run(new MainForm(install, settings, art, a.GetValueOrDefault("--updated")));
+        Application.Run(new MainForm(install, settings, art, a.GetValueOrDefault("--updated"), a.ContainsKey("--update")));
         return 0;
     }
 }
