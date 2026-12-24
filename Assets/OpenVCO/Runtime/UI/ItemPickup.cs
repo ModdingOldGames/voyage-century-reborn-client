@@ -46,8 +46,8 @@ namespace OpenVCO.UI
             {
                 if (isOrigin) return PickupAction.PutBack;
                 if (accepts) return PickupAction.Drop;
-                // a click elsewhere in the same container puts it back (there is no move-within-a-bag request; the server's
-                // Select clears a full hand the same way)
+                // a click elsewhere in the same container puts it back (equipment, shortcut bar; bag and ship cells accept
+                // their own page's articles and move them, SlotMoves, unless the server is older than that)
                 return sameContainer ? PickupAction.PutBack : PickupAction.Keep;
             }
             if (hasItem && pickable && !clickUses) return PickupAction.PickUp;

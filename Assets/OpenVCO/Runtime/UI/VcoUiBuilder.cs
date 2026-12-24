@@ -81,7 +81,8 @@ namespace OpenVCO.UI
                     if (e.Properties.TryGetValue("list_default_text", out var list)) AddText(go, e, lib, list, TextAnchor.UpperLeft);
                     break;
             }
-            if (image != null && !e.IsInteractive && !topLevel) image.raycastTarget = false;
+            // a picture lets the mouse through, but not the box one types into (UiInputs, checked over every window by tools/ClientChecks)
+            if (image != null && !UiInputs.TakesMouse(e) && !topLevel) image.raycastTarget = false;
             if (topLevel && image == null)
             {
                 // invisible hit area so the window can be dragged/raised by any empty part
@@ -91,7 +92,7 @@ namespace OpenVCO.UI
             }
 
             foreach (var child in e.Children) Build(child, rt, window, lib, sprites, false);
-            if (!e.Visible && !topLevel) go.SetActive(false);
+            if ((!e.Visible || UiInputs.IsSplitMoney(e)) && !topLevel) go.SetActive(false);
             return rt;
         }
 

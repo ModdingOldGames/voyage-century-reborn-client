@@ -88,15 +88,22 @@ namespace OpenVCO.UI
             ("STATUARY", 3, "Other_00000277_S/ArmStatuary", "Figurehead"),
             ("CANNON", 4, "Other_00000277_Other_00000457", "Port cannons"),
             ("CANNONR", 5, "Other_00000277_Other_00000457", "Starboard cannons"),
-            ("OTHER3", 6, "adminicleOnly", "Grappling hook (one only)"),
-            ("OTHER2", 7, "Other_00000277_S/Hook", "Hook"),
+            ("OTHER3", 6, "adminicleOnly", "Grappling hook or thrower (one only)"),
+            // rc12 player report "the other hook portrait isn't equipable": the server keeps one grappling hook or thrower
+            // (cell 6) and fills nothing here, so this cell is a plain, dimmed cell that says so instead of a hook picture
+            ("OTHER2", 7, null, UnusedHookTip),
             ("OTHER1", 8, "Other_00000277_S/Fishnet", "Fishnet"),
             // rc10 "the mine icon for the ship is still missing": the ini's own TORPEDO draw (Other_00000277_Other_00000458,
-            // part2.tga 473,402-509,438) is an empty frame in 0.70 and BBO alike; the 0.70 ship window dlgShip_LXJ.xml draws its
-            // three auxiliary cells (view 10 slots 6-8; the cell at 284,118 is where the mine cell stands) with "adminicle"
-            // (part2.tga 393,325-428,362: the grey hook-and-net auxiliary picture), so the empty mine cell shows that
-            ("TORPEDO", 9, "adminicle", "Mine"),
+            // part2.tga 473,402-509,438) is an empty frame in 0.70 and BBO alike. rc12 player report "the mine faded out icon is
+            // the wrong one": "adminicle" (the grey hook-and-net auxiliary picture) read as another hook cell, so the empty mine
+            // cell is a plain cell with the Mechanical Mine's own picture drawn faint over it (MineFaint)
+            ("TORPEDO", 9, null, "Sea mines"),
         };
+
+        const string UnusedHookTip = "This cell is not used. A grappling hook or a thrower goes in the cell to its left, one at a time.";
+        const int UnusedHookSlot = 7, MineSlot = 9;
+        /// <summary>Faint picture of a mine shown in the empty mine cell, hidden once mines are loaded.</summary>
+        Image _mineFaint;
 
         /// <summary>[Ship] SAF0-2: sailors, sail, hull pictures with their count and a fill bar.</summary>
         static readonly (string Draw, string Now, string Max, string Tip)[] Saf =
@@ -229,7 +236,9 @@ namespace OpenVCO.UI
                 float x = Num(ini, "SHIP_ARMPOS_" + a.Key + "_X", 50), y = Num(ini, "SHIP_ARMPOS_" + a.Key + "_Y", 116) + box;
                 // widened sheet: the right column moves with the frame, the bottom row spreads over the wider model box
                 x = x >= 290 ? x + _wide : Mathf.Round(50 + (x - 50) * (240 + _wide) / 240);
-                var cell = Cell(w.transform, x, y, "arm" + a.Slot, VcoUi.Sprites.Draw(a.Draw));
+                var cell = Cell(w.transform, x, y, "arm" + a.Slot, a.Draw != null ? VcoUi.Sprites.Draw(a.Draw) : null);
+                if (a.Slot == UnusedHookSlot) cell.Frame.color = new Color(0.45f, 0.45f, 0.45f, 0.8f);
+                if (a.Slot == MineSlot) { cell.Frame.color = new Color(0.45f, 0.45f, 0.45f, 0.8f); _mineFaint = MineFaint(cell); }
                 cell.View = 10;
                 cell.Index = a.Slot;
                 cell.Tag = a.Slot;
@@ -309,6 +318,17 @@ namespace OpenVCO.UI
             var cell = UiKit.Slot(parent, x, y, 36, true, name);
             if (empty != null) { cell.Frame.sprite = empty; cell.Frame.type = Image.Type.Simple; cell.Frame.color = Color.white; }
             return cell;
+        }
+
+        /// <summary>The 0.70 Mechanical Mine picture, faint and grey, under the cell's icon (drawn like the other empty cells).</summary>
+        static Image MineFaint(ItemSlot cell)
+        {
+            var sprite = VcoUi.Sprites != null ? VcoUi.Sprites.Icon(MineAim.EmptyPhoto) : null;
+            if (sprite == null) return null;
+            var faint = UiKit.Image(cell.transform, "emptyMine", 2, 2, 32, 32, sprite, new Color(0.5f, 0.5f, 0.5f, 0.3f));
+            faint.preserveAspect = true;
+            faint.transform.SetSiblingIndex(0);
+            return faint;
         }
 
         /// <summary>The bar strip under a ship.tga cell (4,42..41,48) with a fill.</summary>
@@ -540,10 +560,10 @@ namespace OpenVCO.UI
                     cell.LeftClick = s => SellFirst(s);
                     // a stack dragged from the bag is stowed aboard (SHIP-03; the server checks the ship's load and the room);
                     // a fitted ram / hook dragged back onto the page is taken off into the bag
-                    cell.Accepts = (target, source) => source.HasItem && (source.View == 10 || source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems);
+                    cell.Accepts = (target, source) => source.HasItem && (source.View == 10 || source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems || SlotMoves.Accepts(target, source));
                     cell.Dropped = (target, source) =>
                     {
-                        if (!source.HasItem) return;
+                        if (!source.HasItem || SlotMoves.Send(target, source)) return;
                         if (source.View == 10) Client?.UseItem(10, source.Index);
                         else if (source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems) Client?.MoveShipItem(source.View, source.Index, target.View);
                     };
@@ -663,12 +683,14 @@ namespace OpenVCO.UI
                 {
                     cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + "\n<color=" + UiTooltip.Yellow + ">" + (cell.Index == 4 || cell.Index == 5 ? "Right-click: take this side's cannons off (in port)" : "Right-click: take it off (in port)") + "</color>");
                     SetBar(_armBars[i].Fill, UiText.Int(item, "DFG"), UiText.Int(item, "DFGMax"));
+                    if (cell.Index == MineSlot && _mineFaint != null) _mineFaint.enabled = false;
                 }
                 else
                 {
                     cell.Clear();
                     cell.Tooltip = "<color=" + UiTooltip.Yellow + ">" + Arms[i].Tip + "</color>";
                     SetBar(_armBars[i].Fill, 0, 0);
+                    if (cell.Index == MineSlot && _mineFaint != null) _mineFaint.enabled = true;
                 }
             }
             for (int i = 0; i < _levels.Count; i++)

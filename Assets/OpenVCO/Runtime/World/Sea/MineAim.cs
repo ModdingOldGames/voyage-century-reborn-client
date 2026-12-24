@@ -34,7 +34,7 @@ namespace OpenVCO.World
         public const string Function = "LayMine";
         /// <summary>The picture when the cell is empty: Mechanical Mine (IDName00004817) of the 0.70 item pictures (server
         /// SeaWeapons.MineIcon, 190524 + 10).</summary>
-        const int EmptyPhoto = 190534;
+        internal const int EmptyPhoto = 190534;
         /// <summary>DPutSeaBomb: the marker radius is 8 x ShipSize when no override above 0.01 is given.</summary>
         public const float MarkerPerShipSize = 8f;
         const int Segments = 72;

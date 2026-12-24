@@ -39,6 +39,9 @@ namespace OpenVCO.UI
         public static int BagMax { get; private set; }
         public static int Ship { get; private set; }
         public static int ShipMax { get; private set; }
+        /// <summary>The server moves articles within a page of the bag or ship (its line ends in "moves"; servers up to rc11
+        /// do not, and there an article clicked onto another cell of its page goes back as before).</summary>
+        public static bool Moves { get; private set; }
         /// <summary>Changes with every report of the server (an open tip redraws).</summary>
         public static int Version { get; private set; }
 
@@ -50,6 +53,7 @@ namespace OpenVCO.UI
             BagMax = cmd.Int(1);
             Ship = cmd.Int(2);
             ShipMax = cmd.Int(3);
+            Moves = Array.IndexOf(cmd.Words, "moves") >= 0;
             Entries.Clear();
             for (int i = 4; i < cmd.Words.Length; i++)
             {

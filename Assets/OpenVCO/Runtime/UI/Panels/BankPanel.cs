@@ -41,6 +41,13 @@ namespace OpenVCO.UI
             w.On("btRSave", () => { _tab = 0; Refresh(); });
             w.On("btRTansfer", () => { _tab = 1; Refresh(); });
             w.On("btnOK", Execute);
+            foreach (string box in new[] { "inputencashmoney", "inputsavemoney", "inputtransfermoney" })
+            {
+                var input = w.Get<InputField>(box);
+                if (input == null) continue;
+                input.contentType = InputField.ContentType.IntegerNumber;
+                input.characterLimit = 9;
+            }
             var combo = w.Find("combobox_transfername");
             if (combo != null)
             {

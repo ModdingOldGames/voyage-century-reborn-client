@@ -88,13 +88,13 @@ namespace OpenVCO.UI
                     cell.LeftClick = Click;
                     cell.RightClick = Use;
                     cell.DroppedOutside = Discard;
-                    // equipment -> bag unequips, warehouse -> bag takes out (both modes); another bag cell puts it back
+                    // equipment -> bag unequips, warehouse -> bag takes out (both modes); another cell of the tab moves it there
                     // ... and a stack from the ship's Equip / Article page (Ship Property) is taken off the ship (SHIP-03)
                     cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || source.View == PetPanel.Head || WarehousePanel.IsStore(source.View)
-                        || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle || source.View == ShipGearView);
+                        || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle || source.View == ShipGearView || SlotMoves.Accepts(target, source));
                     cell.Dropped = (target, source) =>
                     {
-                        if (!source.HasItem) return;
+                        if (!source.HasItem || SlotMoves.Send(target, source)) return;
                         if (source.View == PetPanel.Head) Feeds.Send("PetRoster take " + PetPanel.Id(source));
                         else if (source.View == ViewId.Equipped) Client?.Unequip(source.Index);
                         else if (WarehousePanel.IsStore(source.View)) Ui.Panel<WarehousePanel>().Take(source);

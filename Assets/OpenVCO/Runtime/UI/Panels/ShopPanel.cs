@@ -760,9 +760,23 @@ namespace OpenVCO.UI
                     int money = UiData.Self?.Int("Money") ?? 0;
                     // the server refuses a purchase the silver cannot cover ("not enough silver"): no amount box then
                     if (price > money) return;
-                    AskBuy(_pendingView, _pendingIndex, price, price > 0 ? Mathf.Clamp(money / price, 1, 99) : 99);
+                    int most = UiText.Str(item, "Name") == ProvisionKey ? SuppliesAtOnce : 99;
+                    AskBuy(_pendingView, _pendingIndex, price, price > 0 ? Mathf.Clamp(money / price, 1, most) : most);
                 }
             }
+        }
+
+        const string ProvisionKey = "IDName00004590";
+        const int SuppliesAtOnce = 10000; // as the server's ClientSession.SuppliesAtOnce
+
+        /// <summary>What ends the amount: the purse, the hold (provisions, trade goods) or the most for one purchase.</summary>
+        static string Limit(IDictionary<string, object> item, int price, int max)
+        {
+            int money = UiData.Self?.Int("Money") ?? 0;
+            string words = price > 0 && money / price <= max ? "Your silver is enough for {0}."
+                : max == 99 || max == 1000 || max == SuppliesAtOnce ? "At most {0} in one purchase."
+                : item != null && UiText.Str(item, "Name") == ProvisionKey ? "Your hold has room for {0}." : null;
+            return words == null ? "" : string.Format(Core.Loc.Tr(words), UiText.Money(max));
         }
 
         void AskBuy(int view, int index, int price, int max)
@@ -771,7 +785,7 @@ namespace OpenVCO.UI
             string name = item != null ? UiText.ItemName(item) : "item";
             var c = Client;
             // 1.21 audit (15-buy-qty): "Please enter the amount 1-99 of the item Provision you want to buy."
-            Ui.Panel<QuantityPanel>().Ask("Please enter the amount 1-" + Mathf.Max(1, max) + " of the item " + name + " you want to buy.", "", 1, Mathf.Max(1, max), price,
+            Ui.Panel<QuantityPanel>().Ask("Please enter the amount 1-" + Mathf.Max(1, max) + " of the item " + name + " you want to buy.", Limit(item, price, max), 1, Mathf.Max(1, max), price,
                 n => c?.BuyItem(view, index, n), owner: this);
         }
 

@@ -20,6 +20,7 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownDay.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/LampClock.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownHandItems.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/UiInputs.cs" LinkBase="Client" />
     <Reference Include="../../Assets/Plugins/OpenVCO/*.dll" />
   </ItemGroup>
 

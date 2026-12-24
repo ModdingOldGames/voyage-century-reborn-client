@@ -32,6 +32,8 @@ namespace OpenVCO.UI
         {
             public string Name;
             public int Amount, Goal;
+            /// <summary>Wild plants to pick (task 746), not creatures.</summary>
+            public bool Plant;
             public NpcFinderController.SpawnPoint[] Spots;
         }
         [Serializable] sealed class Mission
@@ -335,6 +337,7 @@ namespace OpenVCO.UI
                 if (string.IsNullOrWhiteSpace(h.Name)) continue;
                 string tip = h.Spots == null || h.Spots.Length == 0 ? "No known spawn available for " + h.Name
                     : h.Spots[0].Encounter ? "Search nearby waters for " + h.Name + " (random encounter)"
+                    : h.Plant ? "Go to the nearest plant: " + h.Name
                     : "Go to the nearest " + h.Name + " spawn";
                 var link = ("Hunt" + task.Id + "_" + Array.IndexOf(task.Hunts, h), tip, (Action)(() =>
                 {

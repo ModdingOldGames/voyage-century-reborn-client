@@ -98,7 +98,8 @@ namespace OpenVCO.UI
             bool typed = int.TryParse(_input.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n);
             if (_live != null) { _money.text = typed ? _live(n) : _info; return; }
             // edMoneyInfo stays empty until an amount is typed (the range is in the prompt)
-            string total = _unit > 0 && n > 0 ? "Total: " + UiText.Money((long)n * _unit) + " silver" : "";
+            // (more than the most is bought as the most: Ok)
+            string total = _unit > 0 && n > 0 ? "Total: " + UiText.Money((long)Math.Min(n, _max) * _unit) + " silver" : "";
             _money.text = _info + (total.Length > 0 && _info.Length > 0 ? "\n" : "") + total;
         }
 

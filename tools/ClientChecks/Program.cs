@@ -50,6 +50,7 @@ namespace OpenVCO.ClientChecks
                 LastSession();
                 EveryOptionIsListed();
                 TownChecks.Run(Check);
+                InputChecks.Run(Check, Runtime());
                 ReportingChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..", "..")), _root);
             }
             finally { try { Directory.Delete(_root, true); } catch (IOException) { } }

@@ -233,12 +233,21 @@ namespace OpenVCO.UI
             return type == 11 || type == 13 || type == 14 || type == 15 ? "" : TipText.Hint("Right-click: use");
         }
 
+        /// <summary>Two 0.70 articles are called Linen (in Turkish both "Keten"): the plant and the woven trade good. The tip says
+        /// which one this is, for task 746 asks for the plant and the Athens trader sells the other.</summary>
+        static string NamesakeNote(IDictionary<string, object> item)
+        {
+            string note = Str(item, "Name") == "IDName00000245" ? "The plant: it grows wild in some suburbs, or from Linen seed."
+                : Str(item, "Name") == "IDName00003456" ? "A trade good: woven cloth, not the plant." : null;
+            return note == null ? "" : "\n<color=#b2ad8a>" + Loc.Tr(note) + "</color>";
+        }
+
         public static string ItemTooltip(IDictionary<string, object> item, bool showPrice = false)
         {
             if (item == null) return null;
             // the 0.70 layout from suspend_goods.ini (ItemTips); the code below is the fallback without that file
             string original = ItemTips.Render(item, showPrice);
-            if (original != null) return SlotUnlocks.Mark(original, item);
+            if (original != null) return SlotUnlocks.Mark(original + NamesakeNote(item), item);
             var sb = new StringBuilder();
             sb.Append("<color=#ffd66e><b>").Append(ItemName(item)).Append("</b></color>");
             string type = Str(item, "GoodsType");
