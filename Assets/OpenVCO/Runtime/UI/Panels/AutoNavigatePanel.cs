@@ -129,7 +129,7 @@ namespace OpenVCO.UI
             string region = null;
             foreach (var p in ports)
             {
-                if (p.Region != region) { region = p.Region; Header(region + (p.OceanScene != scene ? "  (other chart)" : "")); }
+                if (p.Region != region) { region = p.Region; Header(Core.Loc.Tr(region) + (p.OceanScene != scene ? "  (" + Core.Loc.Tr("other chart") + ")" : "")); }
                 PortRow(p);
             }
             if (_rows.Count == 0) UiKit.Row(_list, "No port matches \"" + _filter + "\".", null, UiStyle.TextDim, 12, 18);

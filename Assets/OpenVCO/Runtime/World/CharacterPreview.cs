@@ -85,12 +85,14 @@ namespace OpenVCO.World
             p._place = place;
             p._cameraShift = cameraShift;
             p._slot0 = slot;
+            p.ResetDeck();
             p.Build(0, slot, pack);
             for (int i = 1; i < Stands; i++) p.Build(i, null);
         }
 
-        /// <summary>0.70 creation step 1: the archetypes standing on the main deck at their Login.ini places (rolepos1
-        /// pos00..03), seen from the creation overview; the player clicks one (<see cref="CandidateAt"/>).</summary>
+        /// <summary>Creation step 1 ("Please select a character"): the archetypes at their Login.ini places on the deck
+        /// (rolepos1 pos00..03) in everyday poses, seen from the creation camera; the player clicks one
+        /// (<see cref="CandidateAt"/>). One that stood at the showcase spot walks back to its place.</summary>
         public static void ShowCandidates(IReadOnlyList<CharacterSlotInfo> roles)
         {
             var p = Ensure();
@@ -99,6 +101,7 @@ namespace OpenVCO.World
             p._candidates = true;
             p._cameraShift = 0f;
             p._slot0 = null;
+            p.SendBack(-1);
             for (int i = 0; i < Stands; i++)
             {
                 if (roles != null && i < roles.Count && p._models[i] == null) p._yaw[i] = 180f;
@@ -106,8 +109,28 @@ namespace OpenVCO.World
             }
         }
 
+        /// <summary>Creation step 2 on the deck: the archetype of place 0..3 in the chosen look walks up to the showcase
+        /// spot in front of the camera and turns to it (the one there before walks back); the others stay at their places.
+        /// A new look replaces the model where it stands once it is loaded.</summary>
+        public static void Feature(int place, CharacterSlotInfo slot, string pack = null, float cameraShift = 0f)
+        {
+            var p = Ensure();
+            p._pair = false;
+            p._single = false;
+            p._candidates = true;
+            p._cameraShift = cameraShift;
+            p._slot0 = slot;
+            place = Mathf.Clamp(place, 0, Stands - 1);
+            p.SendBack(place);
+            p.SendOut(place);
+            p.Build(place, slot, pack);
+        }
+
+        /// <summary>The featured archetype stands at the showcase spot (not walking).</summary>
+        public static bool FeaturedArrived => _current != null && _current._featured >= 0 && _current._walk[_current._featured] == Walk.Shown;
+
         /// <summary>The creation archetype under a screen ray (index into ShowCandidates), or -1.</summary>
-        public static int CandidateAt(Ray ray)
+        public static int CandidateAt(Ray ray, int except = -1)
         {
             if (_current == null || !_current._candidates) return -1;
             int best = -1;
@@ -115,7 +138,7 @@ namespace OpenVCO.World
             for (int i = 0; i < Stands; i++)
             {
                 var m = _current._models[i];
-                if (m == null) continue;
+                if (m == null || i == except) continue;
                 var rs = m.GetComponentsInChildren<Renderer>();
                 if (rs.Length == 0) continue;
                 Bounds b = default;
@@ -147,6 +170,7 @@ namespace OpenVCO.World
             p._single = true;
             p._candidates = false;
             p._cameraShift = 0f;
+            p.ResetDeck();
             p.Build(0, slot);
             for (int i = 1; i < Stands; i++) p.Build(i, null);
         }
@@ -160,6 +184,7 @@ namespace OpenVCO.World
             p._single = false;
             p._candidates = false;
             p._cameraShift = 0f;
+            p.ResetDeck();
             p.Build(0, left);
             p.Build(1, right);
             for (int i = 2; i < Stands; i++) p.Build(i, null);
@@ -230,6 +255,231 @@ namespace OpenVCO.World
             _models[index].GetComponent<ActorAnimator>()?.Play(true, "standing0", "wait0");
         }
 
+        // ---- character creation on the deck ----------------------------------------------------------------------------
+        // The 2007 client (reference recording 2026-10-26) keeps the creation camera still: the four archetypes idle at
+        // their places, the chosen one walks to the showcase spot in front of the camera (1.6 s from the barrel as in the
+        // recording; 3.7 s round the handrail and down the stairs from the poop deck, the recording's woman needs 2.8 s),
+        // turns to the camera and stands; Previous or another choice sends it
+        // back along the same way, where it turns to its place's facing and takes up its pose again. Homes and routes
+        // are LoginStage's (ship-local); the poses are 0.70 clips of mainman.ani / mainwoman.ani.
+
+        enum Walk { Home, Out, Shown, Back }
+        readonly Walk[] _walk = new Walk[Stands];
+        readonly int[] _leg = new int[Stands];
+        readonly bool[] _placed = new bool[Stands];
+        readonly Vector3[] _at = new Vector3[Stands];       // ship-local feet
+        readonly float[] _heading = new float[Stands];      // ship-local yaw, degrees
+        readonly float[] _leaning = new float[Stands];      // 0..1 of the home's lean
+        readonly List<Vector3>[] _routes = new List<Vector3>[Stands];
+        int _featured = -1;
+
+        /// <summary>Walking pace on the deck (m/s; the recording's ~1.8) and on the stairs (horizontal m/s), the turn rate
+        /// (degrees/s) and the walk clip's own pace (TownLife.WalkClipSpeed: walking0 at speed 1).</summary>
+        public static float DeckWalk = 1.8f, StairWalk = 1.6f, DeckTurn = 540f;
+        const float WalkClipPace = 1.4f;
+
+        /// <summary>The everyday pose of each place (Login.ini Role0..3): the man by the barrel thinking, hand on chin
+        /// (think0), the woman at the crates working (clean0_1), the man at the stern cabinet leaning back on it with his
+        /// hands on his hips (wait0, plus HomeLean), the woman on the poop deck looking out over the rail (overlook0_1).
+        /// Gestures are held: the clip plays in to Lo, then sways slowly between Lo and Hi, and from time to time plays
+        /// out to its end for a short rest in standing0. Work clips loop.</summary>
+        static readonly (string Clip, float Lo, float Hi, bool Work)[] Idle =
+        {
+            ("think0", 0.3f, 0.7f, false), ("clean0_1", 0f, 1f, true), ("wait0", 0.3f, 0.7f, false), ("overlook0_1", 0.3f, 0.7f, false),
+        };
+        /// <summary>The held part of a gesture plays this many times slower.</summary>
+        public static float HoldSlow = 3f;
+
+        enum Pose { None, Rest, Enter, Hold, Exit, Work }
+        struct Routine { public Pose Pose; public float Since, Until; public ActorAnimator For; }
+        readonly Routine[] _routine = new Routine[Stands];
+
+        void ResetDeck()
+        {
+            _featured = -1;
+            for (int i = 0; i < Stands; i++) { _placed[i] = false; _walk[i] = Walk.Home; _routine[i] = default; _leaning[i] = 0f; }
+        }
+
+        /// <summary>The featured archetype (unless it is keep) walks back to its place.</summary>
+        void SendBack(int keep)
+        {
+            if (_featured >= 0 && _featured != keep) Turnabout(_featured, Walk.Back);
+            if (keep < 0) _featured = -1;
+        }
+
+        void SendOut(int place)
+        {
+            _featured = place;
+            Turnabout(place, Walk.Out);
+        }
+
+        /// <summary>Starts (or reverses) a walk along the place's route: Out towards the showcase spot, Back home.</summary>
+        void Turnabout(int i, Walk to)
+        {
+            var w = _walk[i];
+            if (w == to || (to == Walk.Out && w == Walk.Shown) || (to == Walk.Back && w == Walk.Home)) return;
+            var stage = LoginStage.Instance;
+            if (stage == null) return;
+            _routes[i] = stage.CreateRoute(i);
+            int last = _routes[i].Count - 1;
+            if (!_placed[i]) { _walk[i] = to == Walk.Out ? Walk.Home : Walk.Shown; w = _walk[i]; }
+            // between two waypoints the walk turns round to the one it came from
+            if (w == Walk.Home) _leg[i] = 1;
+            else if (w == Walk.Shown) _leg[i] = last - 1;
+            else _leg[i] = Mathf.Clamp(_leg[i] + (to == Walk.Out ? 1 : -1), 0, last);
+            _walk[i] = to;
+            _routine[i].Pose = Pose.None;
+        }
+
+        void TickDeck(LoginStage stage, int i, float dt)
+        {
+            if (!stage.CreateHome(i, out var home, out float homeYaw, out float lean)) return;
+            if (!_placed[i])
+            {
+                _placed[i] = true;
+                if (_walk[i] == Walk.Out || _walk[i] == Walk.Shown)
+                {
+                    // the first frame of a direct pick: already walking from home
+                    _at[i] = home; _heading[i] = homeYaw; _walk[i] = Walk.Home; Turnabout(i, Walk.Out);
+                }
+                else { _at[i] = home; _heading[i] = homeYaw; _walk[i] = Walk.Home; }
+            }
+            var a = _models[i] != null ? _models[i].GetComponent<ActorAnimator>() : null;
+            var route = _routes[i];
+            float faceYaw = homeYaw;
+            bool moving = false;
+            float pace = DeckWalk;
+            if ((_walk[i] == Walk.Out || _walk[i] == Walk.Back) && route != null && route.Count > 1)
+            {
+                int dir = _walk[i] == Walk.Out ? 1 : -1;
+                int leg = Mathf.Clamp(_leg[i], 0, route.Count - 1);
+                var target = route[leg];
+                var d = target - _at[i];
+                var flat = new Vector3(d.x, 0f, d.z);
+                float dist = flat.magnitude;
+                // the leg's slope picks the pace: the stairs are taken slower
+                var from = route[Mathf.Clamp(leg - dir, 0, route.Count - 1)];
+                var span = target - from;
+                float run = new Vector2(span.x, span.z).magnitude;
+                pace = Mathf.Abs(span.y) > 0.3f * Mathf.Max(0.01f, run) ? StairWalk : DeckWalk;
+                if (dist > 1e-3f) faceYaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+                _heading[i] = Mathf.MoveTowardsAngle(_heading[i], faceYaw, DeckTurn * dt);
+                // turn on the spot first when the way lies behind (the recording turns, then walks)
+                if (Mathf.Abs(Mathf.DeltaAngle(_heading[i], faceYaw)) < 70f)
+                {
+                    float step = pace * dt;
+                    moving = true;
+                    if (dist <= step)
+                    {
+                        _at[i] = target;
+                        _leg[i] = leg + dir;
+                        if (_leg[i] >= route.Count) { _walk[i] = Walk.Shown; _leg[i] = route.Count - 1; }
+                        else if (_leg[i] < 0) { _walk[i] = Walk.Home; _leg[i] = 0; _routine[i].Pose = Pose.None; }
+                    }
+                    else _at[i] += d * (step / dist);
+                }
+            }
+            if (_walk[i] == Walk.Shown)
+            {
+                stage.Showcase(out faceYaw);
+                faceYaw += _yaw[i] - 180f;   // dragging turns the shown character (180 = facing the camera)
+                _heading[i] = Mathf.MoveTowardsAngle(_heading[i], faceYaw, DeckTurn * 0.6f * dt);
+            }
+            else if (_walk[i] == Walk.Home)
+            {
+                _at[i] = Vector3.MoveTowards(_at[i], home, 2f * dt);
+                _heading[i] = Mathf.MoveTowardsAngle(_heading[i], homeYaw, DeckTurn * 0.6f * dt);
+            }
+            bool settledHome = _walk[i] == Walk.Home && Mathf.Abs(Mathf.DeltaAngle(_heading[i], homeYaw)) < 2f;
+            _leaning[i] = Mathf.MoveTowards(_leaning[i], settledHome ? 1f : 0f, dt / 0.6f);
+            _stands[i].SetPositionAndRotation(stage.ShipPoint(_at[i]),
+                stage.ShipRotation * Quaternion.Euler(0f, _heading[i], 0f) * Quaternion.Euler(-lean * _leaning[i], 0f, 0f));
+            if (a == null) return;
+            if (moving)
+            {
+                a.Speed = Mathf.Clamp(pace / WalkClipPace, 0.7f, 1.4f);
+                a.Play(true, "walking0", "walk0");
+                _routine[i].Pose = Pose.None;
+            }
+            else if (_walk[i] == Walk.Home && settledHome) Everyday(i, a, dt);
+            else
+            {
+                a.Speed = 1f;
+                a.Play(true, "standing0", "wait0");
+                _routine[i].Pose = Pose.None;
+            }
+        }
+
+        /// <summary>The place's everyday pose (Idle), held, swaying and resting by turns.</summary>
+        void Everyday(int i, ActorAnimator a, float dt)
+        {
+            var idle = Idle[Mathf.Clamp(i, 0, Idle.Length - 1)];
+            ref var r = ref _routine[i];
+            if (r.For != a || r.Pose == Pose.None)
+            {
+                // a new model or just back home: straight into the held pose when the screen opens, else from its start
+                bool first = r.For == null;
+                r.For = a;
+                Next(i, a, idle, idle.Work ? Pose.Work : first ? Pose.Hold : Pose.Enter);
+                if (first) r.Since = Random.Range(0f, 4f);   // the four do not sway in step
+            }
+            r.Since += dt;
+            float len = Mathf.Max(0.1f, a.Length(idle.Clip));
+            switch (r.Pose)
+            {
+                case Pose.Rest:
+                    a.Speed = 1f;
+                    if (r.Since >= r.Until) Next(i, a, idle, idle.Work ? Pose.Work : Pose.Enter);
+                    break;
+                case Pose.Work:
+                    a.Speed = 0.85f;
+                    if (r.Since >= r.Until) Next(i, a, idle, Pose.Rest);
+                    break;
+                case Pose.Enter:
+                    a.Speed = 1f;
+                    if (a.CurrentClip != idle.Clip) { Next(i, a, idle, Pose.Rest); break; }
+                    if (a.Phase >= idle.Lo) { r.Pose = Pose.Hold; r.Since = 0f; }
+                    break;
+                case Pose.Hold:
+                {
+                    if (a.CurrentClip != idle.Clip) { Next(i, a, idle, Pose.Rest); break; }
+                    a.Speed = 0f;
+                    float period = Mathf.Max(0.5f, 2f * (idle.Hi - idle.Lo) * len * HoldSlow);
+                    float t = r.Since % period;
+                    a.Phase = idle.Lo + (idle.Hi - idle.Lo) * 0.5f * (1f - Mathf.Cos(2f * Mathf.PI * t / period));
+                    // leave at the far end of a sway, so the clip plays out from there
+                    if (r.Since >= r.Until && t >= period * 0.5f) { a.Phase = idle.Hi; r.Pose = Pose.Exit; r.Since = 0f; a.Speed = 1f; }
+                    break;
+                }
+                case Pose.Exit:
+                    a.Speed = 1f;
+                    if (a.CurrentStopped || a.CurrentClip != idle.Clip) Next(i, a, idle, Pose.Rest);
+                    break;
+            }
+        }
+
+        void Next(int i, ActorAnimator a, (string Clip, float Lo, float Hi, bool Work) idle, Pose pose)
+        {
+            ref var r = ref _routine[i];
+            r.Pose = pose;
+            r.Since = 0f;
+            switch (pose)
+            {
+                case Pose.Rest:
+                    r.Until = Random.Range(2.5f, 4.5f);
+                    a.Play(true, "standing0", "wait0");
+                    break;
+                case Pose.Work:
+                    r.Until = Random.Range(10f, 16f);
+                    if (a.Play(true, idle.Clip) == null) a.Play(true, "standing0");
+                    break;
+                default:
+                    r.Until = Random.Range(9f, 15f);
+                    if (a.PlayOnce(idle.Clip).Name == null) { r.Pose = Pose.Rest; a.Play(true, "standing0"); }
+                    break;
+            }
+        }
+
         void LateUpdate()
         {
             var cam = Camera.main;
@@ -263,13 +513,9 @@ namespace OpenVCO.World
                 transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 if (_candidates)
                 {
-                    // creation step 1: the overview (end of camera path 3) of the four archetypes
-                    stage.SetView(LoginStage.DeckView.Create, -1, 0f);
-                    for (int i = 0; i < Stands; i++)
-                    {
-                        stage.RolePlace(false, i, out var cp, out var cr);
-                        _stands[i].SetPositionAndRotation(cp, cr * Quaternion.Euler(0, _yaw[i] - 180f, 0));
-                    }
+                    // creation: one camera; the archetypes at their places, the chosen one walking to the showcase spot
+                    stage.SetView(LoginStage.DeckView.Create, _featured, _cameraShift);
+                    for (int i = 0; i < Stands; i++) TickDeck(stage, i, Time.deltaTime);
                     return;
                 }
                 int place = 0;

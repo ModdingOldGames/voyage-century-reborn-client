@@ -38,7 +38,7 @@ namespace OpenVCO.UI
             get
             {
                 if (_font != null) return _font;
-                try { _font = Font.CreateDynamicFontFromOSFont(new[] { "Tahoma", "SimSun", "NSimSun", "Arial" }, 12); }
+                try { _font = Font.CreateDynamicFontFromOSFont(new[] { "Tahoma", "SimSun", "NSimSun", "Microsoft YaHei", "Arial" }, 12); }
                 catch (System.Exception) { _font = null; }
                 if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 return _font;

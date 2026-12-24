@@ -97,7 +97,8 @@ namespace OpenVCO.UI
                 if (end == i) { sb.Append(item[i]); i++; continue; }
                 string text = Substitute(item.Substring(i, end - i), prop, ref any);
                 if (text == null) return null; // a line about a property this client does not know
-                sb.Append(Escape(UiText.Readable(text)));
+                string own = Core.Loc.Hover(item.Substring(i, end - i), name => name.StartsWith("_", StringComparison.Ordinal) ? "" : prop?.Invoke(name) ?? "");
+                sb.Append(Escape(own ?? UiText.Readable(text)));
                 i = end;
             }
             if (open) sb.Append("</color>");

@@ -198,6 +198,16 @@ namespace OpenVCO.World
             BuildProgress = 0.4f; // the files are read and parsed
             var lampModels = loaded.FindAll(x => x.LightsOnly);
             loaded.RemoveAll(x => x.LightsOnly);
+            // a town's street lamps follow the clock (Town/TownLampLights); interiors and instances keep the lights.ini lamps
+            bool townLamps = TownLamps.IsTown(sceneId);
+            List<TownLamp> streetLamps = null;
+            if (townLamps)
+            {
+                var sources = new List<(string, GmModel, bool)>();
+                foreach (var l in loaded) sources.Add((l.Entry.FileName, l.Model, l.Entry.Visible));
+                foreach (var l in lampModels) sources.Add((l.Entry.FileName, l.Model, false));
+                streetLamps = await Task.Run(() => TownLamps.Find(sceneId, sources));
+            }
             // door / gate pieces of the drawn models: the pick volumes of the scene's exits (ExitDoors)
             var doorModels = new List<GmModel>();
             foreach (var l in loaded) if (l.Entry.Visible && l.TimeOfDay != 2) doorModels.Add(l.Model);
@@ -245,7 +255,7 @@ namespace OpenVCO.World
                 }
                 if (l.TimeOfDay != 0) go.AddComponent<TimeOfDayModel>().Night = l.TimeOfDay == 2;
                 // lights.ini lamps on group_<type> labels: flicker and coronas (Storm location lights)
-                SceneLights.Attach(go, l.Model);
+                if (!townLamps) SceneLights.Attach(go, l.Model);
                 if (camPatches && l.Entry.IsCameraPatch && l.TimeOfDay != 2) CameraRig.CameraPatches.Add(mesh, l.Entry.FileName);
                 if (l.Entry.Visible)
                 {
@@ -301,7 +311,8 @@ namespace OpenVCO.World
                 await Task.Yield(); // spread uploads over frames
             }
             // lights.ini lamps of invisible helper models (group_lamp labels; Storm location lights)
-            foreach (var l in lampModels)
+            if (streetLamps != null) Town.TownLampLights.Attach(root, streetLamps);
+            else foreach (var l in lampModels)
             {
                 var lgo = new GameObject(l.Entry.SectionName + ":" + l.Entry.FileName + " (lamps)" + (l.TimeOfDay == 2 ? " (night)" : l.TimeOfDay == 1 ? " (day)" : ""));
                 lgo.transform.SetParent(root.transform, false);

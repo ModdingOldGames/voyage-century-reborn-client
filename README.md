@@ -242,6 +242,8 @@ is not affiliated with or endorsed by them.
   The build keeps an existing `Builds/Win64/Server/config/emulator.json` (the player's settings: Admin, ClientPath,
   ports) and only adds settings it lacks from the new default (OpenVCOServerBundle.MergeConfig; if that fails the
   file stays as it was and the new default is written beside it as `emulator.default.json`).
+- Unity's own technical reporting (hardware statistics, Diagnostic Data, Unity services) is off in ProjectSettings and stays
+  off: Editor/ReportingBuildGuard stops every player build that has a switch on, and tools/ClientChecks reports it too.
 - **Cheats (GM commands such as `/money`, `/go`, `/devstate`)**: Control Panel (Ctrl+Q) > GAME FUNCTIONS > "Enable
   cheats (local game only)", default No (openvco.json `EnableCheats`). The client never sends it to a server: the local
   server it auto-starts, and the one `Start-Server.cmd` starts, get `--local-cheats-file <openvco.json>` on their command
@@ -348,10 +350,11 @@ is not affiliated with or endorsed by them.
   scene; the COL set follows the hour's Core.INI colmap phase and cross-fades; actors take the COL set's light relative
   to noon), Ocean,
   SeaMap (world-map ripple sheet), Sky, Particle, Line
-- `Assets/OpenVCO/Runtime/World/Sky/WeatherFx` rain streaks, lightning and thunder, rain / wind loops (scene WEATHERINI
-  [WeatherType] Rain* keys, WeatherSound.ini); the 2007 Weather.dll has no snow. Only with the "extended weather" option:
-  the original 1.21 shows sunny / cloudy / heavy cloud (WeatherType 3/4/5; other values keep the last weather) and
+- `Assets/OpenVCO/Runtime/World/Sky/WeatherFx` rain streaks, lightning and thunder, rain / wind loops of the storms at sea and on the world map
+  (WeatherSound.ini); the 2007 Weather.dll has no snow. The original 1.21 shows sunny / cloudy / heavy cloud (WeatherType 3/4/5; other values keep the last weather) and
   WindLevel only changes the sea HUD label
+- City weather (server docs/city-weather.md): `World/Sky/CityWeather` (values for the town), `CityWeatherFx` + `VcoRain` (rain,
+  splashes, wet ground, lightning, roofs), `Audio/CityWeatherSound`; AgentBridge `weather`
 - `Assets/OpenVCO/Runtime/Audio` sound from the install: SoundBank (soundconfig.ini classes + soundlist.ini), WavLoader (PCM),
   VcoAudio (voice pool with MaxPlay and 3D roll-off, streamed .ogg music: 1025_1 on the front end, scene SOUNDPEACE /
   SOUNDATTACK in the world, SET SOUND volumes), SceneAmbience (scene sound-model labels, sea bed, seagulls), ActorSounds
@@ -397,7 +400,9 @@ Character Property (Ctrl+C) is the audited window docked on the bag: Basic / Ski
 Ctrl+M opens the overall map: an orthographic top-down render of the scene with exits, NPCs and players (the open ocean
 keeps the sea chart). Loading screens show a switchscene.ini tip line. Captions too wide for their box end in "..".
 Automation: `-autologin` on the player command line presses login, the first server and the first character (a new
-account gets a character first); `-account NAME` logs in with that account; `-agentbridge` opens a file-drop bridge in
+account gets a character first); `-account NAME` logs in with that account, `-listport N` uses that
+list server. Options given on the command line are for that run and never saved in openvco.json: code sets them with
+`ClientConfig.ForRun`, checked by `dotnet run` in `tools/ClientChecks`; `-agentbridge` opens a file-drop bridge in
 persistentDataPath/agent (write one command to cmd.txt, read reply.txt: status, entities [r], items [view], ui <name>, log,
 mouse, height x z, models/toggle <name>, cam [yaw [pitch|auto [distance]]], say/cmd/interact/move, shot <png>, global <shader
 float> <value>, hour <h|off>, open/close <PanelType|all>, key <ctrl+c|...>, post 0|1) for scripted QA with real mouse input.
@@ -410,8 +415,8 @@ holds one window (Character Property, Command Window, Interact, Control Panel, L
 left column, letters on the parchment "Message" scroll (right-click Ordinary letter paper; a new-mail envelope appears
 above the ship wheel), the Booth on the right over the bag, "Create a Guild" in the centre; team members get frames
 under the status block.
-Options (login Settings, saved in openvco.json; defaults = original): ExtendedWeather (rain, lightning, storm seas, wind
-loops), DraggableWindows, UiClickVolume (button / tab clicks, 15 of 100: the original's were inaudible).
+Options (login Settings, saved in openvco.json; defaults = original): DraggableWindows, UiClickVolume (button / tab clicks, 15 of 100: the original's were inaudible).
+WeatherEffects (0 off, 1 simple, 2 detailed) and LightningFlashes belong to the city weather and are on by default.
 Music (sound-map.md): 1025_1 on the front end, the scene SOUNDPEACE in the world (Athens port/city 1005, offshore 1011,
 wild 1006), restarted on every scene change; SOUNDATTACK only while the server flags a battle (script "BattleMusic 1" or
 a non-zero BattleState property), which the original never did.
@@ -429,7 +434,7 @@ right click walks (at sea: sails); wheel zooms in smooth notches (vidicon.ini li
 move the camera. Cursors from MOUSE.INI / MouseShape.ini.
 Dev keys (Ctrl+Shift): F5 sail off / come ashore (/sail`), F6 attack the nearest NPC ship, F7 preview the hour +3 (local only).
 Automation (script eval): `WorldController.Instance.DevSail()`, `DevSailTo(x, z)`, `DevAttackNearestShip()`,
-`DevSetHour(h)`, `DevSetWeather(w)` (3 sunny, 4 cloudy, 5 heavy cloud; rain / storm only with ExtendedWeather), `DevStatus()`; `SceneEnvironment.Ensure().HourOverride = h` before login also picks that hour's baked COL set.
+`DevSetHour(h)`, `DevSetWeather(w)` (3 sunny, 4 cloudy, 5 heavy cloud; the sky only, without the city's weather), `DevStatus()`; `SceneEnvironment.Ensure().HourOverride = h` before login also picks that hour's baked COL set.
 
 ## Quick Start (boot straight into a game state)
 - **Editor**: menu *OpenVCO > Quick Start*. Pick the preset that Play should use ("Active on Play"; *None* = normal login), edit
@@ -437,7 +442,8 @@ Automation (script eval): `WorldController.Instance.DevSail()`, `DevSailTo(x, z)
   for the scene's arrival point, at sea, hour, weather, fighting level, money, playerbots, repair). Stored per user in
   `UserSettings/OpenVCOQuickStart.json`. Built-in presets: Athens Port, Athens Suburb terrain, Offshore sea fight, World map
   sailing, Seward, Hurricane beach, Arena, Colony, plus *Continue where I left off* (the last scene and position, saved to
-  `persistentDataPath/quickstart-last.json` on every scene entry and every 30 s).
+  `persistentDataPath/quickstart-last.json` on every scene entry and every 30 s; not in a run started with `-account`,
+  `-listport`, `-scene`, `-quickstart-file` or another preset's `-quickstart`).
 - **Player**: `-quickstart "<preset name>"` (built-in or from `-quickstart-file <json>`, same format as the editor file;
   `-quickstart continue`), or single options `-scene 1024999 -pos 100,21.6 [-sea] -hour 17 -weather 4 -level 30
   -money 1000000` together with `-account` / `-bots N`. No `-autologin` needed.
@@ -695,7 +701,7 @@ the server repo, no Storm code there). Screenshots: VCO/audit/screenshots/107-st
 - **Sound**: 3D effects use 1/d roll-off (gain = min / max(d, min), silent past max).
 - **HD textures** Yes/No on SET DISPLAY switches live (VcoAssets.ReloadTextures).
 - AgentBridge QA: `fx <names>|scale|dist`, `animplay <id> <clip> [1]`, `sun`, `hd [0|1]`, `ballsplash [d]`, `lamps`,
-  `bolt`, `sha 0|1`.
+  `bolt`, `sha 0|1`, `town` (where the strays and children are).
 - Not ported yet: blade weapon trails (blade.ini typed, trigger event unknown), sink grid / seafoam hull strips (the
   existing SinkFoam / Flotsam / FoamField stay), fish schools, actor projected shadow, grass Y-cull, seabed split,
   locator facing.

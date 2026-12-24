@@ -60,6 +60,7 @@ Shader "OpenVCO/Ocean"
             // cube, its tint and horizon fog; sea fog (exponential, FogSeaDensity of the scene's WEATHERINI) and colour;
             // share of the sky reflection and the shallow-water clarity (Ocean.cs SeaSky / SeaShallow / SeaClear)
             #include "VcoSkySampling.hlsl"
+            #include "VcoRain.hlsl"
             float _VcoSunStreak;
             float4 _VcoSeaFogColor;
             float _VcoSeaFogDensity, _VcoSeaSky, _VcoSeaShallow, _VcoSeaClear, _VcoSeaSkyPow, _VcoSeaNearRefl;
@@ -133,6 +134,11 @@ Shader "OpenVCO/Ocean"
                 float dist = distance(i.world, _WorldSpaceCameraPos);
                 float detail = _BumpScale * saturate(1.5 - dist / 400) * _VcoSeaBump;
                 float3 n = normalize(i.normal + float3(bump.r, 0, bump.g) * 2 * detail);
+                if (_VcoRainState.x > 0.01 && dist < 60.0)
+                {
+                    float2 ring = VcoRainRings(i.world.xz, _VcoRainState.x * 0.9 + 0.1) * saturate(1.4 - dist / 43.0);
+                    n = normalize(n + float3(ring.x, 0, ring.y) * 0.3);
+                }
 
                 float ndv = saturate(dot(n, view));
                 float fres = 0.04 + 0.96 * pow(1 - ndv, 5);

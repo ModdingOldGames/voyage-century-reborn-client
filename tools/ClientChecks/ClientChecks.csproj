@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Checks of client code that needs no Unity: the client's own source files against small stand-ins for the engine.
+       Run "dotnet run" in this folder. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>CS0649;CS0414;SYSLIB0050</NoWarn>
+    <RootNamespace>OpenVCO.ClientChecks</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/OpenVCO/Editor/ReportingSwitches.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Core/ClientConfig.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Core/ClientArgs.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Game/QuickStart.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownCultures.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownDay.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/LampClock.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownHandItems.cs" LinkBase="Client" />
+    <Reference Include="../../Assets/Plugins/OpenVCO/*.dll" />
+  </ItemGroup>
+
+</Project>

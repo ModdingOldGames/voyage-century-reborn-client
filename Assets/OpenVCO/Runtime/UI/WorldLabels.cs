@@ -438,7 +438,10 @@ namespace OpenVCO.UI
         static bool IsPickup(Entity e)
         {
             int sel = e.Int("SelectState", 1);
-            return sel == 8 || sel == 9 || sel == 10 || sel == 12;
+            if (sel == 8 || sel == 9 || sel == 10 || sel == 12) return true;
+            // a thing that cannot be fought (a notice board): the server gives it no health, a scenery prop of ours never has any
+            return e.Category == EntityCategory.Npc && (!e.Properties.ContainsKey("MaxHP") && !e.Properties.ContainsKey("RatioHP")
+                || ItemModels.ItemModelIds.Kind(e.Int("Model")) == ItemModels.ItemModelKind.Prop);
         }
 
         // The numbered bars of the BBO Alt plates (owner reference shots bbo.jpg, "alt land bbo.jpg", "alt sea bbo.jpg"): a
@@ -720,7 +723,7 @@ namespace OpenVCO.UI
             var cam = Camera.main;
             var wc = WorldController.Instance;
             var ui = GameUi.Instance;
-            bool show = cam != null && wc != null && ui != null && ui.Screen is HudScreen && !GameFlow.DevGui;
+            bool show = cam != null && wc != null && ui != null && ui.Screen is HudScreen && !GameFlow.DevGui && !VcoUi.HudHidden;
             _canvas.enabled = show;
             int used = 0;
             Shown.Clear();
@@ -756,7 +759,7 @@ namespace OpenVCO.UI
                     else if (player) { if (!names && !hover && e.Id != target) continue; kind = PlateKind.Ribbon; }
                     // gathering objects and crops (MouseShape.ini SelectState 8 ore, 9 timber, 10 field, 12 pick-up): the name
                     // on a dark box while hovered, no HP bar
-                    else if (hover && e.Category == EntityCategory.Npc && IsPickup(e)) kind = PlateKind.Pickup;
+                    else if ((hover || e.Id == target) && e.Category == EntityCategory.Npc && IsPickup(e)) kind = PlateKind.Pickup;
                     // NPCs and monsters: name and HP bar while hovered or selected
                     else if ((hover || e.Id == target) && (e.Category == EntityCategory.Npc || e.Category == EntityCategory.Monster)) kind = PlateKind.Hover;
                     else continue;

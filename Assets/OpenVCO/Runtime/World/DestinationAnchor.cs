@@ -88,8 +88,10 @@ namespace OpenVCO.World
         void Animate(float age)
         {
             float f = _frames > 0f ? Mathf.Repeat(age * _rate, _frames) : 0f;
+            bool drawn = !OpenVCO.UI.VcoUi.HudHidden; // no marker in a trailer take
             foreach (var (t, mat, k) in _parts)
             {
+                if (t.gameObject.activeSelf != drawn) t.gameObject.SetActive(drawn);
                 if (k == null) continue;
                 var bp = k.BasePos;
                 var pos = new Vector3(Eval(k.Channels[0], f, bp.x), Eval(k.Channels[1], f, bp.y), Eval(k.Channels[2], f, bp.z));

@@ -48,6 +48,7 @@ Shader "OpenVCO/OceanEnhanced"
             float _VcoWaveCountE, _VcoSteep, _VcoGravity;
             float _VcoDarkness, _VcoGlow;
             #include "VcoSkySampling.hlsl"
+            #include "VcoRain.hlsl"
             float _VcoSunStreak;
             float4 _VcoSeaFogColor;
             float _VcoSeaFogDensity;
@@ -199,6 +200,11 @@ Shader "OpenVCO/OceanEnhanced"
                 }
                 float ds = _Detail * (0.22 + 0.3 * wind) * saturate(1.3 - dist / 450.0);
                 n = normalize(float3(n.x - slope.x * ds, n.y, n.z - slope.y * ds));
+                if (_VcoRainState.x > 0.01 && dist < 60.0)
+                {
+                    float2 ring = VcoRainRings(i.base, _VcoRainState.x * 0.9 + 0.1) * saturate(1.4 - dist / 43.0);
+                    n = normalize(n + float3(ring.x, 0, ring.y) * 0.3);
+                }
                 if (dot(n, view) < 0.02) n = normalize(n + view * (0.02 - dot(n, view)));
                 float ndv = saturate(dot(n, view));
 

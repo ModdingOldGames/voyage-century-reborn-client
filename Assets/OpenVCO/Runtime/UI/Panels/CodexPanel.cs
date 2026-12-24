@@ -245,7 +245,7 @@ namespace OpenVCO.UI
             {
                 bool on = kind == _navKind;
                 string k = kind;
-                var row = UiKit.Row(_nav, (on ? "- " : "+ ") + label, () =>
+                var row = UiKit.Row(_nav, (on ? "- " : "+ ") + Core.Loc.Tr(label), () =>
                 {
                     if (k == "home") { _navKind = "home"; _navList = null; Nav(); Open("home", "home"); return; }
                     _navKind = k; _navGroup = ""; _navList = null; Nav();
@@ -288,16 +288,17 @@ namespace OpenVCO.UI
             if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
         }
 
-        static Sprite IconOf(string kind, int icon)
+        static Sprite IconOf(string kind, string id, int icon)
         {
+            if (kind == "item" && ItemModels.OwnItemIcons.Get(id, UiData.IsFemale) is Sprite own) return own;
             if (icon <= 0) return null;
             return kind == "monster" || kind == "pet" ? VcoUi.Sprites.PetPortrait(icon) : VcoUi.Sprites.Icon(icon);
         }
 
-        float Title(float y, string kind, string title, string sub, int icon)
+        float Title(float y, string kind, string title, string sub, int icon, string id = null)
         {
             float x = 6;
-            var sprite = IconOf(kind, icon);
+            var sprite = IconOf(kind, id, icon);
             if (sprite != null)
             {
                 UiKit.Image(_content, "icon", 6, y + 2, 40, 40, sprite, Color.white);
@@ -322,11 +323,20 @@ namespace OpenVCO.UI
         {
             Begin();
             float y = 4;
-            if (page.Kind != "home" || !string.IsNullOrEmpty(page.Title)) y = Title(y, page.Kind, page.Title, page.Sub, page.Icon);
+            if (page.Kind != "home" || !string.IsNullOrEmpty(page.Title)) y = Title(y, page.Kind, page.Title, page.Sub, page.Icon, page.Id);
             float full = ContentWidth;
             // the model picture stands at the right of the page's first blocks; text beside it is narrower
             float modelBottom = page.Views != null && page.Views.Length > 0 ? ModelBox(y, page) : -1f;
             float width = full;
+            // a bag or ship chest: what it does for this character, first
+            if (page.Kind == "item" && SlotUnlocks.Of(page.Id) is SlotUnlocks.Entry unlock)
+            {
+                bool ok = unlock.State == "ok";
+                ColorUtility.TryParseHtmlString(ok ? SlotUnlocks.GoodColor : SlotUnlocks.BadColor, out var color);
+                UiKit.Image(_content, "state", 6, y, 20, 20, SlotUnlocks.Symbol(ok), Color.white);
+                y = Flow(32, y, width - 32 - (modelBottom > 0 ? ModelWidth(page) + 12 : 0), SlotUnlocks.Headline(unlock), 16, color, true);
+                y = Flow(6, y, width - 6 - (modelBottom > 0 ? ModelWidth(page) + 12 : 0), SlotUnlocks.Reason(unlock), Body, color) + 6;
+            }
             foreach (var b in page.Blocks ?? Array.Empty<Block>())
             {
                 width = y < modelBottom ? full - ModelWidth(page) - 12 : full;
@@ -371,7 +381,7 @@ namespace OpenVCO.UI
                         var go = b.Go;
                         if (go == null || (go.Scene == 0 && (go.Spots == null || go.Spots.Length == 0))) break;
                         string caption = string.IsNullOrEmpty(b.Text) ? "Go there" : b.Text;
-                        _probe.fontSize = 12; _probe.text = caption;
+                        Probe(12); _probe.text = caption;
                         float bw = Mathf.Max(90, Mathf.Ceil(_probe.preferredWidth) + 24);
                         var button = UiKit.Button(_content, 6, y + 2, bw, 22, caption, () => Travel(go), "btnGo");
                         UiTooltip.Attach((RectTransform)button.transform, "Autonavigate: walk, take the Docker and sail there");
@@ -459,7 +469,7 @@ namespace OpenVCO.UI
             var hit = h;
             Click(row, () => Open(hit.Kind, hit.Id), true);
             float x = 8;
-            var sprite = IconOf(h.Kind, h.Icon);
+            var sprite = IconOf(h.Kind, h.Id, h.Icon);
             if (sprite != null) { UiKit.Image(row.transform, "icon", 4, 3, 24, 24, sprite, Color.white); x = 34; }
             var name = UiKit.Label(row.transform, x, 0, width - x - 8, 16, h.Name, Body, LinkBlue, TextAnchor.MiddleLeft, "name");
             Fit(name, width - x - 12);
@@ -506,6 +516,12 @@ namespace OpenVCO.UI
 
         sealed class Atom { public string Text; public bool Space; public string Style; public string Kind, Id; }
 
+        /// <summary>Chinese has no spaces: a line may break beside any of its characters, but never before a closing mark or
+        /// after an opening one.</summary>
+        static bool BreaksBetween(char before, char after)
+            => (before >= 0x2E80 || after >= 0x2E80)
+               && "，。、；：！？）》」』】〉”’…·,.;:!?)]%›".IndexOf(after) < 0 && "（《「『【〈“‘([‹".IndexOf(before) < 0;
+
         static IEnumerable<Atom> Atoms(string text)
         {
             if (string.IsNullOrEmpty(text)) yield break;
@@ -518,8 +534,8 @@ namespace OpenVCO.UI
                 while (i < s.Length)
                 {
                     if (char.IsWhiteSpace(s[i])) { space = true; i++; continue; }
-                    int j = i;
-                    while (j < s.Length && !char.IsWhiteSpace(s[j])) j++;
+                    int j = i + 1;
+                    while (j < s.Length && !char.IsWhiteSpace(s[j]) && !BreaksBetween(s[j - 1], s[j])) j++;
                     yield return new Atom { Text = s.Substring(i, j - i), Space = space, Style = style, Kind = kind, Id = id };
                     space = false;
                     i = j;
@@ -553,9 +569,21 @@ namespace OpenVCO.UI
             _ => a.Text,
         };
 
+        /// <summary>The probe in the face and size a label of that size gets: the Chinese letters are larger than asked.</summary>
+        void Probe(int size)
+        {
+            if (_probeSize == size && _probeFont == _probe.font) return;
+            VcoFonts.Apply(_probe, size);
+            _probeSize = size;
+            _probeFont = _probe.font;
+        }
+
+        int _probeSize;
+        Font _probeFont;
+
         float Measure(string rich, int size)
         {
-            _probe.fontSize = size;
+            Probe(size);
             _probe.text = rich;
             return Mathf.Ceil(_probe.preferredWidth);
         }

@@ -11,13 +11,14 @@ namespace OpenVCO.UI
     public sealed class SettingsPanel : UiPanel
     {
         InputField _path, _exe, _bots, _host, _port;
-        Toggle _offline, _weather, _drag, _hd, _light;
+        Toggle _offline, _weather, _flashes, _drag, _hd, _light;
         InputField _click;
-        Text _note;
+        Text _note, _language;
+        int _languageIndex;
 
         protected override VcoWindow Build()
         {
-            var w = UiKit.Panel("openvcoSettings", "Settings", 460, 426);
+            var w = UiKit.Panel("openvcoSettings", "Settings", 460, 476);
             var t = w.transform;
             float y = 40;
             UiKit.Label(t, 18, y, 420, 16, "Original client folder (the one that contains resource\\):", 12, UiStyle.Caption);
@@ -39,7 +40,9 @@ namespace OpenVCO.UI
             _port.contentType = InputField.ContentType.IntegerNumber;
             y += 32;
             // OpenVCO extensions; the defaults are the original 1.21 behaviour
-            _weather = Toggle(t, 18, y, "Extended weather (rain, lightning, storm seas, wind loops)");
+            _weather = Toggle(t, 18, y, "Weather effects (rain, splashes, wet streets)");
+            y += 22;
+            _flashes = Toggle(t, 18, y, "Lightning flashes (off for light-sensitive eyes)");
             y += 22;
             _drag = Toggle(t, 18, y, "Draggable windows (the original's cannot be moved)");
             y += 22;
@@ -54,10 +57,36 @@ namespace OpenVCO.UI
             _click = UiKit.Input(t, 200, y, 60, 21, "", false, 3, "inputClick");
             _click.contentType = InputField.ContentType.IntegerNumber;
             y += 30;
+            // game language (Core/Loc.cs): applied at Save, the server is told at the next login (in game at once)
+            UiKit.Label(t, 18, y + 3, 120, 16, "Language", 12, UiStyle.Caption);
+            UiKit.Button(t, 140, y, 120, 21, "", NextLanguage, "btnLanguage");
+            _language = t.Find("btnLanguage").GetComponentInChildren<Text>();
+            y += 28;
             _note = UiKit.Label(t, 18, y, 424, 30, "", 11, UiStyle.TextDim, TextAnchor.UpperLeft, "note", true);
-            UiKit.Button(t, 140, 388, 80, 24, "Save", Save, "btnSave");
-            UiKit.Button(t, 240, 388, 80, 24, "Cancel", Hide, "btnCancel");
+            UiKit.Button(t, 140, 438, 80, 24, "Save", Save, "btnSave");
+            UiKit.Button(t, 240, 438, 80, 24, "Cancel", Hide, "btnCancel");
             return w;
+        }
+
+        static int LanguageIndex(string code)
+        {
+            var all = OpenVCO.Formats.I18n.Languages.All;
+            for (int i = 0; i < all.Count; i++) if (all[i].Code == OpenVCO.Formats.I18n.Languages.Normalize(code)) return i;
+            return 0;
+        }
+
+        void NextLanguage()
+        {
+            _languageIndex = (_languageIndex + 1) % OpenVCO.Formats.I18n.Languages.All.Count;
+            ShowLanguage();
+        }
+
+        // the language's own name (never translated: LocSweep finds no table entry for it)
+        void ShowLanguage()
+        {
+            if (_language == null) return;
+            _language.font = UiStyle.Font; // 简体中文 needs a face with CJK glyphs whatever the current language
+            _language.text = OpenVCO.Formats.I18n.Languages.All[_languageIndex].Native;
         }
 
         static Toggle Toggle(Transform parent, float x, float y, string caption)
@@ -81,11 +110,14 @@ namespace OpenVCO.UI
             _host.text = cfg.ServerHost;
             _port.text = cfg.ListPort.ToString();
             _offline.isOn = cfg.OfflineMode;
-            _weather.isOn = cfg.ExtendedWeather;
+            _weather.isOn = cfg.WeatherEffects > 0;
+            _flashes.isOn = cfg.LightningFlashes;
             _drag.isOn = cfg.DraggableWindows;
             _hd.isOn = cfg.HdTextures;
             _light.isOn = cfg.DynamicLight;
             _click.text = cfg.UiClickVolume.ToString();
+            _languageIndex = LanguageIndex(cfg.Language);
+            ShowLanguage();
             _note.text = cfg.ClientLooksValid(out string why) ? "Settings are stored in " + Application.persistentDataPath + "/openvco.json" : "<color=#ff8060>" + why + "</color>";
         }
 
@@ -99,11 +131,14 @@ namespace OpenVCO.UI
             cfg.ServerHost = _host.text.Trim();
             int.TryParse(_port.text, out cfg.ListPort);
             cfg.OfflineMode = _offline.isOn;
-            cfg.ExtendedWeather = _weather.isOn;
+            // on keeps the finer choice of SET DISPLAY (full / simple)
+            cfg.WeatherEffects = !_weather.isOn ? 0 : cfg.WeatherEffects > 0 ? cfg.WeatherEffects : 2;
+            cfg.LightningFlashes = _flashes.isOn;
             cfg.DraggableWindows = _drag.isOn;
             cfg.HdTextures = _hd.isOn;
             cfg.DynamicLight = _light.isOn;
             if (int.TryParse(_click.text, out int click)) cfg.UiClickVolume = Mathf.Clamp(click, 0, 100);
+            Loc.Set(OpenVCO.Formats.I18n.Languages.All[_languageIndex].Code);
             World.DisplayOptions.Apply();
             cfg.Save();
             Hide();

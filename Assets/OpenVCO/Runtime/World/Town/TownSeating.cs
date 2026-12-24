@@ -10,7 +10,7 @@ namespace OpenVCO.World.Town
     {
         sealed partial class Folk { public Sitter Sitting; }
 
-        sealed class Sitter
+        sealed partial class Sitter
         {
             public Seat Seat;
             public float Since, Left = -1f, Depth, RiseFrom, Side, Entry;
@@ -92,12 +92,13 @@ namespace OpenVCO.World.Town
         // Match the server's hold before the first walking leg. The last
         // frames already have both feet on the floor when that packet arrives.
         const float BenchExit = 1.54f;
-        static float ExitTime(Sitter s) => s.Seat.Kind == "bench" ? BenchExit :
+        static float ExitTime(Sitter s) => s.Seat.Ledge ? LedgeExit(s) : s.Seat.Kind == "bench" ? BenchExit :
             s.WalkingAway ? .59f : Mathf.Max(.12f, SitBlendTime);
 
-        static void Rise(Sitter s)
+        void Rise(Sitter s)
         {
             if (s.Left >= 0) return;
+            if (s.Seat.Ledge) RiseFromLedge(s);
             s.Left = Time.time;
             s.RiseFrom = s.Depth;
         }
@@ -124,7 +125,7 @@ namespace OpenVCO.World.Town
             var seat = Under(v);
             if (seat == null || seat.Kind == "floor" || !v.Animator.HasClip(ChairSitClip)) return false;
             if (seat.By != null) StandUp(seat.By);
-            _sitters[v] = Approach(seat, v.transform);
+            PrepareLedge(_sitters[v] = Approach(seat, v.transform), null);
             return true;
         }
 
@@ -265,7 +266,8 @@ namespace OpenVCO.World.Town
         {
             var s = f.Sitting;
             var t = f.Root.transform;
-            PoseChair(s, t, f.A, s.Floor, Quaternion.Euler(0, s.Seat.Yaw, 0));
+            if (s.Seat.Ledge) PoseLedge(s, t, f.A, f.Data?.Skeleton?.Bindposes, s.Floor, t.rotation, f);
+            else PoseChair(s, t, f.A, s.Floor, Quaternion.Euler(0, s.Seat.Yaw, 0));
             f.P = XZ(t.position); f.Y = t.position.y;
             f.Face = f.Yaw = t.eulerAngles.y;
         }
@@ -287,6 +289,7 @@ namespace OpenVCO.World.Town
                     {
                         if (seat.By != null) StandUp(seat.By);
                         s = _sitters[v] = Approach(seat, v.transform);
+                        PrepareLedge(s, null);
                     }
                 }
                 if (s == null) continue;
@@ -309,7 +312,8 @@ namespace OpenVCO.World.Town
                     _sitters.Remove(v);
                     continue;
                 }
-                PoseChair(s, v.transform, v.Animator, v.transform.position, v.transform.rotation);
+                if (s.Seat.Ledge) PoseLedge(s, v.transform, v.Animator, null, v.transform.position, v.transform.rotation, null);
+                else PoseChair(s, v.transform, v.Animator, v.transform.position, v.transform.rotation);
             }
             _gone.Clear();
             foreach (var kv in _sitters)

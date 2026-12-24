@@ -63,7 +63,7 @@ namespace OpenVCO.Game
                 // A new session (re-login): drop everything mirrored from the old client.
                 foreach (var v in _views.Values) if (v) Destroy(v.gameObject);
                 _views.Clear();
-                if (_sceneRoot) Destroy(_sceneRoot);
+                Leave(_sceneRoot);
                 _pendingDiscoveryGlint = null;
                 _discoveryGlint = null;
                 StopDiscoveryExpedition();
@@ -195,6 +195,7 @@ namespace OpenVCO.Game
                 int n = await SceneBuilder.SwitchColAsync(root, want);
                 if (root != _sceneRoot) return;
                 _loadedCol = want;
+                BakedPropLight.HourChanged();
                 _colFadeStart = Time.time;
                 Shader.SetGlobalFloat("_VcoColFrom", 1f);
                 env.RebaseBakedLight();
@@ -236,7 +237,8 @@ namespace OpenVCO.Game
             LoadProgress = 0f;
             foreach (var v in _views.Values) if (v) Destroy(v.gameObject);
             _views.Clear();
-            if (_sceneRoot) Destroy(_sceneRoot);
+            Leave(_sceneRoot);
+            ItemModels.ItemModelLibrary.SceneEntered();
             _pendingDiscoveryGlint = null;
             _discoveryGlint = null;
             StopDiscoveryExpedition();
@@ -262,9 +264,10 @@ namespace OpenVCO.Game
             // still building). Comparing scene ids alone kept both builds of the same scene and lost the first root, which
             // then stayed drawn in every later scene (Athens Suburb's hills over Athens Port, seen from below).
             if (seq != _sceneLoadSeq) { Debug.Log($"[OpenVCO] scene {sceneId}: build superseded by a newer scene entry, dropped"); Destroy(root); return; }
-            if (_sceneRoot && _sceneRoot != root) Destroy(_sceneRoot);
+            if (_sceneRoot != root) Leave(_sceneRoot);
             _sceneRoot = root;
             _loadedCol = col;
+            BakedPropLight.SceneBuilt(root);
             // the player's own ship at anchor in the harbour (ports with a berth; before the reveal)
             OpenVCO.World.Town.PortShip.SceneBuilt(sceneId, root);
             // enhanced water: the shore field of this scene (beaches, quays, coasts seen from the sea; not the world map)
@@ -292,6 +295,7 @@ namespace OpenVCO.Game
             // water are loaded, the camera has drawn the scene under it, and then the world fades in at once.
             await WaitForActors(seq, env.SeaScene);
             if (seq != _sceneLoadSeq) return;
+            ItemModels.ItemModelLibrary.SceneReady();
             LoadProgress = 1f;
             Loading = false;
             SceneReveal.FadeIn();
@@ -514,6 +518,17 @@ namespace OpenVCO.Game
             return View(e) != null;
         }
 
+        /// <summary>Takes a scene down at once. Destroy alone keeps its colliders until the end of the frame, and the objects of
+        /// the next scene, which arrive in the same burst as the scene change, were set on its ground: one that has no walk
+        /// patch of its own under it stayed at that height (the ring of the Quanzhou Port tavern hung 1.8 m up its door after
+        /// a trip from another city, owner report 2026-12-23).</summary>
+        static void Leave(GameObject scene)
+        {
+            if (!scene) return;
+            scene.SetActive(false);
+            Destroy(scene);
+        }
+
         EntityView View(Entity e)
         {
             if (e == null) return null;
@@ -530,7 +545,7 @@ namespace OpenVCO.Game
             var c = NetSession.Instance != null ? NetSession.Instance.Client : null;
             if (c == null || c.State != ClientState.InWorld) return;
             Hook(c);
-            SceneEnvironment.Instance?.Tick(c.World.SceneProperties);
+            SceneEnvironment.Instance?.Tick(c.World.SceneProperties, c.World.Weather, c.World.WeatherReadAt);
             BakedLightTick();
             if (_self != null && _cam != null && _cam.Target != _self.transform) ConfigureCamera();
             ShowDiscoveryGlint();
@@ -1240,7 +1255,7 @@ namespace OpenVCO.Game
             env.HourOverride = ((hour % 24) + 24) % 24;
         }
 
-        /// <summary>Local weather preview: 3 sunny, 4 cloudy (rain in ports), 5 heavy cloud / storm; null back to the server's.</summary>
+        /// <summary>Local sky preview: 3 sunny, 4 cloudy, 5 heavy cloud, without the city's weather; null back to the server's.</summary>
         public void DevSetWeather(int? weather)
         {
             SceneEnvironment.Ensure().WeatherOverride = weather;

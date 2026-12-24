@@ -210,6 +210,13 @@ namespace OpenVCO.Game
             if (_journey == null || !_client.World.InScene) return;
             if (_client.World.Self.Int("Dead") != 0 || Captain.Instance.Running || AutoNavigator.Instance.Sailing) { StopJourney(); return; }
             if (JourneyPaused) return;
+            // a fight on the high seas is fought on the open sea, a scene of its own (19xxxxx): nothing to travel on from
+            if (_see.SceneId / 100000 == 19 && _contactScene / 100000 != 19)
+            {
+                Note("A sea battle has begun. The route to " + JourneyTarget + " stops here.");
+                StopJourney();
+                return;
+            }
             if (_hunt != null && _plannedFrom != _contactScene && _see.SceneId == _contactScene)
             {
                 _plannedFrom = _contactScene;

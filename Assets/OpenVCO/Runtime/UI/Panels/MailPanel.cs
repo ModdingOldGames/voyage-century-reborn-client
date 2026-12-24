@@ -55,8 +55,8 @@ namespace OpenVCO.UI
             if (Window == null) return;
             UiKit.Clear(_list);
             var letters = UiData.Table("ShortMessage");
-            UiKit.Row(_list, "<b><color=#ffd66e>Letters</color></b>", null, null, 13, 20);
-            if (letters == null || letters.Rows.Count == 0) UiKit.Row(_list, "<color=#8a8070>  No letters.</color>");
+            UiKit.Row(_list, "<b><color=#ffd66e>" + Core.Loc.Tr("Letters") + "</color></b>", null, null, 13, 20);
+            if (letters == null || letters.Rows.Count == 0) UiKit.Row(_list, "<color=#8a8070>  " + Core.Loc.Tr("No letters.") + "</color>");
             else
                 for (int i = 0; i < letters.Rows.Count; i++)
                 {
@@ -67,8 +67,8 @@ namespace OpenVCO.UI
                         () => Read(index), null, 12, 18);
                 }
             var parcels = UiData.Table("RecvItem");
-            UiKit.Row(_list, "<b><color=#ffd66e>Parcels</color></b>", null, null, 13, 20);
-            if (parcels == null || parcels.Rows.Count == 0) UiKit.Row(_list, "<color=#8a8070>  No parcels.</color>");
+            UiKit.Row(_list, "<b><color=#ffd66e>" + Core.Loc.Tr("Parcels") + "</color></b>", null, null, 13, 20);
+            if (parcels == null || parcels.Rows.Count == 0) UiKit.Row(_list, "<color=#8a8070>  " + Core.Loc.Tr("No parcels.") + "</color>");
             else
                 foreach (var row in parcels.Rows)
                 {

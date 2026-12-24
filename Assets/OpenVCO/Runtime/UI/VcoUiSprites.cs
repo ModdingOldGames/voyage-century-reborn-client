@@ -32,7 +32,7 @@ namespace OpenVCO.UI
         {
             if (draw == null || draw.Kind != UiDrawKind.Texture || draw.Texture == null || draw.Rect.IsEmpty) return null;
             string key = draw.Texture + "|" + draw.Rect;
-            if (_sprites.TryGetValue(key, out var cached)) return cached;
+            if (_sprites.TryGetValue(key, out var cached)) return PaintedCaptions.Now(cached);
             Sprite sprite = null;
             var tex = TextureOf(_lib.TexturePath(draw), draw.Texture);
             if (tex != null)
@@ -45,7 +45,9 @@ namespace OpenVCO.UI
                 if (sprite != null) sprite.name = draw.Name;
             }
             _sprites[key] = sprite;
-            return sprite;
+            if (sprite == null) return null;
+            string path = _lib.TexturePath(draw);
+            return PaintedCaptions.Localized(sprite, draw.Texture, draw.Rect.Left, draw.Rect.Top, draw.Rect.Right, draw.Rect.Bottom, () => Pixels(path, draw.Texture));
         }
 
         /// <summary>Sprite cut from an interface texture by pixel rect (left, top, right, bottom as in draw.ini), e.g.
@@ -54,7 +56,7 @@ namespace OpenVCO.UI
         {
             string rel = "TEXTURES/interface/" + interfaceTexture + ".tga.tx";
             string key = rel + "|" + left + "," + top + "," + right + "," + bottom;
-            if (_sprites.TryGetValue(key, out var cached)) return cached;
+            if (_sprites.TryGetValue(key, out var cached)) return PaintedCaptions.Now(cached);
             Sprite sprite = null;
             var tex = TextureOf(Rendering.VcoAssets.Instance.Locator.Find(rel), rel);
             if (tex != null)
@@ -65,7 +67,7 @@ namespace OpenVCO.UI
                 if (sprite != null) sprite.name = interfaceTexture + " " + left + "," + top;
             }
             _sprites[key] = sprite;
-            return sprite;
+            return PaintedCaptions.Localized(sprite, rel, left, top, right, bottom, () => Pixels(Rendering.VcoAssets.Instance.Locator.Find(rel), rel));
         }
 
         /// <summary>Sprite cut from an interface texture of the BBO 1.9 install (ClientConfig.BboPath, loose
@@ -77,7 +79,7 @@ namespace OpenVCO.UI
             if (string.IsNullOrWhiteSpace(root)) return null;
             string path = System.IO.Path.Combine(root, "RESOURCE", "TEXTURES", "interface", interfaceTexture + ".tga.tx");
             string key = "bbo:" + path + "|" + left + "," + top + "," + right + "," + bottom;
-            if (_sprites.TryGetValue(key, out var cached)) return cached;
+            if (_sprites.TryGetValue(key, out var cached)) return PaintedCaptions.Now(cached);
             Sprite sprite = null;
             if (System.IO.File.Exists(path))
             {
@@ -194,6 +196,19 @@ namespace OpenVCO.UI
             for (int i = 3; i < rgba.Length; i += 4) rgba[i] = _gammaAlpha[rgba[i]];
         }
 
+        /// <summary>A texture's pixels as they are uploaded: rows bottom-up, the front-end sheets' alpha adjusted.</summary>
+        static (byte[] Rgba, int Width, int Height) Pixels(string path, string name)
+        {
+            var tx = TxTexture.Load(path);
+            byte[] rgba = tx.DecodeRgba32();
+            int stride = tx.Width * 4;
+            var flipped = new byte[rgba.Length];
+            for (int y = 0; y < tx.Height; y++)
+                Buffer.BlockCopy(rgba, y * stride, flipped, (tx.Height - 1 - y) * stride, stride);
+            if (GammaBlended(name)) GammaAlpha(flipped);
+            return (flipped, tx.Width, tx.Height);
+        }
+
         Texture2D TextureOf(string path, string name)
         {
             string key = path ?? ("missing:" + name);
@@ -204,19 +219,13 @@ namespace OpenVCO.UI
             {
                 try
                 {
-                    var tx = TxTexture.Load(path);
-                    byte[] rgba = tx.DecodeRgba32();
-                    int stride = tx.Width * 4;
-                    var flipped = new byte[rgba.Length];
-                    for (int y = 0; y < tx.Height; y++)
-                        Buffer.BlockCopy(rgba, y * stride, flipped, (tx.Height - 1 - y) * stride, stride);
-                    tex = new Texture2D(tx.Width, tx.Height, TextureFormat.RGBA32, false)
+                    var (flipped, width, height) = Pixels(path, name);
+                    tex = new Texture2D(width, height, TextureFormat.RGBA32, false)
                     {
                         name = name,
                         wrapMode = TextureWrapMode.Clamp,
                         filterMode = FilterMode.Bilinear,
                     };
-                    if (GammaBlended(name)) GammaAlpha(flipped);
                     tex.SetPixelData(flipped, 0);
                     tex.Apply(false, true);
                 }

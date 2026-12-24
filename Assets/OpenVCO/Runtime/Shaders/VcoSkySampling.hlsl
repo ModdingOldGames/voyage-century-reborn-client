@@ -6,6 +6,19 @@ TEXTURE2D(_VcoSkyUp); SAMPLER(sampler_VcoSkyUp);
 TEXTURE2D(_VcoSkySide2); TEXTURE2D(_VcoSkyUp2);
 float _VcoSkyBlend, _VcoSkySet;
 float4 _VcoSkyTint, _VcoSkyFog;
+// city weather: the overcast sky (by day and by night) drawn over the hour's, and how far the mist climbs up the sky
+TEXTURE2D(_VcoSkySide3); TEXTURE2D(_VcoSkyUp3); TEXTURE2D(_VcoSkySide4); TEXTURE2D(_VcoSkyUp4);
+float _VcoOvercast, _VcoOvercastNight, _VcoSkyMist;
+
+float3 VcoOvercastSky(float3 c, TEXTURE2D_PARAM(byDay, smp), TEXTURE2D(byNight), float2 uv, float lod)
+{
+    if (_VcoOvercast < 0.001) return c;
+    float l = max(lod, 0.0);
+    float3 o = 0.0;
+    if (_VcoOvercastNight < 0.999) o += SAMPLE_TEXTURE2D_LOD(byDay, smp, uv, l).rgb * (1.0 - _VcoOvercastNight);
+    if (_VcoOvercastNight > 0.001) o += SAMPLE_TEXTURE2D_LOD(byNight, smp, uv, l).rgb * _VcoOvercastNight;
+    return lerp(c, o, _VcoOvercast);
+}
 
 // Each side occupies one quarter of the atlas. Keep filtering inside its own panel.
 float3 VcoSkySide(float face, float u, float height, float lod)
@@ -23,7 +36,7 @@ float3 VcoSkySide(float face, float u, float height, float lod)
             : SAMPLE_TEXTURE2D_LOD(_VcoSkySide2, sampler_VcoSkySide, uv, lod).rgb;
         c = lerp(c, next, _VcoSkyBlend);
     }
-    return c;
+    return VcoOvercastSky(c, TEXTURE2D_ARGS(_VcoSkySide3, sampler_VcoSkySide), _VcoSkySide4, uv, lod);
 }
 
 float3 VcoSkyTop(float2 uv, float lod)
@@ -38,7 +51,7 @@ float3 VcoSkyTop(float2 uv, float lod)
             : SAMPLE_TEXTURE2D_LOD(_VcoSkyUp2, sampler_VcoSkyUp, uv, lod).rgb;
         c = lerp(c, next, _VcoSkyBlend);
     }
-    return c;
+    return VcoOvercastSky(c, TEXTURE2D_ARGS(_VcoSkyUp3, sampler_VcoSkyUp), _VcoSkyUp4, uv, lod);
 }
 
 // Sample by direction so neighbouring faces agree at their join. The source pictures have
@@ -75,7 +88,7 @@ float3 VcoSampleSky(float3 direction, float lod)
         float2 uv = saturate(0.5 + 0.5 * direction.xz / direction.y);
         colour = lerp(colour, VcoSkyTop(uv, lod), zenith);
     }
-    return lerp(_VcoSkyFog.rgb, colour * _VcoSkyTint.rgb, saturate(height / 0.12));
+    return lerp(_VcoSkyFog.rgb, colour * _VcoSkyTint.rgb, saturate(height / lerp(0.12, 2.5, _VcoSkyMist)));
 }
 
 #endif

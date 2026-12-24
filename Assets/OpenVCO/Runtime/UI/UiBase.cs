@@ -32,6 +32,7 @@ namespace OpenVCO.UI
 
         public void Show()
         {
+            Core.FreezeWatch.Note("show panel", GetType().Name);
             bool fresh = Window == null;
             if (Window == null)
             {

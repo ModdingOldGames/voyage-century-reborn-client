@@ -1,7 +1,7 @@
 """Build the player, publish offline tools for the target and assemble a data-free installer."""
 import argparse, os, re, shutil, subprocess as sp, tarfile
 from pathlib import Path
-import upscaler, innoextract
+import upscaler, innoextract, item_models
 
 client = Path(__file__).resolve().parents[1]
 targets = {'win-x64': ('Win64','OpenVCO2007.exe'), 'linux-x64': ('Linux64','OpenVCO2007.x86_64'),
@@ -84,12 +84,19 @@ if windows:
     copy(client/'Installer/Launcher/THIRD-PARTY-NOTICES.txt',payload/'LAUNCHER-NOTICES.txt')
     standalone = published/'OpenVCO2007.exe'
 # Source-controlled generator inputs only. Never copy the publish directory wholesale.
-inputs = sp.check_output(['git','ls-files','-z','--','data/game','config/emulator.json'],cwd=server).decode().split('\0')
+inputs = sp.check_output(['git','ls-files','-z','--','data/game','data/i18n','config/emulator.json'],cwd=server).decode().split('\0')
 for path in filter(None,inputs):
     f=Path(path)
     if f.suffix not in ('.csv','.json','.tsv','.psv'): continue
     if any(s.startswith('generated') for s in f.parts): raise SystemExit('Unexpected generated input: '+path)
     copy(server/f,payload/'Server'/f)
+if windows:
+    # what a player's setup makes from the packaged tables has to be the game of the working repository (server docs/releasing-data.md)
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=out) as trial:
+        shutil.copytree(payload/'Server'/'data',Path(trial)/'data')
+        sp.run([payload/'Tools'/'OpenVCO.ContentGen.exe','generate','--check','--client',os.environ['VCO_CLIENT_PATH'],
+                '--repo',trial,'--out',Path(trial)/'data/game/generated'],check=True,stdout=sp.DEVNULL)
 copy(client/'LICENSE',payload/'LICENSE-client.txt')
 copy(client/'Installer/HD-NOTICES.txt',payload/'HD-NOTICES.txt')
 upscaler.bundle(rid,out/'vendor',payload/'Tools'/'Upscale')
@@ -104,6 +111,10 @@ for managed in payload.rglob('Managed'):
         data=assembly.read_bytes()
         clean=re.sub(rb'(RSDS.{20})((?:[A-Za-z]:[\\/]|/)[^\0]{1,2048}\.pdb)(?=\0)',trim_debug_path,data,flags=re.S|re.I)
         if clean!=data: assembly.write_bytes(clean)
+# our own item models: the folder's full check, then every .glb against the reviewed list (Installer/item-models.sha256)
+models = stamp.parent/'ItemModels'
+item_models.check_folder(models)
+if bad := item_models.problems(models): raise SystemExit('Item models:\n'+'\n'.join(bad))
 private = re.compile(rb'(?i)(?:[a-z]:[\\/]+Users[\\/]+|/Users/|/home/)[^\\/\0\r\n]{1,96}[\\/]')
 for f in payload.rglob('*'):
     if f.is_file() and not f.is_symlink():
@@ -113,9 +124,12 @@ for f in payload.rglob('*'):
         own = f.relative_to(payload).parts[0] in ('Tools','Server') or f.name.startswith('OpenVCO')
         # Burst's macOS install name can contain a doubly escaped host path.
         roots = (str(Path.home()),Path.home().as_posix(),str(client),str(server))
+        if f.name=='lib_burst_generated.bundle':
+            if private.search(data): raise SystemExit('Build macOS from a clean checkout outside user profiles.')
+            # Burst writes the checkout's Temp folder into it and the file is signed, so it cannot be trimmed: a neutral
+            # path outside every profile is accepted here
+            roots = roots[:2]
         local = set(roots) | {path.replace('\\','\\\\') for path in roots}
-        if f.name=='lib_burst_generated.bundle' and private.search(data):
-            raise SystemExit('Build macOS from a clean checkout outside user profiles.')
         # Microsoft's macOS runtime embeds its CI source prefix in native assertions.
         inspect = data.replace(b'/Users/runner/work/1/s/src/', b'') if own and rid.startswith('osx-') else data
         if f == payload/'Tools/Upscale/realesrgan-ncnn-vulkan':
@@ -127,7 +141,8 @@ for f in payload.rglob('*'):
     if f.is_symlink() and not f.resolve().is_relative_to(payload.resolve()): raise SystemExit('External link '+str(f))
     if f.name.lower() in {'accounts.json','guilds.json','market.json','population.json','openvco.json','model.json',
                            'auditmodels','hd-manifest.tsv','clientdata','installed.local','player.log','characterpacks'} or \
-        f.suffix.lower() in {'.gm','.tx','.dds','.bon','.ani','.glb','.fbx','.pdb','.dmp','.log','.idres','.sln'}:
+        (f.suffix.lower()=='.glb' and not f.is_relative_to(models)) or \
+        f.suffix.lower() in {'.gm','.tx','.dds','.bon','.ani','.fbx','.pdb','.dmp','.log','.idres','.sln'}:
         raise SystemExit('Forbidden release file: '+str(f))
 dest = out/'dist'
 dest.mkdir(exist_ok=True)

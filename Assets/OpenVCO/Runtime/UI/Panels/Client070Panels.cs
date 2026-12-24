@@ -192,11 +192,19 @@ namespace OpenVCO.UI
             if (_current == null && _roots.Count > 0) ShowPage(_roots[0].Id, false);
         }
 
+        /// <summary>"2. Geographic Conditions": the number stays, the title in the player's language.</summary>
+        static string Said(string title)
+        {
+            int at = 0;
+            while (at < title.Length && (char.IsDigit(title[at]) || title[at] == '.' || title[at] == ' ')) at++;
+            return title.Substring(0, at) + Core.Loc.Tr(title.Substring(at));
+        }
+
         void AddRow(Node n)
         {
             string mark = n.Children.Count == 0 ? "  " : n.Open ? "- " : "+ ";
             var color = n.Id == _current ? (Color)UiStyle.Gold : n.Depth == 0 ? (Color)UiStyle.Value : (Color)UiStyle.Text;
-            UiKit.Row(_tree, new string(' ', n.Depth * 3) + mark + n.Title, () => Click(n), color, 12);
+            UiKit.Row(_tree, new string(' ', n.Depth * 3) + mark + Said(n.Title), () => Click(n), color, 12);
             if (n.Open) foreach (var c in n.Children) AddRow(c);
         }
 
@@ -213,12 +221,12 @@ namespace OpenVCO.UI
             _current = id;
             UiKit.Clear(_page);
             if (!_byId.TryGetValue(id, out var n)) return;
-            UiKit.Row(_page, n.Title, null, UiStyle.Gold, 13);
+            UiKit.Row(_page, Said(n.Title), null, UiStyle.Gold, 13);
             string text = PageText(id);
             if (text != null)
                 foreach (string para in text.Split('\n')) UiKit.Row(_page, para.Length == 0 ? " " : para, null, UiStyle.Text, 12, 6);
             else
-                foreach (var c in n.Children) UiKit.Row(_page, "  " + c.Title, () => { var p = c; while (p != null) { p.Open = true; p = null; } n.Open = true; ShowPage(c.Id, true); Refresh(); }, UiStyle.Value, 12);
+                foreach (var c in n.Children) UiKit.Row(_page, "  " + Said(c.Title), () => { var p = c; while (p != null) { p.Open = true; p = null; } n.Open = true; ShowPage(c.Id, true); Refresh(); }, UiStyle.Value, 12);
             if (_pageScroll != null) _pageScroll.verticalNormalizedPosition = 1f;
         }
 
@@ -766,7 +774,7 @@ namespace OpenVCO.UI
             img.sprite = s;
             img.color = s != null ? Color.white : new Color(0, 0, 0, 0);
             img.type = Image.Type.Simple;
-            if (s != null) rt.sizeDelta = new Vector2(s.rect.width, s.rect.height);
+            if (s != null) rt.sizeDelta = PaintedCaptions.Size(s);
         }
 
         protected override VcoWindow Build()

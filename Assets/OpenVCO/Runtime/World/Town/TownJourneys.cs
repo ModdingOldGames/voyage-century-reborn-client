@@ -38,7 +38,9 @@ namespace OpenVCO.World.Town
             var w = _grid.NearestWalkable(p.x, p.y, 5);
             if (!w.HasValue) return;
             var pos = new Vector2(w.Value.X, w.Value.Z);
-            if ((pos - p).sqrMagnitude <= 2.25f && !_thresholds.Contains(pos)) _thresholds.Add(pos);
+            if ((pos - p).sqrMagnitude > 2.25f) return;
+            if (!_thresholds.Contains(pos)) _thresholds.Add(pos);
+            if (_place != "tavern" && name.IndexOf("tavern", StringComparison.OrdinalIgnoreCase) >= 0 && !_tavernDoors.Contains(pos)) _tavernDoors.Add(pos);
         }
 
         bool DoorFree(Vector2 pos, Folk except = null)

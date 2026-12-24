@@ -60,6 +60,9 @@ namespace OpenVCO.UI
                         if (cmd.Int(0) > 0) Audio.VcoAudio.Ensure().BeginCraft(_skill, cmd.Int(0));
                         else Audio.VcoAudio.Ensure().EndCraft();
                         break;
+                    case "SlotUnlocks":
+                        if (IsOpen) ShowProduct();
+                        break;
                     case "MakingItemOK":
                     case "MakingItemFailed":
                         Audio.VcoAudio.Ensure().EndCraft();
@@ -236,14 +239,32 @@ namespace OpenVCO.UI
             Refresh();
         }
 
+        Image _state;
+
+        /// <summary>The check mark on the product's picture while this character can use the bag or chest (the cell itself draws the
+        /// cross when not).</summary>
+        void ShowState(IDictionary<string, object> item)
+        {
+            var unlock = SlotUnlocks.Of(item);
+            if (_state == null)
+            {
+                if (unlock == null) return;
+                _state = UiKit.Image(_icon.transform, "state", 18, 18, 14, 14, null, Color.white);
+                _state.raycastTarget = false;
+            }
+            _state.enabled = unlock != null && unlock.State == "ok";
+            _state.sprite = SlotUnlocks.Symbol(true);
+        }
+
         void ShowProduct()
         {
             if (Window == null) return;
             var items = UiData.Items(RecipeView);
-            if (items.Count == 0 || _recipe == null) { _icon.Clear(); Window.SetText("mlboxIntroL", ""); Window.SetText("mlboxGoodsIntro", ""); return; }
+            if (items.Count == 0 || _recipe == null) { _icon.Clear(); ShowState(null); Window.SetText("mlboxIntroL", ""); Window.SetText("mlboxGoodsIntro", ""); return; }
             var item = items[0].Value;
             _icon.Set(UiData.ItemIcon(item), 0, item, UiText.ItemTooltip(item));
-            Window.SetText("mlboxIntroL", UiText.ItemTooltip(item));
+            Window.SetText("mlboxIntroL", TipText.Localize(SlotUnlocks.Expand(UiText.ItemTooltip(item), icons: false)));
+            ShowState(item);
             Window.SetText("mlboxGoodsIntro", UiText.ItemName(item));
         }
 
@@ -357,7 +378,9 @@ namespace OpenVCO.UI
                 {
                     int amount = UiText.Int(item, "Amount", 1), sold = UiText.Int(item, "AmountStall", 0);
                     cell.Set(UiData.ItemIcon(item), amount, item, UiText.ItemTooltip(item, true));
-                    _sold[i].text = sold >= amount ? "Sold" : sold + " sold";
+                    _sold[i].text = sold >= amount ? "Sold" : Core.Loc.Tr($"{sold} sold");
+                    // a translated caption can be wider than its cell: it shrinks instead of running into the next one
+                    _sold[i].rectTransform.localScale = Vector3.one * Mathf.Min(1f, _sold[i].rectTransform.rect.width / Mathf.Max(1f, _sold[i].preferredWidth));
                     _sold[i].color = sold >= amount ? new Color(0.95f, 0.25f, 0.2f) : new Color(0.45f, 0.95f, 0.45f);
                 }
                 else
@@ -445,7 +468,7 @@ namespace OpenVCO.UI
             foreach (var cell in _cells)
             {
                 if (view != null && view.Items.TryGetValue(cell.Index, out var item))
-                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + "\n<color=#8a8070>Right-click Trading Column to cancel the Articles Setup</color>");
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + TipText.Hint("Right-click Trading Column to cancel the Articles Setup"));
                 else cell.Clear();
             }
             bool open = UiData.Self != null && UiData.Self.Text("StallInfo").Length > 0;

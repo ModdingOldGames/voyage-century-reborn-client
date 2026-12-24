@@ -123,7 +123,7 @@ namespace OpenVCO.UI
                 {
                     cell.Index = found.Key;
                     cell.Set(UiData.ItemIcon(found.Value), UiText.Int(found.Value, "Amount", 1), found.Value,
-                        UiText.ItemTooltip(found.Value) + "\n<color=#8a8070>Click: take</color>");
+                        UiText.ItemTooltip(found.Value) + TipText.Hint("Click: take"));
                 }
                 else
                 {

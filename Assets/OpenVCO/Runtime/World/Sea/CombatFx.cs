@@ -86,7 +86,9 @@ namespace OpenVCO.World
             aim.y = OceanWaves.SeaLevel + (shell == 3 ? 2f * size : shell == 4 ? 4f * size : 0f);
             for (int i = 0; i < balls; i++)
             {
-                var gun = motion.TransformPoint(guns[i % guns.Count] + new Vector3(0, 0, (i / guns.Count) * 0.8f));
+                // our own hulls: fewer shells than ports are spread along the whole side, not fired from the foremost ports only
+                int port = ship != null && ship.Ours && balls > 1 && balls < guns.Count ? Mathf.RoundToInt(i * (guns.Count - 1f) / (balls - 1)) : i % guns.Count;
+                var gun = motion.TransformPoint(guns[port] + new Vector3(0, 0, (i / guns.Count) * 0.8f));
                 // particles.ini systems emit along the emitter's up axis: point it out of the gun port
                 var rot = Quaternion.FromToRotation(Vector3.up, outward + Vector3.up * 0.1f);
                 ParticleFx.Spawn(cannonFx, gun, rot, 0.6f);
@@ -237,6 +239,7 @@ namespace OpenVCO.World
                 for (int i = 0; i < hits; i++)
                 {
                     var local = new Vector3(UnityEngine.Random.Range(b.min.x, b.max.x) * 0.8f, UnityEngine.Random.Range(b.center.y, b.max.y), UnityEngine.Random.Range(b.min.z, b.max.z) * 0.8f);
+                    if (ship != null && ship.SidePoints.Length > 0) local = ship.SidePoints[UnityEngine.Random.Range(0, ship.SidePoints.Length)];
                     StartCoroutine(Later(i * 0.08f, () =>
                     {
                         if (tr == null) return;

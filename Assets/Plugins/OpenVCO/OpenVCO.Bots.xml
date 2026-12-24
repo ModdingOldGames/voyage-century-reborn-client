@@ -953,6 +953,11 @@
             <summary>After a lost deck fight (the ship counts as sunk, docs/research/boarding.md) the bot sinks its targets
             with the guns for a while instead of boarding them again: a novice lost every boarding of 766's Peg Legs.</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.State.LostBoardingAs">
+            <summary>The captain's deck strength (level, attack, crew room) when he last lost a deck fight: he boards again
+            only once it has changed, not unchanged into the same defeat (766's Peg Legs beat a bare-handed novice every time;
+            docs/research/boarding.md). Empty: no deck fight lost.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Behaviours.BotCombatSkills.State.MarkedNow">
             <summary>Target marked debuffed by the strike about to be used (Mark), then by the pending one (Use): a refused
             strike never landed, so its mark goes again (OnSystem).</summary>
@@ -1042,6 +1047,12 @@
             sounder and the target is close, Grappling a crippled ship, Pursuit after one pulling away, Alert when slugging it out
             hurt. At most one stunt per step.
             </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotCombatSkills.MayBoard(OpenVCO.Bots.BotContext)">
+            <summary>The bot may grapple now: not within half an hour of a lost deck fight, nor unchanged since it.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotCombatSkills.DeckStrength(OpenVCO.Bots.BotContext)">
+            <summary>What the captain brings to a deck fight as the bot can see it: his level, attack and crew room.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.BotCombatSkills.ChooseAmmunition(OpenVCO.Bots.BotContext,OpenVCO.Bots.Behaviours.BotCombatSkills.State,OpenVCO.Bots.Behaviours.SeaPicture)">
             <summary>Picks the cannonball for the target from what the magazine holds (ammunition view 9, a left click selects
@@ -1639,6 +1650,9 @@
         <member name="F:OpenVCO.Bots.Behaviours.Emotes070.All">
             <summary>Every emote of the 0.70 Action.ini, in its order.</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.Emotes070.Smoke">
+            <summary>OpenVCO's own emote: takes out a pipe and smokes until the bot moves, talks or plays another one. Not in 0.70.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Behaviours.Emotes070.Greeting">
             <summary>Hello / goodbye to someone.</summary>
         </member>
@@ -1932,12 +1946,20 @@
         <member name="M:OpenVCO.Bots.Behaviours.BotPets.Whistles(OpenVCO.Bots.BotContext)">
             <summary>The whistles in the bag that hold a pet (the server names them IDName_call####).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Behaviours.BotPets.KeepsInWhistle(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32)">
+            <summary>
+            Whether the bot keeps its pet in the whistle here: in a settled town (a city, a dock or a building; not a beach or a
+            bandit camp, as the server's SettledGround). A pet trotting behind its owner there reads as a wild monster by the
+            arrival point (rc10 install video: a bot's Killer Bee, 1520 HP, beside the Athens Port arrival point at night).
+            </summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.BotPets.Spot(OpenVCO.Bots.BotContext,System.Int32)">
             <summary>The nearest tame place by the atlas route whose species suits the bot's level [server: tier 1 + level / 20].</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.PetCareReflex">
             <summary>
-            Keeps the pet as a player does (always on): calls it with its whistle on land, sets the auto-recover thresholds of
+            Keeps the pet as a player does (always on outside the towns): calls it with its whistle on land, and recalls it in a
+            settled town (BotPets.KeepsInWhistle) so it does not stand by the arrival point like a wild monster; sets the auto-recover thresholds of
             dlgPetRecover, feeds it (PetCmd Pet_Feed) and doses it with first-aid kits and loyalty paste when the pet object shows
             low satiation, health or loyalty, teaches it the skill books it carries and puts the skills on the pet bar, and
             switches its mode with the bot's activity: Defend while fighting, Follow otherwise.
@@ -2568,6 +2590,9 @@
         <member name="T:OpenVCO.Bots.Behaviours.Chatter">
             <summary>Canned but contextual lines (place, activity, weather, the listener's name).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Chatter.FairSky(OpenVCO.Bots.BotContext)">
+            <summary>No rain and no thick clouds over this city.</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Behaviours.SocializeBehaviour">
             <summary>
             Mingles: walks up to players nearby, greets them by name, makes small talk about the place and its own doings, and
@@ -2584,9 +2609,12 @@
             <summary>
             How many bots may sit in one tavern at once (OpenVCO addition, docs/city-life.md "Bots in taverns"): process-wide, like
             <see cref="T:OpenVCO.Bots.Behaviours.SocialBoard"/>. A tavern is a tavern interior scene, or (European ports, whose tavern is part of the city
-            scene) the city scene around its Tavern Keeper; the cap is <see cref="M:OpenVCO.Bots.Behaviours.TavernBoard.Cap(System.Int32,System.Int32)"/> (1-4: 2 by day, 3 in the evening, plus
-            one in a busy port, where 8 or more players and bots are about).
+            scene) the city scene around its Tavern Keeper; the cap is <see cref="M:OpenVCO.Bots.Behaviours.TavernBoard.Cap(System.Int32,System.Int32)"/> (2 by day, 4 in the
+            evening by the town's own clock, plus one in a busy port, where 8 or more players and bots are about).
             </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.TavernBoard.Evening(System.Int32)">
+            <summary>From six in the evening until two at night, when the townsfolk fill the taverns as well.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.TavernBehaviour">
             <summary>
@@ -2606,7 +2634,10 @@
             <summary>This brain's switch; off by default where idle spells are off (IdleBudget.Enabled, test assemblies).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Behaviours.TavernBehaviour.Clock">
-            <summary>Local clock for the hour of the day (tests replace it).</summary>
+            <summary>A clock of its own for the hour of the day (tests); null: the hour of the town.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.TavernBehaviour.HourOf(OpenVCO.Client.GameClient)">
+            <summary>The town's hour (scene property "Hour"; one game hour is a real minute), the server's real one while none has come.</summary>
         </member>
         <member name="P:OpenVCO.Bots.Behaviours.TavernBehaviour.Interval">
             <summary>Earliest gap (s) between two visits of one bot.</summary>
@@ -2629,7 +2660,8 @@
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.UnloadBehaviour">
             <summary>
-            A bag past <see cref="P:OpenVCO.Bots.Behaviours.UnloadBehaviour.HeavyShare"/> of the load the character runs with (the server makes it walk past 90 %): the bot
+            A bag past <see cref="P:OpenVCO.Bots.Behaviours.UnloadBehaviour.HeavyShare"/> of the load the character runs with (the server makes it walk past 90 %), or one
+            with <see cref="P:OpenVCO.Bots.Behaviours.UnloadBehaviour.CrowdedSlots"/> free slots or fewer that holds odd finds: the bot
             puts its most valuable articles up at the auction house (a bank clerk's consignment window), sells what a shop buys
             and stores the rest at its warehouse, until the load is down to <see cref="P:OpenVCO.Bots.Behaviours.UnloadBehaviour.UnloadTo"/>. Tools and healing articles
             stay in the bag; the crafting materials other behaviours reserved go to the warehouse, not the shop. When the bag stays
@@ -2642,8 +2674,22 @@
         <member name="F:OpenVCO.Bots.Behaviours.UnloadBehaviour._settleUntil">
             <summary>Set when the work is done: the final load is read after the server's updates have landed.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Behaviours.UnloadBehaviour.CrowdedSlots">
+            <summary>A bag tab with this few free slots (of 18) is unloaded however light it is; until this many are free.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.UnloadBehaviour.OddFinds(OpenVCO.Bots.BotContext,System.Int32)">
+            <summary>Articles that may leave a bag tab short of <paramref name="free"/> slots: spare, and not reserved (the open
+            quests' articles, craft and ship materials). Empty when every tab has room or holds only what the bot keeps.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.UnloadBehaviour.Crowded(OpenVCO.Bots.BotContext)">
+            <summary>Findings on their way to the identifier (AppraiseBehaviour) are not sold first.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.UnloadBehaviour.Unloaded(OpenVCO.Bots.BotContext)">
+            <summary>Nothing left to do: light enough, and room in the tabs or nothing in them to part with.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.UnloadBehaviour.Spare(OpenVCO.Bots.BotContext)">
-            <summary>Bag and spare-gear stacks the bot may part with: not its tools, not what heals (potions, provisions).</summary>
+            <summary>Bag and spare-gear stacks the bot may part with: not its tools, not what heals (potions, provisions),
+            not a pet's whistle, not treasure maps and their pieces.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.IBehaviour">
             <summary>
@@ -3319,6 +3365,10 @@
             (the server's sail-back rule; the client asks for it with /land). Model it as a virtual link with a negative id.
             </summary>
         </member>
+        <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.LoadBoards(System.String)">
+            <summary>The bounty boards (data/game/bounty-boards.json; ids and names as the server's BountyBoards): on the Find NPC list
+            and the routes of every city, without any dialogue option.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.LoadNpcNames(System.String)">
             <summary>The personal names and titles of data/game/npc-names.csv (the server's NpcNames rule: by id when the 0.70
             name matches), for the NPCs whose data carries none (the hand-made ones).</summary>
@@ -3630,6 +3680,9 @@
             <summary>Walks to an open spot beside the NPC (his own cell when it is open, else the nearest open one within
             talking distance that a path reaches), so the walk ends close enough for his menu to open.</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Navigation.NpcFinder.OnBoard(OpenVCO.Protocol.ScriptMessage)">
+            <summary>A notice board answers with its sheets instead of a dialogue.</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Navigation.PortDestination">
             <summary>A port the "Auto Navigate" feature can sail to: a port mark on a high-seas chart and the berth behind it.</summary>
         </member>
@@ -3784,6 +3837,10 @@
         </member>
         <member name="M:OpenVCO.Bots.Perception.BotPerception.NpcOffering(System.String)">
             <summary>A visible NPC of this scene known (atlas) to offer the dialogue option, nearest first.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.Goods">
+            <summary>Trade goods (item type 14) in the cabin and in the bag: gathered, looted and quest goods lie in the bag, and
+            a Trader buys them from there.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Perception.BotPerception.CountOf(System.String)">
             <summary>Copies carried: item, equipment and article tabs (gear arrives in the equipment tab) and the cabin, as the

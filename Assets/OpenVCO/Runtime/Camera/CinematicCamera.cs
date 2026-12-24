@@ -16,8 +16,9 @@ namespace OpenVCO.CameraRig
     /// </code>
     /// focus / look: "self", an entity id, or "x,y,z" (an entity is followed while it moves, smoothed). Yaw and pitch in
     /// degrees as OrbitCamera (pitch &gt; 0 looks down). ease: io (default, smooth start and stop), lin, in, out.
-    /// "cine hud 0" hides the game windows and HUD (VcoUi.HudHidden: the VcoUi canvas with its pop-ups, the level-up texts and
-    /// the firing arcs) and the cursor; name labels, speech bubbles and the damage / EXP numbers stay.
+    /// "cine hud 0" hides the game windows and HUD (VcoUi.HudHidden: the VcoUi canvas with its pop-ups, the level-up texts,
+    /// the firing arcs, name plates with their bars, speech bubbles, damage and EXP numbers, target rings and move-order marks)
+    /// and the cursor.
     /// </summary>
     [DefaultExecutionOrder(10000)]
     public sealed class CinematicCamera : MonoBehaviour

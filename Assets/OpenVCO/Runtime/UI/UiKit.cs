@@ -124,7 +124,7 @@ namespace OpenVCO.UI
             var sprites = VcoUi.Sprites;
             Sprite n = sprites.Draw(normal), o = over != null ? sprites.Draw(over) : null, d = down != null ? sprites.Draw(down) : null,
                 off = disabled != null ? sprites.Draw(disabled) : null;
-            float w = n != null ? n.rect.width : 110, h = n != null ? n.rect.height : 24;
+            float w = n != null ? PaintedCaptions.Size(n).x : 110, h = n != null ? PaintedCaptions.Size(n).y : 24;
             var rt = Node(parent, name, x, y, w, h);
             var img = Paint(rt.gameObject, n ?? UiStyle.White, n != null ? Color.white : new Color(0, 0, 0, 0.001f), true);
             img.type = UnityEngine.UI.Image.Type.Simple;
@@ -135,7 +135,7 @@ namespace OpenVCO.UI
                 button.transition = Selectable.Transition.SpriteSwap;
                 button.spriteState = new SpriteState { highlightedSprite = o, pressedSprite = d ?? o, disabledSprite = off };
                 // a state picture of another width keeps the control's top-left corner (the original blits it there)
-                void Fit(Sprite s) { if (s != null) rt.sizeDelta = new Vector2(s.rect.width, s.rect.height); }
+                void Fit(Sprite s) { if (s != null) rt.sizeDelta = PaintedCaptions.Size(s); }
                 var states = rt.gameObject.AddComponent<ArtStates>();
                 states.Init(img, Fit);
             }

@@ -26,7 +26,8 @@ namespace OpenVCO.World
     ///   and following it, not turning;
     /// - shown while the ship is the selection (the target frame) and while it is the auto-fire target (the client's auto
     ///   fire, or the server's Auto fire toggle firing at it: the own 3Dfd broadsides name it); gone on deselection, when
-    ///   the ship sinks (the video's sunk target keeps the name frame but loses the ring), on the world map and while a scene
+    ///   the ship sinks (the video's sunk target keeps the name frame but loses the ring), on the world map, while the HUD is hidden
+    ///   for screenshots (VcoUi.HudHidden) and while a scene
     ///   loads. The video shows hostile ships only: friendly ships get the same ring [estimate].
     /// Self-installing like FiringArcs: no other file creates it.
     /// </summary>
@@ -141,7 +142,7 @@ namespace OpenVCO.World
             Hook(c);
             var wc = OpenVCO.Game.WorldController.Instance;
             _want.Clear();
-            if (c != null && wc != null && !wc.Loading)
+            if (c != null && wc != null && !wc.Loading && !OpenVCO.UI.VcoUi.HudHidden)
             {
                 var me = wc.ViewOf(c.World.Self.Id);
                 if (me != null && me.IsShip && EntityView.OceanModel(me.Entity) == 0)

@@ -132,6 +132,13 @@ namespace OpenVCO.CameraRig
         }
 
         /// <summary>Distance from <paramref name="focus"/> towards <paramref name="wanted"/> that stays clear of walls.</summary>
+        /// <summary>The first surface of the scene along a ray (roofs and posts the gulls sit on).</summary>
+        public static bool Hit(Vector3 origin, Vector3 direction, float distance, out RaycastHit hit)
+        {
+            hit = default;
+            return Count > 0 && _physics.IsValid() && _physics.Raycast(origin, direction, out hit, distance, ~0, QueryTriggerInteraction.Ignore);
+        }
+
         /// <summary>A ray against the camera's collision set (town walls and roofs, offshore islands): the sun glow's
         /// sun_trace occlusion test. False when no set is built.</summary>
         public static bool Blocks(Vector3 origin, Vector3 direction, float distance)

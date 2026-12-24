@@ -138,7 +138,7 @@ namespace OpenVCO.UI
         {
             var s = D(draw);
             if (s == null) return null;
-            return UiKit.Image(parent, name ?? draw, x, y, s.rect.width, s.rect.height, s, Color.white);
+            return UiKit.Image(parent, name ?? draw, x, y, PaintedCaptions.Size(s).x, PaintedCaptions.Size(s).y, s, Color.white);
         }
 
         static string Common(int i, string fallback)
@@ -208,7 +208,7 @@ namespace OpenVCO.UI
         static float TextWidth(Transform parent, string s, int size = 12)
         {
             if (string.IsNullOrEmpty(s)) return 0;
-            var t = UiKit.Label(parent, 0, 0, 10, 14, s, size, Color.clear, TextAnchor.UpperLeft, "measure");
+            var t = UiKit.Label(parent, 0, 0, 10, 14, Core.Loc.Tr(s), size, Color.clear, TextAnchor.UpperLeft, "measure");
             float w = t.preferredWidth;
             t.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(t.gameObject);
@@ -231,7 +231,7 @@ namespace OpenVCO.UI
         static bool LeftColumn(int i) => i < 7 || i == 12 || i == 13;
 
         static string BasicCaption(Formats.Ini.IniSection role, int i) =>
-            UiText.Readable((role?.Get("RoleAttrib" + i + ".Caption") ?? "").Replace('\u0003', ' ').Trim());
+            Core.Loc.Tr(UiText.Readable((role?.Get("RoleAttrib" + i + ".Caption") ?? "").Replace('\u0003', ' ').Trim()));
 
         static readonly string[] WorldValueSample = { "", "8888888", "888", "8888" };
 
@@ -429,10 +429,10 @@ namespace OpenVCO.UI
             if (change != null)
             {
                 Button bc = null, bn = null;
-                bc = UiKit.IconButton(box, ChangeX, ChangeY, change.rect.width, change.rect.height, change, () => { bc.gameObject.SetActive(false); if (bn != null) bn.gameObject.SetActive(true); }, "btn_changeModel");
+                bc = UiKit.IconButton(box, ChangeX, ChangeY, PaintedCaptions.Size(change).x, PaintedCaptions.Size(change).y, change, () => { bc.gameObject.SetActive(false); if (bn != null) bn.gameObject.SetActive(true); }, "btn_changeModel");
                 if (normal != null)
                 {
-                    bn = UiKit.IconButton(box, ChangeX, ChangeY, normal.rect.width, normal.rect.height, normal, () => { bn.gameObject.SetActive(false); bc.gameObject.SetActive(true); }, "btn_normalizeModel");
+                    bn = UiKit.IconButton(box, ChangeX, ChangeY, PaintedCaptions.Size(normal).x, PaintedCaptions.Size(normal).y, normal, () => { bn.gameObject.SetActive(false); bc.gameObject.SetActive(true); }, "btn_normalizeModel");
                     bn.gameObject.SetActive(false);
                 }
             }
@@ -890,7 +890,7 @@ namespace OpenVCO.UI
             foreach (var cell in _equip)
             {
                 if (eq != null && eq.Items.TryGetValue(cell.Index, out var item))
-                    cell.Set(UiData.ItemIcon(item), 0, item, UiText.ItemTooltip(item) + "\n<color=#8a8070>Right-click: take off</color>");
+                    cell.Set(UiData.ItemIcon(item), 0, item, UiText.ItemTooltip(item) + TipText.Hint("Right-click: take off"));
                 else cell.Clear();
             }
             if (_v070) { Refresh070(self); return; }

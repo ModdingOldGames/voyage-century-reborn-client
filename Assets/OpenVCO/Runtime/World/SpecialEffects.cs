@@ -103,8 +103,10 @@ namespace OpenVCO.World
             string point = Clean(s.Get("point"));
             if (points != null && !string.IsNullOrEmpty(point))
             {
-                // gun1 is the gun model's muzzle label; the actor's weapon label stands in when the gun's labels are not loaded
+                // gun1 is the gun model's muzzle label. Our own guns have no such label: their blade1_e is the muzzle
+                // (docs/item-models.md). The actor's weapon label stands in when the gun's labels are not loaded.
                 if (points.TryWorld(point, out var p)) at = p;
+                else if (point.StartsWith("gun", StringComparison.OrdinalIgnoreCase) && points.TryWorld("blade1_e", out var muzzle)) at = muzzle;
                 else if (point.StartsWith("gun", StringComparison.OrdinalIgnoreCase) && points.TryWorld("s_weapon", out var weapon)) at = weapon;
             }
             _special ??= VcoIni.Load("ini/SpecialEffect.ini");

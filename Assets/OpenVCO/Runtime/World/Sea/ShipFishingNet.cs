@@ -254,6 +254,7 @@ namespace OpenVCO.World
         /// the first visible MODEL section of ini/objects/&lt;model&gt;.ini that is not a mast, an include or a placed part.</summary>
         static IEnumerable<GmLabel> HullLabels(int shipModel)
         {
+            if (ItemModels.ItemModelLibrary.Ready(shipModel) is { } ours) return ours.Main.Labels;
             try
             {
                 var loc = VcoAssets.Instance.Locator;

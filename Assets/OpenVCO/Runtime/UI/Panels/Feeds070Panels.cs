@@ -250,6 +250,7 @@ namespace OpenVCO.UI
         readonly List<Cell> _cells = new List<Cell>();
         static readonly string[] Pages = { "SeaWnd", "LandWnd", "ProduceWnd" };
         int _page;
+        Text _resetHint;
         /// <summary>The stunt the handbook capture is drawing (CaptureCell): shown coloured, without its level label.</summary>
         string _capture;
         /// <summary>The handbook capture of a whole page (CapturePage): every button coloured.</summary>
@@ -286,6 +287,9 @@ namespace OpenVCO.UI
             return key.StartsWith("WORK_MAKE_", StringComparison.Ordinal) ? 1 : 5;
         }
 
+        /// <summary>The page tabs: btnPage0-2, in the Imperial Guardian's window (dlgCrossArmySkillRoute.xml) rbPage_0-2.</summary>
+        static string TabName(VcoWindow w, int page) => w.Find("btnPage" + page) != null ? "btnPage" + page : "rbPage_" + page;
+
         protected override VcoWindow Build()
         {
             var w = Feeds.Open(Xml);
@@ -317,7 +321,11 @@ namespace OpenVCO.UI
             }
             // The original translated caption overlaps the number at the XML width.
             w.SetText("CreditRestInfo", "Points");
-            for (int i = 0; i < Pages.Length; i++) { int p = i; w.On("btnPage" + i, () => { _page = p; Refresh(); }); }
+            // where spent points come back: the tutor's Reset tab (our own, 0.70 has none)
+            // on a strip under the frame: the Land Battle page fills the window
+            var strip = UiKit.Image(w.transform, "resetHintBack", 29, 508, 320, 18, UiStyle.White, new Color32(12, 12, 24, 210));
+            _resetHint = UiKit.Label(strip.transform, 0, 0, 320, 18, "Spent points come back at a Skill Tutor.", 12, new Color32(178, 173, 138, 255), TextAnchor.MiddleCenter, "resetHint");
+            for (int i = 0; i < Pages.Length; i++) { int p = i; w.On(TabName(w, i), () => { _page = p; Refresh(); }); }
             w.On("btnSure", Commit);
             w.On("btnCancel", () => { ClearPending(); Refresh(); });
             w.Gameobject().AddComponent<FeedTicker>().Panel = this;
@@ -381,7 +389,7 @@ namespace OpenVCO.UI
             for (int i = 0; i < Pages.Length; i++)
             {
                 Window.SetVisible(Pages[i], i == _page);
-                var tab = Window.Find("btnPage" + i);
+                var tab = Window.Find(TabName(Window, i));
                 if (tab != null) Interact.Select(tab, i == _page);
             }
             foreach (var c in _cells)
@@ -395,6 +403,7 @@ namespace OpenVCO.UI
                 var label = Window.Get<Text>(c.Label);
                 if (label != null) label.color = c.Pending > 0 ? Color.green : new Color32(255, 128, 0, 255);
             }
+            if (_resetHint != null) _resetHint.transform.parent.gameObject.SetActive(_capture == null && !_captureAll && _cells.Exists(c => Level(c.Key) > 0));
             Window.SetText("CreditRest", Remaining(_page).ToString(CultureInfo.InvariantCulture));
         }
 
@@ -658,7 +667,7 @@ namespace OpenVCO.UI
             {
                 var slot = Window.Find("AutoUseBack" + k)?.Find("auto" + k)?.GetComponent<ItemSlot>();
                 if (slot == null) continue;
-                if (_slots[k].Length > 0) slot.Set(PetPanel.SkillArt(_slots[k]), 0, null, UiText.Skill(_slots[k]) + "\n<color=#8a8070>Right-click: remove</color>");
+                if (_slots[k].Length > 0) slot.Set(PetPanel.SkillArt(_slots[k]), 0, null, UiText.Skill(_slots[k]) + TipText.Hint("Right-click: remove"));
                 else slot.Clear();
                 Window.SetInteractable("btnAutoSkill" + k, (unlocked & (1 << k)) != 0);
             }
@@ -992,7 +1001,7 @@ namespace OpenVCO.UI
             var held = UiData.Item(40, 1) ?? ItemAt(40, 1);
             if (_consign != null)
             {
-                if (held != null) _consign.Set(UiData.ItemIcon(held), UiText.Int(held, "Amount", 1), held, UiText.ItemTooltip(held) + "\n<color=#8a8070>Right-click: take it out of the sale slot</color>");
+                if (held != null) _consign.Set(UiData.ItemIcon(held), UiText.Int(held, "Amount", 1), held, UiText.ItemTooltip(held) + TipText.Hint("Right-click: take it out of the sale slot"));
                 else { _consign.Clear(); _consign.Tooltip = "Sale slot: pick an article up in your bag and click here,\nthen enter a price and press Sell."; }
             }            for (int i = 0; i < 10; i++)
             {
@@ -1004,7 +1013,7 @@ namespace OpenVCO.UI
                 Window.SetVisible("imgSellEncrypt" + i, r != null && r.Cell(5).Trim().Length > 0);
                 var lbl = Window.Find("lblSellName" + i)?.GetComponentInChildren<Text>();
                 if (lbl != null) lbl.color = c;
-                if (i < _sellIcons.Count) { var it = ItemAt(41, i + 1); if (it != null) _sellIcons[i].Set(UiData.ItemIcon(it), UiText.Int(it, "Amount", 1), it, UiText.ItemTooltip(it) + "\n<color=#8a8070>Right-click: take back</color>"); else _sellIcons[i].Clear(); }
+                if (i < _sellIcons.Count) { var it = ItemAt(41, i + 1); if (it != null) _sellIcons[i].Set(UiData.ItemIcon(it), UiText.Int(it, "Amount", 1), it, UiText.ItemTooltip(it) + TipText.Hint("Right-click: take back")); else _sellIcons[i].Clear(); }
             }
             for (int i = 0; i < 7; i++)
             {
@@ -1351,8 +1360,9 @@ namespace OpenVCO.UI
                 {
                     var rt = _bannerTitle.rectTransform;
                     var br = _banner.rectTransform.sizeDelta;
-                    rt.sizeDelta = new Vector2(ts.rect.width, ts.rect.height);
-                    rt.anchoredPosition = new Vector2((br.x - ts.rect.width) / 2f, -(br.y - ts.rect.height) / 2f);
+                    var size = PaintedCaptions.Size(ts);
+                    rt.sizeDelta = size;
+                    rt.anchoredPosition = new Vector2((br.x - size.x) / 2f, -(br.y - size.y) / 2f);
                 }
             }
             var sb = new System.Text.StringBuilder();
@@ -1455,7 +1465,7 @@ namespace OpenVCO.UI
                 if (_cells[i] == null) continue;
                 string id = row != null && i < row.Length ? Convert.ToString(row[i], CultureInfo.InvariantCulture) : "";
                 var it = FindItem(id);
-                if (it != null) _cells[i].Set(UiData.ItemIcon(it), 0, it, UiText.ItemTooltip(it) + "\n<color=#8a8070>Right-click: remove from the outfit</color>");
+                if (it != null) _cells[i].Set(UiData.ItemIcon(it), 0, it, UiText.ItemTooltip(it) + TipText.Hint("Right-click: remove from the outfit"));
                 else _cells[i].Clear();
             }
         }

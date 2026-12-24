@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using OpenVCO.Core;
 using OpenVCO.Formats.Ini;
 using UnityEngine;
 
@@ -18,13 +19,35 @@ namespace OpenVCO.UI
         static readonly HashSet<string> Small = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "of", "the", "and", "to", "in", "on", "a", "for", "with", "at", "by" };
 
-        /// <summary>Text for a key of the install's tables (IDName..., CtrlT..., Other_...), or the argument itself.</summary>
+        static Dictionary<string, string> _serverArticles;
+
+        /// <summary>Names of the server's own articles (quest items, Reborn gear: OVR/OVS/OVQ keys) that the install's namelist
+        /// lacks: StreamingAssets/OpenVCO/server-articles.json, copied by the server repo's tools/sync-unity.sh.</summary>
+        static Dictionary<string, string> ServerArticles
+        {
+            get
+            {
+                if (_serverArticles != null) return _serverArticles;
+                _serverArticles = new Dictionary<string, string>(StringComparer.Ordinal);
+                try
+                {
+                    string path = System.IO.Path.Combine(Application.streamingAssetsPath, "OpenVCO", "server-articles.json");
+                    if (System.IO.File.Exists(path)) _serverArticles = OpenVCO.Formats.I18n.FlatJson.Parse(System.IO.File.ReadAllText(path));
+                }
+                catch (Exception e) { Debug.LogWarning("[OpenVCO.UiText] server-articles.json: " + e.Message); }
+                return _serverArticles;
+            }
+        }
+
+        /// <summary>Text for a key of the install's tables (IDName..., CtrlT..., Other_...), the server's own article names, or
+        /// the argument itself.</summary>
         public static string Get(string keyOrText)
         {
             if (string.IsNullOrEmpty(keyOrText)) return "";
             if (keyOrText == "Seawhistle001") return "7-Sea Shark Whistle";
             if (keyOrText == "Seawhistle002") return "Lively Dolphin Whistle";
             if (keyOrText == "PetRosterSlot") return "Pet roster expansion (+1)";
+            if (ServerArticles.TryGetValue(keyOrText, out string article)) return Loc.Tr(article);
             try { return VcoUi.Library.Text.Resolve(keyOrText); }
             catch (Exception) { return keyOrText; }
         }
@@ -201,12 +224,13 @@ namespace OpenVCO.UI
         public static string RightClickHint(IDictionary<string, object> item)
         {
             if (item == null) return "";
-            if (IsProvision(item)) return "\n<color=#ffda86>The crew eats these automatically at sea.</color>";
-            if (PetPanel.Whistle(item)) return "\n<color=#ffda86>Right-click to add to your pet roster</color>";
-            if (IsShipGear(item)) return "\n<color=#8a8070>Right-click: fit to your ship (in port)</color>";
-            if (Wearable(item)) return "\n<color=#8a8070>Right-click: equip</color>";
+            if (IsProvision(item)) return "\n<color=#ffda86>" + Loc.Tr("The crew eats these automatically at sea.") + "</color>";
+            if (PetPanel.Whistle(item)) return "\n<color=#ffda86>" + Loc.Tr("Right-click to add to your pet roster") + "</color>";
+            if (IsShipGear(item)) return TipText.Hint("Right-click: fit to your ship (in port)");
+            if (Wearable(item)) return TipText.Hint("Right-click: equip");
+            if (SlotUnlocks.Of(item) is SlotUnlocks.Entry unlock) return SlotUnlocks.Hint(unlock);
             int type = Int(item, "ItemType");
-            return type == 11 || type == 13 || type == 14 || type == 15 ? "" : "\n<color=#8a8070>Right-click: use</color>";
+            return type == 11 || type == 13 || type == 14 || type == 15 ? "" : TipText.Hint("Right-click: use");
         }
 
         public static string ItemTooltip(IDictionary<string, object> item, bool showPrice = false)
@@ -214,7 +238,7 @@ namespace OpenVCO.UI
             if (item == null) return null;
             // the 0.70 layout from suspend_goods.ini (ItemTips); the code below is the fallback without that file
             string original = ItemTips.Render(item, showPrice);
-            if (original != null) return original;
+            if (original != null) return SlotUnlocks.Mark(original, item);
             var sb = new StringBuilder();
             sb.Append("<color=#ffd66e><b>").Append(ItemName(item)).Append("</b></color>");
             string type = Str(item, "GoodsType");
@@ -248,7 +272,7 @@ namespace OpenVCO.UI
             if (Int(item, "NeedShipLevel") > 0) sb.Append("\n<color=#c8a060>Needs ship level ").Append(Int(item, "NeedShipLevel")).Append("</color>");
             int price = Int(item, "ShowPrice", Int(item, "Cost"));
             if (showPrice && price > 0) sb.Append("\n<color=#ffe08a>Price ").Append(Money(price)).Append("</color>");
-            return sb.ToString();
+            return SlotUnlocks.Mark(sb.ToString(), item);
         }
     }
 }

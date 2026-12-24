@@ -89,9 +89,12 @@ namespace OpenVCO.Core
         public int OldAction = -1;
 
         // ---- OpenVCO extensions (defaults = the original 1.21 behaviour) ---------------------------------------------
-        /// <summary>Rain, lightning, storm seas and wind loops from the Storm-engine weather keys. The beta never selects them
-        /// (WeatherType 3/4/5 = sunny/cloudy/heavy cloud only, second audit section 19), so this is off by default.</summary>
-        public bool ExtendedWeather = false;
+        /// <summary>SET DISPLAY "Weather effects" of the city weather (World/Sky/CityWeatherFx.cs): 2 detailed, 1 simple (fewer drops,
+        /// no splashes, puddles or rings on the water), 0 off (sky, light and sound still follow the weather).</summary>
+        public int WeatherEffects = 2;
+        /// <summary>SET DISPLAY "Lightning flashes": off, no lightning brightens the screen anywhere (light-sensitive players);
+        /// the thunder stays.</summary>
+        public bool LightningFlashes = true;
         /// <summary>Windows can be dragged by their background. The original's cannot: a drag over a window orbits the
         /// camera (second audit section 28), so this is off by default.</summary>
         public bool DraggableWindows = false;
@@ -122,6 +125,10 @@ namespace OpenVCO.Core
         /// <summary>Character packs (alternative player models, separate downloads): besides the Models folder next to the game,
         /// these folders (';'-separated) are scanned for &lt;pack&gt;/model.json. Empty = only the Models folder.</summary>
         public string CharacterPacksPath = "";
+        /// <summary>Our own item, ship and prop models (docs/item-models.md): besides StreamingAssets/ItemModels, these folders
+        /// (';'-separated) are searched first, e.g. a delivery folder while a model is being made. Empty = only the shipped
+        /// ones. Not the Models folder: that is for character packs.</summary>
+        public string ItemModelsPath = "";
         /// <summary>Most characters drawn with a character pack model at once; the others keep the native look.</summary>
         public int MaxPackAvatars = 24;
         /// <summary>Character pack chosen at creation for own characters (by character name): shown in character select and sent
@@ -199,6 +206,10 @@ namespace OpenVCO.Core
         public bool FindNpcTalk = true;
         /// <summary>Find NPC's recent picks: NPC ids, newest first.</summary>
         public int[] FindNpcRecent = new int[0];
+        /// <summary>Game language (Settings and Control Panel GAME FUNCTIONS "Language"): en (default), de, fr, es, tr, zh
+        /// (OpenVCO.Formats.I18n.Languages). The UI is translated by Core/Loc.cs; the login tells the server, which sends its
+        /// text in that language. English wherever a table has no translation.</summary>
+        public string Language = "en";
 
         public string ResourcePath => Path.Combine(ClientPath, "resource");
 
@@ -233,22 +244,54 @@ namespace OpenVCO.Core
         static ClientConfig _current;
         public static ClientConfig Current => _current ??= WithArguments(Load());
 
-        /// <summary>"-account NAME" on the command line logs in with that account (automation: a fresh character).</summary>
+        // settings that hold a value of this run only: field name -> what openvco.json keeps, what the run uses
+        readonly System.Collections.Generic.Dictionary<string, (object Saved, object Run)> _forRun = new System.Collections.Generic.Dictionary<string, (object, object)>();
+
+        /// <summary>Gives a setting another value for this run (command line, captures, audits). <see cref="Save"/> keeps
+        /// writing the player's own value, unless the player changes the setting during the run.</summary>
+        public void ForRun(string field, object value)
+        {
+            var f = typeof(ClientConfig).GetField(field) ?? throw new ArgumentException("no setting " + field);
+            _forRun[field] = (_forRun.TryGetValue(field, out var o) && Equals(f.GetValue(this), o.Run) ? o.Saved : f.GetValue(this), value);
+            f.SetValue(this, value);
+        }
+
+        /// <summary>The settings as openvco.json gets them: without the values that are for this run only.</summary>
+        string SavedJson()
+        {
+            var run = new System.Collections.Generic.List<(System.Reflection.FieldInfo Field, object Value)>();
+            foreach (var o in _forRun)
+            {
+                var f = typeof(ClientConfig).GetField(o.Key);
+                if (Equals(f.GetValue(this), o.Value.Run)) { run.Add((f, o.Value.Run)); f.SetValue(this, o.Value.Saved); }
+            }
+            try { return JsonUtility.ToJson(this, true); }
+            finally { foreach (var (f, v) in run) f.SetValue(this, v); }
+        }
+
+        /// <summary>"-account NAME" on the command line logs in with that account (automation: a fresh character).
+        /// Everything set here goes through <see cref="ForRun"/>, so it is never saved (tools/ClientChecks).</summary>
         static ClientConfig WithArguments(ClientConfig c)
         {
             var args = ClientArgs.All;
             int i = Array.IndexOf(args, "-account");
-            if (i >= 0 && i + 1 < args.Length) c.Account = args[i + 1];
+            if (i >= 0 && i + 1 < args.Length) c.ForRun(nameof(Account), args[i + 1]);
             // -listport N: the list server of this run (an agent's own test server), the saved ListPort is untouched
             int lp = Array.IndexOf(args, "-listport");
-            if (lp >= 0 && lp + 1 < args.Length && int.TryParse(args[lp + 1], out int listPort) && listPort > 0) c.ListPort = listPort;
+            if (lp >= 0 && lp + 1 < args.Length && int.TryParse(args[lp + 1], out int listPort) && listPort > 0) c.ForRun(nameof(ListPort), listPort);
+            // -itemmodels DIR: a folder of our own models being tested (docs/item-models.md), the saved ItemModelsPath is untouched
+            int im = Array.IndexOf(args, "-itemmodels");
+            if (im >= 0 && im + 1 < args.Length) c.ForRun(nameof(ItemModelsPath), args[im + 1]);
+            // -lang CODE: the language of this run (QA pictures), the saved Language is untouched
+            int la = Array.IndexOf(args, "-lang");
+            if (la >= 0 && la + 1 < args.Length) c.ForRun(nameof(Language), OpenVCO.Formats.I18n.Languages.Normalize(args[la + 1]));
             // -bots N: playerbots hosted by the local server for this run (QA playthroughs), the saved BotCount is untouched
             int b = Array.IndexOf(args, "-bots");
-            if (b >= 0 && b + 1 < args.Length && int.TryParse(args[b + 1], out int bots) && bots >= 0) c.BotCount = bots;
+            if (b >= 0 && b + 1 < args.Length && int.TryParse(args[b + 1], out int bots) && bots >= 0) c.ForRun(nameof(BotCount), bots);
             // Quick Start presets (Game/QuickStart.cs) may name the account and the playerbots of the run
             var quick = Game.QuickStart.Active;
-            if (quick != null && !string.IsNullOrWhiteSpace(quick.Account) && i < 0) c.Account = quick.Account.Trim();
-            if (quick != null && quick.Bots >= 0 && b < 0) c.BotCount = quick.Bots;
+            if (quick != null && !string.IsNullOrWhiteSpace(quick.Account) && i < 0) c.ForRun(nameof(Account), quick.Account.Trim());
+            if (quick != null && quick.Bots >= 0 && b < 0) c.ForRun(nameof(BotCount), quick.Bots);
             return c;
         }
 
@@ -308,7 +351,7 @@ namespace OpenVCO.Core
         public void Save()
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonUtility.ToJson(this, true));
+            File.WriteAllText(FilePath, SavedJson());
         }
 
         /// <summary>Developer publish output (dotnet publish src/VoyageCentury.Server -p:PublishProfile=win-x64).</summary>

@@ -207,7 +207,7 @@ namespace OpenVCO.UI
             var local = nodes.Where(n => Place(n.Scene) == place && place.Length > 0).ToList();
             if (local.Count > 0)
             {
-                Header("Here: " + place);
+                Header(Core.Loc.Tr("Here") + ": " + Core.Loc.Tr(place));
                 foreach (var n in local.OrderBy(n => n.Skill).ThenBy(n => n.Name)) NodeRow(n);
             }
             foreach (var group in nodes.Except(local).GroupBy(n => Place(n.Scene)).OrderBy(g => g.Key))
@@ -231,7 +231,7 @@ namespace OpenVCO.UI
             var node = n;
             bool can = SkillLevel(n.Skill) > 0;
             Color color = can ? (Color)UiStyle.Text : UiStyle.TextDim;
-            string label = "   " + n.Name + "  (" + Short(Atlas.NameOf(n.Scene)) + ", " + HarvestBehaviour.SkillLabel(n.Skill) + ")";
+            string label = "   " + Core.Loc.Tr(n.Name) + "  (" + Core.Loc.Tr(Short(Atlas.NameOf(n.Scene))) + ", " + Core.Loc.Tr(HarvestBehaviour.SkillLabel(n.Skill)) + ")";
             var name = UiKit.Row(_list, label, () => Click(node), color, 12, 18);
             name.supportRichText = true;
             _rows.Add((n, name, color));

@@ -42,6 +42,11 @@ namespace OpenVCO.UI
 
         public bool SellMode => IsOpen && _sell;
 
+        /// <summary>The Trader's window has no Sell button: a click on trade goods in the bag (gathered, looted, quest goods)
+        /// sells them, as a click on a cabin cell does.</summary>
+        public bool TraderTakes(ItemSlot cell) => IsOpen && MarketOnly && cell.HasItem && cell.Payload is IDictionary<string, object> item
+            && UiText.Int(item, "ItemType") == 14 && UiText.Int(item, "ShowPrice") > 0;
+
         /// <summary>Cells holding the player's own items: bag tabs, worn equipment, ship cargo.</summary>
         static bool IsOwnView(int view) => view == ViewId.BagEquip || view == ViewId.BagArticle || view == ViewId.BagItems || view == ViewId.Equipped || view == ViewId.Cargo;
         public int ShopView => _views.Count > 0 ? _views[Mathf.Clamp(_tab, 0, _views.Count - 1)] : 0;
@@ -277,14 +282,36 @@ namespace OpenVCO.UI
         /// ".." ("Glassw..") instead of the mid-word "Glasswa / re" wrap, the full name is on the cell's tooltip.</summary>
         static void SetHeader(Text t, string name)
         {
-            name = name ?? "";
+            name = Core.Loc.Tr(name ?? "");   // measured as it is shown
             t.fontSize = 10;
             float w = t.rectTransform.rect.width - 1;
             var words = name.Split(' ');
             float widest = 0;
             var settings = t.GetGenerationSettings(new Vector2(4000, 100));
             foreach (string word in words) widest = Mathf.Max(widest, t.cachedTextGeneratorForLayout.GetPreferredWidth(word, settings) / t.pixelsPerUnit);
-            if (widest <= w) { t.text = name; return; }
+            if (widest <= w)
+            {
+                // the column is two lines high (28 px) with the prices right below: what does not fit there ends in ".."
+                int lines = 1, used = 0;
+                string line = "", shown = "";
+                foreach (string word in words)
+                {
+                    string longer = line.Length == 0 ? word : line + " " + word;
+                    if (line.Length > 0 && t.cachedTextGeneratorForLayout.GetPreferredWidth(longer, settings) / t.pixelsPerUnit > w)
+                    {
+                        if (lines == 2) break;
+                        lines++;
+                        shown += line + "\n";
+                        longer = word;
+                    }
+                    line = longer;
+                    used++;
+                }
+                if (used < words.Length)
+                    while (line.Length > 1 && t.cachedTextGeneratorForLayout.GetPreferredWidth(line + "..", settings) / t.pixelsPerUnit > w) line = line.Substring(0, line.Length - 1).TrimEnd();
+                t.text = used < words.Length ? shown + line + ".." : name;
+                return;
+            }
             // a word is too wide for the column: one line, cut with ".."
             string cut = name;
             while (cut.Length > 1 && t.cachedTextGeneratorForLayout.GetPreferredWidth(cut + "..", settings) / t.pixelsPerUnit > w) cut = cut.Substring(0, cut.Length - 1).TrimEnd();
@@ -435,16 +462,19 @@ namespace OpenVCO.UI
             if (title == null)
                 foreach (var img in window.GetComponentsInChildren<Image>(true))
                     if (img.sprite != null && img.sprite.name == "Other_00000251_Other_00000307") { title = img; break; }
-            var clean = CleanBargainsTitle();
+            // in another language the title is a repainted copy without the neighbours' marks: only centred
+            bool painted = title != null && title.sprite != null && PaintedCaptions.Size(title.sprite) != title.sprite.rect.size;
+            var clean = painted ? title.sprite : CleanBargainsTitle();
             if (title == null || clean == null) return;
             title.sprite = clean;
+            var size = PaintedCaptions.Size(clean);
             var rt = title.rectTransform;
             float windowWidth = ((RectTransform)window).rect.width;
             rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
             rt.pivot = new Vector2(0, 1);
-            rt.sizeDelta = new Vector2(clean.rect.width, clean.rect.height);
+            rt.sizeDelta = size;
             // the word's top row stays where the original drew it (the art's rect starts on that row)
-            rt.anchoredPosition = new Vector2(Mathf.Round((windowWidth - clean.rect.width) / 2f), rt.anchoredPosition.y);
+            rt.anchoredPosition = new Vector2(Mathf.Round((windowWidth - size.x) / 2f), rt.anchoredPosition.y);
         }
 
         /// <summary>
@@ -496,7 +526,7 @@ namespace OpenVCO.UI
             var c = Client;
             var self = UiData.Self;
             string city = c != null && c.World.SceneProperties.TryGetValue("CityName", out object cn) && cn != null ? UiText.Get(cn.ToString()) : "";
-            SetText(_marketCaption, city.Replace(" ", "") + "Trader");
+            SetText(_marketCaption, Core.Loc.IsEnglish ? city.Replace(" ", "") + "Trader" : Core.Loc.Tr(city) + ": " + Core.Loc.Tr("Trader"));
             var items = UiData.Items(ViewId.TradeGoods);
             for (int i = 0; i < _goodsCells.Count; i++)
             {

@@ -97,11 +97,28 @@
         <member name="F:OpenVCO.Protocol.ClientPackets.BetaClientVersion">
             <summary>Client version word the beta 1.21 VoyClient.dll writes at login offset 0x42.</summary>
         </member>
-        <member name="M:OpenVCO.Protocol.ClientPackets.Login(System.Byte[],System.Byte[],System.UInt32)">
+        <member name="M:OpenVCO.Protocol.ClientPackets.Login(System.Byte[],System.Byte[],System.UInt32,System.String,System.Boolean)">
             <summary>
             86-byte login: id 0, encrypted identity[32] at 2, password field[32] at 0x22, client version u32 at 0x42,
-            16-byte NUL-terminated string at 0x46 (meaning unknown; empty).
+            16-byte NUL-terminated string at 0x46 (meaning unknown; the original clients send it empty). The OpenVCO client puts
+            its language there ("OVL:de", <see cref="F:OpenVCO.Protocol.ClientPackets.LanguageTag"/>); a server that does not know the tag ignores it.
             </summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientPackets.LanguageTag">
+            <summary>Prefix of the language tag in the login tail (docs/i18n.md "The client's language").</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ClientPackets.LoginTailOffset">
+            <summary>Offset of the 16-byte tail in the login message body (after the id).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.DrawsItemModels(System.Byte[])">
+            <summary>
+            True when the client that sent this login draws the project's own item, ship and prop models (docs/models.md
+            section 10): the last byte of the tail is 1 behind an empty string or a language tag. The original clients send 0
+            there, or stack garbage behind a garbage string.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.LoginLanguage(System.Byte[])">
+            <summary>The language code in a login message's tail, or "" (original clients, or no tag).</summary>
         </member>
         <member name="M:OpenVCO.Protocol.ClientPackets.CreateCharacter(System.String,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Int32,System.Int32}},System.Int32)">
             <summary>
@@ -196,7 +213,41 @@
             <summary>Waits game milliseconds.</summary>
         </member>
         <member name="T:OpenVCO.Protocol.Latin1">
-            <summary>The beta client is single-byte (Latin-1 / Windows code page); strings map byte-for-char.</summary>
+            <summary>
+            The beta client is single-byte (Latin-1 / Windows code page); strings map byte-for-char. Text with characters the
+            single-byte form cannot hold (Turkish, Chinese: docs/i18n.md "On the wire") is sent as UTF-8 instead; only the
+            OpenVCO client is sent such text (a session in another language than English), and it reads it back with
+            <see cref="T:OpenVCO.Protocol.WireText"/>. The original clients only ever see English, so their bytes do not change.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.Latin1.GetBytesStrict(System.String)">
+            <summary>Strictly one byte per character, '?' for the rest (account names, passwords).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.Latin1.GetStringRaw(System.ReadOnlySpan{System.Byte})">
+            <summary>Byte-for-char, whatever <see cref="P:OpenVCO.Protocol.WireText.DecodeUtf8"/> says (the server's own reading of a client's bytes).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.WireText">
+            <summary>
+            Text in the packets of a session that is not English (docs/i18n.md "On the wire"): a string is UTF-8 when its bytes
+            are valid UTF-8 with at least one multi-byte sequence, otherwise Latin-1 byte-for-char (all English text, and
+            German/French/Spanish text, whose letters fit Latin-1). A lone Latin-1 letter such as 0xE9 is never valid UTF-8,
+            so older Latin-1 text reads as before.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.WireText.DecodeUtf8">
+            <summary>
+            Read packet strings as <see cref="M:OpenVCO.Protocol.WireText.Decode(System.ReadOnlySpan{System.Byte})"/> does. The OpenVCO client turns it on; the server leaves it off and
+            keeps a client's bytes as they came (relayed chat goes out byte for byte).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WireText.Decode(System.String)">
+            <summary>Re-reads a string that was decoded byte-for-char (each char below 256) as <see cref="M:OpenVCO.Protocol.WireText.Decode(System.ReadOnlySpan{System.Byte})"/> would.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WireText.IsUtf8(System.ReadOnlySpan{System.Byte})">
+            <summary>Strict UTF-8 shape check (no overlongs, no surrogates), with at least one multi-byte sequence.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WireText.CutLength(System.Byte[],System.Int32)">
+            <summary>The bytes of a text cut to at most <paramref name="max"/> bytes without splitting a UTF-8 sequence.</summary>
         </member>
         <member name="T:OpenVCO.Protocol.MessageFramer">
             <summary>
@@ -340,6 +391,16 @@
             <summary>The ship's own Equipment page (Ship Property "Equip" tab, 0.70 dlgShipGoods grid_Arms): gear stowed aboard.
             [inference: the unused id between Hand and the ship's Article page; Soldier96 rc6 SHIP-02]</summary>
         </member>
+        <member name="F:OpenVCO.Protocol.ViewId.BagBaseSlots">
+            <summary>Slots of a bag tab (Equipment, Articles, Items) of a new character; what a character has now is
+            BagSpace.Capacity on the server and the view's Capacity on the client.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ViewId.BagMaxSlots">
+            <summary>The 9 x 4 cells of the 0.70 bag window: a tab never has more slots.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ViewId.ShipArticleBaseSlots">
+            <summary>The ship's Article page before any ship chest, and with all three.</summary>
+        </member>
         <member name="F:OpenVCO.Protocol.ViewId.ShipEquipSlots">
             <summary>The ship's Equipment page: the 9 x 4 page of 0.70 dlgShipGoods grid_Arms.</summary>
         </member>
@@ -480,6 +541,98 @@
         </member>
         <member name="M:OpenVCO.Protocol.TextCommands.ChannelChat(OpenVCO.Protocol.ChatChannel,System.String)">
             <summary>Channel chat: "c&lt;channel&gt; &lt;text&gt;" (c1 team, c2 city, c4 public, c5 whisper "c5 name text", c6 guild...).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.TextCommands.Language(System.String)">
+            <summary>OpenVCO: "Language &lt;code&gt;" switches the session's text tables while playing (docs/i18n.md); the login
+            message already carries the language the client started with.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherKind.Clouds">
+            <summary>Clouds without rain.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.WeatherState">
+            <summary>What a city's sky does at one moment, for texts, bots and the original client's WeatherType.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherState.Gathering">
+            <summary>Clouds gather: rain starts soon.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherState.Clearing">
+            <summary>The rain is over, the clouds break up.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.WeatherSpell">
+            <summary>
+            One spell of weather over a city. Start and End (seconds) bound the rain itself; the clouds gather before it and break up
+            after it. Of a cloud or mist spell they bound the whole spell.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.WeatherSpell.Peak">
+            <summary>Strength 0..1 of the rain, the clouds or the mist.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WeatherSpell.Dry">
+            <summary>The same clouds without the rain (the sea in front of a rainy city, Athens in the holiday snow).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.WeatherNow">
+            <summary>The weather at one moment, every value 0..1 and without jumps.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherNow.Rain">
+            <summary>Drizzle up to .25, rain about .5, heavy rain and thunderstorms from .7.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherNow.Thunder">
+            <summary>A thunderstorm is over the city (0 none; rises as it draws near).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherNow.Wet">
+            <summary>Wet ground: rises in the rain, dries for DrySeconds after it.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherNow.RainIn">
+            <summary>Seconds until rain starts, 0 while it rains, -1 when none is near.</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.LightningStroke">
+            <summary>One lightning stroke of a thunderstorm; the same for every player in the city.</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.LightningStroke.At">
+            <summary>When it flashes (seconds, on the spell's clock).</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.LightningStroke.Bearing">
+            <summary>Direction from the town in degrees (0 = +Z, 90 = +X).</summary>
+        </member>
+        <member name="P:OpenVCO.Protocol.LightningStroke.ThunderDelay">
+            <summary>Seconds from the flash to the thunder (sound travels 340 m a second).</summary>
+        </member>
+        <member name="T:OpenVCO.Protocol.WeatherSpells">
+            <summary>
+            The weather of a city as the server hands it out (scene property CityWeather): a few spells with their times relative to
+            the moment of sending. Server, client and bots work out the same curve from them (docs/city-weather.md).
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherSpells.RainsFrom">
+            <summary>From which rain strength everybody treats it as rain (RainAmount of the client's CityWeather uses the same).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherSpells.HeavyFrom">
+            <summary>From which rain strength everybody treats it as rain (RainAmount of the client's CityWeather uses the same).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.WeatherSpells.Most">
+            <summary>The property holds at most this many spells (a short string of 255 letters).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WeatherSpells.Write(System.Collections.Generic.IEnumerable{OpenVCO.Protocol.WeatherSpell},System.Double)">
+            <summary>"1;kind,peak %,start,end,seed;..." with the times in tenths of a second from <paramref name="now"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WeatherSpells.Read(System.String)">
+            <summary>Reads the property; the times come back as seconds from the moment it was sent. Null: no city weather here
+            (empty text, an unknown version or a broken one).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WeatherSpells.OriginalType(OpenVCO.Protocol.WeatherNow@)">
+            <summary>The WeatherType of the original client: 3 sunny, 4 cloudy, 5 heavy cloud (it draws no rain).</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WeatherSpells.Strokes(System.Collections.Generic.IReadOnlyList{OpenVCO.Protocol.WeatherSpell},System.Double,System.Double)">
+            <summary>
+            The strokes that flash in (from, to]. A storm draws near, stands over the town in the middle and moves off: the first
+            and last strokes are 5-7 km away, the nearest some hundred metres.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WeatherSpells.Edge(System.Double,System.Double,System.Double)">
+            <summary>0..1..0 between two edges of the same width.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.WeatherSpells.Hash(System.UInt64,System.UInt64,System.UInt64)">
+            <summary>A fixed hash (splitmix64): the same numbers on every machine and .NET version.</summary>
         </member>
     </members>
 </doc>

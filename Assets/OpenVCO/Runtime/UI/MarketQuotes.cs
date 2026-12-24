@@ -100,16 +100,16 @@ namespace OpenVCO.UI
         /// <summary>"Market price: 1,234", "(no recent trades)" or "..." while asking.</summary>
         public static string Line(string key)
         {
-            const string head = "<color=#dfb943>Market price: </color>";
+            string head = "<color=#dfb943>" + Core.Loc.Tr("Market price: ") + "</color>";
             if (Cache.TryGetValue(key, out var q))
             {
                 if (Time.unscaledTime - q.At > Lifetime) Want(key);
                 if (q.Markup != 0 && !string.IsNullOrEmpty(q.Label))
                     return head + "<color=#ffff00>" + N(q.Price) + "</color> " + (q.Markup > 0 ? "+ " : "- ") + "<color=#ffff00>" + N(Math.Abs(q.Markup)) +
-                           "</color> <color=#a09680>(" + q.Label + ")</color> = <color=#ffff00>" + N(q.Price + q.Markup) + "</color>";
+                           "</color> <color=#a09680>(" + TipText.Quality(q.Label) + ")</color> = <color=#ffff00>" + N(q.Price + q.Markup) + "</color>";
                 if (q.Seen || q.Trades > 0)
                     return head + "<color=#ffff00>" + N(q.Price) + "</color>";
-                return head + "<color=#a09680>(no recent trades)</color>";
+                return head + "<color=#a09680>(" + Core.Loc.Tr("No recent trades") + ")</color>";
             }
             Want(key);
             return head + "<color=#a09680>...</color>";

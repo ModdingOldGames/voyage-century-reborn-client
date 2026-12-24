@@ -22,6 +22,7 @@ namespace OpenVCO.UI
         RectTransform _view, _content;
         RawImage _map, _fogImage;
         Image _self;
+        RectTransform _bounty;
         Text _title;
         readonly List<RectTransform> _marks = new List<RectTransform>();
         readonly List<Vector2> _markUv = new List<Vector2>();
@@ -79,6 +80,7 @@ namespace OpenVCO.UI
                 : UiKit.Image(_content, "self", 0, 0, 12, 12, UiStyle.Circle, new Color(0.3f, 1f, 0.4f));
             _self.rectTransform.anchorMin = _self.rectTransform.anchorMax = Vector2.zero;
             _self.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            _bounty = BountyMark.Make(_content, Vector2.zero);
             var op = w.Find("wndOperate");
             if (op != null) op.SetAsLastSibling();
             else op = BigMapArt.Cluster(w.transform, () => w.RequestClose(), () => Zoom(+1), () => Zoom(-1), () => _follow = true);
@@ -123,6 +125,7 @@ namespace OpenVCO.UI
         int WantedMap()
         {
             if (_pick != null) return _pickMap;
+            if (BountyMark.Chart != 0) return BountyMark.Chart;
             var c = Client;
             int scene = c?.World.SceneId ?? 0;
             // on the high seas the chart of that ocean (1000003 east of 1000001)
@@ -348,6 +351,7 @@ namespace OpenVCO.UI
         {
             SaveFog();
             _pick = null;
+            BountyMark.Clear();
         }
 
         public override void Tick()
@@ -361,7 +365,8 @@ namespace OpenVCO.UI
             float size = Mathf.Min(_view.rect.width, _view.rect.height) - 40;
             _content.sizeDelta = new Vector2(size * _zoom, size * _zoom);
             var (x, z) = c.World.Self.PositionAt(GameClient.Now);
-            bool onChart = want != OceanMap || c.World.SceneId / 1000 == 1000;
+            // a bounty's chart may be another ocean's than the captain's
+            bool onChart = BountyMark.Chart != 0 ? want == c.World.SceneId : want != OceanMap || c.World.SceneId / 1000 == 1000;
             Vector2 selfUv = Uv(x, z);
             if (!onChart)
             {
@@ -377,6 +382,9 @@ namespace OpenVCO.UI
             _self.rectTransform.localEulerAngles = new Vector3(0, 0, selfView != null ? 180f - selfView.transform.eulerAngles.y : 0f);
             _self.rectTransform.SetAsLastSibling();
             for (int i = 0; i < _marks.Count; i++) _marks[i].anchoredPosition = new Vector2(_markUv[i].x * s, _markUv[i].y * s);
+            bool wanted = BountyMark.OnChart(want, out var at);
+            var markUv = wanted ? Uv(at.x, at.y) : Vector2.zero;
+            BountyMark.Place(_bounty, wanted, markUv * s);
             DeclutterLabels();
             if (_level == 0) _centreUv = new Vector2(0.5f, 0.5f);
             else

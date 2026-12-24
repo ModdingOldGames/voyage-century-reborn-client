@@ -43,9 +43,8 @@ namespace OpenVCO.World.Town
         // ---- tuning knobs (docs/city-life.md "Tuning") --------------------------------------------------------------------
         /// <summary>Off: no townsfolk at all.</summary>
         public static bool Enabled = true;
-        /// <summary>Townsfolk by day per place; night (21-5 h) keeps <see cref="NightFactor"/> of them (taverns get more).</summary>
+        /// <summary>Townsfolk per place at the busiest hour; TownDay says how many of them the hour leaves (taverns fill in the evening).</summary>
         public static int CityCount = 20, DockCount = 16, TavernCount = 12, TavernCornerCount = 5;
-        public static float NightFactor = 0.4f;
         /// <summary>Never more than this many in a scene (the performance budget).</summary>
         public static int HardCap = 26;
         /// <summary>New townsfolk appear this far from the player (m), out of view where possible; beyond DespawnRange they go.</summary>
@@ -96,14 +95,16 @@ namespace OpenVCO.World.Town
         /// <summary>A townsperson says at most one line in this many seconds to the player.</summary>
         public static float TalkCooldown = 6f;
 
-        enum Role { Walker, Gentry, Child, Guard, Porter, Angler, Shipwright, Merchant, Drinker, BarPatron, Barmaid, Dancer, Singer }
+        enum Role { Walker, Gentry, Child, Guard, Porter, Angler, Shipwright, Merchant, Drinker, BarPatron, Barmaid, Dancer, Singer, Drunk, Monk }
         enum State { Idle, Walk, Chat, Work, Sit, Talk }
 
-        sealed class Seat
+        sealed partial class Seat
         {
             public int Index; public Vector3 Pos; public float Yaw; public string Kind; public Vector2 Stand; public bool Held;
             public Folk By; public GameObject Plate;
             public float FootReach = .47f;
+            /// <summary>The piece of furniture it belongs to (TownFurniture), -1 for the seats of the scene itself.</summary>
+            public int Prop = -1;
         }
 
         /// <summary>The bones a porter carries with, found once from the hand labels (s_weapon / s_weapon2, or the woman's
@@ -134,7 +135,7 @@ namespace OpenVCO.World.Town
             public Action<Folk> Arrive;
             public Folk Leader; public Vector2? Look; public bool Speaker;
             public int CompanionSide; public float SingleFileUntil, Trail;
-            public Seat Seat;
+            public Seat Seat; public float NextSit;
             public ActorFactory.ActorData Data; public GameObject Bottle, Crate; public bool Carry, Staged; public CarryRig Rig;
             public Vector3 CrateHalf = Vector3.one * (0.38f * 0.5f);
             public int Step;
@@ -225,8 +226,8 @@ namespace OpenVCO.World.Town
             Instance = go.AddComponent<TownLife>();
         }
 
-        static float Hour => SceneEnvironment.Instance != null ? SceneEnvironment.Instance.HourF : 12f;
-        static bool Night { get { float h = Hour; return h >= 21f || h < 5f; } }
+        internal static float Hour => QaHour >= 0f ? QaHour : CityWeather.HourF;
+        internal static bool Night { get { float h = Hour; return h >= 21f || h < 5f; } }
 
         GameClient Client => GameUi.Instance != null ? GameUi.Instance.Client : null;
 
@@ -262,25 +263,35 @@ namespace OpenVCO.World.Town
             }
             if ((!_gossipSeen || !_zonesSeen) && Time.time - _sceneAt < 4f) return;
             if (_pool == null) _pool = TownCultures.Of(_culture);
+            FurnishGrid();
+            if (_furnitureOnGrid || Time.time - _sceneAt > 3f) DevoutGrid();
             if (_seats.Count > 0 && !_tablesDone) FitFurniture();
             if (Time.time - _poiAt > 4f) FindPoints(wc);
             if (!_pilesDone && HasTrade && Time.time - _sceneAt > 2f && Time.time >= _pilesRetry) FindPiles();
-            if ((_place == "tavern" || _keeper.HasValue) && Time.time - _seatsAt > 20f) { _seatsAt = Time.time; c.Command("TownLife Seats"); }
+            if ((_place == "tavern" || _keeper.HasValue || _furniture.Count > 0) && Time.time - _seatsAt > 20f) { _seatsAt = Time.time; c.Command("TownLife Seats"); }
             if (Time.time - _linesAt > 180f) { _linesAt = Time.time; c.Command("TownLife Gossip"); }
 
             Vector2 me = SelfPos(c);
             var selfView = wc.ViewOf(c.World.Self.Id);
             if (selfView != null) _meY = selfView.transform.position.y;
             GatherOthers(wc, c);
+            GatherStrays();
+            GatherDevout();
             if (HasTrade && _pilesDone) HarbourTick();
             Populate(me);
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            RhythmTick(me, dt);
             for (int i = 0; i < _folk.Count; i++) Tick(_folk[i], me, dt);
             if (!Naive && !OldWalk) Unoverlap();
+            TickStrays(me, dt);
+            TickCarpets(me, dt);
+            TickDevout(me, dt);
+            TickBirds(me, dt);
             Overheard(me);
             Pointer(c, me);
             SeatWalk(c, me);
             FolkWalk(c, me);
+            StrayWalk(c, me);
             if (Time.time - _logAt > 60f)
             {
                 _logAt = Time.time;
@@ -313,16 +324,18 @@ namespace OpenVCO.World.Town
             _gridTask = Task.Run(() => SceneNavigation.ForLand(path, scene));
             _linesAt = Time.time;
             _seatsAt = Time.time;
+            c.Command("TownLife Devout"); // before the gossip: a church with people at prayer is kept
             c.Command("TownLife Gossip");
             c.Command("TownLife Zones");
             c.Command("TownLife Seats");
+            c.Command("TownLife Props");
         }
 
         void Clear()
         {
             foreach (var f in _folk) if (f.Root != null) Destroy(f.Root);
             _folk.Clear();
-            ClearSeating(); ClearActivities();
+            ClearSeating(); ClearActivities(); ClearFurniture(); ClearStrays(); ClearRhythm(); ClearDevout(); ClearSmoking(); _headroom = null;
             _seats.Clear();
             _lines.Clear();
             _said.Clear();
@@ -369,6 +382,8 @@ namespace OpenVCO.World.Town
                 if (m.Command == "TownGossip") OnGossip(m.Text);
                 else if (m.Command == "TownSeats") OnSeats(m.Text);
                 else if (m.Command == "TownZones") OnZones(m.Text);
+                else if (m.Command == "TownProps") OnProps(m.Text);
+                else if (m.Command == "TownDevout") OnDevout(m.Text);
             }
             catch (Exception e) { Debug.LogWarning("[OpenVCO] town life: " + m.Command + ": " + e.Message); }
         }
@@ -390,7 +405,7 @@ namespace OpenVCO.World.Town
                     _place = null;
                 }
                 else if (_place == "interior" && _keeper.HasValue) _place = "tavern";
-                else if (_place != null && _folk.Count == 0) _place = null;
+                else if (_place != null && _folk.Count == 0 && _devout.Count == 0) _place = null;
             }
             _lines.Clear();
             for (int i = 4; i + 1 < w.Length; i += 2) _lines.Add((w[i], ScriptText.Untoken(w[i + 1])));
@@ -425,6 +440,7 @@ namespace OpenVCO.World.Town
                 seat.Held = w[k + 7] == "1";
                 if (seat.Held && seat.By != null) StandUp(seat.By);
             }
+            if (fresh) LinkSeats();
         }
 
         // ---- the world around ----------------------------------------------------------------------------------------------
@@ -441,7 +457,7 @@ namespace OpenVCO.World.Town
         {
             _poiAt = Time.time;
             _shops.Clear();
-            _doors.Clear(); _thresholds.Clear(); _gates.Clear();
+            _doors.Clear(); _thresholds.Clear(); _gates.Clear(); _tavernDoors.Clear();
             foreach (var kv in wc.Views)
             {
                 var v = kv.Value;
@@ -467,7 +483,7 @@ namespace OpenVCO.World.Town
                 if (name.Equals("Tavern Keeper", StringComparison.OrdinalIgnoreCase)) _keeper = p;
                 else if (name.Equals("Docker", StringComparison.OrdinalIgnoreCase)) _docker = p;
                 else if (name.Equals("Shipyard Boss", StringComparison.OrdinalIgnoreCase)) _shipyard = p;
-                else if (_shops.Count < 12) _shops.Add(p);
+                else if (_shops.Count < 12 && !name.EndsWith(" Board", StringComparison.Ordinal)) _shops.Add(p); // nobody keeps shop at a notice board
             }
             if (_place == "tavern" && _grid != null && !_danceFloor.HasValue)
             {
@@ -621,12 +637,11 @@ namespace OpenVCO.World.Town
             int n;
             switch (_place)
             {
-                case "city": n = (_scene == 1024001 ? Mathf.Min(CityCount, 10) : CityCount) + (_keeper.HasValue ? TavernCornerCount : 0); break;
-                case "dock": n = DockCount; break;
-                case "tavern": n = TavernCount; break;
+                case "city": n = OutNow(_scene == 1024001 ? Mathf.Min(CityCount, 10) : CityCount) + (_keeper.HasValue ? CornerCount : 0); break;
+                case "dock": n = OutNow(DockCount); break;
+                case "tavern": n = GuestsNow(TavernCount); break;
                 default: return 0;
             }
-            if (Night) n = _place == "tavern" ? n + 3 : Mathf.RoundToInt(n * NightFactor) + (_keeper.HasValue ? TavernCornerCount : 0);
             return Mathf.Min(n, HardCap);
         }
 
@@ -640,7 +655,7 @@ namespace OpenVCO.World.Town
                 if (f.Staged) continue;
                 float d = (f.P - me).magnitude;
                 bool far = _place != "tavern" && d > DespawnRange && !InView(f.P, f.Y);
-                bool surplus = _folk.Count > wanted && d > 30f && !InView(f.P, f.Y) && f.Role != Role.Guard;
+                bool surplus = (_folk.Count > wanted || f.GoHome) && d > 30f && !InView(f.P, f.Y) && f.Role != Role.Guard;
                 if (f.Failed || f.Gone || (far || surplus) && !OnDuty(f)) Remove(f);
             }
             // Reserve room while the quay geometry and shared props load.
@@ -661,6 +676,8 @@ namespace OpenVCO.World.Town
         {
             if (f.Seat != null) { f.Seat.By = null; f.Seat = null; }
             Unpair(f);
+            ForgetDevout(f);
+            if (f.Shelter is Vector2 roof) ReleaseShelter(roof);
             ReleaseJob(f);
             if (f.Root != null) Destroy(f.Root);
             _folk.Remove(f);
@@ -686,7 +703,7 @@ namespace OpenVCO.World.Town
                 if (count(Role.BarPatron) < 3 && _keeper.HasValue) return Role.BarPatron;
                 return FreeSeats() > 0 ? Role.Drinker : Role.BarPatron;
             }
-            if (_keeper.HasValue && count(Role.Drinker) + count(Role.BarPatron) < TavernCornerCount)
+            if (_keeper.HasValue && count(Role.Drinker) + count(Role.BarPatron) < CornerCount)
                 return FreeSeats() > 0 && Random.value < 0.6f ? Role.Drinker : Role.BarPatron;
             if (HasTrade)
             {
@@ -694,15 +711,19 @@ namespace OpenVCO.World.Town
                 if (Time.time >= _nextHaul && count(Role.Porter) < PorterLimit && HaulAvailable()) return Role.Porter;
                 if (count(Role.Shipwright) < (day ? 2 : 1) && FreeStation() != null) return Role.Shipwright;
             }
+            if (MonkDue()) return Role.Monk;
             if (_place == "dock")
             {
                 if (count(Role.Guard) < 1) return Role.Guard;
+                if (count(Role.Drunk) < DrunksWanted) return Role.Drunk;
+                if (count(Role.Child) < 2 && PlacesForChildren && _pool.Children.Length > 0 && ChildWanted(count(Role.Child)) && Random.value < .3f) return Role.Child;
             }
             else
             {
                 if (count(Role.Guard) < 2) return Role.Guard;
-                if (_shops.Count > 0 && count(Role.Merchant) < (day ? 3 : 1)) return Role.Merchant;
-                if (day && count(Role.Child) < 3 && Random.value < 0.3f) return Role.Child;
+                if (count(Role.Drunk) < DrunksWanted) return Role.Drunk;
+                if (_shops.Count > 0 && day && count(Role.Merchant) < 3) return Role.Merchant;
+                if (_pool.Children.Length > 0 && ChildWanted(count(Role.Child)) && Random.value < 0.3f) return Role.Child;
                 if (count(Role.Gentry) < 3 && Random.value < 0.3f) return Role.Gentry;
             }
             return Role.Walker;
@@ -715,12 +736,15 @@ namespace OpenVCO.World.Town
             var p = _pool;
             int[] list;
             woman = false;
+            if (role == Role.Monk) return _nextMonk.Model;
+            if (role == Role.Walker && LadyWanted() is int lady && lady > 0) { woman = true; return lady; }
             switch (role)
             {
                 case Role.Child: list = p.Children; break;
                 case Role.Guard: list = p.Guards; break;
                 case Role.Angler: case Role.Porter: case Role.Shipwright: list = p.Workers; break;
                 case Role.Gentry: case Role.Merchant: list = Random.value < 0.7f ? p.Gentry : p.Men; break;
+                case Role.Drunk: list = DrunkModels(); break;
                 case Role.Dancer: list = p.Dancers; woman = true; break;
                 case Role.Barmaid: list = p.Women; woman = true; break;
                 case Role.Singer: list = p.Men; break;
@@ -739,7 +763,7 @@ namespace OpenVCO.World.Town
             Vector2? at = null;
             bool inbound = false;
             Vector2? origin = null;
-            if ((role == Role.Walker || role == Role.Gentry || role == Role.Guard) && (!anywhere || Random.value < 0.6f))
+            if ((role == Role.Walker || role == Role.Gentry || role == Role.Guard || role == Role.Child || role == Role.Monk) && (!anywhere || Random.value < 0.6f))
                 at = origin = FromDoor(me);
             switch (role)
             {
@@ -760,7 +784,17 @@ namespace OpenVCO.World.Town
                     }
                     if (!at.HasValue) return;
                     break;
-                case Role.Shipwright: at = FreeStation().Stand; break;
+                case Role.Shipwright:
+                    at = FreeStation().Stand;
+                    // the bench is watched: its man comes when nobody looks, somebody else walks in meanwhile
+                    if (!anywhere && InView(at.Value, GroundAt(at.Value, _meY, true))) { role = Role.Walker; at = origin = FromDoor(me); }
+                    break;
+                case Role.Drunk:
+                    if (anywhere) at = Near(TavernSpot.Value, 3f, 11f);
+                    else if (_tavernDoors.Count > 0 && DoorFree(_tavernDoors[0])) at = origin = _tavernDoors[0];
+                    else if (Near(TavernSpot.Value, 3f, 14f) is Vector2 reel && !InView(reel, _meY)) at = reel;
+                    if (!at.HasValue) return;
+                    break;
                 case Role.Merchant: at = Near(_shops[Random.Range(0, _shops.Count)], 2f, 4f); break;
                 case Role.BarPatron: case Role.Barmaid: at = _keeper.HasValue ? Near(_keeper.Value, 1.5f, 4f) : null; break;
                 case Role.Dancer: at = DanceSpot(); break;
@@ -778,13 +812,19 @@ namespace OpenVCO.World.Town
                 at = origin = FromDoor(me);
                 if (!at.HasValue) return;
             }
+            // merchants, and guests of a tavern in the open, walk in from a door when their place is in view
+            if (_place != "tavern" && !anywhere && !origin.HasValue && role != Role.Porter && at.HasValue && InView(at.Value, GroundAt(at.Value, _meY, true)))
+            {
+                at = origin = FromDoor(me);
+                if (!at.HasValue) return;
+            }
             if (!at.HasValue && _place == "tavern") at = Near(me, 1f, 12f);
             if (!at.HasValue)
             {
                 for (int i = 0; i < 8 && !at.HasValue; i++)
                 {
                     var q = Near(me, anywhere ? 4f : SpawnMin, SpawnMax, 3);
-                    if (q.HasValue && (anywhere || !InView(q.Value, GroundAt(q.Value, _meY, true)) || (q.Value - me).magnitude > 35f)) at = q;
+                    if (q.HasValue && (anywhere || !InView(q.Value, GroundAt(q.Value, _meY, true)))) at = q; // never in view, however far
                 }
             }
             if (!at.HasValue || InWild(at.Value)) return;
@@ -800,8 +840,12 @@ namespace OpenVCO.World.Town
                 f.Origin = origin;
             }
             if (inbound) { f.Carry = f.Inbound = true; f.Face = f.Yaw = Random.Range(0f, 360f); }
-            f.Model = PickModel(role, out f.Woman);
+            bool wanted = role == Role.Walker && LadyWanted() > 0;
+            f.Model = role == Role.Child ? PickChild(f) : PickModel(role, out f.Woman);
+            MaybeParasol(f, wanted);
+            if (role == Role.Monk) MakeMonk(f);
             if (role == Role.Guard) f.Pace = Random.Range(0.85f, 1.05f);
+            if (role == Role.Drunk) f.Pace = Random.Range(.6f, .78f);
             if (role == Role.Child) { f.Pace = Random.Range(1.8f, 2.6f); f.Runs = true; }
             if (role == Role.Gentry) f.Pace = Random.Range(0.9f, 1.15f);
             f.Y = f.GroundY = GroundAt(f.P, _meY, true);
@@ -832,6 +876,7 @@ namespace OpenVCO.World.Town
                     Id = ++_nextId, Role = Role.Walker, P = f.P + new Vector2(0.8f, 0f), Pace = f.Pace, Lane = f.Lane, Stride = f.Stride, Yaw = f.Yaw,
                 };
                 g.Model = PickModel(Role.Walker, out g.Woman);
+                MaybeParasol(g, false);
                 if (!_grid.IsWalkable(g.P.x, g.P.y)) g.P = f.P;
                 g.Y = g.GroundY = f.Y; g.Face = g.Yaw;
                 g.Root = new GameObject("folk " + g.Id + " companion " + g.Model);
@@ -853,20 +898,27 @@ namespace OpenVCO.World.Town
             if (data == null || !data.Drawable) { f.Failed = true; return; }
             var go = ActorFactory.Instance.Instantiate(data, f.Root.transform);
             go.name = "model " + f.Model;
+            BareHands(go, data, f.Model);
             f.A = go.GetComponent<ActorAnimator>();
             f.Data = data;
             f.Loaded = true;
+            if (f.Role == Role.Child) Dress(f);
             Animate(f);
+            if (f.Monk != null) DressMonk(f);
             Appear(f);
             _ = AttachProps(f);
+            if (f.Parasol != null) _ = OpenParasol(f);
         }
 
         // ---- seats: where the hips go -----------------------------------------------------------------------------------------
 
-        static string SitClip(Seat s) => s != null && s.Kind == "floor" ? FloorSitClip : ChairSitClip;
+        static string SitClip(Seat s) => s != null && s.Ledge ? "standing0" : s != null && s.Kind == "floor" ? FloorSitClip : ChairSitClip;
 
         /// <summary>Whether a townsperson's rig has the clip for the seat (the man / woman rigs have both; others take neither).</summary>
-        static bool PoseFits(Folk f, Seat s) => f.A == null || !f.Loaded || f.A.HasClip(SitClip(s));
+        /// <summary>Hooped skirts: sitting, they stand up before the wearer like a tub. These women stay on their feet.</summary>
+        static readonly HashSet<int> Hoops = new HashSet<int> { 3201004, 3201066, 3201075, 3201076 };
+
+        static bool PoseFits(Folk f, Seat s) => !Hoops.Contains(f.Model) && (f.A == null || !f.Loaded || f.A.HasClip(SitClip(s)));
 
         static int HipsKey(Folk f) => f.Model * 2 + (f.Seat != null && f.Seat.Kind == "floor" ? 1 : 0);
 
@@ -1008,6 +1060,7 @@ namespace OpenVCO.World.Town
                     return;
                 }
             }
+            if (first && SitsAlready(f)) return;
             if (first && (f.Role == Role.Walker || f.Role == Role.Gentry) && Random.value < 0.3f && TryChat(f)) return;
             Decide(f);
         }
@@ -1023,6 +1076,7 @@ namespace OpenVCO.World.Town
             f.State = State.Idle;
             f.Speaker = false;
             f.Look = null;
+            if (LeavesEdge(f) || Rhythm(f)) return;
             float r = Random.value;
             if (_place == "tavern" && Time.time >= f.LeaveAt && (f.Role == Role.Drinker || f.Role == Role.BarPatron))
             {
@@ -1087,6 +1141,7 @@ namespace OpenVCO.World.Town
                     if (r < 0.6f) Pause(f, Random.Range(3f, 6f), TalkClips[Random.Range(1, TalkClips.Length)], "talking0");
                     else Work(f, 1f, "comeon", "wave0", "hehe0", "salute0");
                     return;
+                case Role.Monk: MonkDecides(f); return;
                 case Role.Drinker:
                     if (GoSit(f, FreeSeat(_place == "tavern" ? null : _keeper, 18f, f))) return;
                     f.Role = Role.BarPatron;
@@ -1097,7 +1152,8 @@ namespace OpenVCO.World.Town
                     if (f.Leader != null) return;
                         if (r < 0.22f && f.Stops < f.Legs && TryChat(f)) return;
                     if (r < 0.35f) { Pause(f, Random.Range(2.5f, 6f), "lookaround0", "standing0"); return; }
-                        if (r < 0.42f && f.Stops < f.Legs && !HasFollower(f) && _seats.Count > 0 && GoSit(f, FreeSeat(f.P, 25f))) return;
+                        if (f.Stops < f.Legs && SitOutside(f)) return;
+                        if (_furniture.Count == 0 && r < 0.42f && f.Stops < f.Legs && !HasFollower(f) && _seats.Count > 0 && GoSit(f, FreeSeat(f.P, 25f))) return;
                         Errand(f);
                     return;
                 }
@@ -1139,7 +1195,7 @@ namespace OpenVCO.World.Town
             var free = new List<Seat>();
             foreach (var s in _seats)
             {
-                if (s.Held || s.By != null || RealNear(XZ(s.Pos), 0.5f)) continue;
+                if (s.Held || s.By != null || !Usable(s) || RealNear(XZ(s.Pos), 0.5f)) continue;
                 if (who != null && !PoseFits(who, s)) continue;
                 if (near.HasValue && (XZ(s.Pos) - near.Value).sqrMagnitude > range * range) continue;
                 free.Add(s);
@@ -1181,7 +1237,8 @@ namespace OpenVCO.World.Town
                 f.Look = null;
                 f.Sitting = Approach(seat, f.Root.transform);
                 f.Step = 1;
-                f.SitUntil = Time.time + (f.Role == Role.Drinker ? Random.Range(55f, 150f) : Random.Range(30f, 75f));
+                PrepareLedge(f.Sitting, f);
+                f.SitUntil = Time.time + (seat.Outside ? Random.Range(SitSeconds.x, SitSeconds.y) : f.Role == Role.Drinker ? Random.Range(55f, 150f) : Random.Range(30f, 75f));
                 Loop(f, "standing0");
                 return;
             }
@@ -1213,8 +1270,10 @@ namespace OpenVCO.World.Town
             }
             EndGesture(f);
             if (seat != null) f.P = seat.Stand;
+            f.NextSit = Time.time + 90f;
             if (f.Sitting != null)
             {
+                f.OffEdge = seat != null && seat.Ledge ? seat : null;
                 Rise(f.Sitting);
                 f.Seat = null;
                 f.State = State.Work;
@@ -1253,7 +1312,7 @@ namespace OpenVCO.World.Town
             var mates = new List<Folk>();
             foreach (var g in _folk)
             {
-                if (g == f || g.Busy || g.Gesture != null || g.Seat != null || g.GateBound || g.Carry || _talkOf.ContainsKey(g) || g.State == State.Walk && g.Role != Role.Walker) continue;
+                if (g == f || g.Busy || g.Gesture != null || g.Seat != null || g.GateBound || g.Shelter.HasValue || g.GoHome || g.Carry || _talkOf.ContainsKey(g) || g.State == State.Walk && g.Role != Role.Walker) continue;
                 if (g.Role != Role.Walker && g.Role != Role.Gentry && g.Role != Role.BarPatron) continue;
                 if ((g.P - f.P).sqrMagnitude > 12f * 12f) continue;
                 mates.Add(g);
@@ -1267,12 +1326,13 @@ namespace OpenVCO.World.Town
             Vector2 mid = Vector2.zero;
             foreach (var m in t.Members) mid += m.P;
             mid /= t.Members.Count;
-            var spot = OpenSpot(mid, 0.9f, 6f) ?? Near(mid, 0f, 3f);
+            bool wide = t.Members.Exists(m => m.Parasol != null); // room for the canopy between the heads
+            var spot = OpenSpot(mid, wide ? 1.2f : 0.9f, 6f) ?? Near(mid, 0f, 3f);
             if (!spot.HasValue) return false;
             t.Center = spot.Value;
             t.GiveUp = Time.time + 25f;
             t.Ends = float.MaxValue;
-            float r = t.Members.Count == 2 ? 0.62f : 0.75f, a0 = Random.value * 360f;
+            float r = (t.Members.Count == 2 ? 0.62f : 0.75f) + (wide ? 0.25f : 0f), a0 = Random.value * 360f;
             _talks.Add(t);
             for (int i = 0; i < t.Members.Count; i++)
             {
@@ -1401,6 +1461,8 @@ namespace OpenVCO.World.Town
                     if (f.Step == 0 && Time.time >= f.Until) { f.Step = 1; Loop(f, SitClip(f.Seat), "standing0"); }
                     else if (f.Step == 1 && Time.time >= f.Until + 0.6f && f.A != null && f.A.CurrentClip == SitClip(f.Seat) && f.A.Bones.Count > 0 && !SitHips.ContainsKey(HipsKey(f)))
                         SitHips[HipsKey(f)] = f.Root.transform.InverseTransformPoint(f.A.Bones[0].position);
+                    if (f.Seat != null && f.Seat.Edge && !EdgeWeather && f.SitUntil > Time.time + 14f) f.SitUntil = Time.time + Random.Range(1f, 14f);
+                    if (f.Seat != null && f.Seat.Prop >= 0 && Raining && f.SitUntil > Time.time + 25f) f.SitUntil = Time.time + Random.Range(4f, 25f);
                     if (Time.time >= f.SitUntil || f.Seat != null && !PoseFits(f, f.Seat)) StandUp(f);
                     break;
                 case State.Chat:
@@ -1617,6 +1679,7 @@ namespace OpenVCO.World.Town
                 var right = new Vector2(fwd.y, -fwd.x);
                 Vector2 sep = Vector2.zero, side = Vector2.zero;
                 float slow = 1f, min = BodyRadius * 2f + 0.1f;
+                float own = min + f.Wide;
                 void Consider(Vector2 op, Vector2 ov, bool still)
                 {
                     var rel = op - f.P;
@@ -1672,9 +1735,12 @@ namespace OpenVCO.World.Town
                             side += right * 0.9f;
                         }
                     }
+                    min = own + g.Wide;
                     Consider(g.P, g.State == State.Walk || g.Leader != null ? g.Vel : Vector2.zero, g.State != State.Walk && g.Leader == null);
                 }
+                min = own;
                 foreach (var o in _others) if ((o.P - f.P).sqrMagnitude < 20f) Consider(o.P, o.V, o.Still);
+                foreach (var o in _furniturePoints) if ((o.P - f.P).sqrMagnitude < 12f && (f.Seat == null || f.Seat.Prop != o.Prop)) Consider(o.P, Vector2.zero, true);
                 if (Committed)
                 {
                     // the dodge and the slow-down ease in and out (about a third of a second): no frame-to-frame twitching
@@ -1955,6 +2021,7 @@ namespace OpenVCO.World.Town
             var cam = Camera.main;
             _hoverFolk = null;
             _hoverSeat = null;
+            _hoverStray = null;
             if (mouse == null || cam == null) { ReleasePointer(); return; }
             bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
             Vector2 mp = mouse.position.ReadValue();
@@ -1976,18 +2043,21 @@ namespace OpenVCO.World.Town
                     float w = Mathf.Max(10f, h * 0.32f);
                     if (mp.x > foot.x - w / 2 && mp.x < foot.x + w / 2 && mp.y > foot.y && mp.y < head.y && foot.z < best) { best = foot.z; _hoverFolk = f; }
                 }
-                if (_hoverFolk == null)
+                if (!overDoor) HoverDevout(cam, mp, ref best);
+                if (!overDoor) HoverStray(cam, mp, ref best);
+                if (_hoverStray != null) _hoverFolk = null;
+                if (_hoverFolk == null && _hoverStray == null && MaySit(c))
                     foreach (var s in _seats)
                     {
-                        if (s.Held || (XZ(s.Pos) - me).sqrMagnitude > 20f * 20f || RealNear(XZ(s.Pos), 0.45f)) continue;
+                        if (s.Held || !Usable(s) || (XZ(s.Pos) - me).sqrMagnitude > 20f * 20f || RealNear(XZ(s.Pos), 0.45f)) continue;
                         var sp = cam.WorldToScreenPoint(s.Pos + Vector3.up * 0.15f);
                         if (sp.z < 0.5f) continue;
                         float r = Mathf.Clamp(600f / sp.z, 10f, 40f);
                         if (((Vector2)sp - mp).sqrMagnitude < r * r && sp.z < best) { best = sp.z; _hoverSeat = s; }
                     }
             }
-            bool hover = _hoverFolk != null || _hoverSeat != null;
-            if (hover && (VcoCursor.Mode == null || _cursorSet)) { VcoCursor.Mode = VcoCursor.StateForSelect(_hoverFolk != null ? 23 : 5); _cursorSet = true; } // as an NPC's / a door's SelectState
+            bool hover = _hoverFolk != null || _hoverSeat != null || _hoverStray != null;
+            if (hover && (VcoCursor.Mode == null || _cursorSet)) { VcoCursor.Mode = _hoverSeat == null ? VcoCursor.StateForSelect(23) : VcoCursor.Use; _cursorSet = true; } // as an NPC's SelectState / the hand
             else if (!hover && _cursorSet) { VcoCursor.Mode = null; _cursorSet = false; }
 
             var btn = VcoInput.Button(mouse, VcoInput.SelectButton);
@@ -1995,21 +2065,32 @@ namespace OpenVCO.World.Town
             if (btn.wasPressedThisFrame && !hover && !overUi && _walkingToSeat != null) { _walkingToSeat.Held = false; _walkingToSeat = null; }
             // a click elsewhere calls off the walk up to a townsman
             if (btn.wasPressedThisFrame && !overUi && _walkingToFolk != null && _hoverFolk != _walkingToFolk) _walkingToFolk = null;
+            if (btn.wasPressedThisFrame && !overUi && _hoverStray != _walkingToStray) _walkingToStray = null;
             if (btn.wasPressedThisFrame && hover && !overUi && WorldController.WorldClickOverride == null && WorldController.ClickSwitch == null && ItemSlot.Held == null)
             {
                 _pressFolk = _hoverFolk;
                 _pressSeat = _hoverSeat;
+                _pressStray = _hoverStray;
                 WorldController.WorldClickOverride = Consume;
                 _overrideSet = true;
             }
-            else if (btn.wasReleasedThisFrame && (_pressFolk != null || _pressSeat != null))
+            else if (btn.wasReleasedThisFrame && (_pressFolk != null || _pressSeat != null || _pressStray != null))
             {
                 if (_pressFolk != null && _pressFolk == _hoverFolk) TalkTo(c, _pressFolk, me);
                 else if (_pressSeat != null && _pressSeat == _hoverSeat) ClickSeat(c, _pressSeat, me);
+                else if (_pressStray != null && _pressStray == _hoverStray) CallStray(c, _pressStray, me);
+                _pressStray = null;
                 _pressFolk = null;
                 _pressSeat = null;
                 _releaseOverride = true;
             }
+        }
+
+        /// <summary>Whether the server lets the player sit down now (ClientSession.SitOnSeat): alive and without an open stall.</summary>
+        static bool MaySit(GameClient c)
+        {
+            var self = c.World.Self;
+            return self != null && self.Int("HP", 1) > 0 && self.Int("SelectState") != 21;
         }
 
         bool _releaseOverride;
@@ -2021,13 +2102,15 @@ namespace OpenVCO.World.Town
             _overrideSet = false;
             _pressFolk = null;
             _pressSeat = null;
+            _pressStray = null;
         }
 
         void Interact(Folk f, Vector2 me)
         {
+            if (AnswerDevout(f)) return;
             if (f.Departing || Time.time - f.TalkedAt < TalkCooldown) return;
             f.TalkedAt = Time.time;
-            TownBubbles.Say(f.Root.transform, f.State == State.Sit ? f.Height * 0.75f : f.Height + 0.1f, PickLine(false), 5.5f);
+            TownBubbles.Say(f.Root.transform, SayHeight(f, f.State == State.Sit ? f.Height * 0.75f : f.Height + 0.1f), LineFor(f, false), 5.5f);
             if (f.Seat != null && f.State == State.Walk) { f.Seat.By = null; f.Seat = null; }
             if (f.State == State.Sit || f.Sitting != null || f.GateBound || OnDuty(f) || f.Gesture != null) return;
             _pause.Remove(f);
@@ -2067,7 +2150,7 @@ namespace OpenVCO.World.Town
             var f = _walkingToFolk;
             if (f == null) return;
             float d = (f.P - me).magnitude;
-            if (!_folk.Contains(f) || f.Departing || f.Root == null || d > 30f || Time.time - _walkFolkSince > 20f) { _walkingToFolk = null; return; }
+            if (!_folk.Contains(f) && !OnGround(f) || f.Departing || f.Root == null || d > 30f || Time.time - _walkFolkSince > 20f) { _walkingToFolk = null; return; }
             if (d <= TalkDistance)
             {
                 _walkingToFolk = null;
@@ -2088,7 +2171,7 @@ namespace OpenVCO.World.Town
             if (s.By != null) StandUp(s.By);
             s.Held = true;
             _seatEntry = Entry(s, me);
-            if ((me - _seatEntry).magnitude < (s.Kind == "bench" ? .23f : 1.0f))
+            if ((me - _seatEntry).magnitude < (s.Kind == "bench" ? .23f : s.Ledge ? .5f : 1.0f))
             {
                 c.Command("TownLife Sit " + s.Index.ToString(CultureInfo.InvariantCulture));
                 return;
@@ -2108,7 +2191,7 @@ namespace OpenVCO.World.Town
             bool moving = c.World.Self.IsMoving(GameClient.Now);
             float d = (me - _seatEntry).magnitude;
             float since = Time.time - _walkingToSeatAt;
-            if (!moving && since > 0.3f && d < (s.Kind == "bench" ? .55f : 2.2f))
+            if (!moving && since > 0.3f && d < (s.Kind == "bench" ? .55f : s.Ledge ? 1.1f : 2.2f))
             {
                 c.Command("TownLife Sit " + s.Index.ToString(CultureInfo.InvariantCulture));
                 _walkingToSeat = null;
@@ -2167,7 +2250,7 @@ namespace OpenVCO.World.Town
                     if (!t.Started) continue;
                     var s = t.Members[t.Speaker];
                     if ((s.P - me).magnitude > 20f || !InView(s.P, s.Y) || s.Root == null) continue;
-                    TownBubbles.Say(s.Root.transform, s.Height + 0.1f, PickLine(true), 4.5f);
+                    TownBubbles.Say(s.Root.transform, SayHeight(s, s.Height + 0.1f), LineFor(s, true), 4.5f);
                     break;
                 }
             }
@@ -2205,7 +2288,12 @@ namespace OpenVCO.World.Town
                 else if (f.Tool) PoseTrade(f);
                 else if (f.Role == Role.Dancer && f.State == State.Work) PoseDance(f);
                 else AnimateIdle(f);
+                if (f.Parasol != null) CarryParasol(f);
+                if (f.Monk != null) PoseMonk(f);
+                PoseRhythm(f);
             }
+            PoseDevout();
+            PoseCarpets();
             if (TrackOn && Time.time >= _trackAt && Track.Count < 200000)
             {
                 _trackAt = Time.time + 0.05f;
@@ -2360,7 +2448,7 @@ namespace OpenVCO.World.Town
                 // Require both articulated hands before driving them without attachment metadata.
                 bool Arm(int h) => bones[h + 1].parent == bones[h] && bones[h].parent == bones[h - 1]
                     && bones[h - 1].parent == bones[h - 2];
-                if (f.Role != Role.Dancer || bones.Count != 26 || !Arm(19) || !Arm(24)) return rig;
+                if (f.Role != Role.Dancer && f.Role != Role.Monk || bones.Count != 26 || !Arm(19) || !Arm(24)) return rig;
                 hands[0] = 19;
                 hands[1] = 24;
             }
@@ -2669,6 +2757,7 @@ namespace OpenVCO.World.Town
             switch (w[0])
             {
                 case "naive": Naive = w.Length > 1 && w[1] == "1"; return "naive " + Naive;
+                case "rhythm": return RhythmQa(w);
                 case "stuckreset": StuckEvents = 0; return "stuck 0";
                 case "oldwalk": OldWalk = w.Length > 1 && w[1] == "1"; return "oldwalk " + OldWalk;
                 case "steer": DodgeEase = F(w[1]); MaxTurn = F(w[2]); FaceTurn = F(w[3]); return "steer ease " + DodgeEase + " turn " + MaxTurn + " face " + FaceTurn;
@@ -2683,6 +2772,7 @@ namespace OpenVCO.World.Town
                     if (who == null) return "no folk " + wid;
                     var at = new Vector2(F(w[2]), F(w[3]));
                     if (w[0] == "put") { who.P = at; who.Vel = Vector2.zero; who.Route.Clear(); who.State = State.Idle; who.Until = Time.time + (w.Length > 4 ? F(w[4]) : 30f); Loop(who, "standing0"); Place(who, true); return "put " + wid + " " + at; }
+                    who.Staged = false;
                     return Go(who, at, g => Pause(g, 30f, "standing0")) ? "walk " + wid + " to " + at : "no path";
                 }
                 case "harbour": return HarbourReport();
@@ -2765,6 +2855,74 @@ namespace OpenVCO.World.Town
                     _ = Load(f);
                     return "staged " + f.Id + " y " + f.Y.ToString("F2");
                 }
+                case "lady":
+                {
+                    // lady <model> <x> <z> <yaw> [clip]: a woman with her parasol that stays at a spot (QA stills); unstage removes her
+                    var f = new Folk
+                    {
+                        Id = ++_nextId, Role = Role.Walker, Model = int.Parse(w[1]), P = new Vector2(F(w[2]), F(w[3])), Yaw = F(w[4]), Pace = 1f,
+                        Staged = true, Woman = true, State = State.Work, Until = float.MaxValue, LoopNames = new[] { w.Length > 5 ? w[5] : "standing0" },
+                    };
+                    f.Face = f.Yaw;
+                    MaybeParasol(f, true);
+                    f.Y = f.GroundY = GroundAt(f.P, _meY, true);
+                    f.Root = new GameObject("folk " + f.Id + " staged " + f.Model);
+                    f.Root.transform.SetParent(_holder, false);
+                    f.Root.transform.SetPositionAndRotation(new Vector3(f.P.x, f.Y, f.P.y), Quaternion.Euler(0, f.Yaw, 0));
+                    _folk.Add(f);
+                    _ = Load(f);
+                    return f.Id.ToString();
+                }
+                case "parasol":
+                    if (w.Length > 5) { ParasolHold = new Vector3(F(w[1]), F(w[2]), F(w[3])); ParasolBack = F(w[4]); ParasolOut = F(w[5]); }
+                    return "parasol hold " + ParasolHold.ToString("F2") + " / " + ParasolBack + " / " + ParasolOut + " folk " + string.Join(",", _folk.FindAll(x => x.Parasol != null).ConvertAll(x => x.Id + (x.Parasol.Up ? "" : " folded")));
+                case "seatfolk":
+                {
+                    // seatfolk <folk> <seat>: sends him there; "rise <folk>" ends his rest
+                    var f = _folk.Find(x => x.Id == int.Parse(w[1]));
+                    if (f == null) return "no folk";
+                    if (f.Seat != null) StandUp(f);
+                    return GoSit(f, _seats[int.Parse(w[2])]) ? "goes" : "no way";
+                }
+                case "sitmodel":
+                {
+                    // sitmodel <model> <seat> [w]: somebody already sitting there (QA of the pose); unstage removes them
+                    var seat = _seats[int.Parse(w[2])];
+                    if (seat.By != null) return "taken";
+                    var f = new Folk
+                    {
+                        Id = ++_nextId, Role = Role.Walker, Model = int.Parse(w[1]), P = seat.Stand, Yaw = seat.Yaw, Face = seat.Yaw, Pace = 1f,
+                        Staged = true, Woman = w.Length > 3, State = State.Idle, Until = float.MaxValue, LoopNames = new[] { "standing0" }, Seat = seat,
+                    };
+                    seat.By = f;
+                    f.Y = f.GroundY = GroundAt(f.P, seat.Pos.y, true);
+                    f.Root = new GameObject("folk " + f.Id + " staged " + f.Model);
+                    f.Root.transform.SetParent(_holder, false);
+                    f.Root.transform.SetPositionAndRotation(new Vector3(f.P.x, f.Y, f.P.y), Quaternion.Euler(0, f.Yaw, 0));
+                    _folk.Add(f);
+                    _ = Load(f);
+                    SitOn(f);
+                    if (f.Sitting != null) f.Sitting.Since -= 10f;
+                    f.SitUntil = float.MaxValue;
+                    return f.Id.ToString();
+                }
+                case "child":
+                {
+                    // child <model> <x> <z>: a child of the town at a spot, for "seatfolk"
+                    var f = new Folk
+                    {
+                        Id = ++_nextId, Role = Role.Child, Model = int.Parse(w[1]), P = new Vector2(F(w[2]), F(w[3])), Pace = Random.Range(1.8f, 2.6f), Runs = true,
+                        State = State.Idle, Until = Time.time + 60f, LoopNames = new[] { "standing0" },
+                    };
+                    f.Y = f.GroundY = GroundAt(f.P, _meY, true);
+                    f.Root = new GameObject("folk " + f.Id + " child " + f.Model);
+                    f.Root.transform.SetParent(_holder, false);
+                    f.Root.transform.position = new Vector3(f.P.x, f.Y, f.P.y);
+                    _folk.Add(f);
+                    _ = Load(f);
+                    return f.Id.ToString();
+                }
+                case "rise": { var f = _folk.Find(x => x.Id == int.Parse(w[1])); if (f == null) return "no folk"; f.SitUntil = 0f; return "rises"; }
                 case "unstage": foreach (var f in _folk.ToArray()) if (f.Staged) Remove(f); return "unstaged";
                 case "phase":
                 {
@@ -2911,6 +3069,12 @@ namespace OpenVCO.World.Town
                     return "mouse " + state.position + (down ? " down" : " up");
                 }
                 case "enable": Enabled = w.Length < 2 || w[1] != "0"; return "enabled " + Enabled;
+                case "devout": return DevoutQa(w, me);
+                case "smoke": return SmokeQa(w);
+                case "strays": if (w.Length > 1) { StrayCount = int.Parse(w[1]); foreach (var s in _strays) Destroy(s.Root); ClearStrays(); return "strays " + w[1]; } return StrayReport(me);
+                case "strayrow": StrayRow(new Vector2(F(w[1]), F(w[2])), w.Length > 3 ? F(w[3]) : 90f, w.Length > 4 && w[4] == "cats"); return "row " + _strays.Count;
+                case "gait": StrayGait = F(w[1]); return "gait";
+                case "call": CallStray(c, _strays[int.Parse(w[1])], me); return "called";
                 case "counts": CityCount = int.Parse(w[1]); DockCount = int.Parse(w[2]); TavernCount = int.Parse(w[3]); return "counts";
                 case "talk":
                 {
@@ -2929,13 +3093,13 @@ namespace OpenVCO.World.Town
                 }
                 case "seats":
                 {
-                    var sb = new StringBuilder();
+                    var sb = new StringBuilder("furniture " + _furniture.Count + ", folk " + _folk.Count + ", sitting outside " + SittingOut() + ", share " + SitShare.ToString("F2", CultureInfo.InvariantCulture) + "\n");
                     for (int i = 0; i < _seats.Count; i++)
                     {
                         var s = _seats[i];
                         string scr = "-";
                         if (Camera.main != null) { var sp = Camera.main.WorldToScreenPoint(s.Pos + Vector3.up * 0.15f); if (sp.z > 0) scr = Mathf.RoundToInt(sp.x) + "," + Mathf.RoundToInt(Screen.height - sp.y); }
-                        sb.Append(i).Append(' ').Append(s.Kind).Append(' ').Append(s.Pos.ToString("F2")).Append(" yaw ").Append(s.Yaw.ToString("F0")).Append(" screen ").Append(scr)
+                        sb.Append(i).Append(' ').Append(s.Kind).Append(' ').Append(s.Prop >= 0 ? _furniture[s.Prop].Prop.Id + " " : "").Append(s.Pos.ToString("F2")).Append(" yaw ").Append(s.Yaw.ToString("F0")).Append(" screen ").Append(scr)
                             .Append(" stand ").Append(s.Stand.ToString("F2"))
                             .Append(" d ").Append((XZ(s.Pos) - me).magnitude.ToString("F1")).Append(s.Held ? " held" : "").Append(s.By != null ? " folk" + s.By.Id : "").Append('\n');
                     }

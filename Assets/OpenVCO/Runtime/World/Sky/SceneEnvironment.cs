@@ -25,7 +25,7 @@ namespace OpenVCO.World
         float _wind = -1;
         bool _stormCell;
         /// <summary>The server says the ship is in a sea storm: WeatherType 5 with a gale (WindLevel 12, the top of the 0.70
-        /// 0-12 scale, 4 on the visual one; emulator StormRules). Rain, lightning, thunder and the storm sea show without Extended weather.</summary>
+        /// 0-12 scale, 4 on the visual one; emulator StormRules): rain, lightning, thunder and the storm sea.</summary>
         public bool StormCell => _stormCell;
         public int? HourOverride;
         int _lastKnownWeather = 3;
@@ -52,8 +52,9 @@ namespace OpenVCO.World
         /// tuned on (1 = a breeze, 4 = a gale).</summary>
         public static float VisualWind(float level) => level / 3f;
 
-        /// <summary>The server's WindLevel on the 0..4 visual scale (grass sway).</summary>
-        public float RawWind => _rawWind;
+        /// <summary>The wind that grass, flags and rigging show, on the 0..4 visual scale: the server's WindLevel, gustier in a
+        /// town's rain and thunderstorms.</summary>
+        public float RawWind => _cityShare > 0f ? Mathf.Max(_rawWind, 1f + 2f * CityWeather.Now.Wind) : _rawWind;
         int _waterLevelApplied = -1;
 
         /// <summary>Real seconds per game hour (the emulator's HourSeconds; the audit measured 60 s).</summary>
@@ -112,6 +113,10 @@ namespace OpenVCO.World
             _hour = -1;
             _bakedSet = false;
             _actorTarget = null;
+            _overcast = _overcastNext = null;
+            _offshore = scene != null && scene.IsSea && scene.IsIsland && !scene.IsCity;
+            if (sceneId != 0 && scene != null)
+                CityWeather.SceneChanged(sceneId, WeatherProfile.IsIndoors(scene, sceneId), sceneId / 1000 == 1000 || _offshore);
             if (_sky == null) _sky = SkyDome.Create(transform);
             bool sea = scene != null && (scene.IsSea || sceneId / 1000 == 1000);
             SeaScene = sea;
@@ -120,26 +125,29 @@ namespace OpenVCO.World
             else if (Ocean.Instance != null) Destroy(Ocean.Instance.gameObject);
         }
 
-        /// <summary>Called every frame with the server's scene properties.</summary>
-        public void Tick(IReadOnlyDictionary<string, object> props)
+        /// <summary>Called every frame with the server's scene properties and its weather for the city (null: none; readAt as
+        /// WorldState.WeatherReadAt).</summary>
+        public void Tick(IReadOnlyDictionary<string, object> props, IReadOnlyList<OpenVCO.Protocol.WeatherSpell> spells = null, double readAt = 0)
         {
             if (_scene == null) return;
+            CityWeather.Tick(WeatherOverride.HasValue ? null : spells, readAt, _sceneId);
             int hour = HourOverride ?? SceneInt(props, "Hour", 12);
             int weather = WeatherOverride ?? SceneInt(props, "WeatherType", 0);
+            // a city with weather of its own: the WeatherType only repeats it for the original client; here the clouds are
+            // drawn gradually over the sunny set (Overcast) and the harbour's waves stay as they are
+            bool city = CityWeather.Active && !_offshore;
+            if (city) weather = 3;
             // 1.21 knows WeatherType 3 sunny, 4 cloudy, 5 heavy cloud; any other value keeps the weather already loaded
-            // (second audit section 19). Extended weather passes the raw value on (scene WEATHERINI rain sections).
-            if (!Core.ClientConfig.Current.ExtendedWeather)
-            {
-                if (weather >= 3 && weather <= 5) _lastKnownWeather = weather;
-                weather = _lastKnownWeather;
-            }
+            // (second audit section 19)
+            if (weather >= 3 && weather <= 5) _lastKnownWeather = weather;
+            weather = _lastKnownWeather;
             float wind = VisualWind(SceneFloat(props, "WindLevel", 3f));
             _rawWind = wind;
-            bool stormCell = (WeatherOverride ?? SceneInt(props, "WeatherType", 0)) == 5 && wind >= 4f;
-            _rawWeather = WeatherOverride ?? SceneInt(props, "WeatherType", 0);
+            _rawWeather = city ? 3 : WeatherOverride ?? SceneInt(props, "WeatherType", 0);
+            bool stormCell = _rawWeather == 5 && wind >= 4f;
             // WindLevel only changes the sea HUD label (and the server's ship speed) in the original: the water does not
-            // react. Extended weather lets it raise the waves and play the wind loops.
-            if (!Core.ClientConfig.Current.ExtendedWeather && !stormCell) wind = 1f;
+            // react outside a sea storm
+            if (!stormCell) wind = 1f;
             if (stormCell != _stormCell) { _stormCell = stormCell; _hour = -1; }
             UpdateClock(hour);
             int profHour = ((int)Math.Floor(_clock)) % 24;
@@ -212,6 +220,41 @@ namespace OpenVCO.World
             return 0f;
         }
 
+        // ---- the city weather over the hour's sky and light ------------------------------------------------------------
+
+        bool _offshore;
+        /// <summary>The heavy cloud set (WeatherType 5) of this hour and the next: the colours the city's clouds lead to.</summary>
+        WeatherHour _overcast, _overcastNext;
+        float _cityShare;
+
+        /// <summary>The hour under the city's clouds, rain and mist; also how much of the scene's light is left (dim) and how
+        /// far the sky is covered.</summary>
+        WeatherHour Overcast(WeatherHour w, out float cover, out float mist, out float dim)
+        {
+            cover = mist = 0f;
+            dim = 1f;
+            _cityShare = CityWeather.Active && Profile != null && !Profile.Rain ? 1f : 0f;
+            if (_cityShare <= 0f || Profile.Indoors) return w;
+            var now = CityWeather.Now;
+            cover = Mathf.SmoothStep(0f, 1f, now.Clouds);
+            mist = _offshore ? 0f : now.Mist;
+            if (cover <= 0.001f && mist <= 0.001f) return w;
+            float night = NightOf(HourF);
+            var o = _overcast != null && _overcastNext != null ? WeatherHour.Lerp(_overcast, _overcastNext, BlendT) : w;
+            w = WeatherHour.Lerp(w, w, 0f);
+            w.SkyColor = Color.Lerp(w.SkyColor, o.SkyColor, cover);
+            w.FogColor = Color.Lerp(w.FogColor, o.FogColor, cover * 0.85f);
+            w.WaterColor = Color.Lerp(w.WaterColor, o.WaterColor, cover * 0.6f);
+            // no sun: its colour goes grey and weak (the glint on the water, the hue of the key light)
+            float sun = Lum(w.SunColor) * 0.45f;
+            w.SunColor = Color.Lerp(w.SunColor, new Color(sun, sun, sun * 1.04f, 1f), cover);
+            var haze = Color.Lerp(new Color(0.78f, 0.81f, 0.83f), new Color(0.13f, 0.15f, 0.19f), night);
+            w.FogColor = Color.Lerp(w.FogColor, haze, mist * 0.85f);
+            // darker under rain clouds, but never so dark that signs and faces get lost; at night the clouds take little
+            dim = 1f - Mathf.Lerp(0.13f * cover + 0.15f * Mathf.Clamp01(now.Rain * 1.2f), 0.07f * cover, night);
+            return w;
+        }
+
         void Apply()
         {
             if (_profHour < 0) _profHour = _hour;
@@ -219,6 +262,12 @@ namespace OpenVCO.World
             var noon = WeatherProfile.For(_scene, _sceneId, 12, _weather, _stormCell).Hour;
             _noonTint = Color.Lerp(noon.SceneSunColor, Color.white, 0.35f + 0.3f * Mathf.Clamp01(noon.SceneAmbient));
             _next = WeatherProfile.For(_scene, _sceneId, (_profHour + 1) % 24, _weather, _stormCell);
+            if (_sceneId / 1000 != 1000 && !Profile.Indoors)
+            {
+                _overcast = WeatherProfile.For(_scene, _sceneId, _profHour, 5).Hour;
+                _overcastNext = WeatherProfile.For(_scene, _sceneId, (_profHour + 1) % 24, 5).Hour;
+            }
+            else _overcast = _overcastNext = null;
             if (!_bakedSet) { _bakedSun = Profile.Hour.SceneSunColor; _bakedSet = true; }
             ApplyHour(WeatherHour.Lerp(Profile.Hour, _next.Hour, BlendT), true);
             if (_gulls == null) _gulls = Seagulls.Create(transform);
@@ -228,6 +277,7 @@ namespace OpenVCO.World
             // WorldMapStorm draws the storm over the miniature sea (rain streaks, cloud shadows, the dark cloud edge)
             _fx.MapView = _sceneId / 1000 == 1000;
             _fx.Apply(Profile, _wind);
+            CityWeatherFx.Ensure(gameObject);
             if (_mapStorm == null) _mapStorm = gameObject.AddComponent<WorldMapStorm>();
             _mapStorm.Active = _fx.MapView && Profile.Storm;
             // Weather.dll sun glow / flares / overflow from the scene WEATHERINI's [WeatherType] section
@@ -247,6 +297,8 @@ namespace OpenVCO.World
                 w.SkyColor = Grey(w.SkyColor, 0.8f); w.FogColor = Grey(w.FogColor, 0.75f); w.SunColor = Grey(w.SunColor, 0.7f);
                 w.WaterColor = Grey(w.WaterColor, 0.85f);
             }
+            w = Overcast(w, out float cover, out float mist, out float dim);
+            float flash = _cityShare > 0f ? CityWeatherFx.Flash : 0f;
             Darkness = NightOf(HourF);
             // Sunset / sunrise horizon: the weather files' dusk FogColor (90,70,50) is a dark brown, but the 0.70 captures
             // show the horizon over the sea a flat orange (Athens / Lisbon / Istanbul Port at 18:00: (198,124,67) at the top
@@ -262,6 +314,18 @@ namespace OpenVCO.World
             // swap showed on the sky and in the sea's reflection of it)
             if (Profile != null && _next != null) _sky.Apply(w, Profile.Hour.SkyNumber, _next.Hour.SkyNumber, BlendT);
             else _sky.Apply(w);
+            _sky.Overcast(cover, Darkness, mist);
+            if (flash > 0f && !Profile.Indoors)
+            {
+                // lightning lights the clouds from within
+                var lit = Color.Lerp(Color.white, w.SkyColor, 0.5f) * (1.05f + flash * Mathf.Lerp(0.5f, 2.6f, Darkness));
+                Shader.SetGlobalColor("_VcoSkyTint", lit);
+            }
+            // alpha: how far clouds take the sun off the baked scene by day (VcoCloudShade)
+            var wetSky = Color.Lerp(w.FogColor, w.SkyColor * Mathf.Lerp(0.8f, 0.18f, Darkness), 0.4f) * Brightness + Color.white * (flash * 0.25f);
+            wetSky.a = Profile != null && Profile.Indoors ? 0f : cover * (1f - Darkness);
+            Shader.SetGlobalColor("_VcoWetSky", wetSky);
+            if (_sunGlow != null) _sunGlow.Clear = (1f - cover) * (1f - mist);
             if (_sunGlow != null) { _sunGlow.ToSun = Arc(HourF, SunriseHour); _sunGlow.Night = Darkness; _sunGlow.Enabled = Profile == null || !Profile.Rain; _sunGlow.ApplyHour(w); }
             Shader.SetGlobalFloat("_VcoDarkness", Darkness);
             // baked geometry keeps the COL set of the hour it was loaded with: scale it by how far the scene sun moved since
@@ -269,6 +333,8 @@ namespace OpenVCO.World
             float k = Mathf.Clamp(Ratio(Lum(w.SceneSunColor), Lum(_bakedSun)), 0.55f, 1.35f);
             // rain and storms dim the scene (the cloudy/hcloudy hour files carry the grey skies)
             float wet = Profile != null && Profile.Rain ? (Profile.Storm ? 0.72f : 0.85f) : 1f;
+            // clouds and rain of the city, and its lightning (indoors a glimmer through the windows)
+            wet *= dim * (1f + flash * (Profile != null && Profile.Indoors ? 0.10f : Mathf.Lerp(0.22f, 0.9f, Darkness)));
             k *= wet * Brightness;
             var r = new Color(k, k, k, 1f);
             Shader.SetGlobalColor("_VcoBakedTint", r);
@@ -287,8 +353,16 @@ namespace OpenVCO.World
                 RenderSettings.fogDensity = Profile.FogDensity * FogScale;
                 RenderSettings.fogEndDistance = Mathf.Clamp(4.6f / Mathf.Max(1e-4f, Profile.FogDensity * FogScale), 150f, 6000f);
             }
+            if (cover > 0f || mist > 0f)
+            {
+                // rain closes the view a little, mist more; the street round the player stays clear
+                float rain = CityWeather.RainAmount;
+                float start = Mathf.Lerp(RenderSettings.fogStartDistance, 25f, rain), end = RenderSettings.fogEndDistance;
+                RenderSettings.fogStartDistance = Mathf.Lerp(start, 8f, mist);
+                RenderSettings.fogEndDistance = Mathf.Lerp(end * Mathf.Lerp(1f, 0.72f, rain), Mathf.Min(end, 190f), mist);
+            }
             // the sea surface fades into the fog colour with the weather file's FogSeaDensity (Ocean shader)
-            Shader.SetGlobalFloat("_VcoSeaFogDensity", Profile.SeaFogDensity * SeaFogScale);
+            Shader.SetGlobalFloat("_VcoSeaFogDensity", Profile.SeaFogDensity * SeaFogScale + 0.010f * mist);
             Shader.SetGlobalColor("_VcoSeaFogColor", w.FogColor);
             var cam = Camera.main;
             if (cam != null)
@@ -331,6 +405,7 @@ namespace OpenVCO.World
                     _sun.shadowNormalBias = 0.6f;
                 }
                 else _sun.shadows = LightShadows.None;
+                _sunShare = (1f - 0.85f * cover) * (1f - 0.7f * mist);
                 ApplyDirection();
             }
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -546,6 +621,8 @@ namespace OpenVCO.World
         bool _shadowsOn;
         Vector3 _keyNow;
         float _shadowNow;
+        /// <summary>1 full sun or moon .. nearly 0 behind the city's clouds: the strength of the shadows.</summary>
+        float _sunShare = 1f;
 
         /// <summary>Aims the key light / shadow caster along the smooth clock's sun or moon (every frame).</summary>
         void ApplyDirection()
@@ -554,7 +631,7 @@ namespace OpenVCO.World
             Vector3 key = KeyDirection(HourF, out float strength);
             _keyNow = key; _shadowNow = strength;
             _sun.transform.rotation = Quaternion.LookRotation(key);
-            if (_shadowsOn) _sun.shadowStrength = strength;
+            if (_shadowsOn) _sun.shadowStrength = strength * _sunShare;
             DisplayOptions.ApplyLighting(key, _keyColor);
             if (_sunGlow != null) _sunGlow.ToSun = Arc(HourF, SunriseHour);
             Shader.SetGlobalVector("_VcoSunDirG", BodyDirection(HourF));

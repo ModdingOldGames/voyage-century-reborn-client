@@ -64,8 +64,21 @@ namespace OpenVCO.UI
             catch (Exception) { return 0; }
         }
 
+        /// <summary>The player's sex as the server tells it (CharacterSex.IsFemale): an even Face, without one an even BodyType.</summary>
+        public static bool IsFemale
+        {
+            get
+            {
+                var self = Self;
+                int id = self == null ? 0 : self.Int("Face") is var face && face != 0 ? face : self.Int("BodyType");
+                return id != 0 && id % 2 == 0;
+            }
+        }
+
         public static Sprite ItemIcon(IDictionary<string, object> item)
         {
+            var own = ItemModels.OwnItemIcons.Get(UiText.Str(item, "Name"), IsFemale);
+            if (own != null) return own;
             int photo = UiText.Int(item, "Photo", UiText.Int(item, "S/Photo"));
             int cut = ApparelIcons.Cut(item, photo);
             return (cut == 0 ? null : ApparelIcons.Get(cut)) ?? VcoUi.Sprites.Icon(photo);
@@ -84,8 +97,26 @@ namespace OpenVCO.UI
                     if (!string.IsNullOrEmpty(file)) break;
                 }
             }
-            if (string.IsNullOrEmpty(file)) return null;
+            if (string.IsNullOrEmpty(file)) return ItemSkillIcon(key);
             return VcoUi.Sprites.File("TEXTURES/interface/unique_skill/" + file + ".tga") ?? VcoUi.Sprites.File("TEXTURES/interface/skillitem/" + file + ".tga");
+        }
+
+        /// <summary>An equipment skill (server ClientSession.ItemSkills: a UniqueSkill row whose Skill column is the worn article
+        /// that gives it, its Name the buff key): the picture of that worn piece, as 0.70 has no picture of its own for it.</summary>
+        static Sprite ItemSkillIcon(string key)
+        {
+            var t = Table("UniqueSkill");
+            if (t == null) return null;
+            foreach (var row in t.Rows)
+            {
+                if (Cell(row, t, "Name") != key) continue;
+                string article = Cell(row, t, "Skill");
+                if (string.IsNullOrEmpty(article)) return null;
+                foreach (var pair in Items(ViewId.Equipped))
+                    if (UiText.Str(pair.Value, "Name") == article) return ItemIcon(pair.Value);
+                return null;
+            }
+            return null;
         }
 
         /// <summary>
@@ -99,7 +130,8 @@ namespace OpenVCO.UI
         /// <summary>Scene name: the scene map's name (map ini "name"), else derived from the city and the scene kind.</summary>
         public static string SceneName(int sceneId)
         {
-            string mapName = UiText.IniOf("map/" + sceneId + ".ini")?.Global.Get("name")?.Trim();
+            // 0.70's map file of Tortue City names Athens City (IDName00003353); trd001 is Tortue's own name
+            string mapName = sceneId == 1521001 ? "trd001" : UiText.IniOf("map/" + sceneId + ".ini")?.Global.Get("name")?.Trim();
             if (!string.IsNullOrEmpty(mapName)) return UiText.Spaced(UiText.Get(mapName));
             if (sceneId % 1000 == 3)
             {

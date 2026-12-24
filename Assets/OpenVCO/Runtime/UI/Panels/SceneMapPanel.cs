@@ -46,6 +46,7 @@ namespace OpenVCO.UI
         VcoBitmapText _coordsBitmap;
         Text _coords;
         Image _self, _destination;
+        RectTransform _bounty;
         Sprite _selfLand, _selfSea;
         readonly Dictionary<int, (RectTransform Rt, ObjectKind Kind)> _dots = new Dictionary<int, (RectTransform, ObjectKind)>();
         readonly List<(RectTransform Rt, Vector2 Pos, Text Label)> _marks = new List<(RectTransform, Vector2, Text)>();
@@ -126,6 +127,7 @@ namespace OpenVCO.UI
             var marker = _destination.rectTransform;
             marker.anchorMin = marker.anchorMax = marker.pivot = new Vector2(0.5f, 0.5f);
             _destination.gameObject.SetActive(false);
+            _bounty = BountyMark.Make(_icons, new Vector2(0.5f, 0.5f));
             // the player: [publicmap] OT_LANDROLE part9 197,135-211,155 (green arrow), OT_SEAROLE part9 185,131-194,155 (ship)
             _selfLand = VcoUi.Sprites.Sub("part9", 197, 135, 211, 155);
             _selfSea = VcoUi.Sprites.Sub("part9", 185, 131, 194, 155);
@@ -146,6 +148,7 @@ namespace OpenVCO.UI
         protected override void OnHide()
         {
             PickNpc = false;
+            BountyMark.Clear();
             if (_cam != null) _cam.enabled = false;
         }
 
@@ -442,6 +445,8 @@ namespace OpenVCO.UI
                 _destination.rectTransform.anchoredPosition = ToMap(goal.Value.x, goal.Value.z);
                 _destination.rectTransform.SetAsLastSibling();
             }
+            bool wanted = BountyMark.OnScene(_scene, out var at);
+            BountyMark.Place(_bounty, wanted, wanted ? ToMap(at.x, at.y) : Vector2.zero);
             _self.rectTransform.SetAsLastSibling();
             string text = x.ToString("0.0", CultureInfo.InvariantCulture) + " , " + z.ToString("0.0", CultureInfo.InvariantCulture);
             if (_coordsBitmap != null)

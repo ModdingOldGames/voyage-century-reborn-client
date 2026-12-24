@@ -68,10 +68,13 @@ namespace OpenVCO.World
         // new wrists but keep these objects. Leave equipment, stats and renderer fade state alone.
         List<GameObject> _handItems;
         bool _handsFree;
+        /// <summary>Whatever clip starts, the things in the hands stay away (a player smokes, PlayerSmoke).</summary>
+        internal bool KeepHandsFree;
         internal void RegisterHandItem(GameObject item) => (_handItems ??= new List<GameObject>()).Add(item);
 
         internal void SetHandsFree(bool free)
         {
+            free |= KeepHandsFree;
             if (_handItems == null || free == _handsFree) return;
             _handsFree = free;
             foreach (var item in _handItems) if (item) item.SetActive(!free);
@@ -86,10 +89,14 @@ namespace OpenVCO.World
         public bool CurrentStopped => _current.Clip == null || _current.Stopped;
         public System.Collections.Generic.IReadOnlyList<Transform> Bones => _bones;
 
+        /// <summary>How each bone stood when the skin was modelled: without it nothing can be said about where a face or a palm points.</summary>
+        internal Matrix4x4[] Bindposes { get; private set; }
+
         public void Init(ActorFactory.SkeletonData data, Transform[] bones)
         {
             _bones = bones;
             _skeleton = data.Skeleton;
+            Bindposes = data.Bindposes;
             _clips = data.Clips;
             _an = _skeleton.Animation;
             _scratch = new Quaternion[bones.Length];
@@ -188,6 +195,27 @@ namespace OpenVCO.World
             }
             return null;
         }
+
+        /// <summary>Shows a clip exactly so many seconds after its start and holds it there (item pictures): the game's own
+        /// playback, type and speed of the clip included, without a cross-fade. Past the end it goes round. False: the .ani
+        /// has no such clip.</summary>
+        public bool ShowAt(string name, float seconds)
+        {
+            var clip = _clips?.Find(name);
+            if (clip == null) return false;
+            float length = Length(clip.Name);
+            if (length > 0f && seconds > length) seconds %= length;
+            SetHandsFree(false);
+            _previous = default;
+            _current = Start(clip, false);
+            _fade = 1f;
+            Advance(ref _current, Mathf.Max(0f, seconds));
+            Speed = 0f;
+            return true;
+        }
+
+        /// <summary>The names of all clips this figure has.</summary>
+        public IEnumerable<string> ClipNames { get { if (_clips != null) foreach (var c in _clips.Clips) yield return c.Name; } }
 
         void LateUpdate()
         {

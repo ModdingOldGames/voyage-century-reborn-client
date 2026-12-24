@@ -114,6 +114,12 @@
         <member name="M:OpenVCO.Client.GameClient.Command(System.String,System.Int32)">
             <summary>Send any text command via 0x10 (always treated as a command), with an optional target object.</summary>
         </member>
+        <member name="M:OpenVCO.Client.GameClient.SetLanguage(System.String)">
+            <summary>
+            Switches the language of the text the server sends (docs/i18n.md): the next login carries it, and a connected
+            client tells the server at once ("Language de").
+            </summary>
+        </member>
         <member name="M:OpenVCO.Client.GameClient.Pump(System.Int32)">
             <summary>Applies queued server messages to <see cref="P:OpenVCO.Client.GameClient.World"/> and raises events. Returns the number applied.</summary>
         </member>
@@ -151,6 +157,18 @@
             <summary>
             Which original client to imitate on the wire. <see cref="F:OpenVCO.Protocol.ProtocolVersion.V070"/> logs in right after the 0x32 handshake,
             answers 0x07 afterwards and expects no verification picture (docs/protocol.md "0.70 differences").
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.Language">
+            <summary>
+            The player's language ("en", "de", "zh"...: docs/i18n.md). Sent in the login message's unused tail so the server
+            picks the session's text tables; "en" (or empty) sends no tag, as the original clients do.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.DrawsItemModels">
+            <summary>
+            Tells the server that this client draws the project's own item, ship and prop models; otherwise it sends their
+            0.70 fallbacks (docs/models.md section 10). Off when standing in for an original client.
             </summary>
         </member>
         <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.ServerPath">
@@ -320,6 +338,16 @@
         </member>
         <member name="P:OpenVCO.Client.World.WorldState.SceneProperties">
             <summary>Scene properties from 0x0c (Hour, WeatherType, WindLevel, Year, Month, Day, CityName...).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.Weather">
+            <summary>The city's weather spells (scene property CityWeather), times relative to <see cref="P:OpenVCO.Client.World.WorldState.WeatherReadAt"/>; null
+            where a scene has none (the world map, islands, instances, a server without it).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.WeatherReadAt">
+            <summary>GameClock.Seconds when <see cref="P:OpenVCO.Client.World.WorldState.Weather"/> arrived.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.WeatherNow">
+            <summary>The city's weather now (fair where there is none).</summary>
         </member>
         <member name="P:OpenVCO.Client.World.WorldState.Self">
             <summary>The player (object id 1). Exists from the first own-properties message, kept across scenes.</summary>

@@ -79,8 +79,9 @@ namespace OpenVCO.UI
 
         /// <summary>The screenshot / trailer HUD toggle (QA bridge "cine hud 0"): the game windows and HUD are hidden. Disabling
         /// the root canvas alone left its nested override-sorting canvases on screen (the [Upgrade] notice boxes, the 0.70
-        /// "Announcement" of a sinking, the sea alert and centre prompt), so a CanvasGroup on the root hides those too. Pop-ups
-        /// drawn outside this canvas (WorldLabels' "Level Up!", FiringArcs) read the flag themselves.</summary>
+        /// "Announcement" of a sinking, the sea alert and centre prompt), so a CanvasGroup on the root hides those too. What is
+        /// drawn outside this canvas (WorldLabels' plates, bubbles and rising numbers, TownBubbles, FiringArcs, SeaTargetRing, the
+        /// move-order marks) reads the flag itself. Only the bridge word sets it, and the bridge runs only with -agentbridge.</summary>
         public static bool HudHidden
         {
             get => _hudHidden;
@@ -132,6 +133,7 @@ namespace OpenVCO.UI
         public static VcoWindow Open(string windowName)
         {
             if (string.IsNullOrEmpty(windowName)) return null;
+            Core.FreezeWatch.Note("open window", windowName);
             if (_open.TryGetValue(windowName, out var existing) && existing != null)
             {
                 existing.gameObject.SetActive(true);

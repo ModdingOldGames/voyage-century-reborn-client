@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using OpenVCO.Rendering;
 using UnityEngine;
 
 namespace OpenVCO.World.Town
@@ -93,6 +95,46 @@ namespace OpenVCO.World.Town
 
         // Solve for a palm contact rather than a wrist. FK after the IK solve
         // also keeps the item attached when an arm cannot quite extend that far.
+        static readonly Dictionary<Mesh, Mesh> BareMeshes = new Dictionary<Mesh, Mesh>();
+
+        /// <summary>Takes the stick or sword that is part of the body (TownHandItems) out of a townsman's hand.</summary>
+        internal static void BareHands(GameObject body, ActorFactory.ActorData data, int model)
+        {
+            if (!TownHandItems.Models.Contains(model) || data?.Points == null) return;
+            foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = skin.sharedMesh;
+                if (!mesh || !mesh.isReadable) continue;
+                if (!BareMeshes.TryGetValue(mesh, out var bare) || !bare)
+                {
+                    var v = mesh.vertices; var w = mesh.boneWeights;
+                    if (w.Length != v.Length) continue;
+                    var t = mesh.triangles;
+                    var drop = new bool[t.Length / 3];
+                    foreach (var p in data.Points)
+                    {
+                        if (!string.Equals(p.Name, "s_weapon", System.StringComparison.OrdinalIgnoreCase) && !string.Equals(p.Name, "s_weapon2", System.StringComparison.OrdinalIgnoreCase)) continue;
+                        int bone = p.Bone;
+                        var held = TownHandItems.Held(t, v.Length, i => (v[i].x, v[i].y, v[i].z),
+                            i => (w[i].boneIndex0 == bone || w[i].boneIndex0 == bone + 1 ? w[i].weight0 : 0f) + (w[i].boneIndex1 == bone || w[i].boneIndex1 == bone + 1 ? w[i].weight1 : 0f),
+                            (p.Position.x, p.Position.y, p.Position.z));
+                        for (int i = 0; i < drop.Length; i++) drop[i] |= held[i];
+                    }
+                    bare = Instantiate(mesh);
+                    bare.name = mesh.name + " bare hands";
+                    for (int s = 0, at = 0; s < mesh.subMeshCount; s++)
+                    {
+                        var part = mesh.GetTriangles(s);
+                        var keep = new List<int>(part.Length);
+                        for (int i = 0; i + 2 < part.Length; i += 3, at++) if (!drop[at]) { keep.Add(part[i]); keep.Add(part[i + 1]); keep.Add(part[i + 2]); }
+                        bare.SetTriangles(keep, s, false);
+                    }
+                    BareMeshes[mesh] = bare;
+                }
+                skin.sharedMesh = bare;
+            }
+        }
+
         static Vector3 Hold(CarryRig r, int i, Vector3 contact, Quaternion frame, Vector3 pole, float blend = 1, bool alignGrip = false)
         {
             var upper = r.Upper[i]; var fore = r.Fore[i]; var h = r.Hand[i];

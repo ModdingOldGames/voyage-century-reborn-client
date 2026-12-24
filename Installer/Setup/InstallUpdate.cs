@@ -70,7 +70,8 @@ internal static class InstallUpdate
                 if (name == config) continue;
                 string[] parts = name.Split(Path.DirectorySeparatorChar);
                 Require(parts[0] == "Server" ? name == Path.Combine("Server",exe) ||
-                        name.StartsWith(game + Path.DirectorySeparatorChar, StringComparison.Ordinal) :
+                        name.StartsWith(game + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+                        name.StartsWith(Path.Combine("Server","data","i18n") + Path.DirectorySeparatorChar, StringComparison.Ordinal) :
                         parts[0] is "Tools" or "D3D12" or "MonoBleedingEdge" or "OpenVCO2007_Data" or "OpenVCO2007.app" or "Reborn Game_Data"
                         || (parts.Length == 1 && (name == player || name == entry || name is "UnityCrashHandler64.exe" or "UnityCrashHandler64"
                             or "LAUNCHER-NOTICES.txt"
@@ -122,6 +123,20 @@ internal static class InstallUpdate
                     else File.Move(next,target);
                     replaced.Push(name);
                 }
+                // Game definitions and generated tables of the old version that the new one no longer has: the server would
+                // still read them, so they go to the backup.
+                var current = new HashSet<string>(files, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                foreach (string folder in new[] { game, Path.Combine("Server","data","i18n") }.Where(f => Directory.Exists(Path.Combine(root,f))))
+                    foreach (string target in Directory.GetFiles(Path.Combine(root,folder),"*",
+                                 new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                    {
+                        string name = Path.GetRelativePath(root,target);
+                        if (current.Contains(name)) continue;
+                        string old = Path.Combine(backup,name);
+                        Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+                        File.Move(target,old);
+                        replaced.Push(name);
+                    }
             }
             catch
             {

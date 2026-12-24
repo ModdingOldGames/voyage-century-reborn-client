@@ -14,6 +14,7 @@ namespace OpenVCO.World.Town
             public float Since, Duration;
             public GameObject Item;
             public bool FromPlate;
+            public Folk Mate; public bool OneHanded; public float Cycle, Held;
         }
 
         sealed partial class Folk
@@ -91,6 +92,12 @@ namespace OpenVCO.World.Town
 
         void AnimateIdle(Folk f)
         {
+            if (f.Gesture?.Kind == "Pipe") { PosePipe(f); return; }
+            if (f.State == State.Chat && f.Gesture == null && Time.time >= f.NextGesture)
+            {
+                f.NextGesture = Time.time + Random.Range(6f, 15f);
+                if (TakePipe(f)) return;
+            }
             bool sitting = f.State == State.Sit;
             if (!sitting && (f.State != State.Idle || f.Leader != null || OnDuty(f) || f.Seat != null ||
                 f.Role == Role.Dancer || f.Role == Role.Singer || f.Role == Role.Barmaid))
@@ -101,6 +108,8 @@ namespace OpenVCO.World.Town
             if (f.Gesture != null) { PoseGesture(f); return; }
             if (Time.time < f.NextGesture || sitting && (f.Step == 0 || f.Sitting != null && f.Sitting.Depth < 1f)) return;
             if ((sitting ? f.SitUntil : f.Until) - Time.time < 3.6f) return;
+            if (Random.value < .7f && TakePipe(f)) return;
+            if (sitting && f.Seat != null && f.Seat.Outside && Random.value < .6f && SeatTalk(f)) return;
             bool patron = f.Role == Role.BarPatron || f.Role == Role.Drinker;
             bool served = sitting && f.Seat != null && f.Seat.Plate;
             int roll = Random.Range(0, 10);
@@ -108,19 +117,22 @@ namespace OpenVCO.World.Town
             if (served && (f.Meals % 3 == 0 || roll < 3))
                 kind = f.Seat.Plate.name == "Fruit" ? "Fruit bite" : f.Seat.Plate.name == "Stew" ? "Spoon" : "Meat";
             else if (patron && (roll >= 4 || !sitting)) kind = "Wine";
-            else if (sitting && roll < 5) kind = "Book";
+            else if (sitting && roll < (f.Seat != null && f.Seat.Outside ? 2 : 5)) kind = "Book";
+            else if (sitting && roll < 5) kind = "Look";
             else kind = roll == 5 ? "Look" : roll == 6 ? "Yawn" : roll == 7 ? "Bottle" : roll == 8 ? "Bread" : roll == 9 ? "Cheese" : "Meat";
+            if (f.Parasol != null || f.Lantern != null || f.Monk != null) kind = "Look"; // the right hand is taken; and no monk eats or drinks in the street
+            if (f.Role == Role.Child && kind != "Look" && kind != "Yawn") kind = "Bread"; // no bottle and no tavern fare
             StartGesture(f, kind, served && (kind == "Fruit bite" || kind == "Spoon" || kind == "Meat"));
         }
 
-        void StartGesture(Folk f, string kind, bool fromPlate)
+        void StartGesture(Folk f, string kind, bool fromPlate, float seconds = 0f, Folk mate = null)
         {
             f.NextGesture = Time.time + Random.Range(12f, 27f);
             if (!RigOf(f).Ok) return;
-            float duration = kind == "Book" ? Random.Range(10f, 19f) : kind == "Yawn" ? 3.1f : kind == "Look" ? 3.45f : 4.55f;
+            float duration = seconds > 0f ? seconds : kind == "Book" ? Random.Range(10f, 19f) : kind == "Yawn" ? 3.1f : kind == "Look" ? 3.45f : 4.55f;
             f.Meals++;
-            var g = f.Gesture = new IdleGesture { Kind = kind, Duration = duration, Since = Time.time, FromPlate = fromPlate };
-            if (kind != "Look" && kind != "Yawn")
+            var g = f.Gesture = new IdleGesture { Kind = kind, Duration = duration, Since = Time.time, FromPlate = fromPlate, Mate = mate, OneHanded = f.Parasol != null || f.Lantern != null };
+            if (kind != "Look" && kind != "Yawn" && mate == null)
             {
                 g.Item = kind == "Wine" && f.Bottle ? f.Bottle : TownProps.Make(kind, f.Root.transform);
                 g.Item.transform.localScale = Vector3.one * .001f;
@@ -237,6 +249,7 @@ namespace OpenVCO.World.Town
                 Bend(head, up, turn * .62f, front);
                 return;
             }
+            if (g.Mate != null) { PoseSeatTalk(g, rig, root, neck, head, t); return; }
             if (g.Kind == "Book")
             {
                 float read = Ease(.01f, .09f, t) * (1 - Ease(.91f, .99f, t));

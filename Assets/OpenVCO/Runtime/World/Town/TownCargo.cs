@@ -39,7 +39,7 @@ namespace OpenVCO.World.Town
         Vector2? _city;
         bool _laidOut, _relay;
         bool HasTrade => _place == "dock" || _place == "city" && (_docker.HasValue || _market.HasValue || _shops.Count >= 3);
-        int PorterLimit => _place == "city" ? (Night ? 1 : 2) : (Night ? 2 : 5);
+        int PorterLimit => _place == "city" ? (Night ? 0 : 2) : (Night ? 2 : 5);
         float _dockCheck, _nextHaul;
 
         void ResetDocks()

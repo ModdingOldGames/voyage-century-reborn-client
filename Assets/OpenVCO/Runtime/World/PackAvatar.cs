@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using OpenVCO.Game;
+using OpenVCO.ItemModels;
 using OpenVCO.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -23,6 +24,14 @@ namespace OpenVCO.World
         public static int Live { get; private set; }
         public CharacterPack Pack { get; private set; }
         public GameObject Model { get; private set; }
+
+        /// <summary>The pack has taken over the pose of this frame.</summary>
+        internal event Action Posed;
+        internal Transform Head { get; private set; }
+        /// <summary>The hand that holds weapon and pipe (native bone 19).</summary>
+        internal Transform Hand => _retarget.Hand(0);
+        /// <summary>Moves that hand, the arm follows and the hand keeps its turn.</summary>
+        internal void MoveHand(Vector3 by) => _retarget.MoveHand(0, by);
 
         PlayerRigRetarget _retarget;
         readonly List<(Transform socket, Transform driver, Transform wrist, Transform nativeWrist)> _sockets =
@@ -127,6 +136,7 @@ namespace OpenVCO.World
                 }
             }
             _retarget = new PlayerRigRetarget(root, model, anim.Bones);
+            Head = Joint(pack.Manifest.slotJoints[15]);
             foreach (var r in parts)
             {
                 r.quality = SkinQuality.Bone4;
@@ -139,6 +149,7 @@ namespace OpenVCO.World
             // native parts: the worn garment becomes the pack fit, hats and weapons stay, head / hair / base body go
             var bones = anim.Bones.ToArray();
             var hats = new List<SkinnedMeshRenderer>();
+            ItemModel ownHat = null; ActorFactory.PartData hatPart = null;
             int fitted = 0;
             foreach (var renderer in actor.GetComponentsInChildren<Renderer>(true))
             {
@@ -149,7 +160,12 @@ namespace OpenVCO.World
                 string source = (part.Part.Source ?? "").Replace('\\', '/');
                 bool hat = source.IndexOf("/hat/", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (part.IsHandItem) { Socket(renderer, part, model, bones); continue; }
-                if (hat) { if (renderer is SkinnedMeshRenderer h) hats.Add(h); continue; }
+                if (hat)
+                {
+                    if (renderer is SkinnedMeshRenderer h) hats.Add(h);
+                    if (int.TryParse(Path.GetFileNameWithoutExtension(source), out int hatId) && ItemModelIds.Kind(hatId) == ItemModelKind.Hat) { ownHat = ItemModelLibrary.Ready(hatId); hatPart = part; }
+                    continue;
+                }
                 bool garment = int.TryParse(Path.GetFileNameWithoutExtension(source), out int id) && id == outfit;
                 if (garment && part.Skinned && !part.UsesAttachmentSocket)
                 {
@@ -166,16 +182,101 @@ namespace OpenVCO.World
             Live++;
             _counted = true;
             LateUpdate();
-            HatSocket(hats, bones[15], Joint(pack.Manifest.slotJoints[15]), root, pack.Manifest.hatOffset);
+            var offset = pack.Manifest.hatOffset;
+            bool tuck = ownHat?.Tuck != null && ownHat.Tuck.Covers;
+            // the pack's lift makes room for its hair; under a hat the hair goes into, the hat sits down on the head
+            if (tuck && offset != null && offset.Length == 3) offset = new[] { offset[0], Mathf.Min(offset[1], HeadRise(parts, pack.Manifest.scale)), offset[2] };
+            var packHead = Joint(pack.Manifest.slotJoints[15]);
+            var socket = HatSocket(hats, bones[15], packHead, root, offset);
+            if (tuck && socket && data.Skeleton != null)
+                TuckHair(pack, parts, ownHat, socket.localToWorldMatrix * data.Skeleton.Bindposes[15] * ActorFactory.ToUnity(hatPart.Mount), packHead);
             return true;
+        }
+
+        /// <summary>How much higher the pack's bare head ends than the usual one (1.787 m, all but a few packs).</summary>
+        static float HeadRise(SkinnedMeshRenderer[] parts, float scale)
+        {
+            var head = Array.Find(parts, p => p.sharedMesh && p.name.EndsWith(" head", StringComparison.OrdinalIgnoreCase));
+            return head ? Mathf.Clamp(head.sharedMesh.bounds.max.y * scale - 1.787f, -0.05f, 0.12f) : 0f;
+        }
+
+        /// <summary>The pack's hair, and whatever else of its head the hat covers, drawn in to the inside of one of our hats
+        /// (<see cref="HairTuck"/>). The meshes are made once for every hat and kept with the pack.</summary>
+        static void TuckHair(CharacterPack pack, SkinnedMeshRenderer[] parts, ItemModel hat, Matrix4x4 hatToWorld, Transform head)
+        {
+            var toHat = hatToWorld.inverse;
+            float? brows = null;
+            foreach (var renderer in parts)
+            {
+                var full = renderer.sharedMesh;
+                if (!full || !renderer.enabled || (pack.BodyMeshes != null && pack.BodyMeshes.IsMatch(renderer.name))) continue;
+                string key = "hat " + hat.Id + "/" + full.GetInstanceID() + "/" + renderer.name;
+                if (!pack.Cuts.TryGetValue(key, out var tucked))
+                {
+                    if (brows == null)
+                    {
+                        var face = Array.Find(parts, p => p.sharedMesh && p.name.EndsWith(" head", StringComparison.OrdinalIgnoreCase)) ?? renderer;
+                        brows = HairTuck.Brows(HatSpace(face, face.sharedMesh, toHat) ?? Array.Empty<System.Numerics.Vector3>());
+                    }
+                    pack.Cuts[key] = tucked = Tucked(renderer, full, hat, toHat, head, brows.Value);
+                }
+                renderer.sharedMesh = tucked;
+            }
+        }
+
+        static Mesh Tucked(SkinnedMeshRenderer renderer, Mesh full, ItemModel hat, Matrix4x4 toHat, Transform head, float brows)
+        {
+            int at = Array.IndexOf(renderer.bones, head);
+            var points = at < 0 ? null : HatSpace(renderer, full, toHat);
+            if (points == null) return full;
+            var moved = new bool[points.Length];
+            if (!hat.Tuck.Apply(points, moved, brows)) return full;
+            var vertices = full.vertices;
+            var weights = full.boneWeights;
+            var back = (toHat * head.localToWorldMatrix * full.bindposes[at]).inverse;
+            for (int i = 0; i < points.Length; i++)
+            {
+                if (!moved[i]) continue;
+                // on the head joint alone, like the hat, so it stays inside in every pose
+                vertices[i] = back.MultiplyPoint3x4(new Vector3(points[i].X, points[i].Y, points[i].Z));
+                weights[i] = new BoneWeight { boneIndex0 = at, weight0 = 1f };
+            }
+            var mesh = Instantiate(full);
+            mesh.name = full.name + " under " + hat.Id;
+            mesh.vertices = vertices;
+            mesh.boneWeights = weights;
+            return mesh;
+        }
+
+        /// <summary>A skinned mesh's points where its bones hold them now, in the hat's space; null when it cannot be read.</summary>
+        static System.Numerics.Vector3[] HatSpace(SkinnedMeshRenderer renderer, Mesh full, Matrix4x4 toHat)
+        {
+            var bones = renderer.bones;
+            var poses = full.bindposes;
+            var weights = full.boneWeights;
+            if (weights.Length != full.vertexCount || poses.Length != bones.Length) return null;
+            var skin = new Matrix4x4[bones.Length];
+            for (int i = 0; i < skin.Length; i++) skin[i] = bones[i] ? toHat * bones[i].localToWorldMatrix * poses[i] : Matrix4x4.zero;
+            var vertices = full.vertices;
+            var points = new System.Numerics.Vector3[vertices.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                var w = weights[i];
+                var p = skin[w.boneIndex0].MultiplyPoint3x4(vertices[i]) * w.weight0;
+                if (w.weight1 > 0) p += skin[w.boneIndex1].MultiplyPoint3x4(vertices[i]) * w.weight1;
+                if (w.weight2 > 0) p += skin[w.boneIndex2].MultiplyPoint3x4(vertices[i]) * w.weight2;
+                if (w.weight3 > 0) p += skin[w.boneIndex3].MultiplyPoint3x4(vertices[i]) * w.weight3;
+                points[i] = new System.Numerics.Vector3(p.x, p.y, p.z);
+            }
+            return points;
         }
 
         /// <summary>Native hats are skinned to the stock Head bone, which the pack's retargeted head leaves behind in motion
         /// (running leans the pack head forward of it): they get a socket on the pack's Head joint, placed where the stock
         /// head is in the bind pose (plus the pack's hatOffset), so they ride on the drawn head.</summary>
-        void HatSocket(List<SkinnedMeshRenderer> hats, Transform nativeHead, Transform packHead, Transform root, float[] offset)
+        Transform HatSocket(List<SkinnedMeshRenderer> hats, Transform nativeHead, Transform packHead, Transform root, float[] offset)
         {
-            if (hats.Count == 0 || !nativeHead || !packHead) return;
+            if (hats.Count == 0 || !nativeHead || !packHead) return null;
             var socket = new GameObject("pack hat socket").transform;
             socket.SetParent(packHead, false);
             var lift = offset != null && offset.Length == 3 ? root.TransformVector(new Vector3(offset[0], offset[1], offset[2])) : Vector3.zero;
@@ -189,6 +290,7 @@ namespace OpenVCO.World
                 for (int i = 0; i < b.Length; i++) if (b[i] == nativeHead) b[i] = socket;
                 hat.bones = b;
             }
+            return socket;
         }
 
         /// <summary>A weapon on the native hand gets its own socket that follows the pack's wrist.</summary>
@@ -379,6 +481,7 @@ namespace OpenVCO.World
         {
             if (_retarget == null || !Model) return;
             _retarget.Apply();
+            Posed?.Invoke();
             foreach (var g in _sockets)
                 if (g.socket) g.socket.SetPositionAndRotation(g.driver.position + (g.wrist.position - g.nativeWrist.position), g.driver.rotation);
         }

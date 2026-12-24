@@ -105,6 +105,7 @@ namespace OpenVCO.World.Town
             int model = QaModel != 0 ? QaModel : UiText.Int(item, "ShipModel", UiText.Int(item, "Model"));
             if (!ShipFactory.IsShipModel(model)) return true;
             System.Func<string, int?> prop = n => item != null && QaModel == 0 && item.ContainsKey(n) ? UiText.Int(item, n) : QaProp(model, n);
+            if (!ShipFactory.Ready(model, prop)) return false; // our own model, still being read
             GameObject ship;
             try { ship = ShipFactory.Instantiate(model, prop, null); }
             catch (System.Exception e) { Debug.LogWarning("[OpenVCO] port ship " + model + ": " + e.Message); return true; }
@@ -154,7 +155,7 @@ namespace OpenVCO.World.Town
             }
         }
 
-        // ---- QA: Temp/openvco-agent/portship.txt (Editor) - "model <id>|0", "respawn", "info"; reply in portship-reply.txt ----
+        // ---- QA: Temp/openvco-agent/portship.txt (Editor) - "model <id>|0", "respawn", "at <x> <z> <yaw>", "info"; reply in portship-reply.txt ----
 
         float _qaNext;
 
@@ -178,6 +179,13 @@ namespace OpenVCO.World.Town
                     reply = Info();
                     break;
                 case "respawn": Respawn(); reply = Info(); break;
+                case "at": // "at <x> <z> <yaw>": tries another berth for the ship shown (not kept)
+                    if (_berthGo != null && p.Length > 3)
+                        _berthGo.transform.SetPositionAndRotation(
+                            new Vector3(float.Parse(p[1], CultureInfo.InvariantCulture), _berthGo.transform.position.y, float.Parse(p[2], CultureInfo.InvariantCulture)),
+                            Quaternion.Euler(0f, float.Parse(p[3], CultureInfo.InvariantCulture), 0f));
+                    reply = Info();
+                    break;
                 default: reply = Info(); break;
             }
             try { File.WriteAllText(Path.Combine(dir, "portship-reply.txt"), reply); } catch (IOException) { }

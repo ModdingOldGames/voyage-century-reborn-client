@@ -89,7 +89,7 @@ namespace OpenVCO.UI
                 if (k < items.Count)
                 {
                     cell.Index = items[k].Key;
-                    cell.Set(UiData.ItemIcon(items[k].Value), UiText.Int(items[k].Value, "Amount", 1), items[k].Value, UiText.ItemTooltip(items[k].Value) + "\n<color=#8a8070>Click: take out</color>");
+                    cell.Set(UiData.ItemIcon(items[k].Value), UiText.Int(items[k].Value, "Amount", 1), items[k].Value, UiText.ItemTooltip(items[k].Value) + TipText.Hint("Click: take out"));
                 }
                 else cell.Clear();
             }

@@ -77,6 +77,324 @@
         <member name="M:OpenVCO.Formats.Actors.ActorResolver.Format(System.String,System.Int32[])">
             <summary>printf-style %d substitution, values in order (missing values become 0).</summary>
         </member>
+        <member name="T:OpenVCO.Formats.Actors.AlmsProps">
+            <summary>
+            What beggars, monks and worshippers have with them: bowls, a cap, a cloth, mats, beads, a staff, a dervish's felt hat. OpenVCO's own
+            small shapes, built here and drawn by the client with the surfaces of the town goods (docs/city-life.md "Beggars, monks and
+            worshippers"); they are no items and have no item model ids. Metres, +Y up, the origin on the ground or in the grip.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.AlmsProps.Part">
+            <summary>One surface of a shape: the name of the client's tile or of a picture of WovenArt, corners, texture coordinates and triangles (clockwise from outside).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Before(System.String)">
+            <summary>Lies on the ground before the person.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Which(System.String,System.Int32)">
+            <summary>The people's data only say "mat" or "rug": which of them the n-th who has one in this place gets, so that neighbours never
+            have the same rug. Any other name stays as it is.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.InHand(System.String)">
+            <summary>Hangs from a hand.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Ahead(OpenVCO.Formats.Actors.FloorPoses.Legs)">
+            <summary>How far before the person it lies (m), clear of the knees.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.AlmsProps.MatHeight">
+            <summary>How thick what one kneels on is (m).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Make(System.String)">
+            <summary>The shape, or null for an unknown name.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Woven(OpenVCO.Formats.Actors.AlmsProps.Shape,System.String,System.Single,System.Single,System.Single,System.Single,System.Int32)">
+            <summary>Something woven lying flat, drawn by WovenArt: its edges run a little unevenly, and the warps hang out at both ends.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Cloth(OpenVCO.Formats.Actors.AlmsProps.Shape)">
+            <summary>A worn rag, crumpled, with a few small coins on its flat middle.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Loop(OpenVCO.Formats.Actors.AlmsProps.Shape,System.String,System.Int32,System.Single,System.Single,System.Boolean)">
+            <summary>A string of beads hanging from the hand at the origin, in the XY plane; the knot, or a small cross, below.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Shape.Turn(System.String,System.Numerics.Vector3,System.Int32,System.Func{System.Numerics.Vector3,System.Numerics.Vector3},System.ValueTuple{System.Single,System.Single}[])">
+            <summary>A silhouette turned about Y, from the bottom outside up over the rim and down inside.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.AlmsProps.Shape.Tube(System.String,System.Collections.Generic.IReadOnlyList{System.Numerics.Vector3},System.Collections.Generic.IReadOnlyList{System.Single},System.Int32)">
+            <summary>A round rod along a line of points, closed at both ends.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.ClothDye">
+            <summary>
+            Dyes the violet and blue cloth of a figure's own texture in memory (docs/city-life.md "Beggars, monks and worshippers"): the black habit
+            of an Orthodox monk, and another shirt for a second beggar of the same model. Skin, hair, leather and brown cloth keep their colours.
+            Nothing is written to disk.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.ClothDye.Dye(System.Byte[],System.String)">
+            <summary>RGBA, eight bits each.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.ClothDye.Cool(System.Byte,System.Byte,System.Byte)">
+            <summary>0..1: how much a colour is cloth from cyan over blue and violet to wine red; skin and leather have more green than blue.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.CoffeeRound">
+            <summary>
+            Three men round a water pipe on a carpet (docs/city-life.md "Pipes and water pipes"): where they sit and where the things stand. The
+            middle of the carpet is the origin, +Z looks to the street, the wall is behind. Two smoke, each with a hose of his own and by
+            turns, the third has coffee.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.CoffeeRound.Aside">
+            <summary>Half of the ground it needs: to the sides, back and front (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.CoffeeRound.Deep">
+            <summary>Half of the ground it needs: to the sides, back and front (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.CoffeeRound.Seats">
+            <summary>Place and yaw (degrees) of each man: with his back to the wall, on the left and on the right of the pipe.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.CoffeeRound.Things">
+            <summary>What stands and lies there besides the men; a "carpet" is one of the carpets, a "narghile" one of the water pipes.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.CoffeeRound.Smokes(System.Int32)">
+            <summary>Which man has a hose: his port on the pipe looks at him.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.CoffeeRound.Round">
+            <summary>Seconds of one round: each of the two draws once, the third drinks between them.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.CoffeeRound.Do(System.Int32,System.Single)">
+            <summary>What the man on that seat does at that second.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.CoffeeRound.Belly">
+            <summary>The belly of the water pipe, for the hoses.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.CoffeeRound.Limbs(OpenVCO.Formats.Actors.IPoseRig,System.Single,System.Collections.Generic.List{OpenVCO.Formats.Actors.Hose.Limb},System.Func{System.Numerics.Vector3,System.Numerics.Vector3})">
+            <summary>The legs of a seated man as the hose meets them, with the robe that lies over both knees; lift: FloorPoses.Pose.Lift, the
+            more of it the thicker the robe.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.Faces">
+            <summary>Finds the mouth on the head of a 0.70 figure, so that a cup or the mouthpiece of a pipe reaches it (OpenVCO's own measuring).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Faces.Front(System.Collections.Generic.IReadOnlyList{System.Numerics.Vector3},System.Numerics.Vector3,System.Single,System.Single)">
+            <summary>How far before the head's bone the front of the face lies on the middle line at that height, or null; nothing beyond far counts
+            (the brim of a hat). corners: triangles, three corners each, the figure at rest, +Y up, +Z ahead.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Faces.Lips(System.Collections.Generic.IReadOnlyList{System.Numerics.Vector3},System.Numerics.Vector3)">
+            <summary>The middle of the lips, or null when there is no face.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Faces.Known">
+            <summary>The lips of the townsmen who may smoke, from their head bone: up and ahead in millimetres. Found with Lips and looked at one by one;
+            who is missing here has a face it does not find (a low hat, a stoop), a monk's look, something in the hand, or a hand that does not close round a stem. The 3206xxx and
+            3207xxx people are the 3205xxx ones in other clothes.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Faces.PaintedCap(System.Int32)">
+            <summary>Turbans with a cap painted into their middle: from above it looks like a hole, so these men are not picked for places where
+            one looks down on them for long.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Faces.Mouth(System.Int32,System.Numerics.Vector3@)">
+            <summary>The lips from the head bone, in the figure's space at rest (m); false for somebody who does not smoke.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.IPoseRig">
+            <summary>The skeleton a floor pose is put on. All vectors in the person's own space in metres: +X to the person's right-hand
+            limb side (bone 4 is on it), +Y up from the ground, +Z ahead.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.IPoseRig.Aim(System.Int32,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>Turns a bone, and all that hangs on it, so that the direction <paramref name="from"/> becomes <paramref name="to"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.IPoseRig.Shift(System.Numerics.Vector3)">
+            <summary>Moves the whole body.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.IPoseRig.Palm(System.Int32)">
+            <summary>Which way the palm looks (0 = the arm of bones 17-20, 1 = that of 22-25).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.IPoseRig.With(System.Int32,System.Numerics.Vector3)">
+            <summary>Where a point now is that goes with a bone and lies atRest from it when the figure stands as it was modelled.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.FloorPoses">
+            <summary>
+            People on the ground, OpenVCO's own poses (docs/city-life.md "Beggars, monks and worshippers"): 0.70 has no clip that kneels, sits on the
+            heels or sits cross-legged. The legs, trunk and arms of the standing 26-bone figure are put where a person on the ground has
+            them, measured in its own limb lengths, so that every body fits. Client and offline checks use this same code.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.FloorPoses.KneeRest">
+            <summary>Middle of the knee and of the ankle over the ground when they rest on it, in parts of the shin.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.FloorPoses.AnkleRest">
+            <summary>Middle of the knee and of the ankle over the ground when they rest on it, in parts of the shin.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.FloorPoses.Pose.Time">
+            <summary>Seconds, for breath and small movements; each person gets another start.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.FloorPoses.Pose.Down">
+            <summary>0 standing .. 1 down.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.FloorPoses.Pose.Raise">
+            <summary>0..1: the begging hand held out, or the head bowed deeper in prayer.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.FloorPoses.Pose.Look">
+            <summary>The head turned aside, degrees.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.FloorPoses.Pose.Lift">
+            <summary>How much higher this body has to be so that its shoes and hem lie on the ground and not in it (m).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.FloorPoses.Leg(OpenVCO.Formats.Actors.FloorPoses.Legs,System.Single,System.Single,System.Single,System.Single)">
+            <summary>Hip, knee and ankle of one leg at rest on the ground.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.FloorPoses.Roll(OpenVCO.Formats.Actors.IPoseRig,System.Int32,System.Numerics.Vector3,System.Single)">
+            <summary>Turns a hand about its fingers until the palm looks that way.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.FloorPoses.Turn(System.Numerics.Vector3,System.Single,System.Single)">
+            <summary>Pitch (down positive) and yaw of a direction, degrees.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.FloorPoses.Reach(OpenVCO.Formats.Actors.IPoseRig,System.Int32,System.Int32,System.Int32,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>Two limbs of a triangle: the end to the target, the joint between them towards the pole.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.HandHolds">
+            <summary>
+            What a walking person carries, OpenVCO's own holds on the standing 26-bone figure: a fist closed round an upright shaft (a staff,
+            the pole of a lantern), and a bowl in both hands before the belly. Space as in IPoseRig: the person's own, metres, +Z ahead.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.HandHolds.Fist">
+            <summary>The middle of the closed fist from the finger joint, back towards the wrist and out of the palm (m), and how far the
+            fingers still have to close (degrees). Measured on the 0.70 hands: most hang with their fingers bent already.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.FistOf(System.Int32)">
+            <summary>The fist of a figure: the bare workers' long flat hands have to close further round something nearer to the palm.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.Side(OpenVCO.Formats.Actors.IPoseRig)">
+            <summary>Which way (-1 or 1 on X) the arm of bones 17-20 hangs.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.Fit(OpenVCO.Formats.Actors.IPoseRig)">
+            <summary>Where the hand takes the staff, up from its foot, and how long the staff is, to the eyes of who carries it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.Aside(OpenVCO.Formats.Actors.IPoseRig)">
+            <summary>How far aside the foot of the staff stands (m).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.Staff(OpenVCO.Formats.Actors.IPoseRig,System.Numerics.Vector3,System.Single,OpenVCO.Formats.Actors.HandHolds.Fist)">
+            <summary>The right hand closed round a staff whose foot is at tip; the hand goes with the staff a little. Returns the middle of
+            the fist: the staff runs from tip through it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.Upright(OpenVCO.Formats.Actors.IPoseRig,System.Int32,System.Numerics.Vector3,System.Numerics.Vector3,OpenVCO.Formats.Actors.HandHolds.Fist)">
+            <summary>A fist round a shaft that runs through at in the direction up, the thumb above. Returns where the fist came to be, which
+            is elsewhere only when the arm is too short.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.Round(OpenVCO.Formats.Actors.IPoseRig,System.Int32,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,OpenVCO.Formats.Actors.HandHolds.Fist)">
+            <summary>A fist round a shaft that runs through at, the thumb on the side of the direction thumb; the knuckles point as near to
+            knuckles as the shaft lets them, the elbow hangs towards elbow. Returns where the fist came to be.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.HandHolds.Bowl(OpenVCO.Formats.Actors.IPoseRig,System.Single,System.Single)">
+            <summary>A bowl of that radius held in both hands before the belly. Returns the middle of the bowl.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.StaffStep">
+            <summary>
+            The foot of a walking staff in the world: set down ahead with each second step, when the other side's foot comes down, left where it
+            is while its owner walks past it, then lifted and brought forward. Standing still, he keeps it a little before him.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.StaffStep.Plant">
+            <summary>Phase of the 0.70 walking clip at which the foot opposite the staff comes down, and the share of the cycle the staff
+            then stays on the ground.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.StaffStep.Stay">
+            <summary>Phase of the 0.70 walking clip at which the foot opposite the staff comes down, and the share of the cycle the staff
+            then stays on the ground.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.StaffStep.Lift">
+            <summary>How high the foot is lifted (m), how far ahead it is set down walking and standing (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.StaffStep.AheadWalking">
+            <summary>How high the foot is lifted (m), how far ahead it is set down walking and standing (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.StaffStep.AheadStanding">
+            <summary>How high the foot is lifted (m), how far ahead it is set down walking and standing (m).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.StaffStep.Step(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Single,System.Single,System.Boolean,System.Single)">
+            <summary>One frame. root (ground: the height of the ground where the foot goes), ahead and aside (a vector with the length the staff stands off) in the world; phase of the walking clip.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.LedgePoses">
+             <summary>
+             Sitting on an edge with the legs hanging over it, OpenVCO's own movement (docs/city-life.md "Ledges and pier edges"): 0.70 has no
+             clip for it. One turns along the edge, crouches with a hand on the ground, sits down and swings one leg after the other over the
+             edge; getting up has its own order and timing. Feet and hands that touch the ground stay where they are, the hips go in a
+             curve, and all measures are the body's own limb lengths. Client and offline checks use this same code.
+            
+             Edge space, metres: the origin on the edge at the height of the ground one sits on, +Z out over the drop, +Y up, +X along the edge.
+             </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.DownSeconds">
+            <summary>Seconds a grown-up takes to sit down and to get up; divided by the person's tempo.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.UpSeconds">
+            <summary>Seconds a grown-up takes to sit down and to get up; divided by the person's tempo.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.LedgePoses.Body">
+            <summary>The body's measures, taken from the standing figure.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.LedgePoses.Body.Seat">
+            <summary>Middle of the hip joints over the ground when seated on it.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.LedgePoses.Body.Back">
+            <summary>How far behind the edge the hips rest: the hollows of the knees lie just past it.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Actors.LedgePoses.Body.Tuck">
+            <summary>From the hips to the feet when one sits on the ground with the knees up.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.Up">
+            <summary>Getting up instead of sitting down.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.T">
+            <summary>0..1 through the movement; sitting down at 1 is the seat itself.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.Time">
+            <summary>Seconds, for breath and the swinging legs.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.Way">
+            <summary>+1 or -1: which way along the edge one turns; the feet need Tuck metres of free ground on that side.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.From">
+            <summary>Where the person comes from (edge space) and which way he looked, degrees; getting up: where he ends.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.Skirt">
+            <summary>1 in a skirt or robe: the legs go over close together, one just behind the other.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.Swing">
+            <summary>How far the legs swing, 0..1.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.Beat">
+            <summary>How fast they swing, radians a second (0: a grown-up's slow 1.55).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.LookRight">
+            <summary>Where the seated person looks: degrees to his right, and down.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.LedgePoses.Pose.LookDown">
+            <summary>Where the seated person looks: degrees to his right, and down.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.LedgePoses.Limb">
+            <summary>A foot or a hand: where it is, which way it points, and how much of it is held there (0 = as the clip has it).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.LedgePoses.End(OpenVCO.Formats.Actors.LedgePoses.Body@,System.Single)">
+            <summary>Where one stands after getting up, clear of the edge.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.LedgePoses.Hips(OpenVCO.Formats.Actors.LedgePoses.Body@,OpenVCO.Formats.Actors.LedgePoses.Pose@)">
+            <summary>The hips and the way the body faces, in edge space.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.LedgePoses.Over(System.Numerics.Vector3,System.Numerics.Vector3,System.Single,System.Single,OpenVCO.Formats.Actors.LedgePoses.Body@)">
+            <summary>A leg lifted over the edge: q 0 on the ground, 1 hanging.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.LedgePoses.Round(System.Numerics.Vector3,System.Single,System.Numerics.Vector3,System.Single)">
+            <summary>From behind to the front by way of the outer side, the short way for a wrist.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.LedgePoses.Apply(OpenVCO.Formats.Actors.IPoseRig,OpenVCO.Formats.Actors.LedgePoses.Pose@,OpenVCO.Formats.Actors.LedgePoses.Body@)">
+            <summary>
+            Puts the figure, standing in its idle clip, into the movement. The person's own space has its origin under the hips and looks along
+            the returned yaw: place the figure there first (edge space), its feet at the height of the ground.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.LedgePoses.Put(OpenVCO.Formats.Actors.IPoseRig,System.Int32,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Single)">
+            <summary>Two limbs and the end of them; the joint starts out where the clip has it, so nothing jumps.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.LedgePoses.Tilt(OpenVCO.Formats.Actors.IPoseRig,System.Int32,System.Int32,System.Single,System.Single)">
+            <summary>Leans a part of the trunk forward and to the side (degrees; side + = to +X).</summary>
+        </member>
         <member name="T:OpenVCO.Formats.Actors.NpcPortraits">
             <summary>
             The client's NPC portrait &lt;-&gt; model table (people, ini/objects/32xxxxx.ini). The dialogue portrait is
@@ -110,6 +428,183 @@
         </member>
         <member name="M:OpenVCO.Formats.Actors.NpcPortraits.Agree(System.Int32,System.Int32)">
             <summary>True when the portrait shown (photo, or the model id when photo is 0) belongs to the model.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.SmokeIcon">
+            <summary>The picture of the "Smoke" emote for the Command window and the shortcut bar, OpenVCO's own drawing: a man with a pipe in pale blue on
+            dark blue, as the body-language icons are.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.SmokeIcon.Draw(System.Int32)">
+            <summary>RGBA, rows from the top.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.SmokeIcon.Limb(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2,System.Single,System.Single)">
+            <summary>Below 0 inside a rounded limb that is ra thick at a and rb at b.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.SmokeProps">
+            <summary>
+            Tobacco pipes of the towns and the water pipe of the coffee drinkers, with what stands round it: OpenVCO's own small shapes
+            (docs/city-life.md "Pipes and water pipes"); no items, no item model ids. A pipe lies with the tip of its mouthpiece in the origin, the
+            stem along +Z away from the lips, the bowl open to +Y. The things of the carpet stand on the ground in the origin.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.SmokeProps.Pipe">
+            <summary>One kind of pipe: where the fist takes it (m from the lips, and how far the stem has sunk there), which way the stem runs
+            there (towards the lips), the middle of the glowing tobacco, how far it hangs at the mouth (degrees).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.SmokeProps.For(System.String,System.Int32)">
+            <summary>The pipes a culture smokes; the n-th smoker of a town gets the n-th.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.SmokeProps.Port(System.Single)">
+            <summary>Where a hose leaves the water pipe, for the smoker at yaw (radians) round it, and which way.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.SmokeProps.Coals">
+            <summary>Top of the coals over the ground.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.SmokeProps.Bowl(OpenVCO.Formats.Actors.AlmsProps.Shape,System.String,System.Numerics.Vector3,System.Single,System.Single,System.Single)">
+            <summary>A round bowl with thick walls and tobacco in it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.SmokeProps.Narghile(OpenVCO.Formats.Actors.AlmsProps.Shape,System.Boolean)">
+            <summary>A water pipe of the time: a coconut in brass or a belly of green glass, a turned stem with a brass plate, a bowl of red clay with coals.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.Smoking">
+            <summary>
+            How somebody smokes, OpenVCO's own movement on the 26-bone figure, standing or seated: the pipe rests in the fist before the belly, goes
+            to the lips, a slow draw, down again, the smoke breathed out, a long pause. The same for the hose of a water pipe and, with an
+            upright grip, for a small cup. Space as in IPoseRig. Client, offline pictures and tests use this same code.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Raise">
+            <summary>Raising, drawing, lowering and breathing out (s).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Pull">
+            <summary>Raising, drawing, lowering and breathing out (s).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Lower">
+            <summary>Raising, drawing, lowering and breathing out (s).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Out">
+            <summary>Raising, drawing, lowering and breathing out (s).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Turn">
+            <summary>From one draw to the end of its smoke, without the pause.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Moment.Lift">
+            <summary>0 at rest .. 1 at the lips; how hard he draws; how strongly smoke leaves the mouth (all 0..1).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Moment.Draw">
+            <summary>0 at rest .. 1 at the lips; how hard he draws; how strongly smoke leaves the mouth (all 0..1).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.Moment.Breath">
+            <summary>0 at rest .. 1 at the lips; how hard he draws; how strongly smoke leaves the mouth (all 0..1).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Smoking.At(System.Single)">
+            <summary>t seconds into a turn; the pause is whatever comes after Turn.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.Smoking.Placed">
+            <summary>Where a held thing is: its origin and its axes Z (away from the lips) and Y (up).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Smoking.Placed.Point(System.Numerics.Vector3)">
+            <summary>A point of the thing. Things are the same on both sides, so that the mirrored spaces do not matter.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Smoking.Hold(OpenVCO.Formats.Actors.IPoseRig,OpenVCO.Formats.Actors.SmokeProps.Pipe@,System.Numerics.Vector3,OpenVCO.Formats.Actors.Smoking.Moment@,System.Single,OpenVCO.Formats.Actors.HandHolds.Fist)">
+            <summary>The right hand with a pipe. mouth: Faces.Mouth. Returns where the pipe is: exactly in the fist, and at Lift 1 with its
+            tip between the lips.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Smoking.Lap(OpenVCO.Formats.Actors.IPoseRig)">
+            <summary>Somebody on a chair or bench lays the left hand on the thigh while the right one smokes: the women's seated clip
+            holds that arm stiffly out before them. Does nothing for who stands or sits on the ground.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.CupFoot">
+            <summary>From the foot of a held cup up to the fingers, and from there to its rim (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.Smoking.CupRim">
+            <summary>From the foot of a held cup up to the fingers, and from there to its rim (m).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Smoking.Cup(OpenVCO.Formats.Actors.IPoseRig,System.Numerics.Vector3,OpenVCO.Formats.Actors.Smoking.Moment@,System.Single,OpenVCO.Formats.Actors.HandHolds.Fist)">
+            <summary>The right hand with a small cup: Lift 1 has its rim at the lips, tipped by Draw. The origin of a cup is in the grip.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.Hose">
+            <summary>The hose of a water pipe: a line of points of a fixed length that hangs between its two ends, lies on the carpet and over the
+            knees of the smoker, and follows the hand. Both ends are always exactly where they are held.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.Hose.Limb">
+            <summary>A round obstacle, a leg: from, to, radius.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Hose.Move(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Single,System.Collections.Generic.IReadOnlyList{OpenVCO.Formats.Actors.Hose.Limb},System.Single)">
+            <summary>from and to: the ends; out and into: the way it leaves the pipe and enters the mouthpiece; floor: height of the carpet.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.Hose.On(System.Single)">
+            <summary>The line drawn through the points without corners: at runs from 0 to Points - 1.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Actors.WovenArt">
+            <summary>
+            The woven things of praying people, drawn here knot by knot: five prayer rugs with a niche (after the kinds made in Anatolia: stepped
+            arch and lamp, tree of life, columns and carnations, hooked lozenges, blossom boughs), two straw mats and a beggar's rag. All
+            OpenVCO's own drawing, no picture was copied; no writing on any of them. The first row of the picture is the near end, where the
+            knees are; the niche points to the far end.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Size(System.String,System.Int32@,System.Int32@)">
+            <summary>False when there is no picture of that name.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Draw(System.String)">
+            <summary>RGBA, the near end first; null for an unknown name.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Noise(System.Int32,System.Int32,System.Int32)">
+            <summary>A number from 0 to 1 that is always the same for the same place.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Smooth(System.Single,System.Single,System.Int32)">
+            <summary>The same, flowing from place to place.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Guard(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>The narrow stripes, six knots wide.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Main(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>The wide border, sixteen knots: a flower, then a leaf or a star, and so on; a square with a star in each corner.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Vine(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>The small leaves between the flowers.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Middle(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>The middle: x knots off the centre line (0 to 30), y up from the near end.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Lamp(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A mosque lamp on its chain, two ewers' worth of flowers at the foot.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Sprig(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A small plant with three flowers, 24 knots high, its root at 0,0.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Tree(System.Int32,System.Int32,System.Int32)">
+            <summary>The tree of life: a stem to the top of the arch, boughs that rise and end in blossoms and leaves.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Columns(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>Two columns carry the arch; carnations grow between them.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Lozenges(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>Hooked lozenges one above the other, a ram's horn under the gable.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Boughs(System.Int32,System.Int32,System.Int32)">
+            <summary>Blossom boughs round a medallion on a light ground.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Medallion(System.Int32,System.Int32)">
+            <summary>A lobed medallion with pendants on a madder field full of vines, a quarter of another one in each corner.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Lobes(System.Int32,System.Int32,System.Single,System.Single)">
+            <summary>The colour within a lobed oval, or -1 outside it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Stars(System.Int32,System.Int32)">
+            <summary>Rows of eight-sided stars and small crosses all over a dark ground.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Kilim">
+            <summary>The flat-woven stripes of a bolster.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Coal">
+            <summary>Charcoal under ash: grey crusts, black edges, and the glow in the cracks between them, no two places alike.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Mat(System.Boolean)">
+            <summary>Rush matting with bands of cloth sewn on: along two sides, or twilled and bound all round.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.WovenArt.Rag">
+            <summary>Coarse cloth, washed out and stained, with a sewn-on patch.</summary>
         </member>
         <member name="T:OpenVCO.Formats.Animation.AnFile">
             <summary>
@@ -505,6 +1000,178 @@
         </member>
         <member name="T:OpenVCO.Formats.Effects.ParticlesIni">
             <summary><c>resource/ini/particles.ini</c>: every section as a typed particle system.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.CaptionRow">
+            <summary>Captions of a row of tabs in a language whose words are longer than the row (the chat tabs of the OpenVCO
+            client).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.CaptionRow.Shrink(System.Int32,System.Int32,System.Func{System.Int32,System.Int32},System.Func{System.Boolean})">
+            <summary>
+            Makes one caption smaller, a size at a time, until it fits or <paramref name="least"/> is reached; returns the size it
+            has then. <paramref name="set"/> sets a size and returns the one the label took: the original pixel fonts have a few
+            sizes only and go back to theirs, and then no smaller one is tried (the client hung for ever here in every language
+            but English, 2026-12-23). At most one step per size, whatever the label does.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.CaptionRow.Fit(System.String[],System.String[],System.Func{System.String,System.Single},System.Single)">
+            <summary>The full captions, the widest replaced by their short forms until the row fits. Each caption is shortened
+            at most once, so it ends for any texts and widths; a row that is still too wide stays so.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.FlatJson">
+            <summary>
+            Reads the translation tables (docs/i18n.md): one JSON object of string keys and string values. Values that are not
+            strings (objects, numbers) are skipped, so a table may carry a "_note" object. No dependency on a JSON library
+            (the Unity client runs this on netstandard2.1).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.FlatJson.Write(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,System.String}})">
+            <summary>Writes a table as the tools write it (sorted keys, one entry per line, UTF-8 characters unescaped).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.HiddenKey">
+            <summary>
+            The published translation tables hold no sentence of the original game (docs/i18n.md, "Published tables"): where the
+            English key is the game's own text, the key is this hash of it. A player's setup reads his own 0.70 files, finds the
+            sentence with the same hash and writes the readable table on his computer. Tables skip keys that begin with '_', so a
+            key nobody could find leaves the English text, never an empty one.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.HiddenKey.Of(System.String)">
+            <summary>The first 128 bits of the SHA-256 of the key's UTF-8 text.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.HoverText">
+            <summary>
+            The 0.70 hover texts (resource/ini/window/suspend/data: skills, effects, window controls). Their English is one piece
+            between two colour codes, with 0x03 for blanks, numbers of a skill level written out and ${properties}. The
+            translations (data/i18n/&lt;lang&gt;/hover-by-english.json) are keyed by that piece with plain blanks and a hole for every
+            number and property, so "Increases damage by 5%" and "... by 10%" are one entry. tools/i18n/hover.py makes the same
+            keys.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.HoverText.Key(System.String,System.Collections.Generic.List{System.String})">
+            <summary>The table key of a piece, and the numbers and ${properties} that stood in its holes.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.HoverText.Translate(OpenVCO.Formats.I18n.Translator,System.String,System.Func{System.String,System.String})">
+            <summary>The translated piece, with the blanks around it, or null when the table does not have it.
+            <paramref name="property"/> gives the value of a ${Name}.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.Languages">
+            <summary>The languages OpenVCO ships (docs/i18n.md "Adding a language"). English is the source and the fallback.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.I18n.Languages.All">
+            <summary>Code, English name, own name. Order = the order of the language choice in the client's options.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Languages.Normalize(System.String)">
+            <summary>A known language code ("de", "zh"...), lower case; anything else is English.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Languages.NeedsExtendedGlyphs(System.String)">
+            <summary>Text in this language needs glyphs beyond Latin-1 (the 0.70 bitmap faces): Turkish, Chinese.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Languages.IsCjk(System.String)">
+            <summary>Chinese: no spaces between words, wrap anywhere.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.Placeholders">
+            <summary>
+            The parts of a text a translation must keep as they are (docs/i18n.md "Placeholders and markup"): {0} holes,
+            printf codes (%d, %s, %.1f), the 0.70 highlight codes (\1c4294953984# ... \1c0#), link markup
+            (\LAskGoToObj CJ024001 NPC02474#name\E\#: the link head up to '#' and the \E\# end), the dollar-brace name slots
+            of the quest texts, {player}-style names, and the 0x03/0x08 script separators.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Placeholders.Of(System.String)">
+            <summary>The placeholders of a text, sorted (their order may change in a translation).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Placeholders.Compare(System.String,System.String)">
+            <summary>Null when the translation keeps the source's placeholders; otherwise what differs.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.Translator">
+            <summary>
+            The text of one language (docs/i18n.md). Two kinds of table:
+            <list type="bullet">
+            <item>English-keyed ("msgid" tables: system, quests, dialogue, names, client-ui ...): key = the English text the game
+            shows; a key with {0}, {1} holes is a template for text built at run time ("You buy {0} x {1}.").</item>
+            <item>Keyed tables (strings: the client's IDName/CtrlT keys; clienttext: NpcTxt..., task:N): key = the 0.70 key.</item>
+            </list>
+            <see cref="M:OpenVCO.Formats.I18n.Translator.Translate(System.String)"/> tries, in order: the exact text, the text without surrounding blanks, the most specific
+            template (its holes translated in turn when they are names), then line by line, then put together from parts (a
+            message the server builds from several strings: every part has its own entry). Unknown text stays English.
+            Thread-safe for reading once loaded.
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.I18n.Translator.Count">
+            <summary>English-keyed entries (exact texts and templates).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.AddTable(System.Collections.Generic.IDictionary{System.String,System.String})">
+            <summary>Adds an English-keyed table; later tables win. Empty values are ignored (left to English).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.AddKeyed(System.String,System.Collections.Generic.IDictionary{System.String,System.String})">
+            <summary>Adds a keyed table under a name ("strings", "clienttext"); later tables win per key.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Keyed(System.String)">
+            <summary>A keyed table's entries (empty when none was loaded).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Key(System.String,System.String)">
+            <summary>The text of a keyed entry, or null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.AddByEnglish(System.String,System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,System.String}})">
+            <summary>
+            For each English text of a keyed table (e.g. namelist key -> "Impure Mineral"), adds the translated entry of the
+            same key as an English-keyed entry, unless one exists already: item names inside sentences ("You buy 3 x Impure
+            Mineral") translate through the templates' holes. Texts shared by keys with different translations keep the first.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.FillKeyed(System.String,System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,System.String}})">
+            <summary>
+            The reverse of <see cref="M:OpenVCO.Formats.I18n.Translator.AddByEnglish(System.String,System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,System.String}})"/>: keys of a keyed table that have no entry get the English-keyed
+            translation of their English text (the machine translations of keyed tables are kept by English text, once per
+            distinct text: data/i18n/&lt;lang&gt;/strings-by-english.json). Blanks in the English are collapsed for the lookup.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Collapse(System.String)">
+            <summary>Whitespace runs as one space, trimmed (the form the tools key client texts by).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Exact(System.String)">
+            <summary>The exact entry of an English text, or null.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.TemplateText(System.String)">
+            <summary>The text of a template as it stands, holes and all, or null: for a caller that fills the holes itself.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Translate(System.String)">
+            <summary>The text in this language; English (unchanged) when nothing matches.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.I18n.Translator.Missed">
+            <summary>For the search for untranslated text (tools/i18n/missing.py): called with a text no entry matches, or with
+            the untranslated part of a matched template and that template. Null (off) in normal play.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.I18n.Translator.FromParts">
+            <summary>Whether a text that matches nothing whole is put together from the entries that make it up. Off for chat:
+            a player's own line must not be translated because it contains a known phrase.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Labelled(System.String,System.String@)">
+            <summary>A person's label, as windows and lists show it: "Verne, Profession Mentor" (NpcNameTable.Label).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.NameWithTitle(System.String,System.String@)">
+            <summary>Inside a sentence: a list of articles, a list of short lines, or a person with a title ("Verne the
+            Profession Mentor", shown as "Verne (Berufsmentor)" like the name plates).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Compose(System.String,System.Int32)">
+            <summary>Lays entries end to end over the text, the longest that fits at each place. Null unless they cover
+            nearly all of it: half a translated sentence reads worse than an English one.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.Translator.PartIndex">
+            <summary>The entries and templates by how they begin, so a long text asks each place for the few that can stand
+            there: the client looks at every text on screen, most of them translated already.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Try(System.Text.RegularExpressions.Regex,System.String)">
+            <summary>A match, or none when the pattern takes too long on this text (many holes, a long text).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Loose(OpenVCO.Formats.I18n.Translator.Template,System.Text.RegularExpressions.Match)">
+            <summary>A pattern of little text ("{0} and {1} {2}.") that swallowed a whole sentence: not what it is for.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.I18n.Translator.Template.Head">
+            <summary>The text before the first hole and after the last.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.I18n.Translator.Template.Start">
+            <summary>The pattern at the start of a longer text.</summary>
         </member>
         <member name="T:OpenVCO.Formats.Ini.IniEntry">
             <summary>One line of an INI section: <c>key = value</c>, or a bare word (flag) where <see cref="P:OpenVCO.Formats.Ini.IniEntry.Value"/> is null.</summary>
@@ -1018,6 +1685,25 @@
         <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.Raw">
             <summary>The untouched vertex bytes.</summary>
         </member>
+        <member name="T:OpenVCO.Formats.Navigation.Headroom">
+            <summary>
+            Where something hangs low over the streets of a scene: arches, awnings, stall roofs, branches between
+            <see cref="F:OpenVCO.Formats.Navigation.Headroom.From"/> and <see cref="F:OpenVCO.Formats.Navigation.Headroom.To"/> metres over the ground. Walkers pass under them, an open parasol would not
+            (docs/city-life.md "Parasols").
+            </summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.Headroom.LowCells">
+            <summary>How many half-metre cells have something low over them.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.Headroom.LowNear(System.Single,System.Single,System.Single)">
+            <summary>Whether something hangs low within the distance (m) of the point.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.Headroom.Get(System.String,System.Int32)">
+            <summary>The scene's headroom, read once (about a second); null without a walk patch.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.Headroom.Mark(System.Single[],System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>Samples the triangle every 0.3 m and marks the cells it hangs low over.</summary>
+        </member>
         <member name="T:OpenVCO.Formats.Navigation.NavGrid">
             <summary>
             Walkability of one scene on a regular XZ grid, built from the client's own data: the scene's walk_patch GM
@@ -1036,6 +1722,9 @@
         <member name="M:OpenVCO.Formats.Navigation.NavGrid.LineOfSightClear(System.Single,System.Single,System.Single,System.Single)">
             <summary><see cref="M:OpenVCO.Formats.Navigation.NavGrid.LineOfSight(System.Single,System.Single,System.Single,System.Single)"/> that also keeps <see cref="F:OpenVCO.Formats.Navigation.NavGrid.SeaClearance"/> off land, except within that distance of
             either end (a goal or start on the coast stays reachable). The same as LineOfSight on grids without clearance.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.Without(System.Func{System.Single,System.Single,System.Boolean})">
+            <summary>A copy of the grid with the cells closed whose middle the test names (furniture put down in a town).</summary>
         </member>
         <member name="P:OpenVCO.Formats.Navigation.NavGrid.Source">
             <summary>"walk_patch+path", "walk_patch", "walk_patch+terrain" (sea) or "path".</summary>
@@ -1166,6 +1855,36 @@
         <member name="T:OpenVCO.Formats.Navigation.OpenGroundCache">
             <summary>Process-wide cache of <see cref="T:OpenVCO.Formats.Navigation.OpenGroundMap"/>s by client resource path and scene.</summary>
         </member>
+        <member name="T:OpenVCO.Formats.Navigation.RoofMap">
+            <summary>
+            The highest surface over every half-metre of a town, seen from the sky: rain lands there and not below it
+            (docs/city-weather.md "Roofs"). Never changed once made, so any thread may ask.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.RoofMap.Margin">
+            <summary>Metres around the walkable ground that the map still covers (what a camera looks at from the street).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.RoofMap.Clearance">
+            <summary>Something this far over a point is a roof over it (less is the ground, a step, a table).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.RoofMap.Highest">
+            <summary>Nothing over this height keeps rain off: sky pieces and backdrops.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.RoofMap.Tops">
+            <summary>Row by row from (MinX, MinZ): the height of the top surface, NaN where there is none.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.RoofMap.TopAt(System.Single,System.Single)">
+            <summary>Height of the top surface at a point; NaN outside the map and where there is none.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.RoofMap.Sheltered(System.Single,System.Single,System.Single)">
+            <summary>Whether something keeps the rain off a point (its height is that of the ground there).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.RoofMap.Get(System.String,System.Int32)">
+            <summary>The scene's roofs, read once; null without a walk patch or scene file.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.RoofMap.Lay(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>Raises every cell whose middle lies under the triangle to its height there.</summary>
+        </member>
         <member name="T:OpenVCO.Formats.Navigation.SceneNavigation">
             <summary>
             Which grid constrains movement in a scene, shared by the server (validating every move) and the playerbots (planning
@@ -1208,6 +1927,9 @@
         <member name="P:OpenVCO.Formats.Navigation.SeatPlace.AtTable">
             <summary>A table in front of the seat (a drinker's seat).</summary>
         </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatPlace.OnStair">
+            <summary>A step of a flight of stairs, no seat (SeatFinder.Find drops it).</summary>
+        </member>
         <member name="T:OpenVCO.Formats.Navigation.SeatFinder">
             <summary>
             Finds seats in a scene's own geometry (OpenVCO addition, docs/city-life.md "Seats"). The 0.70 scenes carry no seat
@@ -1239,12 +1961,100 @@
         <member name="M:OpenVCO.Formats.Navigation.SeatFinder.Surfaces(System.String,System.Int32)">
             <summary>Diagnostics (OpenVCO.Dump seats --surfaces): every flat patch of the scene with its rise over the floor.</summary>
         </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatFinder.IsStair(OpenVCO.Formats.Navigation.SeatFinder.Patch,System.Numerics.Vector2,System.Numerics.Vector2,System.Single,System.Collections.Generic.List{OpenVCO.Formats.Navigation.SeatFinder.Patch})">
+            <summary>The "bench" is a step of a flight of stairs: where the shins and boots would be lies the next tread, over the floor
+            one stands on and under the seat.</summary>
+        </member>
         <member name="M:OpenVCO.Formats.Navigation.SeatFinder.PlaceFloor(OpenVCO.Formats.Navigation.StandingGround,OpenVCO.Formats.Navigation.SeatFinder.Patch,System.Single,System.Collections.Generic.List{OpenVCO.Formats.Navigation.SeatPlace})">
             <summary>Floor places on each open side of a low table (a Japanese or Korean tavern: patrons sit on the floor), facing it,
             with a stand point further out.</summary>
         </member>
         <member name="M:OpenVCO.Formats.Navigation.SeatFinder.FlatPatches(OpenVCO.Formats.Models.GmModel)">
             <summary>Connected groups of upward-facing triangles of one model whose heights agree within 6 cm.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SeatProp">
+            <summary>One kind of outdoor seat: a piece of a 0.70 scene model (nothing of it is shipped: the client cuts it out of the
+            player's own install), how it is turned and scaled, and where one sits on it. Local frame: the origin on the ground under
+            the middle, +Z the way a sitter faces, +X to his right.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatProp.Kind">
+            <summary>The seats' kind (SeatPlace.Kind): "bench", "chair" or "stool".</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatProp.Model">
+            <summary>The scene model the piece is cut from, under resource/MODELS.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatProp.Center">
+            <summary>The piece in its scene: the middle and size of its box.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatProp.Turn">
+            <summary>Quarter turns in degrees that bring the piece's front to +Z.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatProp.Rise">
+            <summary>Height of the seat above the ground (m, scaled).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatProp.Forward">
+            <summary>How far in front of the middle one sits (m).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.SeatProp.Places">
+            <summary>The places, metres to the sitter's right.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.PlacedSeat">
+            <summary>A seat put down in a town (data/game/seats.json "Props").</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.PlacedSeat.Heading">
+            <summary>Tenths of a degree, 0 = +Z (the protocol's orient).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.PlacedLedge">
+            <summary>A place on an edge of the scene itself (data/game/seats.json "Ledges"): a quay, pier or terrace with the legs hanging
+            over it, or a low wall or rim with the feet on the ground before it.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.PlacedLedge.X">
+            <summary>A point of the edge, at the height one sits on.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.PlacedLedge.Heading">
+            <summary>The way one looks, square to the edge; tenths of a degree, 0 = +Z.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.PlacedLedge.Way">
+            <summary>+1 or -1: to which side (his right or left) one turns to sit down over a high edge.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.PlacedLedge.Low">
+            <summary>The feet reach the ground.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.PlacedLedge.Drop">
+            <summary>How far it goes down (m), and whether into water.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Navigation.PlacedLedge.Behind">
+            <summary>How far behind a high edge the ground begins that one can walk on (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.PlacedLedge.LowSeat">
+            <summary>How far the back of a low wall's sitter is from its edge (m).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.PlacedLedge.ForChildren">
+            <summary>Whether a child may sit there: never high over stone.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.PlacedLedge.Place(OpenVCO.Formats.Navigation.PlacedLedge)">
+            <summary>The seat as the seat list has it: kind "ledge-r" or "ledge-l" (X, Z on the edge; the side one turns to), with "c" when children may sit there, or
+            "wall-c" (X, Z under the hips).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.SeatProps">
+            <summary>
+            The outdoor seats of the towns (OpenVCO addition, docs/city-life.md "Seats in the open"). 0.70 has benches, stools, stumps
+            and crates only as parts of its scene models, so each kind names a scene model and the box of the piece in it;
+            <see cref="M:OpenVCO.Formats.Navigation.SeatProps.Cut(OpenVCO.Formats.Models.GmModel,OpenVCO.Formats.Navigation.SeatProp)"/> takes the triangles inside that box.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.SeatProps.StandAhead">
+            <summary>How far in front of a seat one stands before sitting down (m).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatProps.At(OpenVCO.Formats.Navigation.PlacedSeat,System.Single,System.Single)">
+            <summary>A point of the prop's local frame in the scene.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatProps.Places(OpenVCO.Formats.Navigation.PlacedSeat)">
+            <summary>The places to sit of a prop put down in a scene.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.SeatProps.Cut(OpenVCO.Formats.Models.GmModel,OpenVCO.Formats.Navigation.SeatProp)">
+            <summary>The piece of its scene model as a model of its own in the local frame, or null when the box holds nothing (another
+            edition of the client). The scene's baked light is left out.</summary>
         </member>
         <member name="T:OpenVCO.Formats.Navigation.SpawnAudit">
             <summary>
@@ -1859,6 +2669,51 @@
         </member>
         <member name="M:OpenVCO.Formats.Scenes.SceneStandIns.FilesOf(System.Int32)">
             <summary>The scene whose files build &lt;paramref name="sceneId"/&gt;: its template, or the scene itself.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.LampKind">
+            <summary>What burns in a town lamp: it decides the colour and how much the light moves.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.LampKind.Lantern">
+            <summary>Glass lantern on a post, a wall or a chain.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.LampKind.RedPaper">
+            <summary>Red or orange paper and silk lantern (China).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.LampKind.PalePaper">
+            <summary>White paper or stone lantern (Japan, Korea, the bridge posts of Zhigu).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.LampKind.Fire">
+            <summary>Fire basket, torch, hearth or camp fire.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.LampKind.Candle">
+            <summary>Candles and small lamps on counters and tables.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.TownLamp">
+            <summary>One lamp of a town scene.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.TownLamp.Labelled">
+            <summary>The scene carries a light label here (0.70 has usually baked the light on ground and walls as well).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.TownLamps">
+            <summary>
+            The lamps of a town scene (OpenVCO addition, docs/city-life.md "Street lamps"). 0.70 marks most of them with labels in the
+            groups lamp, chandelier, candle and heater, but its lights.ini knows only "lamp", so the others stayed dark; other towns
+            (Seville Port, Athens Port, Cruz, San Francisco ...) have lamp models without any label. Both are found here: the labels,
+            and every connected piece of a model that has the texture and the shape of a known lamp body.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.TownLamps.IsTown(System.Int32)">
+            <summary>Streets and quays whose lamps follow the town's clock: cities, docks, suburbs, inhabited islands and guild
+            colonies. Taverns, dungeons and other instances keep the 0.70 lights, which burn at all hours.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.TownLamps.IsLightGroup(System.String)">
+            <summary>The light groups of the scene labels that burn in towns.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.TownLamps.Find(System.Int32,System.Collections.Generic.IEnumerable{System.ValueTuple{System.String,OpenVCO.Formats.Models.GmModel,System.Boolean}})">
+            <summary>All lamps of a town. Models: file name, model and whether it is drawn (labels count in hidden models too).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.TownLamps.Pieces(OpenVCO.Formats.Models.GmModel,OpenVCO.Formats.Models.GmObject)">
+            <summary>The connected pieces of a model object (points welded to 1 cm): bounds and number of points.</summary>
         </member>
         <member name="F:OpenVCO.Formats.Shaders.ShaStatementKind.State">
             <summary><c>Name = value</c> or <c>Name[stage] = value</c>.</summary>

@@ -128,8 +128,9 @@ namespace OpenVCO.UI
             var image = KindImage(kind);
             if (image != null) return image;
             if (kind != 5) return null;
-            string name = ArticleName(text);
-            return string.IsNullOrEmpty(name) ? null : ItemPicture(name);
+            // the server sends the line in the player's language: the article's English name finds its picture
+            string name = ArticleName(OpenVCO.Core.Loc.ToEnglish(text));
+            return string.IsNullOrEmpty(name) ? null : ItemPicture(OpenVCO.Core.Loc.English(name));
         }
 
         /// <summary>The article named by a gain line: the last [bracketed] name, else "n x Name".</summary>

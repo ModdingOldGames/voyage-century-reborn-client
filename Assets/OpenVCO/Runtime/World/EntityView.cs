@@ -116,6 +116,8 @@ namespace OpenVCO.World
             var k = e.Kind;
             if (k != ObjectKind.OceanSelf && k != ObjectKind.OceanPlayer && k != ObjectKind.OceanNpc) return 0;
             int model = ModelOf(e);
+            // our own hulls have no small world-map ship: the one of the 0.70 hull they stand in for
+            if (ItemModels.ItemModelIds.IsOurs(model)) model = ItemModels.ItemModelLibrary.Fallback(model);
             int ocean = model >= 2011000 && model < 2012000 ? 6011000 + (model - 2011000)
                       : model >= 6011000 && model < 6012000 ? model : 0;
             if (ocean == 0) return 0;
@@ -322,9 +324,16 @@ namespace OpenVCO.World
             Rebuild(model, props, pack, selling);
         }
 
-        void RebuildShip(int model, bool npc)
+        async void RebuildShip(int model, bool npc)
         {
-            ++_buildVersion;
+            int version = ++_buildVersion;
+            // one of our own ships: read its files first, with nothing (or the old look) shown meanwhile
+            if (!ShipFactory.Ready(model, Prop))
+            {
+                try { await ShipFactory.PrepareAsync(model, Prop); }
+                catch (Exception e) { Debug.LogWarning($"[OpenVCO] ship {model}: {e.Message}"); }
+                if (this == null || version != _buildVersion) return;
+            }
             bool sinking = _ship != null && _ship.Sinking;
             var ship = model != 0 ? ShipFactory.Instantiate(model, Prop, null, npc) : null;
             if (ship == null)
@@ -432,6 +441,7 @@ namespace OpenVCO.World
             }
             if (_model) Destroy(_model);
             _model = ActorFactory.Instance.Instantiate(data, transform);
+            if (ItemModels.ItemModelIds.Kind(model) == ItemModels.ItemModelKind.Prop) BakedPropLight.Apply(_model);
             _anim = _model.GetComponent<ActorAnimator>();
             BodyData = data;
             FinishingIdle = false;
@@ -443,7 +453,9 @@ namespace OpenVCO.World
             if (selling) ActorFactory.Instance.AttachStall(_model.transform);
             // label positions (hit effects at s_body) and SaberArc weapon trails during attack clips (World/BladeTrails)
             ActorPoints.Attach(_model, data);
-            BladeTrails.Attach(_model, data, () => Entity.Int("WeaponEffect"));
+            BladeTrails.Attach(_model, data, () => Entity.Int("WeaponEffect"),
+                // 0.70's guns have no blade points; ours do, as the muzzle (stances 5 pistol, 6 long gun)
+                () => ItemModels.ItemModelIds.IsOurs(Entity.Int("RightHand")) && Entity.Int("ActionSet") is 5 or 6);
             // a new model of a corpse (look change, late load) lies at once
             if (_corpse) { _corpsePose = 0; _corpseFresh = false; }
             Audio.ActorSounds.Attach(this, _anim);
@@ -714,7 +726,10 @@ namespace OpenVCO.World
             // 0.70 drives standing / walking / running through ActGroup.ini like every other action: the code (104 / 109 /
             // 111) names a clip in the section of the ActionSet the server sends for the weapon in hand ([5] standing5 /
             // walking5 / running5 with a pistol, [6] ... with a long gun, [4] with a sword); set 0 keeps the plain clips.
-            int set = IsShip ? 0 : Entity.Int("ActionSet");
+            // a smoker has no weapon in his hands and stands without its stance
+            bool smokes = PlayerSmoke.Wanted(Entity) && (state == "stand" || state == "sit");
+            if (smokes) PlayerSmoke.Ensure(this);
+            int set = IsShip || smokes ? 0 : Entity.Int("ActionSet");
             if (state == State && set == _locomotionSet)
             {
                 if (state == "talk" && _talkIndex >= 0 && _anim.CurrentStopped) NextTalkClip(set);
@@ -789,7 +804,7 @@ namespace OpenVCO.World
             else if (ship || Floats) target.y = OceanWaves.SeaLevel;
             // A baked trunk can stand outside the walk patch. Trust its model-space
             // foot even if the departing scene's ground is still present this frame.
-            else if (IsTrunkMarker || (Entity.Kind == ObjectKind.Door && ModelOf(Entity) == WorldMapCityBeacon)) target.y = Entity.Y;
+            else if (IsTrunkMarker || (Entity.Kind == ObjectKind.Door && ModelOf(Entity) == WorldMapCityBeacon) || ItemModels.ItemModelLibrary.OnWall(ModelOf(Entity))) target.y = Entity.Y;
             else
             {
                 // Ground the entity on the walk patch below (the original client does this client-side).

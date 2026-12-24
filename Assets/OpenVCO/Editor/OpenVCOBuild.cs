@@ -16,7 +16,7 @@ namespace OpenVCO.EditorTools
     {
         static readonly string[] RuntimeShaders =
         {
-            "OpenVCO/SceneUnlit", "OpenVCO/Ocean", "OpenVCO/OceanEnhanced", "OpenVCO/SeaMap", "OpenVCO/FoamField", "OpenVCO/Grass", "OpenVCO/Sky", "OpenVCO/Particle", "OpenVCO/Line", "OpenVCO/SunGlow", "OpenVCO/BladeTrail",
+            "OpenVCO/SceneUnlit", "OpenVCO/Ocean", "OpenVCO/OceanEnhanced", "OpenVCO/SeaMap", "OpenVCO/FoamField", "OpenVCO/Grass", "OpenVCO/Sky", "OpenVCO/Rain", "OpenVCO/Particle", "OpenVCO/Line", "OpenVCO/SunGlow", "OpenVCO/LampGlow", "OpenVCO/BladeTrail",
             "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit", "Universal Render Pipeline/Particles/Unlit",
             "UI/Default", "Sprites/Default",
         };

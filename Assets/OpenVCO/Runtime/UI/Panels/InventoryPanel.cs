@@ -31,6 +31,8 @@ namespace OpenVCO.UI
         /// 108 / 173 / 238 are not used (live capture 91-v070-visual/11-outfits).</summary>
         static readonly float[] TabX070 = { 16, 60, 104 };
         const float TabW070 = 61;
+        /// <summary>The tab captions in the other languages: about 40 px, and "Article" and "Item" are the same word in most.</summary>
+        static readonly string[] TabWords070 = { "Gear tab", "Material tab", "Item tab" };
         Image _loadFill;
 
         public void Init()
@@ -40,6 +42,26 @@ namespace OpenVCO.UI
         }
 
         int View => _tab + 1;
+        /// <summary>Slots of the bag as last seen (the view is gone for a moment while it grows).</summary>
+        int _capacity;
+        bool _half;
+        Button _more;
+
+        /// <summary>The tip of a locked cell, which itself takes no pointer: how to open more slots.</summary>
+        internal static void LockedTip(GameObject mark, bool ship)
+        {
+            var rt = (RectTransform)mark.transform;
+            if (mark.GetComponent<Graphic>() == null) UiKit.Paint(mark, UiStyle.White, new Color(0, 0, 0, 0.001f), true);
+            UiTooltip.Attach(rt, () => SlotUnlocks.LockedTip(ship));
+        }
+
+        /// <summary>A grown page: its new cells glow once, the first time they are seen.</summary>
+        internal static int Grown(List<ItemSlot> cells, int before, int now)
+        {
+            if (before > 0)
+                foreach (var cell in cells) if (cell.Index > before && cell.Index <= now) SlotGlow.Show(cell);
+            return now;
+        }
 
         protected override VcoWindow Build()
         {
@@ -83,9 +105,13 @@ namespace OpenVCO.UI
                     // sticky mode: Sell mode and the mail window still act on the click (no cell to drop on there)
                     cell.ClickFirst = ClickActs;
                     _cells.Add(cell);
-                    _locks.Add(LockedMark((RectTransform)cell.transform, size));
+                    var locked = LockedMark((RectTransform)cell.transform, size);
+                    LockedTip(locked, false);
+                    _locks.Add(locked);
                 }
-            if (_v070) { PlaceTabs070(w); Footer070(w); }
+            // the beta's 6 x 3 window shows half of a grown bag at a time
+            if (!_v070) _more = UiKit.Button(w.transform, 300, 14, 42, 16, "1/2", () => { _half = !_half; Refresh(); }, "btnMoreSlots");
+            if (_v070) { PlaceTabs070(w); Footer070(w); Core.Loc.Changed += () => { if (w != null) PlaceTabs070(w); }; }
             var load = w.Find("pb_Load");
             if (load != null)
             {
@@ -108,8 +134,9 @@ namespace OpenVCO.UI
                 Button wb;
                 if (wardrobe != null)
                 {
+                    var drawn = PaintedCaptions.Size(wardrobe);
                     // live 0.70 capture: x 265 on the tab row (right of the moved tabs, clear of the close button)
-                    wb = UiKit.IconButton(w.transform, _v070 ? 265 : 349 - 4 - wardrobe.rect.width, 2, wardrobe.rect.width, wardrobe.rect.height, wardrobe, () => Ui.Panel<ChangeArmPanel>().Toggle(), "btnChangeArm");
+                    wb = UiKit.IconButton(w.transform, _v070 ? 265 : 349 - 4 - drawn.x, 2, drawn.x, drawn.y, wardrobe, () => Ui.Panel<ChangeArmPanel>().Toggle(), "btnChangeArm");
                     var over = VcoUi.Sprites.Draw("btnSetChangeArm_MouseInto");
                     if (over != null) { wb.transition = Selectable.Transition.SpriteSwap; wb.spriteState = new SpriteState { highlightedSprite = over, pressedSprite = over }; }
                 }
@@ -142,7 +169,16 @@ namespace OpenVCO.UI
             }
             if (_v070) StackTabs070();
             var view = UiData.View(View);
-            int capacity = view != null && view.Capacity > 0 ? view.Capacity : 18;
+            int capacity = view != null && view.Capacity > 0 ? view.Capacity : _capacity > 0 ? _capacity : ViewId.BagBaseSlots;
+            if (_more != null)
+            {
+                _more.gameObject.SetActive(capacity > _cells.Count);
+                if (capacity <= _cells.Count) _half = false;
+                var label = _more.GetComponentInChildren<Text>();
+                if (label != null) label.text = _half ? "2/2" : "1/2";
+            }
+            for (int k = 0; k < _cells.Count; k++) _cells[k].Index = k + 1 + (_half ? _cells.Count : 0);
+            if (view != null && capacity != _capacity) _capacity = Grown(_cells, _capacity, capacity);
             for (int k = 0; k < _cells.Count; k++)
             {
                 var cell = _cells[k];
@@ -199,6 +235,8 @@ namespace OpenVCO.UI
         }
 
         /// <summary>0.70: moves the three tabs to where the 0.70 client draws them and re-fits their captions ("Equip..").</summary>
+        static readonly Dictionary<Text, string> TabCaptions070 = new Dictionary<Text, string>();
+
         static void PlaceTabs070(VcoWindow w)
         {
             for (int i = 0; i < Tabs.Length; i++)
@@ -211,6 +249,8 @@ namespace OpenVCO.UI
                 {
                     var fit = t.GetComponent<FitText>();
                     if (fit != null && !string.IsNullOrEmpty(fit.Full)) t.text = fit.Full;
+                    if (!TabCaptions070.TryGetValue(t, out string caption)) TabCaptions070[t] = caption = t.text;
+                    t.text = Core.Loc.IsEnglish ? caption : Core.Loc.Tr(TabWords070[i]);
                     // the caption area left of the tab's slanted edge ("Equipment" -> "Equip.." as captured)
                     FitText.Apply(t, TabW070 - 21);
                 }
@@ -272,7 +312,7 @@ namespace OpenVCO.UI
             if (!cell.HasItem) return;
             var c = Client;
             if (c == null) return;
-            if (Ui.Panel<ShopPanel>().SellMode) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return; }
+            if (Ui.Panel<ShopPanel>().SellMode || Ui.Panel<ShopPanel>().TraderTakes(cell)) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return; }
             if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return; }
             if (Ui.Panel<TradePanel>().IsOpen) { Ui.Panel<TradePanel>().Offer(cell); return; }
             if (Ui.Panel<BoothPanel>().IsOpen) { Ui.Panel<BoothPanel>().Offer(cell); return; }
@@ -286,7 +326,7 @@ namespace OpenVCO.UI
         bool ClickActs(ItemSlot cell)
         {
             if (!cell.HasItem) return false;
-            if (Ui.Panel<ShopPanel>().SellMode) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return true; }
+            if (Ui.Panel<ShopPanel>().SellMode || Ui.Panel<ShopPanel>().TraderTakes(cell)) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return true; }
             if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return true; }
             if (Ui.Panel<MailPanel>().IsOpen) { Ui.Panel<MailPanel>().Attach(cell); return true; }
             return false;

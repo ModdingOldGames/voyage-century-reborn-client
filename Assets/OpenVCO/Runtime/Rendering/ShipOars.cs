@@ -4,6 +4,7 @@ using System.IO;
 using OpenVCO.Formats.Animation;
 using OpenVCO.Formats.Ini;
 using OpenVCO.Formats.Models;
+using OpenVCO.ItemModels;
 using OpenVCO.World;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -51,10 +52,32 @@ namespace OpenVCO.Rendering
             var data = LoadSkeleton(aniPath, boneName, loc);
             if (data == null) return null;
             var gm = GmModel.Load(gmPath);
-            var mesh = SkinnedMesh(gm, data, Path.GetFileNameWithoutExtension(gmPath), out var objMats);
+            string folder = Path.GetDirectoryName(gmPath);
+            return Build(s.Name, Path.GetFileNameWithoutExtension(gmPath), gm, data, point, hullModel, hull, t =>
+            {
+                string tex = loc.FindTexture(t, textureFolders);
+                string near = Path.Combine(folder, t + ".tx");
+                return tex == null && File.Exists(near) ? near : tex;
+            });
+        }
+
+        /// <summary>The oar bank of one of our own galleys (&lt;id&gt;m.glb), whose bones and strokes come from the .glb.</summary>
+        public static GameObject BuildOurs(ItemModels.ItemModel m, Transform hull)
+        {
+            string key = ItemModels.ItemModelIds.Prefix + m.Id + "/oars";
+            var sk = m.OarSkeleton;
+            var data = new ActorFactory.SkeletonData { Key = key, Skeleton = sk, Clips = m.OarClips, Bindposes = new Matrix4x4[sk.BoneCount] };
+            for (int i = 0; i < sk.BoneCount; i++) data.Bindposes[i] = ActorFactory.ToUnity(sk.InverseBind[i]);
+            Skeletons[key] = data;
+            return Build("oars", m.Id + "m", m.Oars, data, "oar", m.Main, hull, t => t);
+        }
+
+        static GameObject Build(string name, string meshName, GmModel gm, ActorFactory.SkeletonData data, string point, GmModel hullModel, Transform hull, Func<string, string> texture)
+        {
+            var mesh = SkinnedMesh(gm, data, meshName, out var objMats);
             if (mesh == null) return null;
 
-            var root = new GameObject(s.Name + ":" + Path.GetFileNameWithoutExtension(gmPath));
+            var root = new GameObject(name + ":" + meshName);
             root.transform.SetParent(hull, false);
             GmLabel label = null;
             if (!string.IsNullOrEmpty(point))
@@ -87,21 +110,18 @@ namespace OpenVCO.Rendering
             smr.localBounds = b;
             smr.quality = SkinQuality.Bone2;
             var mats = new Material[objMats.Length];
-            string folder = Path.GetDirectoryName(gmPath);
             for (int i = 0; i < objMats.Length; i++)
             {
                 string tex = null;
+                bool oneSided = false;
                 int mi = objMats[i];
                 if (mi >= 0 && mi < gm.Materials.Length)
                 {
                     int ti = gm.Materials[mi].DiffuseTexture;
-                    if (ti >= 0 && ti < gm.Textures.Length)
-                    {
-                        tex = loc.FindTexture(gm.Textures[ti], textureFolders);
-                        if (tex == null && File.Exists(Path.Combine(folder, gm.Textures[ti] + ".tx"))) tex = Path.Combine(folder, gm.Textures[ti] + ".tx");
-                    }
+                    if (ti >= 0 && ti < gm.Textures.Length) tex = texture(gm.Textures[ti]);
+                    oneSided = ItemModelLibrary.IsKey(tex) && GlbModels.OneSided(gm.Materials[mi]);
                 }
-                mats[i] = VcoAssets.Instance.ActorMaterial(tex);
+                mats[i] = VcoAssets.Instance.ActorMaterial(tex, oneSided: oneSided);
             }
             smr.sharedMaterials = mats;
             LitShadows.Register(smr);

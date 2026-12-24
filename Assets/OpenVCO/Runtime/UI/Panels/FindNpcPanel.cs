@@ -111,7 +111,7 @@ namespace OpenVCO.UI
         {
             float d = NpcFinderController.Instance.DistanceTo(n);
             bool here = Client != null && Client.World.SceneId == n.Scene;
-            return (here ? "here" : Short(n.SceneName)) + "  " + NpcDirectory.Metres(d);
+            return Loc.Tr(here ? "here" : Short(n.SceneName)) + "  " + NpcDirectory.Metres(d);
         }
 
         static string Short(string scene)
@@ -186,8 +186,10 @@ namespace OpenVCO.UI
             var npc = n;
             // "Nico, Skill Tutor" (docs/npc-names.md); the service in brackets only when the title does not already say it
             string shown = Shown(n);
-            string label = "   " + Marks(n) + shown
-                + (n.Service.Length > 0 && n.Group != NpcGroup.QuestGivers && shown.IndexOf(n.Service, StringComparison.OrdinalIgnoreCase) < 0 ? "  <color=#b2ad8a>(" + n.Service + ")</color>" : "");
+            int comma = shown.IndexOf(", ", StringComparison.Ordinal);
+            string called = comma > 0 ? shown.Substring(0, comma + 2) + Loc.Tr(shown.Substring(comma + 2)) : Loc.Tr(shown);
+            string label = "   " + Marks(n) + called
+                + (n.Service.Length > 0 && n.Group != NpcGroup.QuestGivers && shown.IndexOf(n.Service, StringComparison.OrdinalIgnoreCase) < 0 ? "  <color=#b2ad8a>(" + Loc.Tr(n.Service) + ")</color>" : "");
             var color = ColorOf(n);
             var name = UiKit.Row(_list, label, () => Click(npc), color, 12, 18);
             name.supportRichText = true;
@@ -233,7 +235,7 @@ namespace OpenVCO.UI
         void ShowDetail()
         {
             if (_detail == null) return;
-            if (_selected == null) { _detail.text = _all.Count + " NPCs in " + Place() + ". Choose one, or click a mark on the Scene Map."; return; }
+            if (_selected == null) { _detail.text = string.Format(Core.Loc.Tr("{0} characters in {1}. Choose one, or click a mark on the Scene Map."), _all.Count, Core.Loc.Tr(Place())); return; }
             var n = _selected;
             float d = NpcFinderController.Instance.DistanceTo(n);
             string extra = (n.QuestReady ? "\n<color=#78e678>Ready to hand in: " + n.ReadyQuest + "</color>"

@@ -102,7 +102,7 @@ namespace OpenVCO.World.Town
             float scale = _canvas != null && _canvas.scaleFactor > 0 ? _canvas.scaleFactor : 1f;
             foreach (var b in _bubbles)
             {
-                if (b.Anchor == null || Time.time > b.Until || cam == null || !b.Anchor.gameObject.activeInHierarchy)
+                if (b.Anchor == null || Time.time > b.Until || cam == null || VcoUi.HudHidden || !b.Anchor.gameObject.activeInHierarchy)
                 {
                     if (Time.time > b.Until) b.Anchor = null;
                     b.Box.gameObject.SetActive(false);

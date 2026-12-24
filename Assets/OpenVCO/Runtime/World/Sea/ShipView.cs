@@ -84,6 +84,12 @@ namespace OpenVCO.World
                 // at the waterline beside the stem (ship space: +Z bow, y 0 = waterline), outside the planking
                 // outside the planking: half the hull width plus a margin, low at the waterline
                 go.transform.localPosition = new Vector3(side * (Model.Beam * 0.5f + 0.45f), 0.08f, Model.Bounds.max.z - Model.Length * 0.16f);
+                // our own hulls: the bounding box ends at the bowsprit, so the stem and the width come from the waterline
+                if (Model.Ours)
+                {
+                    float z = Model.WaterStem - Model.WaterLength * 0.1f;
+                    go.transform.localPosition = new Vector3(side * (Model.HalfBeamAt(z) + 0.3f), 0.08f, z);
+                }
                 // thrown outward and up, a little aft
                 // thrown outward, barely up: with the gravity below the apex stays ~0.1 m above the water, far under the deck
                 go.transform.localRotation = Quaternion.Euler(-22f, side * 82f, 0f);
@@ -151,6 +157,7 @@ namespace OpenVCO.World
                 {
                     var local = _motion.InverseTransformPoint(_sprayBuf[i].position);
                     bool inside = Mathf.Abs(local.x) < b.extents.x && local.z > b.min.z && local.z < b.max.z && local.y < b.max.y;
+                    if (Model.Ours) inside = Mathf.Abs(local.x) < Model.HalfBeamAt(local.z) && local.y < b.max.y;
                     if (inside || local.y > deck) { _sprayBuf[i].remainingLifetime = 0f; changed = true; }
                 }
                 if (changed) ps.SetParticles(_sprayBuf, n);

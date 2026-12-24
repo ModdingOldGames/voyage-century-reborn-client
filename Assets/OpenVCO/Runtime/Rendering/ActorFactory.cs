@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using OpenVCO.Formats.Actors;
 using OpenVCO.Formats.Animation;
 using OpenVCO.Formats.Models;
+using OpenVCO.ItemModels;
 using OpenVCO.World;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -36,6 +37,8 @@ namespace OpenVCO.Rendering
             public Material[] Materials;
             public bool Skinned;
             public bool UsesAttachmentSocket;
+            /// <summary>A rigid part's place in the bind space of the rig: its own space to the mesh's.</summary>
+            public SN.Matrix4x4 Mount = SN.Matrix4x4.Identity;
             public bool IsHandItem => (Part.Source ?? "").Replace('\\', '/').IndexOf("/weapon/", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
@@ -67,6 +70,8 @@ namespace OpenVCO.Rendering
             public List<(ActorPart Part, GmModel Model)> Models = new List<(ActorPart, GmModel)>();
             /// <summary>The wearer's ActionSet (0 when it has none): picks the hand of a carried weapon.</summary>
             public int ActionSet;
+            /// <summary>Head models with the hair tucked into one of our hats: the hat, and the 0.70 model they were made from.</summary>
+            public Dictionary<GmModel, (int Hat, GmModel Stock)> Tucked;
         }
 
         /// <summary>ActionSets whose clips hold the weapon in the other hand, s_weapon2 (Bip01 L Hand): the axe (1, and 8,
@@ -84,7 +89,7 @@ namespace OpenVCO.Rendering
         ///   forearm; turned, it leads from the fist: at the target in the shot frames (attack5_1 / skill5_1 frame 6425,
         ///   skill5_3 frame 18034), at the ground in the idle hand (standing5), as BBO 1.9 shows it on its own clips;
         /// - one-handed blades (falchion sets 2 / 9, sword and cutlass sets 4 / 10 / 11) on s_weapon whose cutting edge lies
-        ///   on the model's +X (see <see cref="BladeEdgeSide"/>): on the bare label that edge faces up at rest (standing2 /
+        ///   on the model's +X (see <see cref="BladeEdge.Side"/>): on the bare label that edge faces up at rest (standing2 /
         ///   standing4, running2) and trails the cut in attack2_1 / attack4_1 (the fist sweeps down to the actor's left at
         ///   "asuba2_1"); turned, it is down at rest and leads the cut. Measured on the s_weapon label through every frame of
         ///   mainman.ani and mainwoman.ani (bare +X edge against world down; against the tip's path where the tip moves
@@ -100,7 +105,7 @@ namespace OpenVCO.Rendering
         static SN.Matrix4x4 CarriedTurn(int actionSet, GmModel model)
         {
             if (actionSet == 5) return SN.Matrix4x4.CreateRotationZ(MathF.PI);
-            if (BladeSet(actionSet)) return BladeEdgeSide(model) > 0 ? SN.Matrix4x4.CreateRotationZ(MathF.PI) : SN.Matrix4x4.Identity;
+            if (BladeSet(actionSet)) return BladeEdge.Side(model) > 0 ? SN.Matrix4x4.CreateRotationZ(MathF.PI) : SN.Matrix4x4.Identity;
             if (actionSet != 1 && actionSet != 6 && actionSet != 8) return SN.Matrix4x4.Identity;
             float minX = float.MaxValue, maxX = float.MinValue;
             foreach (var obj in model.Objects)
@@ -119,82 +124,6 @@ namespace OpenVCO.Rendering
 
         /// <summary>The one-handed blade stances: falchion 2 / 9, sword and cutlass 4 / 10 / 11 (ActGroup.ini).</summary>
         static bool BladeSet(int actionSet) => actionSet == 2 || actionSet == 4 || actionSet == 9 || actionSet == 10 || actionSet == 11;
-
-        /// <summary>Which side of a blade model its cutting edge lies on, read from the geometry: +1 on +X, -1 on -X, 0 none
-        /// found. The 0.70 blades lie along the model's +Z (hilt at the origin, tip at the far end), flat in X / Z. In the
-        /// blade (the far 75% of the length, 12 slices across Z), in this order:
-        /// - spine: a single-edged blade is modelled with a thick back (both Y faces) and the edge on one vertex (Y = 0);
-        ///   the side that is thin in at least twice as many slices as the other (three slices or more) is the edge.
-        ///   4000041 (Cutlass family), 4000045, 4000047, 4000048, 4001320 (recurved, edge on its concave side), 4001321;
-        /// - curve: else a sabre's edge is its convex side (the centre line bows away from the chord base-tip by 5 mm or
-        ///   more on average): 4000209 (sabre), 4000221, 4001322;
-        /// - knuckle bow: else the guard bow covers the fingers on the edge side (hilt 3 cm or more wider on that side):
-        ///   4000040, 4000044, 4000208 (rapier family);
-        /// - else 0: straight double-edged swords with a cross guard (4000039, 4000042, 4000043, 4000046, 4000049, 4000819).
-        /// Every 0.70 blade that shows a side has it on +X.</summary>
-        static int BladeEdgeSide(GmModel model)
-        {
-            var pts = new List<SN.Vector3>();
-            float zMax = float.MinValue;
-            foreach (var obj in model.Objects)
-            {
-                if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
-                var b = model.Buffers[obj.BufferIndex];
-                for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++)
-                {
-                    pts.Add(b.Positions[v]);
-                    if (b.Positions[v].Z > zMax) zMax = b.Positions[v].Z;
-                }
-            }
-            if (zMax < 0.3f) return 0;
-            const int slices = 12;
-            float bladeBase = 0.25f * zMax, step = (zMax - bladeBase) / slices;
-            var minX = new float[slices]; var maxX = new float[slices]; var minY = new float[slices]; var maxY = new float[slices];
-            for (int i = 0; i < slices; i++) { minX[i] = minY[i] = float.MaxValue; maxX[i] = maxY[i] = float.MinValue; }
-            float hiltMin = 0f, hiltMax = 0f;
-            foreach (var p in pts)
-            {
-                if (p.Z < 0.02f) { hiltMin = MathF.Min(hiltMin, p.X); hiltMax = MathF.Max(hiltMax, p.X); }
-                if (p.Z <= bladeBase) continue;
-                int i = Math.Min(slices - 1, (int)((p.Z - bladeBase) / step));
-                minX[i] = MathF.Min(minX[i], p.X); maxX[i] = MathF.Max(maxX[i], p.X);
-                minY[i] = MathF.Min(minY[i], p.Y); maxY[i] = MathF.Max(maxY[i], p.Y);
-            }
-            int thinPlus = 0, thinMinus = 0;
-            var centres = new List<(float Z, float X)>();
-            for (int i = 0; i < slices; i++)
-            {
-                if (minX[i] > maxX[i]) continue;
-                centres.Add((bladeBase + (i + 0.5f) * step, (minX[i] + maxX[i]) / 2f));
-                float w = maxX[i] - minX[i];
-                if (w < 0.002f) continue;
-                float yc = (minY[i] + maxY[i]) / 2f, tPlus = 0f, tMinus = 0f;
-                foreach (var p in pts)
-                {
-                    if (p.Z <= bladeBase || Math.Min(slices - 1, (int)((p.Z - bladeBase) / step)) != i) continue;
-                    if (p.X > maxX[i] - 0.2f * w) tPlus = MathF.Max(tPlus, MathF.Abs(p.Y - yc));
-                    if (p.X < minX[i] + 0.2f * w) tMinus = MathF.Max(tMinus, MathF.Abs(p.Y - yc));
-                }
-                float thick = MathF.Max(tPlus, tMinus);
-                if (thick > 0.0005f && MathF.Min(tPlus, tMinus) < 0.3f * thick) { if (tPlus < tMinus) thinPlus++; else thinMinus++; }
-            }
-            if (thinPlus + thinMinus >= 3)
-            {
-                if (thinPlus >= 2 * thinMinus) return 1;
-                if (thinMinus >= 2 * thinPlus) return -1;
-            }
-            if (centres.Count >= 3)
-            {
-                var (z0, x0) = centres[0]; var (z1, x1) = centres[centres.Count - 1];
-                float dev = 0f;
-                foreach (var (z, x) in centres) dev += x - (x0 + (x1 - x0) * (z - z0) / (z1 - z0));
-                dev /= centres.Count;
-                if (MathF.Abs(dev) > 0.005f) return dev > 0 ? 1 : -1;
-            }
-            float bow = hiltMax + hiltMin;
-            if (MathF.Abs(bow) > 0.03f) return bow > 0 ? 1 : -1;
-            return 0;
-        }
 
         /// <summary>How far the visible body's fist lies from the skeleton's hand point, in the bind pose: the body model's
         /// own "Bip01 R/L Finger0Nub" label against the skeleton model's (man.GM / woman.GM). The male bodies match their
@@ -280,7 +209,7 @@ namespace OpenVCO.Rendering
         // Compared in the ItemCapture pictures of 13 hat models on the 15 creation faces (rc10 hair-under-hats audit):
         // the men's full hair pokes through almost every hat; head/1 clears the crown hats, head/2 the helmets. The women's
         // hair fits under a crown hat either way and head/2 drops their ponytails and leaves stray strands under helmets, so
-        // they keep head/1 under both.
+        // they keep head/1 under both. What still comes through one of our own hats is tucked in (TuckHair).
         public const float WrapDepth = -0.045f;
         readonly Dictionary<int, bool> _hatWraps = new Dictionary<int, bool>();
 
@@ -292,6 +221,7 @@ namespace OpenVCO.Rendering
 
         bool HatWraps(int hat)
         {
+            if (ItemModelLibrary.Ready(hat) is { } ours) return ours.Main.BoundsCenter.Y - ours.Main.BoundsSize.Y / 2f < WrapDepth;
             if (_hatWraps.TryGetValue(hat, out bool wraps)) return wraps;
             try
             {
@@ -314,6 +244,182 @@ namespace OpenVCO.Rendering
         }
 
         public Task<ActorData> GetAsync(int modelId, IReadOnlyDictionary<string, int> properties)
+        {
+            if (!UsesItemModels(modelId, properties)) return GetStock(modelId, properties);
+            // one of our own models (docs/item-models.md): read it first, then build with it, or with the 0.70 model it
+            // falls back to. The caller shows nothing until the task ends, so neither pops in.
+            string key = modelId + "|" + AppearanceKey(properties) + "|w" + WeaponTurn;
+            foreach (var (_, id, dye) in ItemModelsOf(modelId, properties)) _ = ItemModelLibrary.LoadAsync(id, dye); // marks them used in this scene
+            if (_ourActors.TryGetValue(key, out var task)) return task;
+            return _ourActors[key] = LoadOurs(modelId, new Dictionary<string, int>(properties));
+        }
+
+        readonly Dictionary<string, Task<ActorData>> _ourActors = new Dictionary<string, Task<ActorData>>();
+        static readonly (string Slot, string Dye, ItemModelKind Kind)[] ItemModelSlots =
+            { ("BodyType", "TexColor", ItemModelKind.Body), ("Hat", "CapColor", ItemModelKind.Hat), ("RightHand", null, ItemModelKind.Weapon), ("LeftHand", null, ItemModelKind.Weapon) };
+
+        static bool UsesItemModels(int modelId, IReadOnlyDictionary<string, int> properties)
+        {
+            if (ItemModelIds.IsOurs(modelId)) return true;
+            foreach (var s in ItemModelSlots) if (properties.TryGetValue(s.Slot, out int id) && ItemModelIds.IsOurs(id)) return true;
+            return false;
+        }
+
+        /// <summary>Our models in an actor's look; slot null is the actor itself (a scenery prop).</summary>
+        static IEnumerable<(string Slot, int Id, int Dye)> ItemModelsOf(int modelId, IReadOnlyDictionary<string, int> properties)
+        {
+            if (ItemModelIds.IsOurs(modelId)) yield return (null, modelId, 0);
+            foreach (var s in ItemModelSlots)
+                if (properties.TryGetValue(s.Slot, out int id) && ItemModelIds.IsOurs(id))
+                {
+                    int model = ItemModelIds.Model(id, out int colour);
+                    yield return (s.Slot, model, s.Dye != null && properties.TryGetValue(s.Dye, out int dye) ? dye : colour);
+                }
+        }
+
+        async Task<ActorData> LoadOurs(int modelId, Dictionary<string, int> properties)
+        {
+            foreach (var (slot, id, dye) in new List<(string, int, int)>(ItemModelsOf(modelId, properties)))
+                if (await ItemModelLibrary.LoadAsync(id, dye) == null || !FitsSlot(slot, id)) modelId = UseFallback(modelId, properties, slot, id);
+            return await GetStock(modelId, properties);
+        }
+
+        static bool FitsSlot(string slot, int id)
+        {
+            var kind = ItemModelIds.Kind(id);
+            if (slot == null) return kind == ItemModelKind.Prop;
+            foreach (var s in ItemModelSlots) if (s.Slot == slot) return s.Kind == kind || (kind == ItemModelKind.Carried && slot == "RightHand");
+            return false;
+        }
+
+        static int UseFallback(int modelId, Dictionary<string, int> properties, string slot, int id)
+        {
+            int fallback = ItemModelLibrary.Fallback(id);
+            if (slot == null) return fallback;
+            properties[slot] = fallback;
+            if (fallback <= 0) return modelId; // a carried thing: the hand stays empty
+            // the dye numbers of the 0.70 model are its own; undyed it always has a texture
+            if (slot == "BodyType") properties["TexColor"] = 0;
+            else if (slot == "Hat") properties["CapColor"] = 0;
+            else if (ItemModelLibrary.WeaponFolder(fallback, properties.TryGetValue("ArmToxicLevel", out int f) ? f : -1) is int folder && folder >= 0) properties["ArmToxicLevel"] = folder;
+            return modelId;
+        }
+
+        /// <summary>The parts of our models in the shape the 0.70 inis give theirs, so <see cref="Build"/> mounts them by the
+        /// same rules: a weapon on a hidden carrier's label "02" at the hand point, a tool on s_weapon2 directly, a hat on
+        /// s_cap, a body on the skeleton.</summary>
+        void AddItemModels(Loaded loaded, List<(string Slot, int Id, int Dye)> ours)
+        {
+            foreach (var (slot, id, dye) in ours)
+            {
+                var model = ItemModelLibrary.Ready(id);
+                if (model == null) continue;
+                string name = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                ActorPart Part(string section, string folder, ActorPartKind kind, string point, GmModel gm)
+                {
+                    var part = new ActorPart { Section = section, Source = "itemmodels/" + folder + name + ".ini", ModelPath = ItemModelIds.Prefix + name + ".glb", ModelFolder = "", Kind = kind, Point = point };
+                    part.TextureFolders.Add(dye.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    loaded.Recipe.Parts.Add(part);
+                    loaded.Models.Add((part, gm));
+                    return part;
+                }
+                if (slot == null) Part("", "", ActorPartKind.Skinned, null, model.Main);
+                else if (slot == "BodyType")
+                {
+                    var hands = model.Handless != null ? Hands(id) : null;
+                    if (hands == null) { Part("body", "", ActorPartKind.Skinned, null, model.Main); continue; }
+                    Part("body", "", ActorPartKind.Skinned, null, model.Handless).ModelPath = ItemModelIds.Prefix + name + "_handless.glb";
+                    string glove = Glove(model, hands, dye);
+                    if (glove != null) { Part("hands", "", ActorPartKind.Skinned, null, HandGraft.Gloved(hands.Value.Model, glove)).ModelPath = ItemModelIds.Prefix + name + "_glove.glb"; continue; }
+                    loaded.Recipe.Parts.Add(hands.Value.Part);
+                    loaded.Models.Add((hands.Value.Part, hands.Value.Model));
+                }
+                else if (slot == "Hat") Part("cap", "hat/", ActorPartKind.Rigid, "s_cap", model.Main);
+                else if (slot == "LeftHand") Part("LeftWeapon", "weapon/", ActorPartKind.Rigid, "s_weapon2", model.Main);
+                else
+                {
+                    Part("RightWeapon", "weapon/", ActorPartKind.Rigid, "s_weapon", WeaponCarrier).Visible = false;
+                    Part("Weapon", "weapon/", ActorPartKind.Rigid, "02", model.Main);
+                    if (model.Effect != null) { var glow = Part("effect", "weapon/", ActorPartKind.Rigid, "02", model.Effect); glow.Technique = 8; glow.ModelPath = ItemModelIds.Prefix + name + "_effect.glb"; }
+                }
+            }
+        }
+
+        readonly Dictionary<int, (ActorPart Part, GmModel Model)?> _hands = new Dictionary<int, (ActorPart, GmModel)?>();
+
+        /// <summary>The 0.70 hands for one of our bodies, cut once for each sex (see <see cref="HandGraft"/>); null when the
+        /// install's starter body is not there or has no hands of its own: ours are drawn then. On the loading thread.</summary>
+        (ActorPart Part, GmModel Model)? Hands(int body)
+        {
+            int donor = HandGraft.Donor(body);
+            lock (_lock)
+            {
+                if (_hands.TryGetValue(donor, out var known)) return known;
+                (ActorPart, GmModel)? hands = null;
+                string why = "it has no hand that is a piece of its own";
+                try
+                {
+                    var worn = _resolver.Resolve(donor, name => (int?)0)?.Parts.Find(p => p.Visible && !string.IsNullOrEmpty(p.ModelPath));
+                    var cut = worn != null ? HandGraft.Cut(GmModel.Load(worn.ModelPath)) : null;
+                    if (cut != null)
+                    {
+                        var part = new ActorPart { Section = "hands", Source = worn.Source, ModelPath = worn.ModelPath + "#hands", ModelFolder = worn.ModelFolder, Kind = ActorPartKind.Skinned, Technique = worn.Technique };
+                        part.TextureFolders.AddRange(worn.TextureFolders);
+                        hands = (part, cut);
+                    }
+                }
+                catch (Exception e) { why = e.Message; }
+                if (hands == null) Debug.LogWarning($"[OpenVCO] no hands from the 0.70 body {donor} ({why}): our clothes keep their own");
+                return _hands[donor] = hands;
+            }
+        }
+
+        /// <summary>The picture of the grafted hands in this model's glove, made once for each dye; null for bare hands or
+        /// when a file is missing.</summary>
+        string Glove(ItemModel model, (ActorPart Part, GmModel Model)? hands, int dye)
+        {
+            string path = model.Info.Glove(dye);
+            if (path == null) return null;
+            if (dye > 0 && !System.IO.File.Exists(path)) { dye = 0; path = model.Info.Glove(0); }
+            string key = model.Key("glove", dye);
+            lock (model.Images) if (model.Images.ContainsKey(key)) return key;
+            try
+            {
+                var (part, gm) = hands.Value;
+                string skin = _assets.Locator.FindTexture(gm.Textures[gm.Materials[gm.Objects[0].MaterialIndex].DiffuseTexture], part.TextureFolders, part.ModelFolder);
+                var tx = OpenVCO.Formats.Textures.TxTexture.Load(skin);
+                var img = HandGraft.GloveImage(gm, tx.DecodeRgba32(0, 0), tx.Width, tx.Height, PngImage.Decode(System.IO.File.ReadAllBytes(path), false));
+                lock (model.Images) model.Images[key] = img;
+                return key;
+            }
+            catch (Exception e) { Debug.LogWarning($"[OpenVCO] item model {model.Id}: glove {System.IO.Path.GetFileName(path)}: {e.Message}; bare hands"); return null; }
+        }
+
+        /// <summary>What object\4999999.gm is to the 0.70 weapons: nothing drawn, one label "02" a centimetre behind the
+        /// origin.</summary>
+        static readonly GmModel WeaponCarrier = new GmModel { Labels = new[] { new GmLabel { NodeName = "1", Name = "02", Matrix = SN.Matrix4x4.CreateTranslation(0f, 0f, -0.01f) } } };
+
+        static string ItemModelTexture(ActorPart part, string texture)
+        {
+            int dye = part.TextureFolders.Count > 0 && int.TryParse(part.TextureFolders[0], out int d) ? d : 0;
+            return ItemModelLibrary.Ready(int.Parse(System.IO.Path.GetFileNameWithoutExtension(part.Source)))?.Dyed(texture, dye) ?? texture;
+        }
+
+        const string TuckedMark = "|hat";
+
+        /// <summary>Drops the cached actors and meshes made with one of our models (ItemModelLibrary, at a scene change).</summary>
+        internal void Forget(int itemModel)
+        {
+            string id = itemModel.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var cache in new[] { _actors, _ourActors })
+                foreach (string k in new List<string>(cache.Keys))
+                    if (cache[k].IsCompleted && Array.Exists(k.Split('|', ','), t => t == id || (int.TryParse(t, out int n) && ItemModelIds.Model(n, out _) == itemModel))) cache.Remove(k);
+            foreach (string k in new List<string>(_meshes.Keys))
+                if (k.StartsWith(ItemModelIds.Prefix + id, StringComparison.Ordinal) || k.EndsWith(TuckedMark + id, StringComparison.Ordinal)) _meshes.Remove(k);
+            if (ItemModelIds.Kind(itemModel) == ItemModelKind.Hat) lock (_lock) _tucks.Clear(); // made again in milliseconds
+        }
+
+        Task<ActorData> GetStock(int modelId, IReadOnlyDictionary<string, int> properties)
         {
             // Old saves can contain a style with no head mesh. Repair the render input only.
             if ((modelId == 3001001 || modelId == 3001002) && properties.TryGetValue("Face", out int face)
@@ -363,7 +469,7 @@ namespace OpenVCO.Rendering
         /// BodyType: 3401001 / 3401002 for the 3401xxx group, 3402001 / 3402002 for 3402xxx), logged once per body.</summary>
         int DrawableBody(int rig, int body)
         {
-            if (BodyDrawable(body)) return body;
+            if (ItemModelLibrary.Ready(body) != null || BodyDrawable(body)) return body;
             int starter = (body / 1000 == 3402 ? 3402000 : 3401000) + (rig == 3001002 ? 2 : 1);
             if (!BodyDrawable(starter)) return body;
             if (_missingBodies.Add(body)) Debug.LogWarning($"[OpenVCO] body {body} has no model in this install: drawn in the starter clothes {starter}");
@@ -393,7 +499,9 @@ namespace OpenVCO.Rendering
         // for one of the shared-icon quest outfits. Never block on a Unity async continuation.
         internal ActorData LoadApparel(int role, int model)
         {
-            var props = new Dictionary<string, int> { [model >= 4000000 ? "Hat" : "BodyType"] = model };
+            string slot = model >= 4000000 ? "Hat" : "BodyType";
+            var props = new Dictionary<string, int> { [slot] = model };
+            if (ItemModelIds.IsOurs(model) && ItemModelLibrary.LoadNow(model) == null) UseFallback(role, props, slot, model);
             var loaded = LoadFiles(role, props);
             return loaded == null ? null : Build(loaded);
         }
@@ -401,7 +509,20 @@ namespace OpenVCO.Rendering
         Loaded LoadFiles(int modelId, Dictionary<string, int> properties)
         {
             ActorRecipe recipe;
-            lock (_lock) recipe = _resolver.Resolve(modelId, properties);
+            var ours = new List<(string Slot, int Id, int Dye)>(ItemModelsOf(modelId, properties));
+            if (ours.Count > 0 && ours[0].Slot == null)
+            {
+                // a prop stands by itself, like a 0.70 object ini with one MODEL and no skeleton
+                var size = ItemModelLibrary.Ready(modelId)?.Main;
+                if (size == null) return null;
+                recipe = new ActorRecipe { ObjectId = modelId, Height = size.BoundsCenter.Y + size.BoundsSize.Y / 2f, Radius = Math.Max(size.BoundsSize.X, size.BoundsSize.Z) / 2f };
+            }
+            else
+            {
+                // the slots with one of our models are empty for the resolver, which knows the install only
+                Func<string, int?> look = name => ours.Exists(o => o.Slot == name) ? 0 : properties.TryGetValue(name, out int v) ? v : (int?)null;
+                lock (_lock) recipe = _resolver.Resolve(modelId, look);
+            }
             if (recipe == null) return null;
             var loaded = new Loaded { Recipe = recipe };
             if (properties.TryGetValue("ActionSet", out int actionSet)) loaded.ActionSet = actionSet;
@@ -446,8 +567,61 @@ namespace OpenVCO.Rendering
                 }
                 loaded.Models.Add((part, gm));
             }
+            AddItemModels(loaded, ours);
+            int hat = ours.FindIndex(o => o.Slot == "Hat");
+            if (hat >= 0 && properties.TryGetValue("Face", out int face)) TuckHair(loaded, ours[hat].Id, face);
             return loaded;
         }
+
+        readonly Dictionary<(GmModel Head, GmModel Hat, bool Mirrored), GmModel> _tucks = new Dictionary<(GmModel, GmModel, bool), GmModel>();
+
+        /// <summary>The hair that would stick out of one of our hats goes inside it (see <see cref="HairTuck"/>), once for
+        /// every head and hat. The 0.70 hats keep the 0.70 heads (HatCut). On the loading thread.</summary>
+        void TuckHair(Loaded loaded, int hat, int face)
+        {
+            var model = ItemModelLibrary.Ready(hat);
+            var tuck = model?.Tuck;
+            var cap = FindLabel(loaded, "s_cap");
+            if (tuck == null || !tuck.Covers || cap == null || !SN.Matrix4x4.Invert(cap.Matrix, out var toHat)) return;
+            string source = "/" + face.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".ini";
+            var heads = new List<(int At, SN.Matrix4x4 ToHat, bool Mirrored)>();
+            var points = new List<SN.Vector3>();
+            for (int i = 0; i < loaded.Models.Count; i++)
+            {
+                var (part, gm) = loaded.Models[i];
+                if (!part.Visible || !("/" + part.Source.Replace('\\', '/')).EndsWith(source, StringComparison.OrdinalIgnoreCase)) continue;
+                var to = toHat;
+                bool mirrored = false;
+                if (part.Kind == ActorPartKind.Rigid)
+                {
+                    var label = FindLabel(loaded, part.Point, out var neck);
+                    // the mount Build gives it; without its label it stays in bind space (SkinnedHead)
+                    mirrored = label != null && label.Matrix.IsIdentity && string.Equals(label.Group, "RigidBone", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(part.Section, "HeadT", StringComparison.OrdinalIgnoreCase) && HeadFitsBetterMirrored(neck, gm);
+                    to = (mirrored ? SN.Matrix4x4.CreateScale(-1f, 1f, 1f) : label?.Matrix ?? SN.Matrix4x4.Identity) * toHat;
+                }
+                heads.Add((i, to, mirrored));
+                foreach (var b in gm.Buffers) foreach (var p in b.Positions) points.Add(SN.Vector3.Transform(p, to));
+            }
+            float brows = HairTuck.Brows(points);
+            foreach (var (i, to, mirrored) in heads)
+            {
+                var (part, gm) = loaded.Models[i];
+                var key = (gm, model.Main, mirrored);
+                GmModel tucked;
+                lock (_lock) _tucks.TryGetValue(key, out tucked);
+                if (tucked == null)
+                {
+                    tucked = tuck.Apply(gm, to, cap.BoneIndex, brows);
+                    lock (_lock) _tucks[key] = tucked;
+                }
+                if (tucked == gm) continue;
+                loaded.Models[i] = (part, tucked);
+                (loaded.Tucked ??= new Dictionary<GmModel, (int, GmModel)>())[tucked] = (hat, gm);
+            }
+        }
+
+        static GmModel Stock(Loaded loaded, GmModel gm) => gm != null && loaded.Tucked != null && loaded.Tucked.TryGetValue(gm, out var t) ? t.Stock : gm;
 
         readonly Dictionary<string, AnFile> _anFiles = new Dictionary<string, AnFile>(StringComparer.OrdinalIgnoreCase);
 
@@ -473,7 +647,7 @@ namespace OpenVCO.Rendering
                 SN.Matrix4x4 rigidMatrix = SN.Matrix4x4.Identity;
                 bool skinned = sk != null;
                 string turned = "";
-                if (sk != null && (part.Kind == ActorPartKind.Rigid || !gm.IsSkinned))
+                if (sk != null && (part.Kind == ActorPartKind.Rigid || !gm.IsSkinned) && !SkinnedHead(loaded, part, gm))
                 {
                     rigidBone = 0;
                     var label = FindLabel(loaded, part.Point, out var labelModel);
@@ -490,7 +664,7 @@ namespace OpenVCO.Rendering
                             float bindX = sk.BindWorld[rigidBone].M41;
                             bool mirror = MathF.Abs(bindX) > 0.001f && bindX * gm.BoundsCenter.X < 0f;
                             if (string.Equals(part.Section, "HeadT", StringComparison.OrdinalIgnoreCase))
-                                mirror = HeadFitsBetterMirrored(labelModel, gm);
+                                mirror = HeadFitsBetterMirrored(Stock(loaded, labelModel), Stock(loaded, gm));
                             if (mirror)
                             {
                                 rigidMatrix = SN.Matrix4x4.CreateScale(-1f, 1f, 1f);
@@ -574,11 +748,20 @@ namespace OpenVCO.Rendering
                     else if (part.Point != null) loaded.Recipe.Notes.Add($"{part.Section}: label {part.Point} not found, attached to the root");
                 }
                 string meshKey = part.ModelPath + "|" + (loaded.Skeleton?.Key ?? "static") + "|" + rigidBone + "|" + part.Point + turned + "|w" + WeaponTurn;
+                if (loaded.Tucked != null && loaded.Tucked.TryGetValue(gm, out var tuckedIn)) meshKey += TuckedMark + tuckedIn.Hat;
                 if (!_meshes.TryGetValue(meshKey, out var mesh))
                 {
                     string meshName = System.IO.Path.GetFileNameWithoutExtension(part.ModelPath);
-                    var planes = glow ? ObjectEffects.WeaponPlanes(loc.Find("motive/" + meshName + ".tsx"), gm.Objects.Length) : null;
+                    var planes = !glow ? null : ItemModelLibrary.IsKey(part.ModelPath) ? StillPlanes(gm.Objects.Length)
+                        : ObjectEffects.WeaponPlanes(loc.Find("motive/" + meshName + ".tsx"), gm.Objects.Length);
                     if (glow && planes == null) { loaded.Recipe.Notes.Add("Missing weapon glow track " + meshName); continue; }
+                    // the oars of the world map's small galleys (6011023+, 24+, 39+, 42+) are modelled 40 times too large: the
+                    // rest matrix of their motive makes them fit [approx: they stand still, the stroke is not played]
+                    if (loaded.Recipe.ObjectId / 1000 == 6011 && meshName.EndsWith("+", StringComparison.Ordinal))
+                    {
+                        planes = ObjectEffects.WeaponPlanes(loc.Find("motive/" + meshName + ".tsx"), gm.Objects.Length);
+                        if (planes == null) { loaded.Recipe.Notes.Add("Missing oar track " + meshName); continue; }
+                    }
                     mesh = BuildMesh(gm, meshName, sk, rigidBone, rigidMatrix, planes, out _);
                     if (mesh == null) continue;
                     if (skinned) mesh.bindposes = loaded.Skeleton.Bindposes;
@@ -593,7 +776,8 @@ namespace OpenVCO.Rendering
                     if (mi >= 0 && mi < gm.Materials.Length)
                     {
                         int ti = gm.Materials[mi].DiffuseTexture;
-                        if (ti >= 0 && ti < gm.Textures.Length)
+                        if (ti >= 0 && ti < gm.Textures.Length && ItemModelLibrary.IsKey(part.ModelPath)) texPath = ItemModelTexture(part, gm.Textures[ti]);
+                        else if (ti >= 0 && ti < gm.Textures.Length)
                         {
                             texPath = loc.FindTexture(gm.Textures[ti], part.TextureFolders, part.ModelFolder);
                             if (texPath == null)
@@ -612,10 +796,10 @@ namespace OpenVCO.Rendering
                         // reflection 1.35 (was 1.05): audit 3 183-ocean-sailing-62 shows it at ~1.5x the water's green, ours read ~1.15x
                         gamma = part.TextureFolders.Exists(f => f.IndexOf("reflection", StringComparison.OrdinalIgnoreCase) >= 0) ? 1.35f : 1.1f;
                     // the part's TECHNIC decides whether the texture alpha is coverage at all (see TechniqueAlpha)
-                    var alpha = TechniqueAlpha(part.Technique);
-                    mats[i] = glow ? _assets.WeaponGlow(texPath) : _assets.ActorMaterial(texPath, gamma, alpha.Opaque, alpha.Cutoff);
+                    var alpha = ItemModelLibrary.IsKey(texPath) ? (Opaque: ItemModelLibrary.Opaque(texPath), Cutoff: -1f) : TechniqueAlpha(part.Technique);
+                    mats[i] = glow ? _assets.WeaponGlow(texPath) : _assets.ActorMaterial(texPath, gamma, alpha.Opaque, alpha.Cutoff, ItemModelLibrary.IsKey(texPath) && GlbModels.OneSided(gm.Materials[mi]));
                 }
-                data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, UsesAttachmentSocket = rigidBone >= 0 });
+                data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, UsesAttachmentSocket = rigidBone >= 0, Mount = rigidMatrix });
                 foreach (var l in gm.Labels)
                 {
                     var lp = l.Position;
@@ -626,6 +810,14 @@ namespace OpenVCO.Rendering
                 }
             }
             return data;
+        }
+
+        /// <summary>The glow planes of our own weapons: where they were modelled, without a pulse.</summary>
+        static (Matrix4x4 Placement, Vector3 Pulse)[] StillPlanes(int count)
+        {
+            var planes = new (Matrix4x4, Vector3)[count];
+            for (int i = 0; i < count; i++) planes[i] = (Matrix4x4.identity, Vector3.zero);
+            return planes;
         }
 
         /// <summary>QA (MonsterAudit "before" pass): the rule before TechniqueAlpha, alpha-cut at 0.5 unless TECHNIC 4.</summary>
@@ -676,7 +868,7 @@ namespace OpenVCO.Rendering
         // seam positions reflected and only 5 as exported. Symmetric cuts keep their original UVs.
         bool HeadFitsBetterMirrored(GmModel hair, GmModel head)
         {
-            if (_headMirrors.TryGetValue((hair, head), out bool cached)) return cached;
+            lock (_headMirrors) if (_headMirrors.TryGetValue((hair, head), out bool cached)) return cached;
             var seen = new HashSet<SN.Vector3>();
             const float toleranceSq = 0.001f * 0.001f; // ignore sub-millimetre export differences
             int gain = 0;
@@ -695,7 +887,7 @@ namespace OpenVCO.Rendering
                 }
                 if (direct != flipped) gain += flipped ? 1 : -1;
             }
-            _headMirrors[(hair, head)] = gain > 0;
+            lock (_headMirrors) _headMirrors[(hair, head)] = gain > 0; // asked on the loading threads too (TuckHair)
             return gain > 0;
         }
 
@@ -823,6 +1015,11 @@ namespace OpenVCO.Rendering
                     }
             return null;
         }
+
+        /// <summary>The [HeadT] of faces 3101023-3101030 is the whole skinned head once more and names a mount label no model has.
+        /// It follows its own bones: fixed to the root it would stay behind when the head moves.</summary>
+        static bool SkinnedHead(Loaded loaded, ActorPart part, GmModel gm) =>
+            gm.IsSkinned && string.Equals(part.Section, "HeadT", StringComparison.OrdinalIgnoreCase) && FindLabel(loaded, part.Point) == null;
 
         static List<int> ObjectMaterials(GmModel model)
         {

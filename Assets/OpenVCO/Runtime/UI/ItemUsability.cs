@@ -48,6 +48,8 @@ namespace OpenVCO.UI
         public static bool Unusable(IDictionary<string, object> item, State s)
         {
             if (item == null || s == null) return false;
+            // a bag or ship chest this character cannot use (used before, not in port): the server says so
+            if (SlotUnlocks.Unusable(item)) return true;
             string skill = UiText.Str(item, "NeedSkill");
             if (skill.Length > 0 && s.SkillLevel(skill) < Math.Max(1, UiText.Int(item, "NeedSkillLevel"))) return true;
             string any = UiText.Str(item, "NeedAnySkill");

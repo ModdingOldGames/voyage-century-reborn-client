@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using OpenVCO.Client;
+using OpenVCO.Core;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -13,7 +14,8 @@ namespace OpenVCO.UI
     /// / Title (RadioButton/SkillTutor). The server opens it with ShowSkillTeacher and fills it with laSkill / laAdvSkill
     /// (lessons and promotions), laUSkill + laUSkill+ (stunts: skill key level cost top needs) and laTitle (next title of
     /// each skill: skill title fee level); every button sends "Skill kind key" (1 learn, 2 promote, 3 learn / upgrade a
-    /// stunt, 4 apply for a title, 5 demote, 6 efface a stunt).
+    /// stunt, 4 apply for a title, 5 demote, 6 erase special skills, 7 take profession points back). The Reset tab is
+    /// ours (server ClientSession.SkillReset): 0.70 only has Demote and Efface, for item mall points.
     /// Skill page: every skill, the ones not learned under the imagebox_skill cover (DislabeColor 200,0,0,0) with a grey
     /// name, Learn / Promote / Demote. Stunt and Title pages: only learned skills, in the same places; the Stunt page
     /// scrolls the groups above its divider (uskill_scrollbar) and lists the picked skill's stunts in imgUSkill1-4 with
@@ -44,7 +46,17 @@ namespace OpenVCO.UI
             public Stunt Stunt;
         }
 
-        const int SkillPage = 0, StuntPage = 1, TitlePage = 2;
+        /// <summary>One entry of laReset: what a reset would take and return.</summary>
+        sealed class Taken
+        {
+            /// <summary>S a special skill, P a pool of profession points, D a promoted skill, C the lesson credit held.</summary>
+            public string Type, Key, Skill;
+            /// <summary>Levels (S, D) or points spent (P); what stays; silver back; lesson credit back (S), held (C) or a free
+            /// promotion (D).</summary>
+            public int Level, Kept, Silver, Credit;
+        }
+
+        const int SkillPage = 0, StuntPage = 1, TitlePage = 2, ResetPage = 3;
         static readonly string[] Pages = { "PAGE_SKILL", "PAGE_USKILL", "PAGE_TITLE" };
         static readonly string[] Tabs = { "btnSkill", "btnUSkill", "btnTitle" };
 
@@ -87,6 +99,12 @@ namespace OpenVCO.UI
         readonly Transform[] _pages = new Transform[3];
         int _tab;
         string _stunt;
+        readonly List<Taken> _taken = new List<Taken>();
+        Transform _resetPage;
+        RectTransform _resetRows;
+        Text _resetInfo;
+        /// <summary>The picked line of the Reset page: the request's kind and key.</summary>
+        (int Kind, string Key) _reset;
         string _skillInfoDefault = "", _titleInfoDefault = "";
         ScrollRect _scroll;
         RectTransform _thumb;
@@ -136,6 +154,14 @@ namespace OpenVCO.UI
                             _titles[cmd.Words[i]] = (cmd.Words[i + 1] == "-" ? "" : cmd.Words[i + 1], cmd.Int(i + 2), cmd.Int(i + 3));
                         if (IsOpen) Refresh();
                         break;
+                    case "laReset":
+                    case "laReset+":
+                        if (cmd.Verb == "laReset") _taken.Clear();
+                        for (int i = 0; i + 6 < cmd.Words.Length; i += 7)
+                            _taken.Add(new Taken { Type = cmd.Words[i], Key = cmd.Words[i + 1], Skill = cmd.Words[i + 2], Level = cmd.Int(i + 3), Kept = cmd.Int(i + 4), Silver = cmd.Int(i + 5), Credit = cmd.Int(i + 6) });
+                        FillResetRows();
+                        if (IsOpen) Refresh();
+                        break;
                 }
             };
         }
@@ -171,6 +197,7 @@ namespace OpenVCO.UI
             var titleInfo = Label(TitlePage, "lblTitleInfo");
             if (titleInfo != null) _titleInfoDefault = titleInfo.text;
             BuildStuntPage();
+            BuildResetPage(w);
             return w;
         }
 
@@ -415,6 +442,7 @@ namespace OpenVCO.UI
             _tab = SkillPage;
             for (int i = 0; i < 3; i++) _picked[i] = null;
             _stunt = null;
+            _reset = (0, null);
             if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
         }
 
@@ -431,12 +459,15 @@ namespace OpenVCO.UI
                     levels[name] = UiData.CellInt(row, t, "Level");
                     points[name] = UiData.CellInt(row, t, "Point");
                 }
+            if (_resetPage != null) _resetPage.gameObject.SetActive(_tab == ResetPage);
+            if (Window.Find("btnReset") is RectTransform resetTab) Interact.Select(resetTab, _tab == ResetPage);
             for (int i = 0; i < 3; i++)
             {
                 if (_pages[i] != null) _pages[i].gameObject.SetActive(i == _tab);
                 var tab = Window.Find(Tabs[i]);
                 if (tab != null) Interact.Select(tab, i == _tab);
             }
+            if (_tab == ResetPage) { RefreshResetPage(); return; }
             if (_picked[_tab] != null && _tab != SkillPage && (!levels.TryGetValue(_picked[_tab], out int lv) || lv <= 0)) _picked[_tab] = null;
             foreach (var pair in _slots[_tab])
             {
@@ -555,7 +586,9 @@ namespace OpenVCO.UI
                 if (price < 0) { Say(Num("SkillTutor_SKILL", 1)); return; }
                 Ui.Panel<MessageBoxPanel>().Ask(Fmt("StudySkillAdv", name, price.ToString(CultureInfo.InvariantCulture)), () => Client?.TutorSkill(2, key));
             }
-            else Ui.Panel<MessageBoxPanel>().Ask(Fmt("LetheSkill", name), () => Client?.TutorSkill(5, key));
+            else if (key == "SKILL_NAVIGATE") Say(Loc.Tr("Voyage is promoted from birth and stays so."));
+            else if (!_taken.Exists(t => t.Type == "D" && t.Key == key)) Say(Loc.Tr("Only a promoted skill can be demoted."));
+            else AskReset(5, key);
         }
 
         Stunt PickedStunt => _stunt == null ? null : _stunts.Find(s => s.Key == _stunt);
@@ -576,8 +609,200 @@ namespace OpenVCO.UI
         {
             var s = PickedStunt;
             if (s == null || s.Level <= 0) { Say(Num("SkillTutor_USKILL", 0)); return; }
-            string key = s.Key;
-            Ui.Panel<MessageBoxPanel>().Ask(Fmt("LetheUSkill", UiText.Skill(key)), () => Client?.TutorSkill(6, key));
+            if (!_taken.Exists(t => t.Type == "S" && t.Key == s.Key)) { Say(Loc.Tr("This special skill came with its skill and stays.")); return; }
+            AskReset(6, s.Key);
+        }
+
+        // ---- the Reset page (server ClientSession.SkillReset) -----------------------------------------------------------
+
+        const string All = "ALL";
+        /// <summary>The name in the player's language: a line made of several pieces is in no table as a whole.</summary>
+        static string Named(string key) => Loc.Tr(UiText.Skill(key));
+        static readonly Color32 Info = new Color32(178, 173, 138, 255);
+
+        void BuildResetPage(VcoWindow w)
+        {
+            // the fourth tab is a copy of the third, one step on
+            var title = w.Find("btnTitle");
+            if (title == null) return;
+            var tab = (RectTransform)UnityEngine.Object.Instantiate(title.gameObject, title.parent).transform;
+            tab.name = "btnReset";
+            tab.anchoredPosition = title.anchoredPosition + new Vector2(60, 0);
+            SetCaption(tab, "Reset");
+            w.Add("btnReset", tab);
+            OnClick(tab, () => SetTab(ResetPage));
+
+            var page = UiKit.Node(w.transform, "PAGE_RESET", 0, 0, 346, 421);
+            _resetPage = page;
+            UiKit.Label(page, 10, 47, 326, 16, Loc.Tr("Choose what the tutor shall take back."), 12, NameOn, TextAnchor.MiddleCenter);
+            _resetRows = UiKit.ScrollList(page, 4, 66, 338, 214, out _);
+            Divider(page, 284);
+            _resetInfo = UiKit.Label(page, 12, 290, 322, 96, "", 12, Info, TextAnchor.UpperLeft, "resetInfo", true);
+            Divider(page, 388);
+            Copy(w, "btnForget", page, "btnResetNow", 100, "Reset", () => { if (_reset.Kind == 0) Say(NeedPick); else AskReset(_reset.Kind, _reset.Key); });
+            Copy(w, "btnBack", page, "btnResetBack", 182, null, Back);
+            FillResetRows();
+        }
+
+        /// <summary>A button of the Stunt page once more on this page, so it has the same face.</summary>
+        static void Copy(VcoWindow w, string from, Transform page, string name, float x, string caption, System.Action click)
+        {
+            var source = w.Find(from);
+            if (source == null) { UiKit.Button(page, x, 392, 65, 22, Loc.Tr(caption ?? "Back"), click, name); return; }
+            var button = (RectTransform)UnityEngine.Object.Instantiate(source.gameObject, page).transform;
+            button.name = name;
+            button.anchoredPosition = new Vector2(x, source.anchoredPosition.y);
+            if (caption != null) SetCaption(button, caption);
+            w.Add(name, button);
+            OnClick(button, click);
+        }
+
+        /// <summary>A copied control brings none of its listeners along.</summary>
+        static void OnClick(Transform control, System.Action click)
+        {
+            var button = control.GetComponent<Button>() ?? control.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(() => Audio.VcoAudio.Click("SE3018"));
+            button.onClick.AddListener(() => click());
+        }
+
+        static void SetCaption(Transform button, string caption)
+        {
+            var text = button.GetComponentInChildren<Text>(true);
+            if (text == null) return;
+            text.text = Loc.Tr(caption);
+            FitText.Apply(text, 54);
+        }
+
+        static void Divider(Transform page, float y) =>
+            UiKit.Image(page, "divide", 2, y, 342, 1, UiStyle.White, new Color32(150, 100, 30, 255));
+
+        void FillResetRows()
+        {
+            if (_resetRows == null) return;
+            UiKit.Clear(_resetRows);
+            _rows.Clear();
+            var special = _taken.FindAll(t => t.Type == "S");
+            var pools = _taken.FindAll(t => t.Type == "P");
+            var promoted = _taken.FindAll(t => t.Type == "D");
+            if (special.Count > 0) Header("Special skills");
+            if (special.Count > 1) Line(6, All, null, Loc.Tr("All special skills"), 0);
+            foreach (var slot in Slots)
+            {
+                var of = special.FindAll(t => t.Skill == slot.Key);
+                if (of.Count == 0) continue;
+                Line(6, slot.Key, VcoUi.Sprites.Draw(slot.Key + "_icon") ?? UiData.SkillIcon(slot.Key), Named(slot.Key), 0);
+                foreach (var t in of) Line(6, t.Key, UiData.SkillIcon(t.Key), Named(t.Key) + "  " + t.Level, 22);
+            }
+            if (pools.Count > 0) Header("Profession points");
+            if (pools.Count > 1) Line(7, All, null, Loc.Tr("All profession points"), 0);
+            foreach (var t in pools) Line(7, t.Key, null, Loc.Tr(PoolName(t.Key)) + "  " + t.Level, 0);
+            if (promoted.Count > 0) Header("Promoted skills");
+            foreach (var slot in Slots)
+                foreach (var t in promoted)
+                    if (t.Key == slot.Key) Line(5, t.Key, VcoUi.Sprites.Draw(t.Key + "_icon") ?? UiData.SkillIcon(t.Key), Named(t.Key) + "  " + t.Level + " > " + t.Kept, 0);
+            if (_rows.Count == 0) UiKit.Row(_resetRows, Loc.Tr("You have nothing to give back yet."), null, NameOff);
+        }
+
+        static string PoolName(string pool) => pool == "Sea" ? "Sea points" : pool == "Land" ? "Land points" : "Production points";
+
+        readonly List<(int Kind, string Key, Image Mark)> _rows = new List<(int, string, Image)>();
+
+        void Header(string english) => UiKit.Row(_resetRows, Loc.Tr(english), null, NameOn, 12, 18).alignment = TextAnchor.MiddleCenter;
+
+        void Line(int kind, string key, Sprite icon, string name, float indent)
+        {
+            var text = UiKit.Row(_resetRows, name, () => { _reset = (kind, key); Refresh(); }, Color.white, 12, 22);
+            var row = (RectTransform)text.transform.parent;
+            row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset((int)indent + 26, 100, 1, 1);
+            var mark = UiKit.Image(row, "mark", 0, 0, 320, 22, UiStyle.White, new Color32(200, 140, 40, 70));
+            mark.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            mark.transform.SetAsFirstSibling();
+            _rows.Add((kind, key, mark));
+            if (icon != null)
+            {
+                var picture = UiKit.Image(row, "icon", indent + 3, 1, 20, 20, icon, Color.white);
+                picture.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            }
+            long silver = Silver(kind, key);
+            var price = UiKit.Label(row, 222, 0, 94, 22, silver > 0 ? "+" + UiText.Money(silver) : "", 12, new Color32(150, 210, 120, 255), TextAnchor.MiddleRight);
+            price.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        }
+
+        /// <summary>The special skills a request takes: one, all of a skill (a demotion too), or every one.</summary>
+        List<Taken> Erased(int kind, string key) => _taken.FindAll(t => t.Type == "S"
+            && (kind == 5 ? t.Skill == key : kind == 6 && (key == All || t.Skill == key || t.Key == key)));
+
+        List<Taken> Pools(string key) => _taken.FindAll(t => t.Type == "P" && (key == All || t.Key == key));
+
+        /// <summary>Silver the request brings back.</summary>
+        long Silver(int kind, string key)
+        {
+            long sum = 0;
+            foreach (var t in Erased(kind, key)) sum += t.Silver;
+            if (kind == 5 && _taken.Find(t => t.Type == "D" && t.Key == key) is Taken down) sum += down.Silver;
+            return sum;
+        }
+
+        void RefreshResetPage()
+        {
+            if (_resetInfo == null) return;
+            if (!_rows.Exists(r => r.Kind == _reset.Kind && r.Key == _reset.Key)) _reset = (0, null);
+            foreach (var r in _rows) r.Mark.enabled = r.Kind == _reset.Kind && r.Key == _reset.Key;
+            _resetInfo.text = _reset.Kind == 0
+                ? Loc.Tr("This is free, and what you paid for your lessons comes back.") + CreditHeld()
+                : Consequences(_reset.Kind, _reset.Key, true);
+        }
+
+        string CreditHeld() => _taken.Find(t => t.Type == "C") is Taken c
+            ? "\n" + string.Format(Loc.Tr("Lesson credit: {0} silver. It pays for special skills only."), UiText.Money(c.Credit)) : "";
+
+        /// <summary>What the request returns and takes, a line each; the long form tells everything, the short one fits the five lines of
+        /// the question box.</summary>
+        string Consequences(int kind, string key, bool full)
+        {
+            var lines = new List<string>();
+            var erased = Erased(kind, key);
+            if (kind == 5 && _taken.Find(t => t.Type == "D" && t.Key == key) is Taken down)
+            {
+                lines.Add("<color=#ff8060>" + (down.Level > down.Kept
+                    ? string.Format(Loc.Tr("{0} falls from Level {1} to Level {2}. These levels and their experience are lost."), Named(key), down.Level, down.Kept)
+                    : string.Format(Loc.Tr("{0} is no longer promoted and stops at Level {1}."), Named(key), down.Kept)) + "</color>");
+                if (full) lines.Add(Loc.Tr("One place for a promoted skill is free again."));
+            }
+            int points = 0;
+            if (kind == 7) foreach (var t in Pools(key)) points += t.Level;
+            else foreach (var t in erased) points += t.Level - t.Kept;
+            if (points > 0 && (full || kind != 5)) lines.Add(string.Format(Loc.Tr("Points free again: {0}."), points));
+            long silver = Silver(kind, key);
+            if (silver > 0) lines.Add(string.Format(Loc.Tr("Silver you get back: {0}."), UiText.Money(silver)));
+            long credit = 0;
+            foreach (var t in erased) credit += t.Credit;
+            if (credit > 0 && (full || kind != 5)) lines.Add(string.Format(Loc.Tr("Lesson credit for special skills: {0} silver."), UiText.Money(credit)));
+            if (kind == 5 && _taken.Exists(t => t.Type == "D" && t.Key == key && t.Credit > 0)) lines.Add(Loc.Tr("Your next promotion is free."));
+            if (kind == 7) lines.Add(Loc.Tr("The special skills of your profession bought with them are lost. Your profession stays."));
+            else if (erased.Count > (full ? 6 : 1)) lines.Add(string.Format(Loc.Tr("You lose {0} special skills."), erased.Count));
+            else if (erased.Count > 0) lines.Add(string.Format(Loc.Tr("You lose: {0}."), string.Join(", ", erased.ConvertAll(t => Named(t.Key) + " " + t.Level))));
+            if (!full) return string.Join("\n", lines);
+            foreach (var t in erased)
+                if (_stunts.Find(s => s.Key == t.Key) is Stunt here && here.Top < t.Level)
+                {
+                    lines.Add("<color=#ffd070>" + string.Format(Loc.Tr("This tutor teaches special skills only up to Level {0}."), here.Top) + "</color>");
+                    break;
+                }
+            if (erased.Exists(t => t.Kept > 0)) lines.Add(Loc.Tr("What came with a gathering skill stays at Level 1."));
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>The one question before a reset, with what comes back and what is lost.</summary>
+        void AskReset(int kind, string key)
+        {
+            string what = kind == 5 ? string.Format(Loc.Tr("Demote {0}?"), Named(key))
+                : kind == 7 ? Loc.Tr(key == All ? "Take back all profession points?" : key == "Sea" ? "Take back the sea points?" : key == "Land" ? "Take back the land points?" : "Take back the production points?")
+                : key == All ? Loc.Tr("Erase all special skills?")
+                : string.Format(Loc.Tr(_taken.Exists(t => t.Skill == key)
+                    ? "Erase all special skills of {0}?"
+                    : "Erase {0}?"), Named(key));
+            Ui.Panel<MessageBoxPanel>().Ask(what + "\n" + Consequences(kind, key, false), () => Client?.TutorSkill(kind, key), null, this);
         }
 
         /// <summary>Back: the tutor gives way to the NPC's menu again (the dialogue it replaced).</summary>

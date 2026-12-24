@@ -37,7 +37,7 @@ namespace OpenVCO.UI
             set { _showUnusable = value; RefreshUnusable(); }
         }
         bool _showUnusable = true;
-        Image _unusable;
+        Image _unusable, _cannotUse;
         static readonly System.Collections.Generic.List<ItemSlot> Live = new System.Collections.Generic.List<ItemSlot>();
         public Action<ItemSlot> LeftClick, RightClick, DoubleClick, DroppedOutside;
         /// <summary>(target, source): an item dragged from source was dropped on this cell.</summary>
@@ -169,6 +169,7 @@ namespace OpenVCO.UI
         /// as the 0.70 grid draws its DrawDisable square.</summary>
         public void RefreshUnusable()
         {
+            SlotUnlocks.Badge(transform, ref _cannotUse, _showUnusable ? Payload as System.Collections.Generic.IDictionary<string, object> : null);
             bool on = _showUnusable && Payload is System.Collections.Generic.IDictionary<string, object> item
                       && (ItemUsability.Unusable(item) || View == OpenVCO.Protocol.ViewId.TradeGoods && ItemUsability.GoodsAboveTrade(item, ItemUsability.Current));
             if (!on)

@@ -15,7 +15,7 @@ namespace OpenVCO.UI
     {
 #pragma warning disable 0649 // Filled by JsonUtility from the VoyageLog reply
         // Name: the 0.70 name; PersonalName, Title and Label ("Nico, Skill Tutor"): as players know him (docs/npc-names.md)
-        [Serializable] sealed class Contact { public int Id, Scene; public float X, Z; public string Name, PersonalName, Title, Label; }
+        [Serializable] sealed class Contact { public int Id, Scene; public float X, Z; public string Name, PersonalName, Title, Label, Said; public bool Named; }
 
         /// <summary>How the server's quest texts name a contact (NpcNames.Personalize): "Nico the Skill Tutor", else his 0.70 name.</summary>
         static string Called(Contact n)
@@ -23,6 +23,11 @@ namespace OpenVCO.UI
             if (string.IsNullOrEmpty(n.PersonalName)) return n.Name ?? "";
             return string.IsNullOrEmpty(n.Title) || string.Equals(n.Title, n.PersonalName, StringComparison.OrdinalIgnoreCase) ? n.PersonalName : n.PersonalName + " the " + n.Title;
         }
+        /// <summary>How the texts name him in the player's language ("Verne (Berufsmentor)"): the server says it.</summary>
+        static string Said(Contact n) => string.IsNullOrEmpty(n.Said) ? Called(n) : n.Said;
+
+        static bool Has(string text, string name) => !string.IsNullOrEmpty(name) && text.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
+
         [Serializable] sealed class Hunt
         {
             public string Name;
@@ -32,7 +37,7 @@ namespace OpenVCO.UI
         [Serializable] sealed class Mission
         {
             public int Id, Tab, Amount, Goal, MinLevel;
-            public string Title, Category, Description, Objective, Reward, Date;
+            public string Title, Category, Description, Objective, Short, Reward, Date;
             public bool Ready, Abandon;
             public Contact[] Contacts;
             public int ReturnTo;
@@ -316,10 +321,15 @@ namespace OpenVCO.UI
             var links = new Dictionary<string, (string Id, string Tip, Action Go, Color Colour)>(StringComparer.OrdinalIgnoreCase);
             foreach (var n in task.Contacts)
                 if (!string.IsNullOrEmpty(n.Name))
-                    links[Called(n)] = ("Contact" + n.Id, "Travel to " + Called(n), () =>
+                {
+                    var link = ("Contact" + n.Id, Core.Loc.Tr("Travel to ") + Said(n), (Action)(() =>
                     {
                         if (NpcFinderController.Instance.TravelToContact(n.Id, n.Name, n.Scene, n.X, n.Z)) Hide();
-                    }, hud ? Gold : Green);
+                    }), hud ? Gold : Green);
+                    links[Said(n)] = link;
+                    // a translated text has the name alone too: "Lehrer der Fertigkeiten (Andreas)"
+                    if (!Core.Loc.IsEnglish && !string.IsNullOrEmpty(n.PersonalName)) links[n.PersonalName] = link;
+                }
             foreach (var h in task.Hunts ?? Array.Empty<Hunt>())
             {
                 if (string.IsNullOrWhiteSpace(h.Name)) continue;
@@ -335,7 +345,9 @@ namespace OpenVCO.UI
                 if (!h.Name.EndsWith("s", StringComparison.OrdinalIgnoreCase)) links[h.Name + "s"] = link;
             }
             string names = string.Join("|", links.Keys.OrderByDescending(n => n.Length).Select(Regex.Escape));
-            string pattern = names.Length == 0 ? @"\S+" : @"(?<!\w)(?:" + names + @")(?!\w)|[\w'-]+|[^\s\w]";
+            // Chinese has no blanks between words: a line may break after any character, and a name stands right next to one
+            string pattern = Core.Loc.Cjk ? (names.Length == 0 ? "" : "(?:" + names + ")|") + @"[A-Za-z0-9'-]+|\S"
+                : names.Length == 0 ? @"\S+" : @"(?<!\w)(?:" + names + @")(?!\w)|[\w'-]+|[^\s\w]";
             var probe = Label(p, 0, 0, width, 20, "", size, Ink);
             float Measure(string s) { probe.text = s; return Mathf.Ceil(probe.preferredWidth); }
             float cursor = 0, pitch = size + (hud ? 2 : 5);
@@ -447,7 +459,7 @@ namespace OpenVCO.UI
             for (int i = 0; i < _tabs.Length; ++i)
             {
                 int tab = i;
-                Tab(_body, _tabs[i], 20 + i * 100, 108, 100, _tabs[i] + "  " + _tasks.Count(t => t.Tab == tab),
+                Tab(_body, _tabs[i], 20 + i * 100, 108, 100, Core.Loc.Tr(_tabs[i]) + "  " + _tasks.Count(t => t.Tab == tab),
                     () => { _tab = tab; _abandon = 0; Refresh(); }, _tab == tab);
             }
             var shown = _tasks.Where(t => t.Tab == _tab && (!_onlyTracked || _tracked.Contains(t.Id))).ToArray();
@@ -460,7 +472,7 @@ namespace OpenVCO.UI
                 {
                     bool folded = _folded.Contains(group.Key);
                     var head = Fill(content, "Group", 0, y, 274, 24, new Color32(78, 55, 27, 128));
-                    var name = ScriptUi.Header(head.rectTransform, 6, 2, 262, (folded ? "+   " : "-   ") + group.Key);
+                    var name = ScriptUi.Header(head.rectTransform, 6, 2, 262, (folded ? "+   " : "-   ") + Core.Loc.Tr(group.Key));
                     Fit(name, 262);
                     Click(head, () => { if (!_folded.Add(group.Key)) _folded.Remove(group.Key); Refresh(); });
                     y += 25;
@@ -473,7 +485,7 @@ namespace OpenVCO.UI
                         var title = Label(row.transform, 11, 1, 230, 19, t.Title, 13, selected ? Gold : Bone);
                         Fit(title, 230);
                         if (title.text != t.Title) UiTooltip.Attach(row.rectTransform, t.Title);
-                        Label(row.transform, 11, 19, 229, 17, t.Ready ? "Ready to turn in" : "In progress     " + t.Amount + " / " + t.Goal,
+                        Label(row.transform, 11, 19, 229, 17, t.Ready ? "Ready to turn in" : Core.Loc.Tr("In progress") + "     " + t.Amount + " / " + t.Goal,
                             12, t.Ready ? Jade : Muted);
                         Click(row, () => { _picked = t.Id; _abandon = 0; Client?.WatchQuest(t.Id); Refresh(); });
                         ScriptUi.Check(row.transform, 248, 9, 24, "", () => _tracked.Contains(t.Id), _ => Track(t),
@@ -536,7 +548,7 @@ namespace OpenVCO.UI
             {
                 Heading("CONTACTS");
                 foreach (var n in t.Contacts)
-                    y = Paragraph(p, 4, y, 377, (string.IsNullOrEmpty(n.Label) ? n.Name : n.Label) + "   -   " + UiData.SceneName(n.Scene), t);
+                    y = Paragraph(p, 4, y, 377, (string.IsNullOrEmpty(n.Label) ? n.Name : n.Label) + "   -   " + Core.Loc.Tr(UiData.SceneName(n.Scene)), t);
             }
             if (!string.IsNullOrEmpty(t.Codex))
             {
@@ -613,7 +625,7 @@ namespace OpenVCO.UI
             float y = 19;
             void Line(string text) => y = Paragraph(card, 6, y, Width - 15, text, t, true, 13);
             var turnIn = t.Contacts.FirstOrDefault(n => n.Id == t.ReturnTo);
-            if (t.Ready && turnIn != null) Line(Called(turnIn));
+            if (t.Ready && turnIn != null) Line(Said(turnIn));
             else if (t.Hunts != null && t.Hunts.Length > 0)
             {
                 foreach (var target in t.Hunts) Line($"{target.Amount}/{target.Goal}  {target.Name}");
@@ -624,14 +636,13 @@ namespace OpenVCO.UI
             }
             else
             {
-                string objective = Regex.Split(t.Objective, ", then (?:return to|speak with) ", RegexOptions.IgnoreCase)[0].TrimEnd('.');
+                string objective = !string.IsNullOrEmpty(t.Short) ? t.Short.TrimEnd('.', '。') : Regex.Split(t.Objective, ", then (?:return to|speak with) ", RegexOptions.IgnoreCase)[0].TrimEnd('.');
                 Line(t.Goal > 1 && !t.Ready ? $"{t.Amount}/{t.Goal}  {objective}" : objective);
             }
             if (t.Hunts != null && t.Hunts.Length > 0) return y;
             foreach (var n in t.Contacts)
-                if (t.Description.IndexOf(Called(n), StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    t.Objective.IndexOf(Called(n), StringComparison.OrdinalIgnoreCase) < 0)
-                    Line(Called(n));
+                if ((n.Named || Has(t.Description, Called(n))) && !Has(t.Objective, Said(n)))
+                    Line(Said(n));
             return y;
         }
 

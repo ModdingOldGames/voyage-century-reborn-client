@@ -43,6 +43,8 @@ namespace OpenVCO.Rendering
         public Texture2D Texture(string path)
         {
             if (path == null) return null;
+            // our own models keep their pictures themselves (no HD override, nothing to reload on that switch)
+            if (ItemModels.ItemModelLibrary.IsKey(path)) return ItemModels.ItemModelLibrary.Texture(path);
             if (_textures.TryGetValue(path, out var cached)) return cached;
             Texture2D tex = null;
             // upscaled override (VCO/hd-pipeline output) when the Graphics option "HD textures" is on and one exists
@@ -93,6 +95,13 @@ namespace OpenVCO.Rendering
             foreach (var old in swap.Keys) if (!kept.Contains(old)) UnityEngine.Object.Destroy(old);
             Debug.Log($"[OpenVCO] textures reloaded ({(HdTextures.Enabled ? "HD" : "original")}): {swap.Count} swapped, HD overrides loaded {HdTextures.Loaded}");
             return swap.Count;
+        }
+
+        /// <summary>Drops the materials whose texture path starts with this (one of our own models, when it is released).</summary>
+        internal void Forget(string texturePrefix)
+        {
+            foreach (string k in new List<string>(_materials.Keys))
+                if (k.IndexOf("|" + texturePrefix, StringComparison.Ordinal) >= 0) _materials.Remove(k);
         }
 
         public static Texture2D Upload(TxTexture tx, string name)
@@ -249,10 +258,11 @@ namespace OpenVCO.Rendering
         /// <param name="opaque">No alpha test: the texture's alpha is not coverage (TECHNIC 4 garments of 0.70 keep a gloss mask
         /// there, mostly 0, so the default 0.5 cutoff dropped the whole armour / gown).</param>
         /// <param name="cutoff">Alpha-test reference 0..1 of the part's technique (AlphaRef / 255); below 0 the shader's 0.5.</param>
-        public Material ActorMaterial(string texturePath, float gammaScale = 0f, bool opaque = false, float cutoff = -1f)
+        /// <param name="oneSided">Front faces only (our own models, GlbModels.OneSided).</param>
+        public Material ActorMaterial(string texturePath, float gammaScale = 0f, bool opaque = false, float cutoff = -1f, bool oneSided = false)
         {
             string key = "actor|" + (texturePath ?? "<none>") + (gammaScale > 0 ? "|g" + gammaScale.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + (opaque ? "|o" : "")
-                + (!opaque && cutoff >= 0f ? "|c" + cutoff.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "");
+                + (!opaque && cutoff >= 0f ? "|c" + cutoff.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "") + (oneSided ? "|1" : "");
             if (_materials.TryGetValue(key, out var m)) return m;
             var tex = Texture(texturePath);
             if (texturePath != null && tex == null) MissingTextures++;
@@ -264,8 +274,39 @@ namespace OpenVCO.Rendering
             if (gammaScale > 0) m.SetFloat("_GammaScale", gammaScale);
             if (opaque) m.SetFloat("_Cutoff", 0f);
             else if (cutoff >= 0f) m.SetFloat("_Cutoff", cutoff);
+            if (oneSided) m.SetFloat("_Cull", (float)CullMode.Back);
             _materials[key] = m;
             return m;
+        }
+
+        readonly Dictionary<(Material, string), Material> _dyed = new Dictionary<(Material, string), Material>();
+
+        /// <summary>The same actor material with the blue, violet and wine cloth of its texture in another colour (Formats ClothDye),
+        /// made in memory from the user's own texture; the material itself where there is nothing to dye.</summary>
+        internal Material Dyed(Material from, string dye)
+        {
+            if (from == null || string.IsNullOrEmpty(dye)) return from;
+            if (_dyed.TryGetValue((from, dye), out var made) && made) return made;
+            string path = null;
+            foreach (var kv in _materials) if (kv.Value == from && kv.Key.StartsWith("actor|", StringComparison.Ordinal)) { path = kv.Key.Split('|')[1]; break; }
+            made = from;
+            if (path != null && File.Exists(path))
+                try
+                {
+                    var tx = TxTexture.Load(path);
+                    var rgba = tx.DecodeRgba32();
+                    OpenVCO.Formats.Actors.ClothDye.Dye(rgba, dye);
+                    int row = tx.Width * 4;
+                    FlipRows(rgba, 0, row, tx.Height);
+                    var t = new Texture2D(tx.Width, tx.Height, TextureFormat.RGBA32, true) { name = Path.GetFileName(path) + " " + dye, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+                    t.SetPixelData(rgba, 0);
+                    t.Apply(true, true);
+                    made = new Material(from) { name = from.name + " " + dye };
+                    made.SetTexture("_BaseMap", t);
+                }
+                catch (Exception e) { Debug.LogWarning("[OpenVCO] dye " + dye + ": " + e.Message); }
+            _dyed[(from, dye)] = made;
+            return made;
         }
 
         // TECHNIC 8 MotiveBlend. Particle applies the source alpha before the gamma-space add.

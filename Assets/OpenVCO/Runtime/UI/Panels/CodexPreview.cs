@@ -75,7 +75,7 @@ namespace OpenVCO.UI
             // fleet window shows them
             _yaw = _ship ? 215f : -28f;
             _pitch = _ship ? 10f : _hat ? 4f : 6f;
-            if (_ship) BuildShip(model, props);
+            if (_ship) BuildShip(model, props, version);
             else BuildActor(model, props, version);
         }
 
@@ -109,10 +109,18 @@ namespace OpenVCO.UI
             finally { if (this != null && version == _version) Loading = false; }
         }
 
-        void BuildShip(int model, Dictionary<string, int> props)
+        async void BuildShip(int model, Dictionary<string, int> props, int version)
         {
             System.Func<string, int?> prop = n => props != null && props.TryGetValue(n, out int v) ? v : (int?)null;
             GameObject go = null;
+            if (!ShipFactory.Ready(model, prop))
+            {
+                Loading = true;
+                try { await ShipFactory.PrepareAsync(model, prop); }
+                catch (System.Exception e) { Debug.LogWarning("[OpenVCO.UI] codex preview ship: " + e.Message); }
+                if (this == null || version != _version) return;
+                Loading = false;
+            }
             try { go = ShipFactory.Instantiate(model, prop, _pivot); }
             catch (System.Exception e) { Debug.LogWarning("[OpenVCO.UI] codex preview ship: " + e.Message); }
             if (go == null) { Failed = true; return; }

@@ -954,14 +954,17 @@ namespace OpenVCO.Game
                 }
                 case "createcam":
                 {
-                    // createcam [dolly [near [zoom [face]]]]: the character-creation camera's rest point, face distance, zoom and face height
+                    // createcam [forward [near [zoom [face [fov [down]]]]]]: the character-creation camera's place past the end of
+                    // path 3, face distance, zoom, face height, field of view and drop
                     var p = rest.Length > 0 ? rest.Split(' ') : new string[0];
-                    if (p.Length > 0) OpenVCO.World.LoginStage.CreateDolly = float.Parse(p[0], CultureInfo.InvariantCulture);
+                    if (p.Length > 0) OpenVCO.World.LoginStage.CreateCamForward = float.Parse(p[0], CultureInfo.InvariantCulture);
                     if (p.Length > 1) OpenVCO.World.LoginStage.CreateNear = float.Parse(p[1], CultureInfo.InvariantCulture);
                     if (p.Length > 2) OpenVCO.World.LoginStage.CreateZoom = float.Parse(p[2], CultureInfo.InvariantCulture);
                     if (p.Length > 3) OpenVCO.World.LoginStage.CreateFace = float.Parse(p[3], CultureInfo.InvariantCulture);
+                    if (p.Length > 4) OpenVCO.World.LoginStage.CreateFov = float.Parse(p[4], CultureInfo.InvariantCulture);
+                    if (p.Length > 5) OpenVCO.World.LoginStage.CreateCamDown = float.Parse(p[5], CultureInfo.InvariantCulture);
                     var cm = Camera.main;
-                    return "dolly " + F(OpenVCO.World.LoginStage.CreateDolly) + " near " + F(OpenVCO.World.LoginStage.CreateNear) + " zoom " + F(OpenVCO.World.LoginStage.CreateZoom)
+                    return "forward " + F(OpenVCO.World.LoginStage.CreateCamForward) + " fov " + F(OpenVCO.World.LoginStage.CreateFov) + " down " + F(OpenVCO.World.LoginStage.CreateCamDown) + " near " + F(OpenVCO.World.LoginStage.CreateNear) + " zoom " + F(OpenVCO.World.LoginStage.CreateZoom)
                         + " camPos " + (cm != null ? cm.transform.position.ToString("F2") : "-");
                 }
                 case "camcol":
@@ -1049,6 +1052,21 @@ namespace OpenVCO.Game
                 case "sha":
                     if (rest.Length > 0) OpenVCO.Rendering.ShaMaterials.Enabled = rest.Trim() != "0";
                     return "sha materials " + OpenVCO.Rendering.ShaMaterials.Enabled + " (next scene load)";
+                case "weather":
+                {
+                    // weather: the city weather as the client shows and plays it; weather strike <metres> [bearing]: one stroke of
+                    // lightning with its thunder; weather effects <0-2> / weather flashes <0|1>: the SET DISPLAY options
+                    var fx = UnityEngine.Object.FindAnyObjectByType<OpenVCO.World.CityWeatherFx>();
+                    string[] p = rest.Split(' ');
+                    if (p[0] == "strike")
+                    {
+                        if (fx == null) return "no weather";
+                        fx.Strike(new OpenVCO.Protocol.LightningStroke(0, p.Length > 1 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 900f, p.Length > 2 ? float.Parse(p[2], CultureInfo.InvariantCulture) : 0f, UnityEngine.Random.Range(0, 1 << 24)));
+                    }
+                    else if (p[0] == "effects" && p.Length > 1) OpenVCO.Core.ClientConfig.Current.WeatherEffects = int.Parse(p[1], CultureInfo.InvariantCulture);
+                    else if (p[0] == "flashes" && p.Length > 1) OpenVCO.Core.ClientConfig.Current.LightningFlashes = p[1] != "0";
+                    return OpenVCO.World.CityWeather.Describe() + "\n" + (fx != null ? fx.Describe() : "no effects") + "\n" + OpenVCO.Audio.CityWeatherSound.Ensure().Describe();
+                }
                 case "bolt":
                 {
                     var wfx = UnityEngine.Object.FindAnyObjectByType<OpenVCO.World.WeatherFx>();
@@ -1060,8 +1078,11 @@ namespace OpenVCO.Game
                 {
                     int n = 0; var sb2 = new StringBuilder();
                     foreach (var sl in UnityEngine.Object.FindObjectsByType<OpenVCO.World.SceneLights>()) { n++; if (n <= 5) sb2.Append(sl.name).Append(": ").Append(sl.Describe()).Append('\n'); }
-                    return n + " lamp sets\n" + sb2;
+                    var street = OpenVCO.World.Town.TownLampLights.Instance;
+                    if (street != null && rest.Length > 0) OpenVCO.World.Town.TownLampLights.Force = rest == "on" ? 1 : rest == "off" ? 0 : -1; // lamps on|off|auto
+                    return (street != null ? "street lamps: " + street.Describe() + "\n" : "") + n + " lamp sets\n" + sb2;
                 }
+                case "town": return OpenVCO.World.Town.TownLife.DescribeSmall(); // strays and children with their places
                 case "animplay":
                 {
                     // animplay <entity id> <clip> [loop 0|1]: plays a clip on an entity view (.ani type/speed QA)

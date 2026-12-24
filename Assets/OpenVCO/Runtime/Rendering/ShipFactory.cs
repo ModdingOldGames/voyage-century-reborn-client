@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using OpenVCO.Formats.Ini;
 using OpenVCO.Formats.Models;
+using OpenVCO.ItemModels;
 using OpenVCO.World;
 using UnityEngine;
 using SN = System.Numerics;
@@ -32,8 +33,12 @@ namespace OpenVCO.Rendering
             return model + "|" + string.Join(",", Properties.Take(5).Select(p => (prop(p) ?? -1).ToString())) + "|" + SailDamage(sail)
                 + "|" + string.Join(",", EffectProperties.Select(p => (prop(p) ?? 0).ToString()))
                 + "|" + string.Join(",", FlagProperties.Select(p => (prop(p) ?? 0).ToString()))
-                + "|" + (prop(WorldFlagProperty)?.ToString() ?? "-") + "|" + (prop(ArmorProperty) ?? 0) + (npc ? "|npc" : "");
+                + "|" + (prop(WorldFlagProperty)?.ToString() ?? "-") + "|" + (prop(ArmorProperty) ?? 0)
+                + "|c" + (prop(ColorProperty) ?? 0) + (npc ? "|npc" : "");
         }
+
+        /// <summary>The hull's colour: its texture folder (TEX2 = object\ship\%d\, TP2ADJUST), or the dye of one of our own.</summary>
+        public const string ColorProperty = "S/Color";
 
         static int SailDamage(int ratio) => Mathf.Clamp((100 - ratio) / 17, 0, 5);
 
@@ -52,10 +57,12 @@ namespace OpenVCO.Rendering
         /// <summary>A new instance of the ship, or null when the model cannot be resolved.</summary>
         public static GameObject Instantiate(int model, Func<string, int?> prop, Transform parent, bool npc = false)
         {
+            ItemModel ours = null;
+            if (ItemModelIds.IsOurs(model) && (ours = ItemModelLibrary.LoadNow(model, prop(ColorProperty) ?? 0)) == null) model = ItemModelLibrary.Fallback(model);
             string key = Key(model, prop, npc);
             if (!Prototypes.TryGetValue(key, out var proto))
             {
-                try { proto = Build(model, prop, npc); }
+                try { proto = ours != null ? BuildOurs(ours, prop, npc) : Build(model, prop, npc); }
                 catch (Exception e) { Debug.LogWarning($"[OpenVCO] ship {model}: {e.Message}"); proto = null; }
                 Prototypes[key] = proto;
             }
@@ -66,11 +73,72 @@ namespace OpenVCO.Rendering
             return go;
         }
 
+        /// <summary>True when <see cref="Instantiate"/> has all it needs in memory: always for a 0.70 ship, for one of our own
+        /// once its files are read (the first call starts that). Callers that ask every frame keep what they show until then.</summary>
+        public static bool Ready(int model, Func<string, int?> prop) => !ItemModelIds.IsOurs(model) || PrepareAsync(model, prop).IsCompleted;
+
+        public static System.Threading.Tasks.Task PrepareAsync(int model, Func<string, int?> prop) => ItemModelLibrary.LoadAsync(model, prop(ColorProperty) ?? 0);
+
+        /// <summary>Drops the prototypes of one of our ships (ItemModelLibrary, at a scene change).</summary>
+        internal static void Forget(int itemModel)
+        {
+            foreach (string k in Prototypes.Keys.Where(k => k.StartsWith(itemModel + "|", StringComparison.Ordinal)).ToList())
+            {
+                if (Prototypes[k] != null) UnityEngine.Object.Destroy(Prototypes[k]);
+                Prototypes.Remove(k);
+            }
+        }
+
+        static GameObject Holder()
+        {
+            if (_holder == null) { _holder = new GameObject("[OpenVCO ship prototypes]"); _holder.SetActive(false); UnityEngine.Object.DontDestroyOnLoad(_holder); }
+            return _holder;
+        }
+
+        /// <summary>
+        /// One of our own ships (docs/item-models.md): the parts of its .glb where a 0.70 ship has files. Masts, yards and
+        /// labels were modelled in place on the hull; a mast or yard modelled at its own origin instead goes to its label, as
+        /// a 0.70 one does. Everything after that (sails, flags, rigging, guns, water line) is <see cref="Finish"/>.
+        /// </summary>
+        static GameObject BuildOurs(ItemModel m, Func<string, int?> prop, bool npc)
+        {
+            var root = new GameObject($"ship {m.Id}");
+            root.transform.SetParent(Holder().transform, false);
+            int color = prop(ColorProperty) ?? 0;
+            Part Make(string name, GmModel gm, Transform parent) => MakePart(name, gm, m.Id.ToString(), t => m.Dyed(t, color), parent);
+            var hull = Make("hull", m.Main, root.transform);
+            var parts = new List<Part> { hull };
+            foreach (var mast in m.Masts)
+            {
+                string adjust = mast.Step == 1 ? "S/MastFront" : mast.Step == 2 ? "S/MastMiddle" : "S/MastBack";
+                if ((prop(adjust) ?? 1) <= 0) continue; // no mast at this step
+                var part = Make(mast.Name, mast.Model, hull.Transform);
+                var label = m.Main.Labels.FirstOrDefault(l => string.Equals(l.Name, "mast" + mast.Step, StringComparison.OrdinalIgnoreCase));
+                if (label != null && mast.Model.TriangleCount > 0 && !ModelledInHullSpace(part, label)) Place(part.Transform, label);
+                parts.Add(part);
+                foreach (var (name, gm) in mast.Yards)
+                {
+                    var yard = Make(name, gm, part.Transform);
+                    var at = mast.Model.Labels.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+                    if (at != null && gm.BoundsCenter.LengthSquared() < (gm.BoundsCenter - at.Position).LengthSquared()) Place(yard.Transform, at);
+                    parts.Add(yard);
+                }
+            }
+            if (m.Oars != null)
+            {
+                try { ShipOars.BuildOurs(m, hull.Transform); }
+                catch (Exception e) { Debug.LogWarning($"[OpenVCO] ship {m.Id} oars: {e.Message}"); }
+            }
+            // the buff glows, the quest ring and the figurehead hang on every ship ini the same way: the fallback's list them
+            int stock = ItemModelLibrary.Fallback(m.Id);
+            string iniPath = VcoAssets.Instance.Locator.Find($"ini/objects/{stock}.ini");
+            return Finish(root, m.Id, stock, hull, parts, iniPath != null ? IniFile.Load(iniPath) : null, m, prop, npc);
+        }
+
         sealed class Part
         {
             public string Name;
             public GmModel Model;
-            public string File;
             public Transform Transform;
         }
 
@@ -81,11 +149,9 @@ namespace OpenVCO.Rendering
             string iniPath = loc.Find($"ini/objects/{model}.ini");
             if (iniPath == null) return null;
             var ini = IniFile.Load(iniPath);
-            if (_holder == null) { _holder = new GameObject("[OpenVCO ship prototypes]"); _holder.SetActive(false); UnityEngine.Object.DontDestroyOnLoad(_holder); }
 
             var root = new GameObject($"ship {model}");
-            root.transform.SetParent(_holder.transform, false);
-            var info = root.AddComponent<ShipModel>();
+            root.transform.SetParent(Holder().transform, false);
             var parts = new List<Part>();
             var usedMasts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             Part hull = null;
@@ -169,10 +235,20 @@ namespace OpenVCO.Rendering
                 }
             }
             if (hull == null) return Fail(root, "no hull part");
-            BuildEffects(ini, prop, hull, model);
+            return Finish(root, model, model, hull, parts, ini, null, prop, npc);
+        }
+
+        /// <summary>What every ship gets once its hull, masts and yards stand: effects, armour, foam band, sails, flags, ropes and
+        /// the measures ShipView works with. <paramref name="stock"/> is the 0.70 model whose ini this is; <paramref name="ours"/>
+        /// one of our own models, else null.</summary>
+        static GameObject Finish(GameObject root, int model, int stock, Part hull, List<Part> parts, IniFile ini, ItemModel ours, Func<string, int?> prop, bool npc)
+        {
+            var info = root.AddComponent<ShipModel>();
+            if (ini != null) BuildEffects(ini, prop, hull, stock);
             BuildArmor(prop, hull);
             BuildHaloAnchor(model, hull, info);
-            info.Seafoam = BuildSeafoam(model, hull);
+            if (ours != null) info.ShipSize = Mathf.Clamp(ours.Info.Json["ShipSize"].Float(1f), 0.5f, 2f);
+            info.Seafoam = ours == null ? BuildSeafoam(model, hull) : ours.Seafoam != null ? FoamBand(ours.Seafoam, model + "f", hull) : null;
 
             // Collect labels in ship space.
             var labels = new List<(string Node, string Name, Vector3 Pos)>();
@@ -182,7 +258,7 @@ namespace OpenVCO.Rendering
                 foreach (var l in p.Model.Labels) labels.Add((l.NodeName, l.Name, m.MultiplyPoint3x4(new Vector3(l.Position.X, l.Position.Y, l.Position.Z))));
             }
 
-            BuildSails(root.transform, labels, prop, npc);
+            BuildSails(root.transform, labels, prop, npc, ours?.Sails);
             BuildFlags(root.transform, labels, prop);
             ShipRigging.Build(root.transform, labels);
 
@@ -199,6 +275,8 @@ namespace OpenVCO.Rendering
             }
             if (info.Bow == Vector3.zero) info.Bow = new Vector3(0, 0, hb.max.z);
             info.ComputeWaterline(hull.Transform.GetComponent<MeshFilter>().sharedMesh, root.transform.worldToLocalMatrix * hull.Transform.localToWorldMatrix);
+            info.Ours = ours != null;
+            if (ours != null) info.ComputeSurface(hull.Transform.GetComponent<MeshFilter>().sharedMesh, root.transform.worldToLocalMatrix * hull.Transform.localToWorldMatrix);
             if (info.LeftGuns.Count == 0) info.LeftGuns.Add(new Vector3(hb.min.x, hb.center.y, hb.center.z));
             if (info.RightGuns.Count == 0) info.RightGuns.Add(new Vector3(hb.max.x, hb.center.y, hb.center.z));
             root.name = $"ship {model} ({parts.Count} parts)";
@@ -298,14 +376,18 @@ namespace OpenVCO.Rendering
 
         static Part MakePart(string name, string file, List<string> texFolders, Transform parent)
         {
-            var gm = GmModel.Load(file);
-            var mesh = VcoAssets.BuildMesh(gm, Path.GetFileNameWithoutExtension(file), out var objMats, false);
-            var go = new GameObject(name + ":" + Path.GetFileNameWithoutExtension(file));
+            string modelFolder = Path.GetDirectoryName(file);
+            return MakePart(name, GmModel.Load(file), Path.GetFileNameWithoutExtension(file), t => FindShipTexture(t, texFolders, modelFolder), parent);
+        }
+
+        static Part MakePart(string name, GmModel gm, string meshName, Func<string, string> texture, Transform parent)
+        {
+            var mesh = VcoAssets.BuildMesh(gm, meshName, out var objMats, false);
+            var go = new GameObject(name + ":" + meshName);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             var mats = new Material[objMats.Length];
-            string modelFolder = Path.GetDirectoryName(file);
             // A diffuse paired with an environment layer (layer kind 2, env.tga: the 2011047 / 2011048 / 2011049 "new"
             // hulls, 2011061's Qingtiejia, 2211463's qinglans) keeps the reflection mask in its alpha, ~0 over the whole
             // image: drawn with the alpha cut-out those hulls vanished. Such a texture is opaque wherever this model uses it.
@@ -315,7 +397,7 @@ namespace OpenVCO.Rendering
             for (int i = 0; i < objMats.Length; i++)
             {
                 string texPath = null;
-                bool opaque = false;
+                bool opaque = false, oneSided = false;
                 int mi = objMats[i];
                 if (mi >= 0 && mi < gm.Materials.Length)
                 {
@@ -323,15 +405,15 @@ namespace OpenVCO.Rendering
                     opaque = envMasked.Contains(ti);
                     if (ti >= 0 && ti < gm.Textures.Length)
                     {
-                        string t = gm.Textures[ti];
-                        texPath = FindShipTexture(t, texFolders, modelFolder);
+                        texPath = texture(gm.Textures[ti]);
+                        if (ItemModelLibrary.IsKey(texPath)) { opaque = ItemModelLibrary.Opaque(texPath); oneSided = GlbModels.OneSided(gm.Materials[mi]); }
                     }
                 }
-                mats[i] = VcoAssets.Instance.ActorMaterial(texPath, 0f, opaque);
+                mats[i] = VcoAssets.Instance.ActorMaterial(texPath, 0f, opaque, -1f, oneSided);
             }
             mr.sharedMaterials = mats;
             OpenVCO.World.LitShadows.Register(mr);
-            return new Part { Name = name, Model = gm, File = file, Transform = go.transform };
+            return new Part { Name = name, Model = gm, Transform = go.transform };
         }
 
         /// <summary>
@@ -380,32 +462,34 @@ namespace OpenVCO.Rendering
             var loc = VcoAssets.Instance.Locator;
             string file = loc.FindModel($"object/ship/seafoam/{model}f.GM") ?? loc.FindModel($"object\\ship\\seafoam\\{model}f.GM");
             if (file == null) return null;
-            try
-            {
-                var gm = GmModel.Load(file);
-                var mesh = VcoAssets.BuildMesh(gm, Path.GetFileNameWithoutExtension(file), out var objMats, false);
-                var go = new GameObject("seafoam:" + Path.GetFileNameWithoutExtension(file));
-                go.transform.SetParent(hull.Transform, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var mr = go.AddComponent<MeshRenderer>();
-                if (_foamMat == null)
-                {
-                    _foamMat = new Material(Shader.Find("OpenVCO/Particle")) { name = "seafoam band" };
-                    string tex = loc.Find("TEXTURES/pena2.tga.tx") ?? loc.Find("TEXTURES/WEATHER/SEA/PENA/pena.tga.tx");
-                    if (tex != null) _foamMat.SetTexture("_BaseMap", VcoAssets.Instance.Texture(tex));
-                    _foamMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                    _foamMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                    _foamMat.SetFloat("_LumAlpha", 1f);
-                    _foamMat.renderQueue = 3040;
-                }
-                var mats = new Material[Math.Max(1, objMats.Length)];
-                for (int i = 0; i < mats.Length; i++) mats[i] = _foamMat;
-                mr.sharedMaterials = mats;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                return mr;
-            }
+            try { return FoamBand(GmModel.Load(file), Path.GetFileNameWithoutExtension(file), hull); }
             catch (Exception e) { Debug.LogWarning($"[OpenVCO] seafoam {model}: {e.Message}"); return null; }
+        }
+
+        static MeshRenderer FoamBand(GmModel gm, string name, Part hull)
+        {
+            var loc = VcoAssets.Instance.Locator;
+            var mesh = VcoAssets.BuildMesh(gm, name, out var objMats, false);
+            var go = new GameObject("seafoam:" + name);
+            go.transform.SetParent(hull.Transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            if (_foamMat == null)
+            {
+                _foamMat = new Material(Shader.Find("OpenVCO/Particle")) { name = "seafoam band" };
+                string tex = loc.Find("TEXTURES/pena2.tga.tx") ?? loc.Find("TEXTURES/WEATHER/SEA/PENA/pena.tga.tx");
+                if (tex != null) _foamMat.SetTexture("_BaseMap", VcoAssets.Instance.Texture(tex));
+                _foamMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                _foamMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                _foamMat.SetFloat("_LumAlpha", 1f);
+                _foamMat.renderQueue = 3040;
+            }
+            var mats = new Material[Math.Max(1, objMats.Length)];
+            for (int i = 0; i < mats.Length; i++) mats[i] = _foamMat;
+            mr.sharedMaterials = mats;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return mr;
         }
 
         static void BuildEffects(IniFile ini, Func<string, int?> prop, Part hull, int shipModel)
@@ -514,7 +598,7 @@ namespace OpenVCO.Rendering
 
         // ---- sails ------------------------------------------------------------------------------------------------
 
-        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop, bool npc)
+        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop, bool npc, GmModel modelled = null)
         {
             var groups = new Dictionary<string, SortedDictionary<int, Vector3>>();
             foreach (var l in labels)
@@ -526,7 +610,7 @@ namespace OpenVCO.Rendering
                 if (!groups.TryGetValue(key, out var g)) groups[key] = g = new SortedDictionary<int, Vector3>();
                 g[corner] = l.Pos;
             }
-            if (groups.Count == 0) return;
+            if (groups.Count == 0 && modelled == null) return;
             // a ship without a sail item (S/SailTex 0) shows bare masts and yards, as the original does
             int? sailItem = prop("S/SailTex");
             if (sailItem.HasValue && sailItem.Value <= 0) return;
@@ -540,6 +624,7 @@ namespace OpenVCO.Rendering
             var mat = VcoAssets.Instance.ActorMaterial(texPath, pearlWhite ? 1.55f : 0f);
             int damage = SailDamage(prop("RatioSailHP") ?? 100);
             bool junk = JunkCloth(tex);
+            if (modelled != null) ModelledSails(root, modelled, mat, damage, junk);
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
             var cloth = new List<Vector4>(); // SailFlutter data per vertex (column, weight, square, height)
             foreach (var g in groups)
@@ -558,6 +643,24 @@ namespace OpenVCO.Rendering
             go.AddComponent<SailFlutter>();
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
+            OpenVCO.World.LitShadows.Register(mr);
+        }
+
+        /// <summary>Sails one of our ships brings as meshes (gaff and battened shapes the corner labels cannot describe). Their UVs
+        /// lie in the undamaged cell of a 3 x 2 sheet (u 0..1/3, v 0..1/2) and move to the damage state's cell; on a European
+        /// cloth, whose square sails take a third of the height a row, v is squeezed to fit.</summary>
+        static void ModelledSails(Transform root, GmModel gm, Material mat, int damage, bool junk)
+        {
+            var mesh = VcoAssets.BuildMesh(gm, "modelled sails", out var parts, false);
+            float rowH = junk ? 0.5f : 1f / 3f;
+            var uv = mesh.uv;
+            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(uv[i].x + damage % 3 / 3f, 1f - ((1f - uv[i].y) * rowH * 2f + damage / 3 * rowH));
+            mesh.uv = uv;
+            var go = new GameObject("modelled sails");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = Enumerable.Repeat(mat, Math.Max(1, parts.Length)).ToArray();
             OpenVCO.World.LitShadows.Register(mr);
         }
 
@@ -754,6 +857,59 @@ namespace OpenVCO.Rendering
         public float WaterStem, WaterStern;
         // (serialized: ship templates are cloned with Object.Instantiate)
         public float[] HalfBeams = new float[Stations];
+        /// <summary>One of our own hulls (docs/item-models.md): its water spray, shot marks and gun smoke follow the modelled hull
+        /// instead of its bounding box, which a long bowsprit or a high stern makes much larger.</summary>
+        public bool Ours;
+
+        /// <summary>Half the hull's width at the waterline there (ship space z), 0 ahead of the stem and behind the stern.</summary>
+        public float HalfBeamAt(float z)
+        {
+            float f = (z - WaterStern) / WaterLength * (Stations - 1);
+            if (f < 0f || f > Stations - 1) return 0f;
+            int a = Mathf.Min((int)f, Stations - 2);
+            return Mathf.Lerp(HalfBeams[a], HalfBeams[a + 1], f - a);
+        }
+
+        /// <summary>One of our own hulls: points spread over its sides above the water and over its decks (ship space), where
+        /// shots strike and fires burn. Empty for a 0.70 hull, which keeps the upper half of its bounding box.</summary>
+        public Vector3[] SidePoints = Array.Empty<Vector3>(), DeckPoints = Array.Empty<Vector3>();
+        const int SurfacePoints = 96;
+
+        /// <summary>Spreads the points of <see cref="SidePoints"/> and <see cref="DeckPoints"/> over the hull mesh, by area.</summary>
+        public void ComputeSurface(Mesh mesh, Matrix4x4 toShip)
+        {
+            if (mesh == null || !mesh.isReadable) return;
+            var v = mesh.vertices; var t = mesh.triangles;
+            for (int i = 0; i < v.Length; i++) v[i] = toShip.MultiplyPoint3x4(v[i]);
+            // the bowsprit and other parts beyond the waterline ends are no target
+            float fore = WaterStem + Length * 0.04f, aft = WaterStern - Length * 0.08f;
+            var rng = new System.Random(mesh.vertexCount);
+            Vector3[] Spread(Func<Vector3, bool> wanted)
+            {
+                var ends = new List<float>(); var tris = new List<int>(); float sum = 0f;
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    Vector3 a = v[t[i]], n = Vector3.Cross(v[t[i + 1]] - a, v[t[i + 2]] - a);
+                    float area = n.magnitude;
+                    if (area < 1e-5f || !wanted(n / area)) continue;
+                    sum += area; ends.Add(sum); tris.Add(i);
+                }
+                var points = new List<Vector3>();
+                for (int k = 0; k < SurfacePoints * 6 && points.Count < SurfacePoints && tris.Count > 0; k++)
+                {
+                    int at = ends.BinarySearch((float)rng.NextDouble() * sum);
+                    int i = tris[Mathf.Clamp(at < 0 ? ~at : at, 0, tris.Count - 1)];
+                    float p = (float)rng.NextDouble(), q = (float)rng.NextDouble();
+                    if (p + q > 1f) { p = 1f - p; q = 1f - q; }
+                    var point = v[t[i]] + (v[t[i + 1]] - v[t[i]]) * p + (v[t[i + 2]] - v[t[i]]) * q;
+                    if (point.y > 0.4f && point.z < fore && point.z > aft) points.Add(point);
+                }
+                return points.ToArray();
+            }
+            SidePoints = Spread(n => Mathf.Abs(n.x) > 0.6f);
+            DeckPoints = Spread(n => Mathf.Abs(n.y) > 0.8f);
+        }
+
         public float WaterLength => Mathf.Max(1f, WaterStem - WaterStern);
         public float WaterBeam { get { float m = 0.5f; foreach (float h in HalfBeams) m = Mathf.Max(m, h); return m * 2f; } }
 

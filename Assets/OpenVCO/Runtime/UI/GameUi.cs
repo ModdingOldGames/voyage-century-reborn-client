@@ -444,6 +444,7 @@ namespace OpenVCO.UI
             {
                 var cmd = ScriptCommand.Parse(m.Text);
                 if (cmd.Verb == "PartyStatus") ReadParty(cmd);
+                SlotUnlocks.Read(cmd);
                 // CloseMenu: the server closes the NPC menu and every window opened from it (shop, warehouse, bank, tutor)
                 if (cmd.Verb == "CloseMenu")
                 {

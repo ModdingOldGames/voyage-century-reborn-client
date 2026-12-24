@@ -381,6 +381,86 @@ namespace OpenVCO.World
             return Mathf.Max(0, fallback);
         }
 
+        // ---- character creation on the stern deck, as the 2007 client stages it ----------------------------------------
+        // The reference recording (BBO client, 2026-10-26) uses this very deck: the barrel and crates by rolepos1/pos00 and
+        // pos01, the stairs to the poop deck, the carved stern cabinet behind pos02 and the poop deck rail at pos03. The
+        // four archetypes stand at those places in everyday poses (turned the way the marks' own matrices turn them), and
+        // the chosen one walks up to a spot in front of the camera and turns to it; choosing another sends it back. The
+        // homes, routes and the spot are ship-local, fitted on a height probe of 2011000.GM (deck 10.05, poop deck 12.25,
+        // stairs x 2.6..3.9 from z -25.1 up to -27.1 with a handrail at x 2.5, the hatch coaming to z -22.5).
+
+        /// <summary>The showcase spot: 3.75 m in front of the creation camera, just past the hatch coaming.</summary>
+        static readonly Vector3 ShowcaseLocal = new Vector3(1.2f, 10.04f, -22.8f);
+        /// <summary>Offsets of the homes from the rolepos1 marks: pos01 stands at the near side of the crates it works at,
+        /// pos02 a step off the stern cabinet it leans on.</summary>
+        static readonly Vector3[] HomeShift = { Vector3.zero, new Vector3(-0.28f, 0f, 0.12f), new Vector3(0f, 0f, 0.2f), Vector3.zero };
+        /// <summary>Facing at home (degrees, ship-local); NaN = the mark's own turn. pos01 faces the crates.</summary>
+        static readonly float[] HomeYaw = { float.NaN, 30f, float.NaN, float.NaN };
+        /// <summary>Lean back (degrees) at home: pos02 rests against the stern cabinet.</summary>
+        static readonly float[] HomeLean = { 0f, 0f, 6f, 0f };
+        /// <summary>Waypoints between home and the showcase spot (ship-local): round the crates (pos01), off the cabinet
+        /// (pos02), and for pos03 behind the handrail's end to the top of the starboard stairs and down them.</summary>
+        static readonly Vector3[][] RouteVia =
+        {
+            new Vector3[0],
+            new[] { new Vector3(2.9f, 10.06f, -24.75f) },
+            new[] { new Vector3(2.4f, 10.07f, -25.3f) },
+            new[] { new Vector3(2.4f, 12.27f, -27.3f), new Vector3(2.9f, 12.26f, -27.15f), new Vector3(2.9f, 10.06f, -25.0f) },
+        };
+
+        /// <summary>The creation camera (ship-local); false without the Login.dll frames.</summary>
+        public bool CreateCamera(out Vector3 pos, out Vector3 look)
+        {
+            var from = Track(3, "from");
+            var to = Track(3, "to");
+            pos = look = Vector3.zero;
+            if (from.Count == 0 || to.Count == 0) return false;
+            var p = from[from.Count - 1];
+            var l = to[to.Count - 1];
+            var f = l - p; f.y = 0f;
+            f = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
+            pos = p + f * CreateCamForward + Vector3.down * CreateCamDown;
+            look = new Vector3(l.x, pos.y + CreateLookUp, l.z) + f * CreateCamForward;
+            return true;
+        }
+
+        /// <summary>Where creation archetype place 0..3 idles (ship-local), its facing and lean.</summary>
+        public bool CreateHome(int place, out Vector3 pos, out float yaw, out float lean)
+        {
+            place = Mathf.Clamp(place, 0, 3);
+            lean = HomeLean[place];
+            if (!TryMark($"rolepos1/pos{place:00}", out var m)) { pos = ShowcaseLocal; yaw = 0f; return false; }
+            pos = m.Pos + HomeShift[place];
+            yaw = float.IsNaN(HomeYaw[place]) ? Mathf.Atan2(m.Forward.x, m.Forward.z) * Mathf.Rad2Deg : HomeYaw[place];
+            return true;
+        }
+
+        /// <summary>The walk from a creation place to the showcase spot (ship-local, home first, the spot last).</summary>
+        public List<Vector3> CreateRoute(int place)
+        {
+            var route = new List<Vector3>();
+            if (CreateHome(place, out var home, out _, out _)) route.Add(home);
+            route.AddRange(RouteVia[Mathf.Clamp(place, 0, 3)]);
+            route.Add(ShowcaseLocal);
+            return route;
+        }
+
+        /// <summary>The showcase spot (ship-local) and the facing (degrees) that turns a character there to the camera.</summary>
+        public Vector3 Showcase(out float yawToCamera)
+        {
+            yawToCamera = 0f;
+            if (CreateCamera(out var cp, out _))
+            {
+                var d = cp - ShowcaseLocal;
+                yawToCamera = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            }
+            return ShowcaseLocal;
+        }
+
+        /// <summary>Ship-local to world (the creation places move with the main ship).</summary>
+        public Vector3 ShipPoint(Vector3 local) => W(local);
+        public Quaternion ShipRotation => _main != null ? _main.transform.rotation : Quaternion.identity;
+
         IniFile _loginIni;
         float _shift;
 
@@ -388,15 +468,17 @@ namespace OpenVCO.World
         /// 1 = a close view of the face.</summary>
         public static float CreateZoom;
 
-        /// <summary>Character creation: share of the way from the overview (end of path 3) to the chosen archetype's camera
-        /// mark the camera rests at (the original's 0.35 left the character small), and the distance (m) of the full
-        /// face zoom. AgentBridge "createcam" sets them live.</summary>
-        public static float CreateDolly = 0.85f;
-        public static float CreateNear = 0.6f;
-        /// <summary>Height (m) of the face above the archetype's place, the target of the zoom.</summary>
-        public static float CreateFace = 1.85f;
-        /// <summary>The zoom character creation opens at (part of the way from the full figure to the face).</summary>
-        public static float CreateRest = 0.4f;
+        /// <summary>Character creation camera (ship-local, fitted on the reference recording in a glTF preview of the same
+        /// deck): the end of camera path 3 moved CreateCamForward (m) along its view and CreateCamDown (m) lower, looking
+        /// level (CreateLookUp m above the eye) at a vertical field of view of CreateFov degrees. The figures by the barrel,
+        /// the crates and the stern cabinet then sit where the recording has them. CreateNear: distance (m) of the full face
+        /// zoom; CreateBack: how far (m) the wheel pulls back. AgentBridge "createcam" sets them live.</summary>
+        public static float CreateCamForward = 0.3f, CreateCamDown = 0.4f, CreateLookUp = 0.05f, CreateFov = 38f;
+        public static float CreateNear = 0.6f, CreateBack = 1.2f;
+        /// <summary>Height (m) of the face above the showcase spot, the target of the zoom.</summary>
+        public static float CreateFace = 1.75f;
+        /// <summary>The zoom character creation opens at: 0 = the whole figure at the showcase spot, as the recording.</summary>
+        public static float CreateRest = 0f;
 
         /// <summary>
         /// Character select only: share of the way from the end of camera path 2 towards its look-at point the camera rests
@@ -407,60 +489,63 @@ namespace OpenVCO.World
         /// </summary>
         public static float SelectDolly = -0.5f;
         public static float SelectFov = 39f;
-        float _normalFov = float.NaN;
+        float _normalFov = float.NaN, _pathFrom = -1f;
 
         void DeckCamera(Camera cam)
         {
             if (!HasFrames) return;
             Vector3 pos, look;
             List<Vector3> from, to;
-            bool selecting = false;
+            bool selecting = false, creating = false;
+            float pathBlend = -1f;
+            if (float.IsNaN(_normalFov)) _normalFov = cam.fieldOfView;
             if (_path != 0)
             {
                 from = Track(_path, "from"); to = Track(_path, "to");
-                float t = (Time.time - _pathStart) / _pathTime;
+                if (_pathFrom < 0f) { _pathFrom = cam.fieldOfView; _pathPos0 = cam.transform.position; _pathRot0 = cam.transform.rotation; }
+                float t = Mathf.Clamp01((Time.time - _pathStart) / _pathTime);
+                // the flight starts from where the camera is (the rest views sit off the paths' ends)
+                pathBlend = Mathf.SmoothStep(0f, 1f, t / 0.25f);
                 float e = t * t * (3f - 2f * t);
                 pos = Sample(from, e); look = Sample(to, e);
+                // the field of view follows the flight to the one of the view it lands in
+                float landFov = _view == DeckView.Create ? CreateFov : !float.IsNaN(SelectFov) ? SelectFov : _normalFov;
+                cam.fieldOfView = Mathf.Lerp(_pathFrom, landFov, e);
                 if (t >= 1f) _path = 0;
             }
-            else if (_view == DeckView.Create && _focus < 0 && Track(3, "from").Count > 0)
+            else if (_view == DeckView.Create && CreateCamera(out pos, out look))
             {
-                // creation step 1 (0.70 "Please select a character"): the overview at the end of path 3, all four archetypes
-                from = Track(3, "from"); to = Track(3, "to");
-                pos = from[from.Count - 1];
-                look = to.Count > 0 ? to[to.Count - 1] : pos + Vector3.forward;
-            }
-            else if (_view == DeckView.Create && TryMark($"rolepos1/campos{Mathf.Max(0, _focus):00}", out var cp))
-            {
-                // the creation overview (end of path 3) dollies towards the chosen archetype
-                from = Track(3, "from");
-                var end = from.Count > 0 ? from[from.Count - 1] : cp.Pos + new Vector3(-2.5f, 1.3f, 2.5f);
-                // OpenVCO: rests closer than the original (0.35); the wheel goes back out to the original framing (-1)
-                // or in to the face (1); it opens at CreateRest
-                float z = Mathf.Clamp(CreateZoom, -1f, 1f);
-                float dolly = z < 0f ? Mathf.Lerp(CreateDolly, 0.35f, -z) : CreateDolly;
-                pos = end + (cp.Pos - end) * dolly;
-                look = cp.Pos + Vector3.up * 0.15f;
-                if (z > 0f && TryMark($"rolepos1/pos{Mathf.Max(0, _focus):00}", out var stand))
+                // creation (BBO 2007 flow, reference recording 2026-10-26): one camera for the whole screen, a little past
+                // and below the end of path 3; the archetypes stay at their places and the chosen one walks up to the
+                // showcase spot in front of it. The wheel zooms in on the showcase face (CreateZoom 0..1) or back (-1..0).
+                creating = true;
+                if (_focus >= 0)
                 {
-                    var face = stand.Pos + Vector3.up * CreateFace;
-                    var back = pos - look; back.y = 0f;
-                    back = back.sqrMagnitude > 1e-4f ? back.normalized : Vector3.back;
-                    var near = face + back * CreateNear + Vector3.up * 0.03f;
-                    pos = Vector3.Lerp(pos, near, z);
-                    look = Vector3.Lerp(look, face, z);
+                    float z = Mathf.Clamp(CreateZoom, -1f, 1f);
+                    var face = ShowcaseLocal + Vector3.up * CreateFace;
+                    if (z > 0f)
+                    {
+                        var back = pos - face; back.y = 0f;
+                        back = back.sqrMagnitude > 1e-4f ? back.normalized : Vector3.back;
+                        var near = face + back * CreateNear + Vector3.up * 0.03f;
+                        pos = Vector3.Lerp(pos, near, z);
+                        look = Vector3.Lerp(look, face, z);
+                    }
+                    else if (z < 0f)
+                    {
+                        var away = pos - look; away.y = 0f;
+                        pos += (away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.back) * (-z * CreateBack);
+                    }
                 }
-                // birthplace step: the chart covers the left half, so the archetype moves to the right of the screen
+                // birthplace step: the chart covers the left half, so the showcase moves to the right of the screen
                 if (_shift < 0f) look -= Vector3.Cross(Vector3.up, (look - pos).normalized) * 1.1f;
             }
-            else if (_dock && EmptyAccount && Track(3, "from").Count > 0)
+            else if (_dock && EmptyAccount && CreateCamera(out pos, out look))
             {
                 // 0.70, no characters: on the stern deck by the stairs, as the 0.70 capture "Please select a character" shows
                 // (RE suggested the end of path 1, a view of the moored ship from the water; the capture is on deck: the
-                // end of path 3, the creation overview, matches it)
-                from = Track(3, "from"); to = Track(3, "to");
-                pos = from[from.Count - 1];
-                look = to.Count > 0 ? to[to.Count - 1] : pos + Vector3.forward;
+                // end of path 3, the creation overview, matches it); the creation camera, so creation opens without a jump
+                creating = true;
             }
             else
             {
@@ -471,15 +556,27 @@ namespace OpenVCO.World
                 selecting = true;
                 pos += (look - pos) * Mathf.Clamp(SelectDolly, -2f, 0.95f);
             }
-            if (float.IsNaN(_normalFov)) _normalFov = cam.fieldOfView;
-            float fov = selecting && !float.IsNaN(SelectFov) ? SelectFov : _normalFov;
-            if (!Mathf.Approximately(cam.fieldOfView, fov)) cam.fieldOfView = fov;
             var wp = W(pos);
             var wl = W(look);
             float k = _path != 0 ? 1f : 1f - Mathf.Exp(-4f * Time.deltaTime);
+            if (_path == 0)
+            {
+                _pathFrom = -1f;
+                float fov = creating ? CreateFov : selecting && !float.IsNaN(SelectFov) ? SelectFov : _normalFov;
+                if (!Mathf.Approximately(cam.fieldOfView, fov)) cam.fieldOfView = Mathf.Abs(cam.fieldOfView - fov) < 0.05f ? fov : Mathf.Lerp(cam.fieldOfView, fov, k);
+            }
+            if (pathBlend >= 0f)
+            {
+                cam.transform.position = Vector3.Lerp(_pathPos0, wp, pathBlend);
+                cam.transform.rotation = Quaternion.Slerp(_pathRot0, Quaternion.LookRotation(wl - wp), pathBlend);
+                return;
+            }
             cam.transform.position = Vector3.Lerp(cam.transform.position, wp, k);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(wl - wp), k);
         }
+
+        Vector3 _pathPos0;
+        Quaternion _pathRot0 = Quaternion.identity;
 
         void Update()
         {

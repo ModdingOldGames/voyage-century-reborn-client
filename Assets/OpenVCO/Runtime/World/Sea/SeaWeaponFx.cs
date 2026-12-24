@@ -167,6 +167,7 @@ namespace OpenVCO.World
                 var b = model != null ? model.Bounds : new Bounds(Vector3.up, new Vector3(4, 2, 10));
                 var tr = model != null ? model.transform : ship.transform;
                 var local = new Vector3(Random.Range(b.min.x, b.max.x) * 0.7f, waterline ? 0.3f : Random.Range(b.center.y, b.max.y), Random.Range(b.min.z, b.max.z) * 0.7f);
+                if (!waterline && model != null && model.DeckPoints.Length > 0) local = model.DeckPoints[Random.Range(0, model.DeckPoints.Length)];
                 var p = tr.TransformPoint(local);
                 ParticleFx.Spawn(fx, p, Quaternion.identity, 0.5f + 0.15f * stacks, ship.transform);
                 yield return new WaitForSeconds(Mathf.Lerp(0.9f, 0.35f, (stacks - 1) / 4f));

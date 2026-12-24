@@ -66,13 +66,15 @@ namespace OpenVCO.World
         ActorPoints _points;
         ActorAnimator _anim;
         Func<int> _weaponEffect;
+        Func<bool> _noTrail;
 
         /// <summary>Total live trail entries drawn this frame (QA).</summary>
         public static int LiveEntries { get; private set; }
         static int _liveFrame;
 
-        /// <summary>Adds the arcs of the actor's weapon parts; returns null when it has none.</summary>
-        public static BladeTrails Attach(GameObject model, ActorFactory.ActorData data, Func<int> weaponEffect)
+        /// <summary>Adds the arcs of the actor's weapon parts; returns null when it has none. noTrail: true while the
+        /// weapon in hand draws none (our own guns: their blade points only mark the muzzle).</summary>
+        public static BladeTrails Attach(GameObject model, ActorFactory.ActorData data, Func<int> weaponEffect, Func<bool> noTrail = null)
         {
             if (model == null || data == null) return null;
             var old = model.GetComponent<BladeTrails>();
@@ -109,6 +111,7 @@ namespace OpenVCO.World
             t._points = ActorPoints.Attach(model, data);
             t._anim = model.GetComponent<ActorAnimator>();
             t._weaponEffect = weaponEffect;
+            t._noTrail = noTrail;
             foreach (var a in arcs)
             {
                 var child = model.transform.Find(a.Section);
@@ -128,7 +131,7 @@ namespace OpenVCO.World
         void LateUpdate()
         {
             if (_liveFrame != Time.frameCount) { _liveFrame = Time.frameCount; LiveEntries = 0; }
-            bool on = Swinging();
+            bool on = Swinging() && !(_noTrail != null && _noTrail());
             int level = 0;
             if (on && _weaponEffect != null)
                 try { level = Mathf.Clamp(_weaponEffect(), 0, 9); } catch (Exception) { level = 0; }

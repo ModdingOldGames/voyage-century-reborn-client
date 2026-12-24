@@ -63,7 +63,7 @@ namespace OpenVCO.World
             float s = Mathf.Lerp(1.6f, 0.6f, k);
             transform.localScale = new Vector3(s, 1, s);
             _mat.SetColor("_BaseColor", new Color(1, 1, 1, 1f - k));
-            _renderer.enabled = true;
+            _renderer.enabled = !OpenVCO.UI.VcoUi.HudHidden;
             var c = _renderer.GetComponent<MeshFilter>().sharedMesh.colors;
             float a = 1f - k;
             for (int i = 0; i < c.Length; i++) c[i].a = (i % 2 == 0 ? 1f : 0.15f) * a;

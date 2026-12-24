@@ -109,6 +109,26 @@ namespace OpenVCO.UI
         static readonly string[] LevelExp = { "ExpMove", "ExpFight", "ExpLoad" };
         static readonly string[] LevelExpMax = { "ExpMaxMove", "ExpMaxFight", "ExpMaxLoad" };
         static readonly string[] TabNames = { "option0", "option1", "option2", "option3", "option4" };
+        /// <summary>The tab captions in the other languages, short enough for a 44-wide tab.</summary>
+        static readonly string[] TabWords = { "Gear tab", "Article tab", "Goods tab", "Ammo tab", "Sail tab" };
+        readonly Dictionary<Text, string> _tabCaptions = new Dictionary<Text, string>();
+
+        /// <summary>Five 44-wide tabs, each lying under its left neighbour's slanted edge: captions cut to the tab ("Equip..",
+        /// "Ammu.." as the 1.21 capture), short words of their own in the other languages.</summary>
+        void CaptionTabs(VcoWindow goods)
+        {
+            for (int i = 0; i < TabNames.Length; i++)
+            {
+                var b = goods.Find(TabNames[i]);
+                if (b == null) continue;
+                foreach (var t in b.GetComponentsInChildren<Text>(true))
+                {
+                    if (!_tabCaptions.TryGetValue(t, out string caption)) _tabCaptions[t] = caption = Core.Loc.English(t.text);
+                    t.text = Core.Loc.IsEnglish ? caption : Core.Loc.Tr(TabWords[i]);
+                    FitText.Apply(t, Core.Loc.IsEnglish ? 40 : 36);
+                }
+            }
+        }
         // the ship's own pages (Soldier96 rc6 SHIP-02: Equip and Article showed the character's bag): Equip 6, Article 7
         // (supplies), Goods 8 (the cabin), Ammunition 9, Ship 11
         static readonly int[] TabViews = { ViewId.ShipEquip, ViewId.ShipArticle, ViewId.Cargo, 9, ViewId.Ship };
@@ -129,6 +149,8 @@ namespace OpenVCO.UI
         VcoWindow _goods;
         RectTransform _bagHolder, _sixHolder;
         int _tab;
+        /// <summary>Slots of the ship's Article page as last seen (InventoryPanel._capacity).</summary>
+        int _articleSlots;
 
         static IniSection ShipIni => UiText.IniOf("interface_main.ini")?.GetSection("Ship");
 
@@ -471,11 +493,10 @@ namespace OpenVCO.UI
                 {
                     int tab = i;
                     _goods.On(TabNames[i], () => { _tab = tab; Refresh(); });
-                    // five 44-wide tabs: captions cut to the tab ("Equip..", "Ammu.." as the 1.21 capture)
-                    var b = _goods.Find(TabNames[i]);
-                    if (b != null)
-                        foreach (var t in b.GetComponentsInChildren<Text>(true)) FitText.Apply(t, 40);
                 }
+                CaptionTabs(_goods);
+                var goods = _goods;
+                Core.Loc.Changed += () => { if (goods != null) CaptionTabs(goods); };
                 host = rt;
             }
             else
@@ -527,9 +548,9 @@ namespace OpenVCO.UI
                         else if (source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems) Client?.MoveShipItem(source.View, source.Index, target.View);
                     };
                     _bagCells.Add(cell);
-                    var lockMark = UiKit.Image(cell.transform, "locked", 0, 0, 34, 34, UiStyle.White, new Color(0, 0, 0, 0.5f));
-                    lockMark.gameObject.SetActive(false);
-                    _bagLocks.Add(lockMark.gameObject);
+                    var lockMark = InventoryPanel.LockedMark((RectTransform)cell.transform, 34);
+                    InventoryPanel.LockedTip(lockMark, true);
+                    _bagLocks.Add(lockMark);
                 }
             // Goods / Ammunition / Ship: the six boxes of grid_6 (roleshipcommon 160,218: boxes at 45 + 46 i, 83)
             _sixHolder = UiKit.Node(host, "sixCells", 0, 0, 349, GoodsH);
@@ -541,6 +562,8 @@ namespace OpenVCO.UI
                 // SHIP-10: "u cant sell ammo and goods, nor drop them to destroy them")
                 cell.ClickUses = true;
                 cell.LeftClick = SixClick;
+                // cabin goods that were not bought (and seeds, materials) go into the bag, aboard or beside the Docker
+                cell.RightClick = s => { if (s.HasItem && s.View == ViewId.Cargo) Client?.UseItem(ViewId.Cargo, s.Index); };
                 cell.DroppedOutside = s => { if (s.View == ViewId.Cargo || s.View == 9) AskThrowAway(s); };
                 cell.ClickFirst = SellFirst;
                 _sixCells.Add(cell);
@@ -572,7 +595,7 @@ namespace OpenVCO.UI
 
         /// <summary>rc10 player report "you still cant get rid of the ship goods": the drag-out discard (SHIP-10) was not
         /// discoverable; the ship pages, goods and ammunition say how (the 0.70 way: drag it out of the window, confirm).</summary>
-        const string DiscardHint = "\n<color=#8a8070>Drag it out of the window to throw it away</color>";
+        static readonly string DiscardHint = TipText.Hint("Drag it out of the window to throw it away");
 
         /// <summary>In a shop's (or the shipyard's) Sell mode a click on a ship page, the goods or the ammunition sells it.</summary>
         bool SellFirst(ItemSlot cell)
@@ -682,7 +705,8 @@ namespace OpenVCO.UI
             {
                 // the ship's own Equip (6) / Article (7) page, its slots as the server numbers them
                 var v = UiData.View(tabView);
-                int capacity = v != null && v.Capacity > 0 ? v.Capacity : ViewId.BagSlots;
+                int capacity = v != null && v.Capacity > 0 ? v.Capacity
+                    : tabView == ViewId.ShipEquip ? ViewId.ShipEquipSlots : _articleSlots > 0 ? _articleSlots : ViewId.ShipArticleBaseSlots;
                 for (int k = 0; k < _bagCells.Count; k++)
                 {
                     var cell = _bagCells[k];
@@ -697,6 +721,7 @@ namespace OpenVCO.UI
                         cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + UiText.RightClickHint(item) + DiscardHint);
                     else cell.Clear();
                 }
+                if (tabView == ViewId.ShipArticle && v != null && capacity != _articleSlots) _articleSlots = InventoryPanel.Grown(_bagCells, _articleSlots, capacity);
             }
             else
             {
@@ -714,7 +739,7 @@ namespace OpenVCO.UI
                         if (tabView == ViewId.Ship) tip = (cell.Index == 1 ? "<color=" + UiTooltip.Yellow + ">Flagship</color>\n" : "") + "<b>" + UiText.Str(it, "S/Name", UiText.ItemName(it)) + "</b>\n" + UiText.Get(UiText.Str(it, "ShipType"))
                             + "\nHull " + UiText.Int(it, "S/HP") + "/" + UiText.Int(it, "S/MaxHP") + (cell.Index == 1 ? "" : "\n<color=" + UiTooltip.Yellow + ">Click: make it the flagship</color>");
                         else if (tabView == 9) tip += "\n<color=" + UiTooltip.Yellow + ">Click: load this ammunition</color>" + DiscardHint;
-                        else if (tabView == ViewId.Cargo) tip += "\n<color=#8a8070>Sell it to a Trader</color>" + DiscardHint;
+                        else if (tabView == ViewId.Cargo) tip += (UiText.Int(it, "Cost") > 0 ? TipText.Hint("Sell it to a Trader") : TipText.Hint("Right-click: take it into your bag (aboard or at the Docker)")) + DiscardHint;
                         cell.Set(UiData.ItemIcon(it), UiText.Int(it, "Amount", 1), it, tip);
                     }
                     else cell.Clear();
@@ -868,7 +893,7 @@ namespace OpenVCO.UI
             if (model == 0 && UiData.Self != null && ShipFactory.IsShipModel(EntityView.ModelOf(UiData.Self))) model = EntityView.ModelOf(UiData.Self);
             System.Func<string, int?> prop = n => ship != null && ship.ContainsKey(n) ? UiText.Int(ship, n) : (int?)null;
             string key = model != 0 && ShipFactory.IsShipModel(model) ? ShipFactory.Key(model, prop) : "";
-            if (key != _key) Build(model, prop, key);
+            if (key != _key && (key.Length == 0 || ShipFactory.Ready(model, prop))) Build(model, prop, key);
             if (_model != null)
             {
                 float t = Time.unscaledTime;

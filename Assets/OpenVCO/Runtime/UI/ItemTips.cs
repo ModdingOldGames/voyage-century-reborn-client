@@ -25,6 +25,7 @@ namespace OpenVCO.UI
         static readonly Dictionary<string, string> Format = new Dictionary<string, string>();
         static bool _loaded, _ok;
         const uint DefaultColor = 0xFFFFFBE7;
+        static readonly System.Text.RegularExpressions.Regex Decimals = new System.Text.RegularExpressions.Regex(@"(\d)\. (\d\d)(?!\d)");
 
         static void Load()
         {
@@ -220,7 +221,8 @@ namespace OpenVCO.UI
             void Flush()
             {
                 if (run.Length == 0) return;
-                string text = UiText.Readable(run.ToString()).Replace("<", "\u2039").Replace(">", "\u203a");
+                // the word splitter also parts "1.00": a value's decimals stay together
+                string text = Decimals.Replace(UiText.Readable(run.ToString()), "$1.$2").Replace("<", "\u2039").Replace(">", "\u203a");
                 run.Clear();
                 if (text.Length == 0) return;
                 sb.Append("<color=#").Append(((color >> 16) & 0xff).ToString("x2")).Append(((color >> 8) & 0xff).ToString("x2"))

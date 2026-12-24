@@ -50,6 +50,7 @@ Shader "OpenVCO/SceneUnlit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
             #include "VcoWater.hlsl"
+            #include "VcoRain.hlsl"
             #include "VcoFade.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
@@ -282,6 +283,7 @@ Shader "OpenVCO/SceneUnlit"
                 else if (_UseVertexColor < 0.5 && _VcoTintSet > 0.5) c *= _VcoUnbakedTint.rgb;
                 if (_UseVertexColor > 0.5 && _VcoBakedSet > 0.5 && !gammaBaked) c *= _VcoBakedTint.rgb;
                 c = VcoLight(c, t.rgb, i.world, i.normal, i.pos, _UseVertexColor < 0.5);
+                if (_UseVertexColor > 0.5) c = VcoWetGround(VcoCloudShade(c), i.world, normalize(i.normal + 1e-5));
                 if (_VcoShoreOn > 0.5) c = Swash(c, i.world);
                 c = MixFog(c, i.fog);
                 return half4(c, t.a * _AlphaFactor);

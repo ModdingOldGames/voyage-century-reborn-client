@@ -17,8 +17,12 @@ namespace OpenVCO.World.Town
                 Cache[key] = mesh = Build(key);
             var go = new GameObject(key);
             go.transform.SetParent(parent, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = _surface;
+            if (mesh.vertexCount > 0)
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = _surface;
+            }
+            Woven(go, key);
             return go;
         }
 
@@ -212,6 +216,16 @@ namespace OpenVCO.World.Town
                         b.Round(Band, .36f + i * .33f, .395f + i * .33f, .021f - i * .002f, .021f - i * .002f, 8);
                     b.Round(Band, -.15f, .12f, .023f, .023f, 8);
                     break;
+                case "Lantern":
+                    // hangs from the grip: a ring, a pierced cap and four panes of horn round a candle
+                    b.Turn(Band, P(0, -.012f), 10, 1, (-.016f, .019f), (-.012f, .023f), (.012f, .023f), (.016f, .019f), (-.016f, .019f));
+                    b.Round(Iron, -.075f, -.026f, .006f, .005f, 6);
+                    b.Round(Band, -.112f, -.074f, .062f, .014f, 8);
+                    b.Round(Iron, -.121f, -.111f, .072f, .072f, 8);
+                    for (int i = 0; i < 4; i++) b.Box(Band, P(i < 2 ? -.052f : .052f, -.2f, i % 2 == 0 ? -.052f : .052f), .011f, .162f, .011f);
+                    b.Round(Iron, -.291f, -.279f, .076f, .072f, 8);
+                    b.Round(Paper, -.279f, -.212f, .017f, .016f, 8);
+                    break;
                 case "Line": b.Round(Paper, 0, 1, .003f, .003f, 4); break;
                 case "Float": b.Round(Wax, -.045f, .058f, .022f, .008f, 8); break;
                 case "Book":
@@ -224,7 +238,7 @@ namespace OpenVCO.World.Town
                     b.Box(Band, P(0, -.032f), .028f, .03f, .25f);
                     b.Box(Wax, P(.032f, .001f, -.13f), .018f, .004f, .064f);
                     break;
-                default: Tableware(b, name); break;
+                default: if (!Devout(b, name)) Tableware(b, name); break;
             }
             return b.Finish(name);
         }

@@ -27,7 +27,9 @@ namespace OpenVCO.Game
     /// items, head and shoulders for hats.</item>
     /// </list>
     /// Rows with a fourth column picture a ship ("ship" / "seaship": <see cref="ShipFactory.Instantiate"/>) or a creature
-    /// ("actor": <see cref="ActorFactory.GetAsync"/>, idle clip) from a fixed three-quarter view instead (model/*.png).
+    /// ("actor": <see cref="ActorFactory.GetAsync"/>, idle clip; "prop": the same for a scenery model of our own) from a
+    /// fixed three-quarter view instead (model/*.png). Our own models (docs/item-models.md) work in every kind by their id;
+    /// a worn one that had to fall back to its 0.70 model is noted "ok-item-mesh-not-found".
     /// Rows whose fourth column starts with "icon:" picture a skill or stunt icon as the Skill Tutor or a development-route
     /// window draws it (icon/*.png), or with "window:" the whole Skill Tutor Stunt page or route-window page (window/*.png),
     /// see Icons.
@@ -37,7 +39,9 @@ namespace OpenVCO.Game
     /// "client=") before entering play mode. Writes &lt;out&gt;/bag/*.png, &lt;out&gt;/wear/*.png and &lt;out&gt;/capture.tsv
     /// (key, picture, status, file), then done.txt; a player quits when done. Existing pictures are kept, so a
     /// stopped run continues where it ended. Original textures only (HD overrides are off for the run; openvco.json is
-    /// not changed). No server, scene or game state. Add -itemCaptureTrace to resolve existing pictures again
+    /// not changed). No server, scene or game state. A pose instead of the standing clip: "-itemCaptureClip &lt;name&gt;",
+    /// "-itemCaptureTime &lt;seconds&gt;" and "-itemCaptureYaw &lt;degrees&gt;" (0 = face to the camera, 180 = back) for all worn looks,
+    /// or Clip=, Time=, Yaw= among a look's properties, which win (<see cref="ActorAnimator.ShowAt"/>). Add -itemCaptureTrace to resolve existing pictures again
     /// and write the worn item meshes and their actual Unity material textures to wear-models.tsv. The optional
     /// -itemCaptureFront view is for comparing clothing to the front-facing inventory icons.
     /// </summary>
@@ -84,6 +88,14 @@ namespace OpenVCO.Game
             public int Role;            // 3001001 / 3001002
             public string Slot;         // WearProp: BodyType, Hat, LeftHand, RightHand
             public Dictionary<string, int> Props = new Dictionary<string, int>();
+            /// <summary>The pose, from the row or else the command line: clip and seconds into it (null: the standing clip, as it
+            /// runs) and the turn of the figure (null: the usual three-quarter view).</summary>
+            public string Clip;
+            public float? Time, Yaw;
+            /// <summary>The look and its pose: two poses of one look are two pictures. Without a pose the plain signature, so
+            /// the pictures made before keep their names.</summary>
+            public string PictureKey => Signature + (Clip != null ? "|clip=" + Clip : "") + (Time.HasValue ? "|time=" + Time.Value.ToString("R", CultureInfo.InvariantCulture) : "")
+                + (Yaw.HasValue ? "|yaw=" + Yaw.Value.ToString("R", CultureInfo.InvariantCulture) : "");
             public string Signature => Role + "|" + Slot + "|" + string.Join(",", Props.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
         }
 
@@ -106,6 +118,31 @@ namespace OpenVCO.Game
         int _ok, _failed;
         bool _debug = Array.Exists(Args, a => string.Equals(a, "-itemCaptureDebug", StringComparison.OrdinalIgnoreCase));
 
+        string _clip;
+        float? _time, _yaw;
+        /// <summary>What is wrong with a pose. A bad number ends the run at once; an unknown clip fails its rows, and the run ends
+        /// as an error (done.txt, exit code 1).</summary>
+        string _badPose;
+        sealed class PoseException : Exception { public PoseException(string message) : base(message) { } }
+
+        /// <summary>Takes Clip, Time or Yaw (any case); false for another name.</summary>
+        bool Pose(string name, string value, string where, ref string clip, ref float? time, ref float? yaw)
+        {
+            bool isTime = name.Equals("Time", StringComparison.OrdinalIgnoreCase), isYaw = name.Equals("Yaw", StringComparison.OrdinalIgnoreCase);
+            value = value?.Trim() ?? "";
+            if (name.Equals("Clip", StringComparison.OrdinalIgnoreCase))
+            {
+                if (value.Length > 0) clip = value; else _badPose = where + ": Clip without a name";
+                return true;
+            }
+            if (!isTime && !isYaw) return false;
+            if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) || float.IsNaN(f) || float.IsInfinity(f) || (isTime && f < 0f))
+                _badPose = where + ": " + name + "=" + value + " is not " + (isTime ? "a time in seconds" : "an angle in degrees") + " (write 0.25)";
+            else if (isTime) time = f;
+            else yaw = f;
+            return true;
+        }
+
         static string Arg(string key, int offset = 1)
         {
             int i = Array.FindIndex(Args, a => string.Equals(a, key, StringComparison.OrdinalIgnoreCase));
@@ -122,15 +159,26 @@ namespace OpenVCO.Game
             _manifest = Arg("-itemCapture");
             _out = Arg("-itemCapture", 2);
             string client = Arg("-itemCaptureClient");
+            string models = Arg("-itemCaptureModels");
+            int.TryParse(Arg("-itemCaptureCrowd") ?? "0", out _crowd);
+            foreach (string name in new[] { "Clip", "Time", "Yaw" })
+            {
+                // not Arg(): a turn may be negative
+                int at = Array.FindIndex(Args, a => string.Equals(a, "-itemCapture" + name, StringComparison.OrdinalIgnoreCase));
+                if (at >= 0) Pose(name, at + 1 < Args.Length ? Args[at + 1] : "", "-itemCapture" + name, ref _clip, ref _time, ref _yaw);
+            }
             foreach (string line in (req ?? "").Split('\n'))
             {
                 string l = line.Trim();
                 if (l.StartsWith("manifest=")) _manifest = l.Substring(9).Trim();
                 else if (l.StartsWith("out=")) _out = l.Substring(4).Trim();
                 else if (l.StartsWith("client=")) client = l.Substring(7).Trim();
+                else if (l.StartsWith("models=")) models = l.Substring(7).Trim();
+                else if (l.StartsWith("crowd=")) int.TryParse(l.Substring(6).Trim(), out _crowd);
                 else if (l.StartsWith("only=")) _only = new HashSet<string>(l.Substring(5).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0));
                 else if (l.StartsWith("limit=")) int.TryParse(l.Substring(6).Trim(), out _limit);
                 else if (l == "debug") _debug = true;
+                else if (l.IndexOf('=') is int eq && eq > 0) Pose(l.Substring(0, eq), l.Substring(eq + 1), "itemcapture.txt", ref _clip, ref _time, ref _yaw);
             }
             if (string.IsNullOrEmpty(_out)) _out = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Temp", "item-capture");
             Directory.CreateDirectory(Path.Combine(_out, "bag"));
@@ -141,8 +189,9 @@ namespace OpenVCO.Game
             File.Delete(Path.Combine(_out, "done.txt"));
             // this run only: the original textures (the handbook shows the game as installed) and, when given, the install
             var config = ClientConfig.Current;
-            if (!string.IsNullOrEmpty(client)) config.ClientPath = client;
-            config.HdTextures = false;
+            if (!string.IsNullOrEmpty(client)) config.ForRun(nameof(config.ClientPath), client);
+            config.ForRun(nameof(config.HdTextures), false);
+            if (!string.IsNullOrEmpty(models)) { config.ForRun(nameof(config.ItemModelsPath), models); ItemModels.ItemModelLibrary.Rescan(); }
             StartCoroutine(Run());
         }
 
@@ -211,8 +260,10 @@ namespace OpenVCO.Game
                     foreach (string kv in p[3].Split(','))
                     {
                         int eq = kv.IndexOf('=');
+                        if (eq > 0 && Pose(kv.Substring(0, eq), kv.Substring(eq + 1), "row " + f[0], ref l.Clip, ref l.Time, ref l.Yaw)) continue;
                         if (eq > 0 && int.TryParse(kv.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)) l.Props[kv.Substring(0, eq)] = v;
                     }
+                    l.Clip ??= _clip; l.Time ??= _time; l.Yaw ??= _yaw;
                     row.Looks.Add(l);
                 }
                 if (_only == null || _only.Contains(row.Key)) rows.Add(row);
@@ -255,6 +306,7 @@ namespace OpenVCO.Game
                 if (string.IsNullOrEmpty(_manifest) || !File.Exists(_manifest)) throw new FileNotFoundException("item capture: no manifest " + _manifest);
                 if (!ClientConfig.Current.ClientLooksValid(out string reason)) throw new IOException(reason);
                 rows = ReadManifest();
+                if (_badPose != null) throw new FormatException(_badPose);
                 SetupStage();
             }
             catch (Exception e)
@@ -291,7 +343,8 @@ namespace OpenVCO.Game
                 }
             }
             if (icons.Count > 0) yield return Icons(icons);
-            Finish($"{rows.Count} items, {_ok} pictures, {_failed} failed");
+            if (_crowd > 0) yield return Crowd(rows.SelectMany(r => r.Looks).ToList());
+            Finish((_badPose != null ? "error " + _badPose + " | " : "") + $"{rows.Count} items, {_ok} pictures, {_failed} failed");
         }
 
         /// <summary>
@@ -469,7 +522,7 @@ namespace OpenVCO.Game
         IEnumerator Wear(Row row, Look look)
         {
             string picture = "wear-" + look.Sex;
-            string sig = look.Signature;
+            string sig = look.PictureKey;
             if (_doneWear.TryGetValue(sig, out string known))
             {
                 TraceWear(row, look);
@@ -497,16 +550,26 @@ namespace OpenVCO.Game
             {
                 go = ActorFactory.Instance.Instantiate(data, _stage);
                 go.transform.localPosition = Vector3.zero;
-                go.transform.localRotation = Quaternion.Euler(0, _front ? 0f : Yaw, 0);
+                go.transform.localRotation = Quaternion.Euler(0, look.Yaw ?? (_front ? 0f : Yaw), 0);
                 foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
                 if (go.TryGetComponent(out ActorAnimator anim))
+                {
                     EntityView.PlayStanding(anim, look.Props.TryGetValue("ActionSet", out int set) ? set : 0);
+                    if ((look.Clip != null || look.Time.HasValue) && !anim.ShowAt(look.Clip ?? anim.CurrentClip, look.Time ?? 0f))
+                        throw new PoseException($"unknown clip \"{look.Clip}\"; this figure has: " + string.Join(", ", anim.ClipNames.OrderBy(c => c, StringComparer.Ordinal)));
+                }
+                else if (look.Clip != null || look.Time.HasValue) throw new PoseException("this figure has no clips");
             }
             catch (Exception e)
             {
                 if (go != null) Destroy(go);
                 _doneWear[sig] = null;
-                Note(row.Key, picture, "no-model " + e.Message, null);
+                if (e is PoseException)
+                {
+                    Debug.LogError($"[OpenVCO] item capture: {row.Key} {picture}: {e.Message}");
+                    _badPose ??= row.Key + ": " + e.Message;
+                }
+                Note(row.Key, picture, (e is PoseException ? "error " : "no-model ") + e.Message, null);
                 yield break;
             }
             // let the idle clip pose it and late attachments (weapon sockets) come on, as the character sheet does
@@ -531,6 +594,76 @@ namespace OpenVCO.Game
             Destroy(go);
         }
 
+        int _crowd;
+
+        /// <summary>
+        /// Frame times with a crowd in the manifest's looks ("crowd=N", -itemCaptureCrowd N), written to crowd.tsv: as many
+        /// figures in their 0.70 fallbacks, then in the looks as they are. For each: the longest and the total main-thread
+        /// time of loading and building them, and the average and worst frame while they all stand in view.
+        /// </summary>
+        IEnumerator Crowd(List<Look> looks)
+        {
+            if (looks.Count == 0) yield break;
+            var text = new StringBuilder("look\tfigures\tload s\tworst frame while loading ms\taverage frame ms\tworst frame ms\tmeshes in view\tmodels held\ttextures held\n");
+            _cam.targetTexture = null;
+            _cam.enabled = true;
+            _cam.transform.SetPositionAndRotation(Origin + new Vector3(0, 9f, 22f), Quaternion.Euler(20f, 180f, 0));
+            _cam.fieldOfView = 40f;
+            _cam.nearClipPlane = 0.1f;
+            _cam.farClipPlane = 80f;
+            foreach (bool stock in new[] { true, false })
+            {
+                var crowd = new GameObject("crowd").transform;
+                crowd.SetParent(_stage, false);
+                ItemModels.ItemModelLibrary.SceneEntered();
+                ItemModels.ItemModelLibrary.SceneReady(); // nothing of ours left from the pictures: a cold load
+                for (int i = 0; i < 30; i++) yield return null;
+                float began = Time.realtimeSinceStartup, worstLoad = 0f;
+                var tasks = new List<System.Threading.Tasks.Task<ActorFactory.ActorData>>();
+                var actionSets = new List<int>();
+                for (int i = 0; i < _crowd; i++)
+                {
+                    var look = looks[i % looks.Count];
+                    var props = new Dictionary<string, int>(look.Props);
+                    if (stock)
+                        foreach (string k in new[] { "BodyType", "Hat", "RightHand", "LeftHand" })
+                            if (props.TryGetValue(k, out int id) && ItemModels.ItemModelIds.IsOurs(id)) { props[k] = ItemModels.ItemModelLibrary.Fallback(id); if (k == "BodyType") props["TexColor"] = 0; if (k == "Hat") props["CapColor"] = 0; }
+                    tasks.Add(ActorFactory.Instance.GetAsync(look.Role, props));
+                    actionSets.Add(look.Props.TryGetValue("ActionSet", out int set) ? set : 0);
+                }
+                var made = new bool[_crowd];
+                for (int left = _crowd; left > 0;)
+                {
+                    for (int i = 0; i < _crowd; i++)
+                    {
+                        if (made[i] || !tasks[i].IsCompleted) continue;
+                        made[i] = true; left--;
+                        if (tasks[i].Exception != null || tasks[i].Result == null || !tasks[i].Result.Drawable) continue;
+                        var go = ActorFactory.Instance.Instantiate(tasks[i].Result, crowd);
+                        go.transform.localPosition = new Vector3((i % 10 - 4.5f) * 1.2f, 0, -(i / 10) * 1.5f);
+                        foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+                        if (go.TryGetComponent(out ActorAnimator anim)) EntityView.PlayStanding(anim, actionSets[i]);
+                    }
+                    yield return null;
+                    worstLoad = Mathf.Max(worstLoad, Time.unscaledDeltaTime);
+                }
+                float load = Time.realtimeSinceStartup - began, sum = 0f, worst = 0f;
+                for (int i = 0; i < 60; i++) yield return null;
+                const int frames = 300;
+                for (int i = 0; i < frames; i++) { yield return null; sum += Time.unscaledDeltaTime; worst = Mathf.Max(worst, Time.unscaledDeltaTime); }
+                text.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.00}\t{3:0.0}\t{4:0.00}\t{5:0.0}\t{6} of {7}\t{8}\t{9}\n", stock ? "0.70 fallbacks" : "as listed", _crowd, load, worstLoad * 1000f, sum / frames * 1000f, worst * 1000f,
+                    crowd.GetComponentsInChildren<Renderer>().Count(r => r.isVisible), crowd.GetComponentsInChildren<Renderer>().Length,
+                    ItemModels.ItemModelLibrary.Held, ItemModels.ItemModelLibrary.HeldTextures));
+                ScreenCapture.CaptureScreenshot(Path.Combine(_out, stock ? "crowd-070.png" : "crowd.png"));
+                for (int i = 0; i < 3; i++) yield return null;
+                Destroy(crowd.gameObject);
+            }
+            ItemModels.ItemModelLibrary.SceneEntered();
+            ItemModels.ItemModelLibrary.SceneReady();
+            text.Append(string.Format(CultureInfo.InvariantCulture, "released\t\t\t\t\t\t\t{0}\t{1}\n", ItemModels.ItemModelLibrary.Held, ItemModels.ItemModelLibrary.HeldTextures));
+            File.WriteAllText(Path.Combine(_out, "crowd.tsv"), text.ToString());
+        }
+
         /// <summary>Picture size of a ship or creature (landscape, 4:3).</summary>
         public const int ModelWidth = 640, ModelHeight = 480;
         /// <summary>Three-quarter view of ships and creatures: turned this far from side-on, seen this far from above.</summary>
@@ -552,7 +685,7 @@ namespace OpenVCO.Game
             if (File.Exists(path)) { _doneWear[sig] = file; Note(row.Key, "model", "ok", file); yield break; }
             GameObject go = null;
             string why = "";
-            if (row.ModelKind == "actor")
+            if (row.ModelKind == "actor" || row.ModelKind == "prop")
             {
                 var task = ActorFactory.Instance.GetAsync(row.Model, row.ModelProps);
                 while (!task.IsCompleted) yield return null;
@@ -571,6 +704,7 @@ namespace OpenVCO.Game
             else
             {
                 Func<string, int?> prop = n => row.ModelProps.TryGetValue(n, out int v) ? v : (int?)null;
+                while (!ShipFactory.Ready(row.Model, prop)) yield return null;
                 try { go = ShipFactory.Instantiate(row.Model, prop, _stage, row.ModelKind == "seaship"); }
                 catch (Exception e) { why = e.Message; }
                 if (go != null)

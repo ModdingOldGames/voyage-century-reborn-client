@@ -43,6 +43,8 @@ namespace OpenVCO.World
         /// <summary>0 day .. 1 night: the glow is a sun effect only.</summary>
         public float Night;
         public bool Enabled = true;
+        /// <summary>1 clear sky .. 0 the clouds of the city weather hide the sun.</summary>
+        public float Clear = 1f;
 
         /// <summary>QA: alphas and flags.</summary>
         Vector3 _viewport;
@@ -190,7 +192,7 @@ namespace OpenVCO.World
             }
             if (land) { _visible = false; _minAlpha = 0f; }
             // night: no sun
-            float day = 1f - Mathf.Clamp01(Night * 1.5f);
+            float day = (1f - Mathf.Clamp01(Night * 1.5f)) * Clear;
             // the sky's fade near the horizon (Storm SKY::CalculateAlphaForSun): gone below the horizon
             float fadeout = Mathf.Clamp01((sunDir.y * dist + _glowSize * k * 0.5f) / Mathf.Max(1f, _glowSize * k)) * day;
 

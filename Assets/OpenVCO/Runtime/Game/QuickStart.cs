@@ -80,7 +80,7 @@ namespace OpenVCO.Game
             new QuickStartPreset { Name = "Colony", Scene = 1701001, Hour = 12, Weather = 3 },
         };
 
-        static bool _resolved;
+        static bool _resolved, _testRun;
         static QuickStartPreset _active;
 
         /// <summary>The preset of this run, or null for the normal login flow.</summary>
@@ -88,10 +88,20 @@ namespace OpenVCO.Game
         {
             get
             {
-                if (!_resolved) { _resolved = true; _active = Resolve(); if (_active != null) Debug.Log("[OpenVCO] quick start: " + _active.Name); }
+                if (!_resolved) { _resolved = true; _testRun = IsTestRun(OpenVCO.Core.ClientArgs.All); _active = Resolve(); if (_active != null) Debug.Log("[OpenVCO] quick start: " + _active.Name); }
                 return _active;
             }
         }
+
+        /// <summary>A run whose account, server or place comes from the command line: "Continue" keeps the player's own
+        /// last session. "-quickstart continue" by itself is that session going on.</summary>
+        static bool IsTestRun(string[] args)
+        {
+            foreach (string a in new[] { "-account", "-listport", "-scene", "-quickstart-file" }) if (Array.IndexOf(args, a) >= 0) return true;
+            return Arg(args, "-quickstart") is string name && !IsContinue(name);
+        }
+
+        static bool IsContinue(string name) => name.Equals(ContinueName, StringComparison.OrdinalIgnoreCase) || name.Equals("continue", StringComparison.OrdinalIgnoreCase);
 
         static string Arg(string[] args, string name)
         {
@@ -111,7 +121,7 @@ namespace OpenVCO.Game
         public static QuickStartPreset Find(string name, QuickStartFile file)
         {
             if (string.IsNullOrEmpty(name)) return null;
-            if (name.Equals(ContinueName, StringComparison.OrdinalIgnoreCase) || name.Equals("continue", StringComparison.OrdinalIgnoreCase)) return Last();
+            if (IsContinue(name)) return Last();
             if (file != null) foreach (var p in file.Presets) if (p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return p.Copy();
             foreach (var p in BuiltIn) if (p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return p.Copy();
             return null;
@@ -163,10 +173,11 @@ namespace OpenVCO.Game
             return null;
         }
 
-        /// <summary>Remembers where the character is (the "Continue" preset).</summary>
+        /// <summary>Remembers where the character is (the "Continue" preset); not in a run started for a test.</summary>
         public static void RememberLast(int scene, float x, float z, bool sea)
         {
-            if (scene <= 0) return;
+            _ = Active; // resolves the command line
+            if (scene <= 0 || _testRun) return;
             try
             {
                 var p = new QuickStartPreset

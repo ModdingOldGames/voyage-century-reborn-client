@@ -149,6 +149,9 @@ namespace OpenVCO.World
 
         void OnSystem(GameClient c, string text)
         {
+            // recognised by its English words; shown as the server sent it (the player's language, docs/i18n.md)
+            string shown = text;
+            text = OpenVCO.Core.Loc.ToEnglish(text);
             if (_structured)
             {
                 // effects come from SeaEvent; the lines give the alert its words
@@ -156,24 +159,24 @@ namespace OpenVCO.World
                     || text.IndexOf("turns toward you and runs out her guns", StringComparison.Ordinal) >= 0
                     || text.IndexOf("engages you", StringComparison.Ordinal) >= 0 || text.StartsWith("The battle moves to", StringComparison.Ordinal)
                     || text.IndexOf("rams your ship", StringComparison.Ordinal) >= 0 || text.IndexOf("board your ship", StringComparison.Ordinal) >= 0)
-                    Alert(Shorten(text));
-                else if (text.StartsWith("Salvaged from the", StringComparison.Ordinal)) UI.GameUi.Instance?.Panel<UI.InformationPopup>().Push(text);
+                    Alert(Shorten(shown));
+                else if (text.StartsWith("Salvaged from the", StringComparison.Ordinal)) UI.GameUi.Instance?.Panel<UI.InformationPopup>().Push(shown);
                 else if (text.IndexOf(" has sunk the ", StringComparison.Ordinal) >= 0 && text.EndsWith("!", StringComparison.Ordinal))
-                    UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push("[System] " + text);
+                    UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push("[System] " + shown);
                 return;
             }
             if (text.StartsWith("Pirates!", StringComparison.Ordinal) || text.StartsWith("A navy patrol has found you", StringComparison.Ordinal)
                 || text.IndexOf("turns toward you and runs out her guns", StringComparison.Ordinal) >= 0
                 || text.IndexOf("engages you", StringComparison.Ordinal) >= 0 || text.StartsWith("The battle moves to", StringComparison.Ordinal))
             {
-                Alert(Shorten(text));
+                Alert(Shorten(shown));
                 if (!text.Contains("demands")) Audio.VcoAudio.Ensure().NoteCombat();
             }
-            if (text.IndexOf("rams your ship", StringComparison.Ordinal) >= 0) { Alert(Shorten(text)); Ram(c, text); }
-            else if (text.IndexOf("board your ship", StringComparison.Ordinal) >= 0) { Alert(Shorten(text)); Board(c, text); }
-            else if (text.StartsWith("Salvaged from the", StringComparison.Ordinal)) UI.GameUi.Instance?.Panel<UI.InformationPopup>().Push(text);
+            if (text.IndexOf("rams your ship", StringComparison.Ordinal) >= 0) { Alert(Shorten(shown)); Ram(c, text); }
+            else if (text.IndexOf("board your ship", StringComparison.Ordinal) >= 0) { Alert(Shorten(shown)); Board(c, text); }
+            else if (text.StartsWith("Salvaged from the", StringComparison.Ordinal)) UI.GameUi.Instance?.Panel<UI.InformationPopup>().Push(shown);
             else if (text.IndexOf(" has sunk the ", StringComparison.Ordinal) >= 0 && text.EndsWith("!", StringComparison.Ordinal))
-                UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push("[System] " + text);
+                UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push("[System] " + shown);
         }
 
         static string Shorten(string text)

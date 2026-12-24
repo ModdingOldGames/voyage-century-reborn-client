@@ -224,11 +224,11 @@ namespace OpenVCO.UI
             _help = ScriptUi.SubSheet(p, "PetHelp", 180, 127, 384, 312, out var helpTitle);
             helpTitle.text = "Caring for pets";
             ScriptUi.Paragraph(_help, 25, 60, 334, 234,
-                "Right-click a whistle or drag it to the roster. Call a pet once to reveal its growth. White marks your selection. Gold marks the pet at your side.\n\n" +
+                Core.Loc.Page("Right-click a whistle or drag it to the roster. Call a pet once to reveal its growth. White marks your selection. Gold marks the pet at your side.\n\n" +
                 "Drag its portrait to a shortcut to call or recall it. Return a resting pet to your backpack to trade it. Empty its bag before discarding it.\n\n" +
                 "Drop food, gear or manuals on the portrait. Click a skill to use it or right-click for the pet bar. Drop a pet bag expansion on a resting pet.\n\n" +
                 "Quality shows the species tier. Land pets have no extra combat modifiers in 0.70.\n\n" +
-                "Pet Merchants sell extra places and sea whistles. Sea pets eat meat or canine food and gain experience while sailing. They cannot fight or wear land gear.", Pale);
+                "Pet Merchants sell extra places and sea whistles. Sea pets eat meat or canine food and gain experience while sailing. They cannot fight or wear land gear."), Pale);
             _recover = ScriptUi.SubSheet(p, "dlgPetRecover", 218, 148, 300, 240, out var title);
             title.text = "Auto recovery";
             for (int i = 0; i < 3; i++)

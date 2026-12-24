@@ -56,8 +56,26 @@ namespace OpenVCO.UI
                         Icon = VcoUi.Sprites.File("TEXTURES/" + file),
                     });
                 }
+                // OpenVCO's own: the pipe (World/PlayerSmoke)
+                _emoteList.Add(new Emote { Name = World.PlayerSmoke.Emote, Caption = OpenVCO.Core.Loc.Tr("Smoke"), Icon = SmokePicture() });
                 return _emoteList;
             }
+        }
+
+        static Sprite SmokePicture()
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "emote smoke", wrapMode = TextureWrapMode.Clamp };
+            var rows = OpenVCO.Formats.Actors.SmokeIcon.Draw(size);
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int o = ((size - 1 - y) * size + x) * 4;
+                    px[y * size + x] = new Color32(rows[o], rows[o + 1], rows[o + 2], 255);
+                }
+            tex.SetPixels32(px); tex.Apply(true, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
         }
 
         /// <summary>An emote's name: Action.ini gives only its key (Other_00000180); the English text is the key's section in
@@ -94,9 +112,15 @@ namespace OpenVCO.UI
                 NativeSize(page.Find("gridSkill") as RectTransform, pageDef, "gridSkill");
                 NativeSize(page.Find("gridAct") as RectTransform, pageDef, "gridAct");
                 Grid(page, pageDef, "imggrid0", _pageActions[p]);
-                Grid(page, pageDef, "imggrid1", _pageSkills[p]);
+                // On Land: 0.70's two rows of gestures are full, ours take a third. The last of the six skill rows gives way, no
+                // character has more than 45 skills for the land.
+                bool third = p == 1 && list.Count > 18;
+                Grid(page, pageDef, "imggrid1", _pageSkills[p], third ? 5 : 0);
                 var emotes = new List<ItemSlot>();
-                Grid(page, pageDef, "imggrid2", emotes);
+                Grid(page, pageDef, "imggrid2", emotes, third ? 3 : 0);
+                if (third)
+                    foreach (string name in new[] { "gridAct", "imggrid2" })
+                        if (page.Find(name) is RectTransform part) part.anchoredPosition += new Vector2(0f, Pitch);
                 // the 0.70 client fills the Body Language grid of the On Land page only; Interaction and At Sea show it empty
                 // (live 0.70 captures 2026-12-06, scratch-cmdwin070 o10-tab-int / o10-tab-sea)
                 if (p != 1) continue;
@@ -146,12 +170,12 @@ namespace OpenVCO.UI
         static readonly Color DisabledTint = new Color(0.8f, 0.18f, 0.15f, 1f);
 
         /// <summary>The cells of one ImageGrid of a page: viewrow x viewcol at stepx / stepy (9 x 37 px in every grid).</summary>
-        static void Grid(RectTransform page, OpenVCO.Formats.Ui.UiElement pageDef, string name, List<ItemSlot> into)
+        static void Grid(RectTransform page, OpenVCO.Formats.Ui.UiElement pageDef, string name, List<ItemSlot> into, int wanted = 0)
         {
             var g = page.Find(name);
             var def = Child(pageDef, name);
             if (g == null || def == null) return;
-            int rows = int.TryParse(def.Get("viewrow"), out int vr) ? vr : 2;
+            int rows = wanted > 0 ? wanted : int.TryParse(def.Get("viewrow"), out int vr) ? vr : 2;
             for (int r = 0; r < rows; r++)
             for (int c = 0; c < 9; c++)
             {

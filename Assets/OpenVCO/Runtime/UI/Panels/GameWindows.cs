@@ -42,11 +42,12 @@ namespace OpenVCO.UI
             ui.Panel<SysHistoryPanel>();
             ui.Panel<ExitOffingPanel>();
             ui.Panel<BoardingPanel>();
+            ui.Panel<BountyBoardPanel>();
             ui.Script += (cmd, m) => OnScript(ui, cmd, m);
             ui.SystemMessage += m =>
             {
                 // "X wants to trade with you. Select X and click Exchange to accept."
-                var match = TradeRequest.Match(m.Text ?? "");
+                var match = TradeRequest.Match(OpenVCO.Core.Loc.ToEnglish(m.Text ?? ""));
                 if (!match.Success) return;
                 string name = match.Groups[1].Value;
                 ui.Panel<MessageBoxPanel>().Ask(name + " wants to trade with you. Trade?", () => ui.Client?.RequestTrade(name));

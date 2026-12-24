@@ -39,7 +39,10 @@ namespace OpenVCO.UI
         bool _below;
         Vector2 _mouseAnchor;
         string _shown;
-        int _quotes = -1;
+        int _quotes = -1, _unlocks = -1;
+        /// <summary>The picture before a large state line (SlotUnlocks: check mark or cross).</summary>
+        Image _symbol;
+        const int StateFontSize = 16, StatePitch = 20;
         static Sprite _skin;
 
         /// <summary>Suspend.ini colours: 4292852035 gold (titles, names), 4278908932 green (keys, values), 4294967040 yellow.</summary>
@@ -186,7 +189,8 @@ namespace OpenVCO.UI
             _shown = text;
             // item tips carry a marker line for the market price (MarketQuotes), expanded here and redrawn when quotes arrive
             _quotes = MarketQuotes.Version;
-            string[] lines = MarketQuotes.Expand(text).Replace("\r", "").Split('\n');
+            _unlocks = SlotUnlocks.Version;
+            string[] lines = TipText.Localize(SlotUnlocks.Expand(MarketQuotes.Expand(text))).Replace("\r", "").Split('\n');
             // a tip taller than the screen (the per-level tables of the special skills) widens until it fits
             float room = ((RectTransform)transform).rect.height - 2 * Margin;
             float maxWidth = Mathf.Max(BoxWidth, ((RectTransform)transform).rect.width - 2 * Margin);
@@ -201,32 +205,61 @@ namespace OpenVCO.UI
             bool defCenter = !(lines.Length > 0 && lines[0].StartsWith(Left, StringComparison.Ordinal));
             float inner = width - 2 * PadX, y = PadY;
             int used = 0;
+            if (_symbol != null) _symbol.enabled = false;
             foreach (string raw in lines)
             {
                 string line = raw;
                 bool center = defCenter;
+                // the state of a bag or ship chest: large, with its check mark or cross drawn before it
+                bool state = line.Length > 0 && (line[0] == SlotUnlocks.Good || line[0] == SlotUnlocks.Bad);
+                float indent = 0, pitch = LinePitch;
+                if (state)
+                {
+                    y += 2;
+                    ShowSymbol(line[0] == SlotUnlocks.Good, y);
+                    line = line.Substring(1);
+                    center = false;
+                    indent = StatePitch + 1;
+                    pitch = StatePitch;
+                }
                 if (line.StartsWith(Center, StringComparison.Ordinal)) { center = true; line = line.Substring(1); }
                 else if (line.StartsWith(Left, StringComparison.Ordinal)) { center = false; line = line.Substring(1); }
                 var t = Row(used++);
                 t.gameObject.SetActive(true);
+                t.fontSize = state ? StateFontSize : FontSize;
                 t.text = line;
                 t.alignment = center ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
                 // line count of the wrapped line at the box's inner width; every line takes one 15 px pitch
-                var settings = t.GetGenerationSettings(new Vector2(inner, 0));
+                var settings = t.GetGenerationSettings(new Vector2(inner - indent, 0));
                 settings.generateOutOfBounds = true;
                 var gen = t.cachedTextGeneratorForLayout;
                 gen.Populate(line.Length == 0 ? " " : line, settings);
                 int count = Mathf.Max(1, gen.lineCount);
-                float natural = count > 1 ? (gen.lines[1].topY - gen.lines[0].topY) : LinePitch;
-                t.lineSpacing = count > 1 && Mathf.Abs(natural) > 0.01f ? LinePitch / Mathf.Abs(natural) * t.lineSpacing : t.lineSpacing;
+                float natural = count > 1 ? (gen.lines[1].topY - gen.lines[0].topY) : pitch;
+                t.lineSpacing = count > 1 && Mathf.Abs(natural) > 0.01f ? pitch / Mathf.Abs(natural) * t.lineSpacing : t.lineSpacing;
                 var r = t.rectTransform;
-                r.sizeDelta = new Vector2(inner, count * LinePitch);
-                r.anchoredPosition = new Vector2(PadX, -y);
-                y += count * LinePitch;
+                r.sizeDelta = new Vector2(inner - indent, count * pitch);
+                r.anchoredPosition = new Vector2(PadX + indent, -y);
+                y += count * pitch;
             }
             for (int i = used; i < _rows.Count; i++) _rows[i].gameObject.SetActive(false);
             _box.sizeDelta = new Vector2(width, Mathf.Round(y + PadY));
             return _box.sizeDelta.y;
+        }
+
+        void ShowSymbol(bool ok, float y)
+        {
+            if (_symbol == null)
+            {
+                _symbol = UiKit.Image(_box, "state", 0, 0, StatePitch - 2, StatePitch - 2, null, Color.white);
+                _symbol.raycastTarget = false;
+            }
+            _symbol.sprite = SlotUnlocks.Symbol(ok);
+            _symbol.enabled = true;
+            var r = _symbol.rectTransform;
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0, 1);
+            r.sizeDelta = new Vector2(StatePitch - 2, StatePitch - 2);
+            r.anchoredPosition = new Vector2(PadX, -y);
         }
 
         void LateUpdate()
@@ -235,6 +268,7 @@ namespace OpenVCO.UI
             MarketQuotes.Pump();
             if (_box == null || !_box.gameObject.activeSelf) return;
             if (_quotes != MarketQuotes.Version && _shown != null && _shown.IndexOf(MarketQuotes.Marker) >= 0) Fill(_shown);
+            if (_unlocks != SlotUnlocks.Version && _shown != null && _shown.IndexOf(SlotUnlocks.Marker) >= 0) Fill(_shown);
             if (_anchor != null && !_anchor.gameObject.activeInHierarchy) { Hide(); return; }
             Place();
         }

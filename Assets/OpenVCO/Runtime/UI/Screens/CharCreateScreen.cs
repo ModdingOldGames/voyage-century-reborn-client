@@ -12,8 +12,11 @@ namespace OpenVCO.UI
     /// <summary>
     /// Character creation as the 0.70 Login.dll runs it (live captures audit/screenshots/102-v070-live 03-create, 03b-create):
     /// step 1 "Please select a character" shows the four archetypes of scenes/Login.ini Role0-3 (man and woman of both skin
-    /// groups) standing on the main deck at rolepos1 pos00..03, seen from the creation overview, with Previous / Next bottom
-    /// right; clicking one (or Next) turns the camera to it (rolepos1 campos) and opens the appearance panel
+    /// groups) at rolepos1 pos00..03 on the stern deck, seen from the creation camera, with Previous / Next bottom right.
+    /// As the 2007 client stages it (reference recording 2026-10-26) they idle in everyday poses (thinking by the barrel,
+    /// working at the crates, leaning on the stern cabinet, looking out from the poop deck) and the camera stays put:
+    /// clicking one (or Next) walks it up to the showcase spot in front of the camera, where it turns to the camera, and
+    /// Previous (or a click on another) walks it back. It opens the appearance panel
     /// (Other_00000520): the archetype's introduction (playerintro.ini [n] intro), Character Name, hair colour and face arrows,
     /// the starting skills (Voyage, Eloquence, Sea Battle, Bare-handed Fighting, Falchion, Axe, Shooting at 1) and Previous /
     /// Next along the bottom. OpenVCO additions in the same style at the top of the skill list: hair style when available and, for women
@@ -388,7 +391,9 @@ namespace OpenVCO.UI
                 Hair = _hair,
                 HairColor = _hairColor,
             };
-            CharacterPreview.Show(preview, _step == BirthStep ? -0.16f : 1.15f, Pack?.Id, _canPick ? _role : -1);
+            // on the deck the chosen archetype walks up to the showcase spot in this look (the others keep their places)
+            if (_canPick) CharacterPreview.Feature(_role, preview, Pack?.Id, _step == BirthStep ? -0.16f : 0f);
+            else CharacterPreview.Show(preview, _step == BirthStep ? -0.16f : 1.15f, Pack?.Id, -1);
         }
 
         int BodyFor(IReadOnlyList<IdSex> bodies)
@@ -440,11 +445,17 @@ namespace OpenVCO.UI
                 if (!_name.isFocused && !held && !Ui.Panel<MessageBoxPanel>().IsOpen) { _name.ActivateInputField(); _refocused = true; }
             }
             if (mouse == null) return;
-            // drag on the character turns it, the wheel zooms between the original framing and the face
+            // a click on another archetype on the deck chooses it (it walks up, this one walks back); a drag on the
+            // character turns it, the wheel zooms between the whole figure and the face
             var pos = mouse.position.ReadValue();
+            if (_canPick && mouse.leftButton.wasPressedThisFrame && !overUi && cam != null)
+            {
+                int other = CharacterPreview.CandidateAt(cam.ScreenPointToRay(pos), _role);
+                if (other >= 0) { Pick(other); _lastMouse = pos; return; }
+            }
             if ((mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame) && !overUi) _dragging = true;
             if (!held) _dragging = false;
-            if (_dragging) CharacterPreview.Turn(0, -(pos.x - _lastMouse.x) * 0.45f);
+            if (_dragging) CharacterPreview.Turn(_canPick ? _role : 0, -(pos.x - _lastMouse.x) * 0.45f);
             _lastMouse = pos;
             float wheel = mouse.scroll.ReadValue().y;
             if (!overUi && Mathf.Abs(wheel) > 0.01f) LoginStage.CreateZoom = Mathf.Clamp(LoginStage.CreateZoom + Mathf.Sign(wheel) * 0.12f, -1f, 1f);

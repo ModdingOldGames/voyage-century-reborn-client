@@ -343,7 +343,7 @@ namespace OpenVCO.UI
         int _mode; // 1 sale enquiry, 2 purchase enquiry
         float _lastSearch = -100f;
         readonly List<Dictionary<string, object>> _rows = new List<Dictionary<string, object>>();
-        readonly Image[] _icons = new Image[7];
+        readonly Image[] _icons = new Image[7], _cannotUse = new Image[7];
 
         protected override VcoWindow Build()
         {
@@ -431,7 +431,8 @@ namespace OpenVCO.UI
                     var s = it != null ? UiData.ItemIcon(it) : null;
                     _icons[i].sprite = s;
                     _icons[i].enabled = s != null;
-                    if (it != null) UiTooltip.AttachIfNone(_icons[i].transform.parent as RectTransform, () => i < _rows.Count ? UiText.ItemName(_rows[i]) : "");
+                    SlotUnlocks.Badge(_icons[i].transform, ref _cannotUse[i], it);
+                    if (it != null) UiTooltip.AttachIfNone(_icons[i].transform.parent as RectTransform, () => i < _rows.Count ? (SlotUnlocks.Of(_rows[i]) != null ? UiText.ItemTooltip(_rows[i]) : UiText.ItemName(_rows[i])) : "");
                 }
             }
         }

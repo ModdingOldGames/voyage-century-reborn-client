@@ -97,6 +97,8 @@ namespace OpenVCO.UI
 
         static void Bind(Text t, Font previous)
         {
+            // every text of these faces is shown in the chosen language (UI/LocSweep.cs)
+            LocSweep.Watch(t);
             // texts that already carried one of these fonts were bound when they got it
             if (previous != null && (Ours.Contains(previous) || Dynamic.ContainsValue(previous))) return;
             t.RegisterDirtyVerticesCallback(() => Recheck(t));
@@ -129,10 +131,11 @@ namespace OpenVCO.UI
         }
 
         /// <summary>Em size of the GDI cell (cell height minus internal leading) for the dynamic stand-in.</summary>
-        static int EmOf(Face face) => face == Face.ST16 ? 13 : face == Face.Dialog ? 11 : 10;
+        static int EmOf(Face face) => _builtCjk ? CellOf(face) : face == Face.ST16 ? 13 : face == Face.Dialog ? 11 : 10;
 
         static Font DynamicArial(int size)
         {
+            if (OpenVCO.Core.Loc.Cjk) return DynamicCjk();
             if (Dynamic.TryGetValue(0, out var f) && f != null) return f;
             try { f = Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Liberation Sans", "Tahoma" }, 12); }
             catch (Exception) { f = null; }
@@ -197,6 +200,14 @@ namespace OpenVCO.UI
         {
             int cell = CellOf(face), weight = face == Face.ST16 ? 700 : 0;
             var e = new Entry { Face = face, Cell = cell, Weight = weight };
+            _builtCjk = OpenVCO.Core.Loc.Cjk;
+            if (_builtCjk)
+            {
+                // Chinese: thousands of glyphs, no bitmap face; the bundled Noto Sans SC (or an installed CJK face) at the
+                // GDI em size, as the Chinese 0.70 drew SimSun
+                e.Font = DynamicCjk();
+                return e;
+            }
             try
             {
                 if (Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor)
@@ -214,6 +225,51 @@ namespace OpenVCO.UI
             return e;
         }
 
+        static bool _builtCjk;
+        static Font _cjk;
+
+        /// <summary>The CJK face: Resources/OpenVCO/Fonts/NotoSansSC-Regular (SIL OFL 1.1, NotoSansSC-OFL.txt beside it),
+        /// else an installed one.</summary>
+        static Font DynamicCjk()
+        {
+            if (_cjk != null) return _cjk;
+            _cjk = Resources.Load<Font>("OpenVCO/Fonts/NotoSansSC-Regular");
+            if (_cjk == null)
+            {
+                try { _cjk = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "SimSun", "NSimSun", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "WenQuanYi Micro Hei", "Arial Unicode MS", "Arial" }, 12); }
+                catch (Exception) { _cjk = null; }
+            }
+            if (_cjk == null) _cjk = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Ours.Add(_cjk);
+            return _cjk;
+        }
+
+        /// <summary>After a language switch: when Chinese was switched on or off, the three faces are built again;
+        /// returns old font -&gt; new font for the texts that show them (null when nothing changed).</summary>
+        public static Dictionary<Font, Font> Rebuild()
+        {
+            if (Fonts.Count == 0 || _builtCjk == OpenVCO.Core.Loc.Cjk) return null;
+            var swap = new Dictionary<Font, Font>();
+            foreach (var face in new List<Face>(Fonts.Keys))
+            {
+                var old = Fonts[face].Font;
+                Fonts.Remove(face);
+                var now = Get(face);
+                if (old != null && !swap.ContainsKey(old)) swap[old] = now;
+            }
+            return swap;
+        }
+
+        /// <summary>Puts the rebuilt font of a face on a text that showed the old one (its size follows the face).</summary>
+        public static void Rebind(Text t, Font font)
+        {
+            if (t == null || font == null) return;
+            Face? face = null;
+            foreach (var kv in Fonts) if (kv.Value.Font == font) face = kv.Key;
+            t.font = font;
+            if (face != null) t.fontSize = font.dynamic ? EmOf(face.Value) : CellOf(face.Value);
+        }
+
         static Font Rasterise(Face face, int cell, int weight)
         {
             var template = Resources.Load<Font>("VcoFonts/" + face);
@@ -223,8 +279,11 @@ namespace OpenVCO.UI
             for (char c = ' '; c <= '~'; c++) chars.Add(c);
             for (char c = '\u00A0'; c <= '\u00FF'; c++) chars.Add(c);
             chars.AddRange(Extra);
+            // the translations' letters past Latin-1: Turkish ğ ş ı İ, French œ Œ, Romanian-style ș ț, „ ‚ quotes
+            for (char c = 'Ā'; c <= 'ſ'; c++) chars.Add(c);
+            chars.AddRange(new[] { 'Ș', 'ș', 'Ț', 'ț', '‚', '„', '′', '″' });
 
-            IntPtr dc = IntPtr.Zero, bmp = IntPtr.Zero, font = IntPtr.Zero, oldBmp = IntPtr.Zero, oldFont = IntPtr.Zero;
+            IntPtr dc = IntPtr.Zero, bmp = IntPtr.Zero, font = IntPtr.Zero, oldBmp = IntPtr.Zero, oldFont = IntPtr.Zero, wide = IntPtr.Zero;
             try
             {
                 dc = Gdi.CreateCompatibleDC(IntPtr.Zero);
@@ -235,6 +294,18 @@ namespace OpenVCO.UI
                 oldFont = Gdi.SelectObject(dc, font);
                 Gdi.GetTextMetricsW(dc, out var tm);
                 int ascent = tm.tmAscent, height = tm.tmHeight;
+                // letters past Latin-1 come from Arial at the same cell: the mapped 12 px face (Small Fonts) is a raster
+                // font with the ANSI set only. Baselines are matched.
+                wide = Gdi.CreateFontW(cell, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 2, "Arial");
+                int wideShift = 0;
+                if (wide != IntPtr.Zero)
+                {
+                    Gdi.SelectObject(dc, wide);
+                    Gdi.GetTextMetricsW(dc, out var wtm);
+                    wideShift = ascent - wtm.tmAscent;
+                    Gdi.SelectObject(dc, font);
+                }
+                bool Wide(char ch) => wide != IntPtr.Zero && ch > 'ÿ' && Array.IndexOf(Extra, ch) < 0;
                 int pad = tm.tmOverhang > 0 ? tm.tmOverhang + 1 : 1;
 
                 // advances and layout: rows of cells (advance + padding), 1 px gutters
@@ -245,6 +316,7 @@ namespace OpenVCO.UI
                 int x = 1, y = 1;
                 for (int i = 0; i < chars.Count; i++)
                 {
+                    Gdi.SelectObject(dc, Wide(chars[i]) ? wide : font);
                     Gdi.GetTextExtentPoint32W(dc, chars[i].ToString(), 1, out var sz);
                     adv[i] = sz.cx;
                     int w = sz.cx + pad * 2;
@@ -262,7 +334,12 @@ namespace OpenVCO.UI
                 Gdi.SetBkMode(dc, 1);
                 Gdi.SetTextColor(dc, 0x00FFFFFF);
                 for (int i = 0; i < chars.Count; i++)
-                    Gdi.TextOutW(dc, cx[i] + pad, cy[i], chars[i].ToString(), 1);
+                {
+                    bool w2 = Wide(chars[i]);
+                    Gdi.SelectObject(dc, w2 ? wide : font);
+                    Gdi.TextOutW(dc, cx[i] + pad, cy[i] + (w2 ? wideShift : 0), chars[i].ToString(), 1);
+                }
+                Gdi.SelectObject(dc, font);
                 Gdi.GdiFlush();
                 var raw = new byte[atlasW * atlasH * 4];
                 Marshal.Copy(bits, raw, 0, raw.Length);
@@ -325,6 +402,7 @@ namespace OpenVCO.UI
                 if (oldFont != IntPtr.Zero) Gdi.SelectObject(dc, oldFont);
                 if (bmp != IntPtr.Zero) Gdi.DeleteObject(bmp);
                 if (font != IntPtr.Zero) Gdi.DeleteObject(font);
+                if (wide != IntPtr.Zero) Gdi.DeleteObject(wide);
                 if (dc != IntPtr.Zero) Gdi.DeleteDC(dc);
             }
         }
@@ -362,6 +440,9 @@ namespace OpenVCO.UI
             [DllImport("gdi32.dll")]
             public static extern IntPtr CreateFontA(int height, int width, int escapement, int orientation, int weight, uint italic,
                 uint underline, uint strikeOut, uint charSet, uint outPrecision, uint clipPrecision, uint quality, uint pitchAndFamily, byte[] face);
+            [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+            public static extern IntPtr CreateFontW(int height, int width, int escapement, int orientation, int weight, uint italic,
+                uint underline, uint strikeOut, uint charSet, uint outPrecision, uint clipPrecision, uint quality, uint pitchAndFamily, string face);
             [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern bool GetTextMetricsW(IntPtr dc, out TEXTMETRICW tm);
             [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern bool GetTextExtentPoint32W(IntPtr dc, string s, int n, out SIZE size);
             [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern bool TextOutW(IntPtr dc, int x, int y, string s, int n);

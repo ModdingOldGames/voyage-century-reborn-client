@@ -112,7 +112,7 @@ namespace OpenVCO.UI
 
         // ---- the longer GAME FUNCTIONS page ------------------------------------------------------------------------
 
-        const float DisplayExtra = 72f;
+        const float DisplayExtra = 120f;
         float _gameExtra;
         readonly Dictionary<RectTransform, float> _baseHeights = new Dictionary<RectTransform, float>();
 
@@ -335,6 +335,11 @@ namespace OpenVCO.UI
             var limits = ResolutionGuard.FpsLimits;
             int limitIndex = 0;
             Text resolution = null, mode = null, fps = null;
+            // the city weather (CityWeatherFx): how much is drawn, and whether lightning may brighten the screen
+            string[] weatherNames = { "Off", "Simple", "Detailed" };
+            int weather = 2;
+            bool flashes = true;
+            Text weatherText = null, flashText = null;
             resolution = Row("Resolution", "Resolution", 470, Step);
             mode = Row("ScreenMode", "Display mode", 494, _ => { windowed = !windowed; changed = true; Refresh(); });
             fps = Row("FpsLimit", "FPS limit", 518, delta =>
@@ -342,8 +347,12 @@ namespace OpenVCO.UI
                 limitIndex = (limitIndex + delta + limits.Length) % limits.Length;
                 Refresh();
             });
+            weatherText = Row("WeatherEffects", "Weather effects", 542, delta => { weather = (weather + delta + 3) % 3; Refresh(); });
+            flashText = Row("LightningFlashes", "Lightning flashes", 566, _ => { flashes = !flashes; Refresh(); });
             void Refresh()
             {
+                weatherText.text = weatherNames[weather];
+                flashText.text = flashes ? "Yes" : "No";
                 resolution.text = size.x + " x " + size.y;
                 mode.text = windowed ? "Windowed" : "Fullscreen";
                 fps.text = limits[limitIndex] == 0 ? "Unlimited" : limits[limitIndex] + " FPS";
@@ -364,12 +373,16 @@ namespace OpenVCO.UI
                 size = new Vector2Int(Screen.width, Screen.height);
                 windowed = !Screen.fullScreen;
                 changed = false;
+                weather = Mathf.Clamp(ClientConfig.Current.WeatherEffects, 0, 2);
+                flashes = ClientConfig.Current.LightningFlashes;
                 Refresh();
             });
             _save.Add(() =>
             {
                 if (_page != Page.Display) return;
                 var c = ClientConfig.Current;
+                c.WeatherEffects = weather;
+                c.LightningFlashes = flashes;
                 if (c.FpsLimit != limits[limitIndex])
                 {
                     c.FpsLimit = limits[limitIndex];
@@ -468,9 +481,9 @@ namespace OpenVCO.UI
             bool On(string k, bool d) => s != null ? (s.GetInt(k) ?? (d ? 1 : 0)) != 0 : d;
             switch (section)
             {
-                case "display_highspeed": c.DynamicLight = On("DynamicLight", false); c.SceneShadow = On("SceneShadow", false); c.WaterReflection = On("WaterShadow", false); c.WaterRipple = On("ShipTrail", false); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", false); c.FxTextures = 0; c.FxParticles = 0; c.RoleShadow = 0; c.ModelDistance = 25; break;
-                case "display_normal": c.DynamicLight = On("DynamicLight", true); c.SceneShadow = On("SceneShadow", true); c.WaterReflection = On("WaterShadow", true); c.WaterRipple = On("ShipTrail", true); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", true); c.FxTextures = 100; c.FxParticles = 100; c.RoleShadow = 25; c.ModelDistance = 50; break;
-                case "display_highpicture": c.DynamicLight = true; c.SceneShadow = true; c.WaterReflection = true; c.WaterRipple = true; c.WaterBubbles = true; c.FxPlayer = true; c.FxTextures = 100; c.FxParticles = 100; c.RoleShadow = 100; c.ModelDistance = 100; break;
+                case "display_highspeed": c.DynamicLight = On("DynamicLight", false); c.SceneShadow = On("SceneShadow", false); c.WaterReflection = On("WaterShadow", false); c.WaterRipple = On("ShipTrail", false); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", false); c.FxTextures = 0; c.FxParticles = 0; c.RoleShadow = 0; c.ModelDistance = 25; c.WeatherEffects = 1; break;
+                case "display_normal": c.DynamicLight = On("DynamicLight", true); c.SceneShadow = On("SceneShadow", true); c.WaterReflection = On("WaterShadow", true); c.WaterRipple = On("ShipTrail", true); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", true); c.FxTextures = 100; c.FxParticles = 100; c.RoleShadow = 25; c.ModelDistance = 50; c.WeatherEffects = 2; break;
+                case "display_highpicture": c.DynamicLight = true; c.SceneShadow = true; c.WaterReflection = true; c.WaterRipple = true; c.WaterBubbles = true; c.FxPlayer = true; c.FxTextures = 100; c.FxParticles = 100; c.RoleShadow = 100; c.ModelDistance = 100; c.WeatherEffects = 2; break;
                 default: return;
             }
             c.DisplayType = section;
@@ -507,6 +520,7 @@ namespace OpenVCO.UI
             FiringArcsRow(r);
             MarketPriceRow(r);
             CheatsRow(r);
+            LanguageRow(r);
             YesNo(r, "wnd_gamefun/cbxTeamAsk", () => c.AllowTeam, v => c.AllowTeam = v);
             YesNo(r, "wnd_gamefun/cbxBuyAsk", () => c.AllowTrade, v => c.AllowTrade = v);
             YesNo(r, "wnd_gamefun/cbxRetort", () => c.CounterAttack, v => c.CounterAttack = v);
@@ -688,6 +702,48 @@ namespace OpenVCO.UI
             caption.raycastTarget = false;
             YesNo(r, "wnd_gamefun/cbxMarketPrice", () => c.MarketPriceInTooltips, v => c.MarketPriceInTooltips = v);
             UiTooltip.Attach(copy, "<color=" + UiTooltip.Yellow + ">Market price in tooltips</color>\nItem tips end with the article's market price: what it traded for at\nbooths, stalls and the auction lately (OpenVCO Market Prices).");
+        }
+
+        /// <summary>OpenVCO option on GAME FUNCTIONS under "Enable cheats": "Language  English / Deutsch / ..." (openvco.json
+        /// Language, Core/Loc.cs). A click shows the next language; OK applies it at once: the windows are retranslated and
+        /// the server sends its text in that language from then on. Not in 0.70 (the English build was English only).</summary>
+        void LanguageRow(Transform r)
+        {
+            var page = r.Find("wnd_gamefun");
+            if (page == null) return;
+            var anchor = page.Find("cbxCheats") as RectTransform;
+            if (anchor == null) return;
+            var copy = (RectTransform)UnityEngine.Object.Instantiate(anchor.gameObject, page).transform;
+            copy.name = "cbxLanguage";
+            var wired = copy.Find("hit");
+            if (wired != null) UnityEngine.Object.DestroyImmediate(wired.gameObject);
+            // under the cheats row and its note line
+            copy.anchoredPosition = anchor.anchoredPosition - new Vector2(0f, 50f);
+            float y = -copy.anchoredPosition.y;
+            var caption = UiKit.Label(page, 20, y + 2, 190, 16, "Language", 12, Color.white, TextAnchor.MiddleLeft, "lblLanguage");
+            caption.raycastTarget = false;
+            var all = OpenVCO.Formats.I18n.Languages.All;
+            int Index(string code)
+            {
+                for (int i = 0; i < all.Count; i++) if (all[i].Code == OpenVCO.Formats.I18n.Languages.Normalize(code)) return i;
+                return 0;
+            }
+            var t = copy;
+            t.sizeDelta = new Vector2(67, 20);
+            var list = t.Find("listbox");
+            if (list != null) list.gameObject.SetActive(false);
+            foreach (var old in t.GetComponentsInChildren<UnityEngine.UI.Text>(true)) old.text = "";
+            var hit = UiKit.Image(t, "hit", 0, 0, 67, 20, UiStyle.White, new Color(0, 0, 0, 0), true);
+            var label = UiKit.Label(hit.transform, 6, 3, 60, 14, "", 12, Color.white, TextAnchor.UpperLeft, "value");
+            label.font = UiStyle.Font; // the languages' own names (简体中文) need CJK glyphs
+            label.fontSize = 12;
+            var b = hit.gameObject.AddComponent<Button>();
+            int value = 0;
+            _load.Add(() => { value = Index(ClientConfig.Current.Language); label.text = all[value].Native; });
+            _save.Add(() => Loc.Set(all[value].Code));
+            b.onClick.AddListener(() => { value = (value + 1) % all.Count; label.text = all[value].Native; });
+            UiTooltip.Attach(copy, "<color=" + UiTooltip.Yellow + ">Language</color>\nThe language of the windows and of the server's text (quests, dialogue, Codex).\n" +
+                "Translations are machine-made; English wherever one is missing. Not in the original.");
         }
 
         /// <summary>OpenVCO option on GAME FUNCTIONS under "Market price in tooltips": "Enable cheats (local game only)  Yes / No"

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using OpenVCO.Protocol;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -115,8 +116,11 @@ namespace OpenVCO.UI
             _xMid = UiKit.Label(t, ChartX + ChartW / 2 - 80, ChartY + ChartH + 2, 160, 14, "", 11, UiStyle.TextDim, TextAnchor.UpperCenter, "lblX1");
             _xRight = UiKit.Label(t, ChartX + ChartW - 160, ChartY + ChartH + 2, 160, 14, "now", 11, UiStyle.TextDim, TextAnchor.UpperRight, "lblX2");
             var legend = UiKit.Label(t, ChartX, ChartY + ChartH + 17, ChartW, 15,
-                "<color=#ffd26e>— average traded</color>   <color=#e25a46>— sell offers</color>   <color=#5ec25a>— buy offers</color>   " +
-                "<color=#7aa0e6>- - NPC shop price</color>   <color=#969696>- - NPC buy-back</color>   <color=#8c7450>█ volume</color>",
+                string.Join("   ", new[]
+                {
+                    ("ffd26e", "— average traded"), ("e25a46", "— sell offers"), ("5ec25a", "— buy offers"),
+                    ("7aa0e6", "- - NPC shop price"), ("969696", "- - NPC buy-back"), ("8c7450", "█ volume"),
+                }.Select(p => "<color=#" + p.Item1 + ">" + Core.Loc.Tr(p.Item2) + "</color>")),
                 11, UiStyle.TextDim, TextAnchor.MiddleCenter, "lblLegend");
             legend.raycastTarget = false;
             _hover = UiKit.Label(t, ChartX, ChartY + ChartH + 33, ChartW, 15, "", 11, UiStyle.Text, TextAnchor.MiddleCenter, "lblHover");

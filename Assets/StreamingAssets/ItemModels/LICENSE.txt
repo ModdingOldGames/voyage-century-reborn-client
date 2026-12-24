@@ -1,0 +1,17 @@
+Item, ship and prop models of Voyage Century Online: Reborn (OpenVCO)
+
+Every model in this folder is original work made for this project. None of it is taken or derived from Voyage Century
+Online, Bounty Bay Online or another game. Each model's .json names its author, its licence and its sources; the licence
+is one of:
+
+  GPL-3.0        https://www.gnu.org/licenses/gpl-3.0.html
+  CC-BY-SA-4.0   https://creativecommons.org/licenses/by-sa/4.0/legalcode
+  CC-BY-4.0      https://creativecommons.org/licenses/by/4.0/legalcode
+  CC0-1.0        https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+Suggested credit: "OpenVCO original item models, CC-BY-SA-4.0" (or the licence the model's .json names). You may share and
+adapt them, also commercially, if you give credit, link the licence, say what you changed, and license your adaptations
+under the same terms.
+
+Geometry and textures come from purpose-written scripts, authored with a generative AI tool (Claude Code, by Anthropic)
+for this project. No image or mesh generator was used, and no third-party mesh or texture is included.

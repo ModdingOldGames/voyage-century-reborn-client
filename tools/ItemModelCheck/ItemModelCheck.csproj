@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Checks delivered item, ship and prop models with the client's own loader code, without Unity (docs/item-models.md).
+       dotnet build -c Release tools/ItemModelCheck -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>OpenVCO.ItemModelCheck</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/OpenVCO/Runtime/ItemModels/*.cs" Exclude="../../Assets/OpenVCO/Runtime/ItemModels/ItemModelLibrary.cs;../../Assets/OpenVCO/Runtime/ItemModels/OwnItemIcons.cs" LinkBase="Loader" />
+    <Reference Include="OpenVCO.Formats">
+      <HintPath>../../Assets/Plugins/OpenVCO/OpenVCO.Formats.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

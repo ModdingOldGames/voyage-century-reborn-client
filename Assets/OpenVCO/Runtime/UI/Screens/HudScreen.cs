@@ -155,7 +155,8 @@ namespace OpenVCO.UI
             {
                 t.raycastTarget = false; t.enabled = false;
                 var o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0, 0, 0, 0.8f);
-                var cv = t.gameObject.AddComponent<Canvas>(); cv.overrideSorting = true; cv.sortingOrder = 500;
+                // part of the HUD, so an open window covers it: over the window it ran through the title. The line is in the
+                // chat as well
             }
             // the 0.70 notice box (control.ini Other_00000808): [Gain], [Upgrade] ... at the bottom centre
             _notices = new GainNotices(_w.transform);
@@ -889,6 +890,10 @@ namespace OpenVCO.UI
         static readonly string[] TabKeys = { "CtrlT00000030", "CtrlT00000031", "CtrlT00000032", "CtrlT00000033", "CtrlT00000034", "CtrlT00000035" };
         static readonly string[] TabFull = { "Public", "Public Chat", "Inter-city chat", "Guild", "Private Chat", "Team Chat" };
         static readonly string[] TabShort = { "Public", "Public", "Inter-city", "Guild", "Private", "Team" };
+        /// <summary>The captions in the other languages: the first tab shows every channel, and "Public" and "Public Chat"
+        /// come out as the same word once shortened.</summary>
+        static readonly string[] TabWords = { "All channels", "Public Chat", "Inter-city chat", "Guild", "Private Chat", "Team Chat" };
+        static readonly string[] TabWordsShort = { "All", "Public", "Cities", "Guild", "Private", "Team" };
         readonly float[] _tabX = new float[6];
         const float ChatPitch = 23f, ChatBottom = 688f;
 
@@ -1030,37 +1035,53 @@ namespace OpenVCO.UI
             if (tabSprite != null && tabSprite.border.sqrMagnitude <= 0f && tabSprite.texture != null)
                 tabSprite = Sprite.Create(tabSprite.texture, tabSprite.rect, new Vector2(0f, 1f), tabSprite.pixelsPerUnit, 0,
                     SpriteMeshType.FullRect, new Vector4(10f, 0f, 10f, 0f));
-            var captions = new Text[6];
-            var full = new string[6];
             for (int i = 0; i < 6; i++)
             {
                 int tab = i;
                 var b = UiKit.IconButton(_chatRoot, i * 50, _chatH + 2, 59, 18, tabSprite, () => SetChatTab(tab), "tab" + i);
                 _tabs[i] = b.GetComponent<Image>();
+                _tabCaptions[i] = UiKit.Label(b.transform, 0, 2, 50, 14, "", 12, UiStyle.Value, TextAnchor.UpperCenter, "caption");
+                _tabCaptions[i].horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiTooltip.Attach(b, () => _tabFull[tab]);
+            }
+            LayoutChatTabs();
+            Core.Loc.Changed -= LayoutChatTabs;
+            Core.Loc.Changed += LayoutChatTabs;
+        }
+
+        readonly Text[] _tabCaptions = new Text[6];
+        readonly string[] _tabFull = new string[6];
+
+        void LayoutChatTabs()
+        {
+            if (_tabCaptions[0] == null) { Core.Loc.Changed -= LayoutChatTabs; return; }
+            var captions = _tabCaptions;
+            var full = _tabFull;
+            for (int i = 0; i < 6; i++)
+            {
                 string text = UiText.Get(TabKeys[i]);
-                full[i] = string.IsNullOrEmpty(text) || text == TabKeys[i] ? TabFull[i] : text.Replace('\u0003', ' ').Trim();
-                captions[i] = UiKit.Label(b.transform, 0, 2, 50, 14, full[i], 12, UiStyle.Value, TextAnchor.UpperCenter, "caption");
-                captions[i].horizontalOverflow = HorizontalWrapMode.Overflow;
-                string tip = full[i];
-                UiTooltip.Attach(b, tip);
+                full[i] = !Core.Loc.IsEnglish ? Core.Loc.Tr(TabWords[i]) : string.IsNullOrEmpty(text) || text == TabKeys[i] ? TabFull[i] : text.Replace('\u0003', ' ').Trim();
+                captions[i].fontSize = 12;
+                captions[i].text = full[i];
             }
             float[] w = new float[6];
+            float Width(int i, string caption)
+            {
+                captions[i].text = caption;
+                return w[i] = Mathf.Ceil(captions[i].preferredWidth) + 2 * TabPad;
+            }
             // the last tab's own 9 px past the others stay free too: the ship's bow of the shortcut bar covers x 300+
             float Need()
             {
                 float sum = TabOverlap;
-                for (int i = 0; i < 6; i++) sum += w[i] = Mathf.Ceil(captions[i].preferredWidth) + 2 * TabPad;
+                for (int i = 0; i < 6; i++) sum += Width(i, captions[i].text);
                 return sum;
             }
-            // shorten the widest captions first until the row fits
-            while (Need() > TabRowEnd)
-            {
-                int widest = -1;
-                for (int i = 0; i < 6; i++)
-                    if (captions[i].text != TabShort[i] && (widest < 0 || w[i] > w[widest])) widest = i;
-                if (widest < 0) break;
-                captions[widest].text = TabShort[widest];
-            }
+            // the widest captions fall back to their short form until the row fits
+            var small = new string[6];
+            for (int i = 0; i < 6; i++) small[i] = Core.Loc.IsEnglish ? TabShort[i] : Core.Loc.Tr(TabWordsShort[i]);
+            var fitted = OpenVCO.Formats.I18n.CaptionRow.Fit(full, small, caption => Width(0, caption), TabRowEnd - TabOverlap);
+            for (int i = 0; i < 6; i++) captions[i].text = fitted[i];
             float spare = Mathf.Max(0f, TabRowEnd - Need()) / 6f;
             float x = 0f;
             for (int i = 0; i < 6; i++)
@@ -3226,7 +3247,7 @@ namespace OpenVCO.UI
                 bool land = LandBarKind(target);
                 // gathering objects and other things without health show only their name
                 bool hasHp = land
-                    ? p.ContainsKey("HP") || p.ContainsKey("RatioHP") || target.Category == EntityCategory.Monster || target.Category == EntityCategory.Player
+                    ? ItemModels.ItemModelIds.Kind(target.Int("Model")) != ItemModels.ItemModelKind.Prop && (p.ContainsKey("HP") || p.ContainsKey("RatioHP") || target.Category == EntityCategory.Monster || target.Category == EntityCategory.Player)
                     : true;
                 if (land)
                 {

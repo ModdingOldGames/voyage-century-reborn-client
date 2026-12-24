@@ -26,6 +26,10 @@ namespace OpenVCO.UI
     {
         sealed class State { public List<Texture2D> Normal = new List<Texture2D>(), LDown = new List<Texture2D>(), RDown = new List<Texture2D>(); public Vector2 Hotspot; }
 
+        /// <summary>MOUSE.INI state 14, the hand that reaches out ("shiyong", use): in the 0.70 data, but no object of the game asks for it.
+        /// Seats show it.</summary>
+        public const int Use = 14;
+
         static VcoCursor _instance;
         readonly Dictionary<int, State> _states = new Dictionary<int, State>();
         readonly Dictionary<string, Texture2D> _textures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);

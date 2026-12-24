@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace OpenVCO.World
 {
     /// <summary>
-    /// Weather beyond the sky: rain streaks around the camera (Weather.dll rain.cpp keys RainNumDrops / RainDropLength /
+    /// The storms at sea and on the world map (the weather of the cities is CityWeather / CityWeatherFx): rain streaks around the camera (Weather.dll rain.cpp keys RainNumDrops / RainDropLength /
     /// RainColor), lightning flashes with thunder in storms (lightning.cpp; WeatherSound.ini Thunder = se2008..se2012),
     /// and the WeatherSound.ini [sea] rain / wind loops (RainLevel1-4 se2003, 5-8 se2004, 9-12 se2005; WindLevel7-9 se2006,
     /// 10-12 se2007). The 2007 Weather.dll has no snow (its sources are rain, lightning, sky, sunglow, waterflare and the
@@ -107,7 +107,7 @@ namespace OpenVCO.World
             string rainId = rain <= 0 ? null : rain <= 4 ? "SE2003" : rain <= 8 ? "SE2004" : "SE2005";
             int wind = Mathf.RoundToInt(Mathf.Clamp(_wind, 0f, 4f) * 3f); // server WindLevel 0..4 -> WeatherSound 0..12
             if (_profile != null && _profile.Storm) wind = Mathf.Max(wind, 10);
-            bool windLoops = (Core.ClientConfig.Current.ExtendedWeather || (_profile != null && _profile.Storm)) && !(_profile != null && _profile.NoWeather);
+            bool windLoops = _profile != null && _profile.Storm && !_profile.NoWeather;
             string windId = !windLoops ? null : wind >= 10 ? "SE2007" : wind >= 7 ? "SE2006" : null;
             if (rainId != _rainId) { a.StopLoop(_rainLoop); _rainLoop = rainId != null ? a.PlayLoop(rainId) : null; _rainId = rainId; }
             if (windId != _windId) { a.StopLoop(_windLoop); _windLoop = windId != null ? a.PlayLoop(windId) : null; _windId = windId; }
@@ -164,6 +164,7 @@ namespace OpenVCO.World
                     _boltPos = hit + Vector3.up * _boltSize;
                 }
             }
+            _steady = false;
             _boltTime = Random.Range(0.3f, 0.8f);
             _boltMask = (uint)Random.Range(0x20, 0x80);
             _boltAlpha = 1f;
@@ -179,6 +180,24 @@ namespace OpenVCO.World
             return Mathf.Max(0.07f, power);
         }
 
+        bool _steady;
+
+        /// <summary>The bolt of a city's thunderstorm: where the stroke is, the same direction for every player. It stands and
+        /// fades without the flicker of the sea storm's.</summary>
+        internal void CityBolt(float bearing, float metres)
+        {
+            StartBoltSprite();
+            var cam = Camera.main;
+            if (_boltMat == null || cam == null) return;
+            float dist = Mathf.Min(metres, cam.farClipPlane * 0.8f);
+            _boltSize = dist * Mathf.Lerp(0.42f, 0.2f, metres / 4500f);
+            _boltPos = cam.transform.position + Quaternion.Euler(0f, bearing, 0f) * Vector3.forward * dist + Vector3.up * _boltSize * 0.7f;
+            _steady = true;
+            _boltTime = 0.12f;
+            _boltAlpha = 1f;
+            _boltOn = true;
+        }
+
         void DrawBolt()
         {
             if (!_boltOn || _boltMat == null) return;
@@ -187,13 +206,13 @@ namespace OpenVCO.World
             float dt = Time.deltaTime;
             if (_boltTime > 0f)
             {
-                _boltAlpha = (((uint)(_boltTime * 1000f)) & _boltMask) != 0 ? 1f : 0f;
+                _boltAlpha = _steady || (((uint)(_boltTime * 1000f)) & _boltMask) != 0 ? 1f : 0f;
                 _boltTime -= dt;
                 if (_boltTime <= 0f) _boltAlpha = 1f;
             }
             else
             {
-                _boltAlpha -= dt * 1000f * 0.01f;
+                _boltAlpha -= dt * (_steady ? 3.5f : 10f);
                 if (_boltAlpha <= 0f) { _boltOn = false; return; }
             }
             if (_boltMesh == null)
@@ -231,9 +250,13 @@ namespace OpenVCO.World
                 _flash = img.GetComponent<Image>();
                 _flash.raycastTarget = false;
             }
-            _flashRoot.SetActive(true);
-            float power = StartBoltSprite();
-            _flash.color = new Color(0.85f, 0.9f, 1f, 0.55f * power);
+            // SET DISPLAY "Lightning flashes: No" (light-sensitive players): thunder only
+            if (Core.ClientConfig.Current.LightningFlashes)
+            {
+                _flashRoot.SetActive(true);
+                float power = StartBoltSprite();
+                _flash.color = new Color(0.85f, 0.9f, 1f, 0.55f * power);
+            }
             string[] thunder = { "SE2008", "SE2009", "SE2010", "SE2011" };
             StartCoroutine(Thunder(thunder[Random.Range(0, thunder.Length)], Random.Range(0.4f, 1.8f)));
         }

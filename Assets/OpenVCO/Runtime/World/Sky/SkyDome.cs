@@ -103,6 +103,27 @@ namespace OpenVCO.World
             Shader.SetGlobalFloat("_VcoSkySet", _textures.Side != null && _textures.Up != null ? 1f : 0f);
         }
 
+        /// <summary>City weather: how far the 0.70 storm skies (30619 by day, 32005 by night) cover the hour's own, and how
+        /// high the mist stands. Set after Apply; 0 everywhere else.</summary>
+        public void Overcast(float clouds, float night, float mist)
+        {
+            if (clouds > 0.001f)
+            {
+                var day = Load(30619); var dark = Load(32005);
+                if (day.Item1 == null || day.Item2 == null || dark.Item1 == null || dark.Item2 == null) clouds = 0f;
+                else
+                {
+                    Shader.SetGlobalTexture("_VcoSkySide3", day.Item1);
+                    Shader.SetGlobalTexture("_VcoSkyUp3", day.Item2);
+                    Shader.SetGlobalTexture("_VcoSkySide4", dark.Item1);
+                    Shader.SetGlobalTexture("_VcoSkyUp4", dark.Item2);
+                }
+            }
+            Shader.SetGlobalFloat("_VcoOvercast", Mathf.Clamp01(clouds));
+            Shader.SetGlobalFloat("_VcoOvercastNight", Mathf.Clamp01(night));
+            Shader.SetGlobalFloat("_VcoSkyMist", Mathf.Clamp01(mist));
+        }
+
         static (Texture2D, Texture2D) Load(int sky)
         {
             if (Cache.TryGetValue(sky, out var c)) return c;

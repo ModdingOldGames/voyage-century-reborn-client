@@ -119,6 +119,8 @@ namespace OpenVCO.Net
                 Password = cfg.Password,
                 // the wire order of the client generation whose files are drawn (docs/protocol.md section 12)
                 ClientVersion = cfg.ProtocolVersion,
+                // the server sends its text in this language (login tail "OVL:xx"; the original servers ignore it)
+                Language = OpenVCO.Core.Loc.LoginLanguage,
             });
             Debug.Log("[OpenVCO] client install " + (cfg.InstallVersion ?? "unknown") + ", protocol " + cfg.ProtocolVersion);
             Client.Disconnected += e => { Status = "disconnected" + (e != null ? ": " + e.Message : ""); Debug.LogWarning("[OpenVCO] " + Status); };

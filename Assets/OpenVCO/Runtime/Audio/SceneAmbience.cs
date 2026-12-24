@@ -68,7 +68,7 @@ namespace OpenVCO.Audio
 
         static bool IsNight() => SceneEnvironment.Instance != null && SceneEnvironment.Instance.Darkness > 0.5f;
 
-        static int WeatherFolder() => SceneEnvironment.Instance != null && SceneEnvironment.Instance.Weather == 4 ? 4 : 3;
+        static int WeatherFolder() => CityWeather.Raining || (SceneEnvironment.Instance != null && SceneEnvironment.Instance.Weather == 4) ? 4 : 3;
 
         void Clear()
         {

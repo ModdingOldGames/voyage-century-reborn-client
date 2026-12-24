@@ -196,10 +196,8 @@ namespace OpenVCO.World
             var seaIni = (!string.IsNullOrWhiteSpace(scene.WeatherIni) ? VcoIni.Load(scene.WeatherIni) : null) ?? VcoIni.Load("ini/weather.ini");
             // weather.ini keeps the Storm-engine presets [0]..[5] ([4] = storm); calm water unless heavily clouded.
             // Original 1.21: WeatherType changes only the sky set and the water colour, never the waves (second audit
-            // section 19), so the storm preset is an "extended weather" option.
-            bool extended = Core.ClientConfig.Current.ExtendedWeather;
-            // a sea storm from the server (SceneEnvironment.StormCell) takes the storm preset whatever the option
-            var ss = seaIni?.GetSection((extended || stormCell) && kind == 2 ? "4" : "0") ?? seaIni?.GetSection("0");
+            // section 19); only a sea storm from the server (SceneEnvironment.StormCell) takes the storm preset.
+            var ss = seaIni?.GetSection(stormCell && kind == 2 ? "4" : "0") ?? seaIni?.GetSection("0");
             int n = VcoIni.I(ss, "iNumHarmonics", 0);
             for (int i = 1; i <= n; i++)
             {
@@ -250,23 +248,14 @@ namespace OpenVCO.World
                 if ((ss.Get("SunColor") ?? "").IndexOf(',') < 0 && ss.Get("SunColor") != null) p.Hour.SunColor = VcoIni.Packed(ss, "SunColor", p.Hour.SunColor);
             }
 
-            // Rain: the WEATHERINI section named by the server's WeatherType (dockweather/cityweather [4] and [5] rain with
-            // 200 drops, scene 1900003 with 5000). The generic sea file has no rain keys, but WeatherSound.ini only defines
-            // [sea] rain levels and weather.ini [4] is the storm sea, so the storm preset at sea rains heavily with thunder.
+            // Rain of a sea storm. The generic sea file has no rain keys, but WeatherSound.ini only defines [sea] rain levels and
+            // weather.ini [4] is the storm sea, so the storm preset at sea rains heavily with thunder. (The rain keys of
+            // dockweather/cityweather [4] and [5] stay unused: the rain of the cities is CityWeather's.)
             p.WeatherType = weatherType;
             p.Indoors = IsIndoors(scene, sceneId);
             p.NoWeather = (!scene.HasWeather || p.Indoors) && !ocean;
-            var ws = extended ? seaIni?.GetSection(weatherType.ToString()) : null;
-            if (!p.NoWeather && ws != null && VcoIni.I(ws, "RainEnable", 0) != 0)
-            {
-                p.Rain = true;
-                p.RainDrops = Mathf.Max(50, VcoIni.I(ws, "RainNumDrops", 200));
-                p.RainLength = Mathf.Clamp(VcoIni.F(ws, "RainDropLength", 0.5f), 0.1f, 4f);
-                p.RainColor = VcoIni.Packed(ws, "RainColor", p.RainColor);
-                p.Storm = p.RainDrops > 2000;
-            }
             // (the world map 1000xxx is flagged CITY in its scene ini, region weather/city: a storm cell there still rains)
-            else if (!p.NoWeather && (extended || stormCell) && kind == 2 && p.HasSea && (!scene.IsCity || ocean))
+            if (!p.NoWeather && stormCell && kind == 2 && p.HasSea && (!scene.IsCity || ocean))
             {
                 p.Rain = true; p.Storm = true; p.RainDrops = 3000; p.RainLength = 1.6f;
             }

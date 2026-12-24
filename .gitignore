@@ -43,3 +43,13 @@ Screenshots/
 **/Models/*/model.json
 **/openvco.json
 **/import.log
+
+# the item model check is a plain .NET project, not one Unity generates
+!/tools/**/*.csproj
+/tools/**/bin/
+
+# Python bytecode
+__pycache__/
+
+# the original game's Chinese, made locally by the server's tools/sync-unity.sh
+/Assets/StreamingAssets/OpenVCO/i18n/*/official-*.json*

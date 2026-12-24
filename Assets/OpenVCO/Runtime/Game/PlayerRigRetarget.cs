@@ -144,8 +144,23 @@ namespace OpenVCO.Game
                 EaseSupportWrist(supportSide);
                 CurlGripFingers(1-supportSide);
             }
+            Twist();
+        }
+
+        void Twist()
+        {
             foreach (var bend in _bends)
                 bend.Middle.rotation=Quaternion.Slerp(bend.Parent.rotation*bend.ChildInParentBind,bend.Child.rotation,.5f);
+        }
+
+        public Transform Hand(int side) => _hands[side];
+
+        /// <summary>Moves a hand and bends the arm after it; the hand keeps its turn. After Apply.</summary>
+        public void MoveHand(int side, Vector3 by)
+        {
+            if(by.sqrMagnitude<1e-8f) return;
+            BendArm(side,_hands[side].position+by-_arms[side].position);
+            Twist();
         }
 
         public void FitCutlassGrip(bool newer, Vector3 indexAxis, float indexAngle, Vector3 ringAxis, float ringAngle)
@@ -182,11 +197,15 @@ namespace OpenVCO.Game
 
         void FitSupportArm(int side, Vector3 nativeOffset)
         {
-            var upper=_arms[side]; var elbow=_elbows[side]; var hand=_hands[side];
             var destination=_hands[1-side].position+nativeOffset;
             float blend=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.16f,.32f,nativeOffset.magnitude));
             if(blend<=0) return;
-            var reach=Vector3.Lerp(hand.position,destination,blend)-upper.position;
+            BendArm(side,Vector3.Lerp(_hands[side].position,destination,blend)-_arms[side].position);
+        }
+
+        void BendArm(int side, Vector3 reach)
+        {
+            var upper=_arms[side]; var elbow=_elbows[side]; var hand=_hands[side];
             var axis=reach.normalized;
             var upperSegment=elbow.position-upper.position;
             var pole=Vector3.ProjectOnPlane(upperSegment,axis);

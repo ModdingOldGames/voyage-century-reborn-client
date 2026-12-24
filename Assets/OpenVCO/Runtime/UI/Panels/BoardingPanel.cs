@@ -78,6 +78,7 @@ namespace OpenVCO.UI
                 else face.color = new Color(0.12f, 0.08f, 0.05f, 0.95f);
                 _captions[i] = UiKit.Label(b.transform, 0, 0, ButtonWidth, ButtonHeight, o.Caption, 12, CaptionColor, TextAnchor.MiddleCenter, "caption");
                 _captions[i].alignByGeometry = true;
+                FitText.Apply(_captions[i], ButtonWidth - 6);
                 _buttons[i] = b;
                 w0.Add("btnSailorAi" + order, (RectTransform)b.transform);
             }
