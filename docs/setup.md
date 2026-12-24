@@ -1,6 +1,6 @@
 # Install and play on a PC
 
-Voyage Century Online: Reborn is a game program and its own small server. Both run on your PC, offline. On Windows the easiest way is the **launcher**: [download Voyage-Century-Reborn-Launcher.exe](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe). The other packages are on the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) page (older versions: [all releases](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases)). A video guide for Windows: [How to install Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=VDadKLn0xjg).
+Voyage Century Online: Reborn is a game program and its own small server. Both run on your PC, offline. On Windows the easiest way is the **launcher**: [download Voyage-Century-Reborn-Launcher.exe](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe). The other packages are on the [latest release](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest) page (older versions: [all releases](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases)). A video guide for Windows: [How to install and update Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=5_66MqyydO0).
 
 - [What you need](#what-you-need)
 - [Windows: with the launcher](#windows-with-the-launcher) (the easy way)

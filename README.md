@@ -28,6 +28,11 @@ code-signed, but each release's checksum list is signed (see [Launcher, updates 
 
 ### Install on Windows with the launcher
 
+[![Watch: How to install and update Voyage Century Online: Reborn on Windows with the launcher](https://img.youtube.com/vi/5_66MqyydO0/maxresdefault.jpg)](https://www.youtube.com/watch?v=5_66MqyydO0)
+
+*Video guide: [How to install and update Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=5_66MqyydO0)
+(click the picture to watch it on YouTube).*
+
 1. **Download** [Voyage-Century-Reborn-Launcher.exe](https://github.com/ModdingOldGames/voyage-century-reborn-client/releases/latest/download/Voyage-Century-Reborn-Launcher.exe) and start it. If Windows says *Windows protected your PC*,
    read [this note](#troubleshooting) first.
 2. **Choose a folder** or keep the suggested one (`Games\Voyage Century Reborn` in your user folder). The green line
@@ -54,11 +59,6 @@ You start with the original textures. For HD textures and the game language, cli
 ### Install on Windows with the setup file
 
 The other way, without the launcher's help. You get the same game and the same launcher.
-
-[![Watch: How to install Voyage Century Online: Reborn on Windows, step by step, with updating](https://img.youtube.com/vi/VDadKLn0xjg/maxresdefault.jpg)](https://www.youtube.com/watch?v=VDadKLn0xjg)
-
-*Video guide: [How to install Voyage Century Online: Reborn on Windows](https://www.youtube.com/watch?v=VDadKLn0xjg)
-(click the picture to watch it on YouTube).*
 
 1. **Install the original game.** Download the
    [English Voyage Century Online 0.70 client from ModDB](https://www.moddb.com/games/voyage-century-online/downloads/game-client-0-70)
