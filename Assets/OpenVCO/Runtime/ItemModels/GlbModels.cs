@@ -92,6 +92,9 @@ namespace OpenVCO.ItemModels
             public readonly List<Vector2> Uv = new List<Vector2>();
             public readonly List<float> Weight = new List<float>();
             public readonly List<byte> Bones = new List<byte>();
+            /// <summary>Four weights a vertex, and whether any vertex needs more than the two of a 0.70 file.</summary>
+            public readonly List<float> Four = new List<float>();
+            public bool MoreThanTwo;
             public readonly List<ushort> Index = new List<ushort>();
         }
 
@@ -121,7 +124,7 @@ namespace OpenVCO.ItemModels
             {
                 if (b.Index.Count == 0) continue;
                 int image = glb.BaseImage(b.Material);
-                var m = new GmMaterial { Name = MaterialName(glb, b.Material) + (glb.Json["materials"][b.Material]["doubleSided"].Bool() ? TwoSidedMark : ""), Parameters = new Vector4(0.5f, 0, 0, 0), LayerTextures = new[] { -1, -1, -1, -1 } };
+                var m = new GmMaterial { Name = MaterialName(glb, b.Material) + (glb.Json["materials"][b.Material]["alphaMode"].Text("") == "BLEND" ? SoftMark : "") + (glb.Json["materials"][b.Material]["doubleSided"].Bool() ? TwoSidedMark : ""), Parameters = new Vector4(0.5f, 0, 0, 0), LayerTextures = new[] { -1, -1, -1, -1 } };
                 if (image >= 0)
                 {
                     string t = textures(image);
@@ -140,6 +143,7 @@ namespace OpenVCO.ItemModels
                     Type = b.Skinned ? 4 : 0, Stride = GmVertexBuffer.StrideOf(b.Skinned ? 4 : 0), VertexCount = b.Pos.Count,
                     Positions = b.Pos.ToArray(), Normals = b.Nrm.ToArray(), Colors = colors, UVs = new[] { b.Uv.ToArray() },
                     BlendWeights = b.Skinned ? b.Weight.ToArray() : null, BoneIndices = b.Skinned ? b.Bones.ToArray() : null,
+                    FourWeights = b.Skinned && b.MoreThanTwo ? b.Four.ToArray() : null,
                 });
                 objects.Add(new GmObject
                 {
@@ -164,11 +168,21 @@ namespace OpenVCO.ItemModels
         }
 
         /// <summary>Ends the name of a material whose glTF says doubleSided.</summary>
-        const string TwoSidedMark = " (two-sided)";
+        const string TwoSidedMark = " (two-sided)", SoftMark = " (soft)";
 
         /// <summary>A material that shows its faces from the front only, as glTF has it without doubleSided: a lining modelled
         /// as reversed faces on the same spot would show through the cloth otherwise. (0.70 parts are always two-sided.)</summary>
         public static bool OneSided(GmMaterial material) => !material.Name.EndsWith(TwoSidedMark, StringComparison.Ordinal);
+
+        /// <summary>glTF alphaMode BLEND: laid over what is behind it by its alpha (stains on a wall). Only our rooms draw it so.</summary>
+        public static bool Soft(GmMaterial material) => material.Name.IndexOf(SoftMark, StringComparison.Ordinal) >= 0;
+
+        /// <summary>The name the artist gave it.</summary>
+        public static string PlainName(GmMaterial material)
+        {
+            string name = OneSided(material) ? material.Name : material.Name.Substring(0, material.Name.Length - TwoSidedMark.Length);
+            return name.EndsWith(SoftMark, StringComparison.Ordinal) ? name.Substring(0, name.Length - SoftMark.Length) : name;
+        }
 
         public static string MaterialName(GlbFile glb, int material) => GlbFile.CleanName(glb.Json["materials"][material]["name"].Text(""));
 
@@ -191,6 +205,7 @@ namespace OpenVCO.ItemModels
             Matrix4x4[] bind = null;
             int[] bones = null, joints = null;
             float[] weights = null;
+            var strongest = new (int Bone, float Weight)[4];
             if (skinned)
             {
                 var list = skin["joints"];
@@ -215,8 +230,8 @@ namespace OpenVCO.ItemModels
                 if (skinned)
                 {
                     Vector3 sp = default, sn = default;
-                    float total = 0f, w0 = 0f, w1 = 0f;
-                    int b0 = -1, b1 = -1;
+                    float total = 0f;
+                    int held = 0;
                     for (int k = 0; k < 4; k++)
                     {
                         float w = weights[v * 4 + k];
@@ -228,13 +243,22 @@ namespace OpenVCO.ItemModels
                         sp += Vector3.Transform(p, bind[j]) * w;
                         sn += Vector3.TransformNormal(n, bind[j]) * w;
                         total += w;
-                        // the two strongest: a GM vertex holds no more
-                        if (w > w0) { b1 = b0; w1 = w0; b0 = bone; w0 = w; } else if (w > w1) { b1 = bone; w1 = w; }
+                        // strongest first; one bone named twice counts once
+                        int s = 0;
+                        while (s < held && strongest[s].Bone != bone) s++;
+                        if (s == held) strongest[held++] = (bone, w); else strongest[s].Weight += w;
+                        for (; s > 0 && strongest[s].Weight > strongest[s - 1].Weight; s--) (strongest[s], strongest[s - 1]) = (strongest[s - 1], strongest[s]);
                     }
-                    if (b0 < 0) throw new FormatException($"mesh {node.Name}: vertex {v} is bound to no bone");
+                    if (held == 0) throw new FormatException($"mesh {node.Name}: vertex {v} is bound to no bone");
                     p = sp / total; n = sn;
-                    b.Weight.Add(b1 < 0 ? 1f : w0 / (w0 + w1));
-                    b.Bones.Add((byte)b0); b.Bones.Add((byte)(b1 < 0 ? b0 : b1)); b.Bones.Add(0); b.Bones.Add(0);
+                    // the two strongest, as a 0.70 vertex holds them, and all four beside them
+                    b.Weight.Add(held < 2 ? 1f : strongest[0].Weight / (strongest[0].Weight + strongest[1].Weight));
+                    for (int k = 0; k < 4; k++)
+                    {
+                        b.Bones.Add((byte)(k < held ? strongest[k].Bone : k == 1 ? strongest[0].Bone : 0));
+                        b.Four.Add(k < held ? strongest[k].Weight / total : 0f);
+                    }
+                    b.MoreThanTwo |= held > 2 && strongest[2].Weight / total > 0.004f;
                 }
                 else
                 {

@@ -337,11 +337,21 @@ namespace OpenVCO.World
             return mesh;
         }
 
+        /// <summary>sha256 of the file a part comes from. A part of one of our own models has a made-up path (its hands are cut
+        /// off, its gloves put on); there it is the shape in the .glb (GlbFile.ShapeHash). Remembered with the file's time, for a model that is worked on.</summary>
         static byte[] ModelHash(string path)
         {
-            if (ModelHashes.TryGetValue(path, out var hash)) return hash;
-            using (var sha = SHA256.Create()) using (var f = File.OpenRead(path)) hash = sha.ComputeHash(f);
-            return ModelHashes[path] = hash;
+            string key = path;
+            if (ItemModelLibrary.IsKey(path))
+            {
+                path = ItemModelLibrary.SourceFile(path);
+                if (path == null) return Array.Empty<byte>();
+                key = path + "|" + File.GetLastWriteTimeUtc(path).Ticks;
+            }
+            if (ModelHashes.TryGetValue(key, out var hash)) return hash;
+            if (key != path) hash = GlbFile.Read(File.ReadAllBytes(path)).ShapeHash();
+            else using (var sha = SHA256.Create()) using (var f = File.OpenRead(path)) hash = sha.ComputeHash(f);
+            return ModelHashes[key] = hash;
         }
 
         static Mesh ReadFit(BinaryReader r, int count, string key, Matrix4x4[] bind)

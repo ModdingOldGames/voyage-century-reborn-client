@@ -153,9 +153,13 @@ namespace OpenVCO.CameraRig
             Vector3 d = wanted - focus;
             float len = d.magnitude;
             if (Count == 0 || len < 0.01f || !_physics.IsValid()) return len;
+            float clear = len;
             if (_physics.SphereCast(focus, radius, d / len, out RaycastHit hit, len, ~0, QueryTriggerInteraction.Ignore))
-                return Mathf.Max(UsingSolid ? MinClear : 0.6f, hit.distance);
-            return len;
+                clear = Mathf.Max(UsingSolid ? MinClear : 0.6f, hit.distance);
+            // the sphere does not see a wall it touches from the start (the player stands at it, in a corner): its middle does
+            if (_physics.Raycast(focus, d / len, out hit, len, ~0, QueryTriggerInteraction.Ignore))
+                clear = Mathf.Min(clear, Mathf.Max(0.1f, hit.distance - 0.15f));
+            return clear;
         }
 
         /// <summary>Lowest height the camera may take at <paramref name="pos"/>: the ground under it (highest upward-facing
@@ -179,6 +183,48 @@ namespace OpenVCO.CameraRig
                 if (h.point.y > ground) ground = h.point.y;
             }
             if (!float.IsNegativeInfinity(ground)) floor = Mathf.Max(floor, ground + GroundClearance);
+            return floor;
+        }
+
+        static readonly RaycastHit[] _mapHits = new RaycastHit[16];
+
+        /// <summary>World map: how far the camera can stand back from the ship before a coast is in between (SceneBuilder's land
+        /// colliders; the map has no camera set of its own).</summary>
+        public static float MapClear(Vector3 focus, Vector3 wanted)
+        {
+            Vector3 d = wanted - focus;
+            float len = d.magnitude, clear = len;
+            if (len < 0.01f) return len;
+            int n = Physics.SphereCastNonAlloc(focus, 0.3f, d / len, _mapHits, len, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (_mapHits[i].distance > 0f && _mapHits[i].distance < clear && _mapHits[i].collider.GetComponent<World.LandSurface>() != null) clear = _mapHits[i].distance;
+            return Mathf.Max(3f, clear);
+        }
+
+        /// <summary>World map: how much of the picture a near coast or rock covers from here (0..1): 5 x 4 rays through the view,
+        /// counted when they meet land before half the way to the ship. The rows round the horizon and below, not the sky above.</summary>
+        public static float MapCover(Vector3 pos, Quaternion view, float distance, float fov, float aspect)
+        {
+            float half = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad), reach = Mathf.Max(3f, distance * 0.5f);
+            int covered = 0;
+            for (int x = 0; x < 5; x++)
+                for (int y = 0; y < 4; y++)
+                {
+                    var dir = view * new Vector3((x - 2f) * 0.45f * half * aspect, (y - 2f) * 0.4f * half, 1f).normalized;
+                    int n = Physics.RaycastNonAlloc(pos, dir, _mapHits, reach, ~0, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < n; i++)
+                        if (_mapHits[i].collider.GetComponent<World.LandSurface>() != null) { covered++; break; }
+                }
+            return covered / 20f;
+        }
+
+        /// <summary>World map: lowest height of the camera over the sea and the land under it.</summary>
+        public static float MapFloor(Vector3 pos)
+        {
+            float floor = World.OceanWaves.SeaLevel + WaterClearance;
+            int n = Physics.RaycastNonAlloc(new Vector3(pos.x, 200f, pos.z), Vector3.down, _mapHits, 220f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (_mapHits[i].collider.GetComponent<World.LandSurface>() != null) floor = Mathf.Max(floor, _mapHits[i].point.y + GroundClearance);
             return floor;
         }
 

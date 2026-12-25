@@ -123,10 +123,12 @@ namespace OpenVCO.UI
         }
 
         /// <summary>Item picture by its Photo property: TEXTURES/prop/&lt;photo&gt; (goods, gear, ammunition), else
-        /// TEXTURES/interface/icon/&lt;photo&gt; (ships, portraits).</summary>
+        /// TEXTURES/interface/icon/&lt;photo&gt; (ships, portraits). 231000-235999 are the pictures of the discovery
+        /// catalogue (TEXTURES/interface/finding).</summary>
         public Sprite Icon(int photo)
         {
             if (photo <= 0) return null;
+            if (FindingCatalog.IsPicture(photo)) return FindingCatalog.Thumbnail(photo);
             return File("TEXTURES/prop/" + photo + ".tga") ?? File("TEXTURES/prop/" + photo + ".bmp")
                 ?? File("TEXTURES/interface/icon/" + photo + ".tga") ?? File("TEXTURES/interface/icon/" + photo + ".bmp");
         }
@@ -153,7 +155,7 @@ namespace OpenVCO.UI
         }
 
         /// <summary>Scene map (TEXTURES/interface/map/&lt;scene&gt;.bmp) for the minimap and the world map.</summary>
-        public Sprite Map(int sceneId) => File("TEXTURES/interface/map/" + sceneId + ".bmp") ?? File("TEXTURES/interface/map/" + sceneId + ".tga");
+        public Sprite Map(int sceneId) => OpenVCO.Formats.Scenes.RoomFile.IsRoom(sceneId) ? Rooms.RoomLibrary.Map(sceneId) : File("TEXTURES/interface/map/" + sceneId + ".bmp") ?? File("TEXTURES/interface/map/" + sceneId + ".tga");
 
         /// <summary>The scene whose minimap (picture and window/map ini square) a scene shows: itself, or for a stand-in
         /// tavern / church with no picture of its own (OpenVCO.Formats.Scenes.SceneStandIns, our addition) the template
@@ -199,6 +201,7 @@ namespace OpenVCO.UI
         /// <summary>A texture's pixels as they are uploaded: rows bottom-up, the front-end sheets' alpha adjusted.</summary>
         static (byte[] Rgba, int Width, int Height) Pixels(string path, string name)
         {
+            if (Rendering.BoardPapers.Icon(path, out var own, out int ownWidth, out int ownHeight)) return (own, ownWidth, ownHeight);
             var tx = TxTexture.Load(path);
             byte[] rgba = tx.DecodeRgba32();
             int stride = tx.Width * 4;

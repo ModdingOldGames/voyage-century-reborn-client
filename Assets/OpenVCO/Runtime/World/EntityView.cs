@@ -137,6 +137,30 @@ namespace OpenVCO.World
             if (_ship != null && Entity.Int("Dead") != 0) _ship.StartSinking();
             CorpseTick(false);
             Animate();
+            if (Entity.Kind == ObjectKind.Door) ShrinkNearLens();
+        }
+
+        /// <summary>World map at the player's own angle: a port's anchor or beacon nearer to the camera than this grows no larger
+        /// on the screen, and dwindles to nothing right in front of the lens [estimate: by eye].</summary>
+        public static float MarkerFullAt = 22f, MarkerGoneAt = 3f;
+        float _markerSize = 1f;
+
+        /// <summary>A low view brings the glowing markers of the ports behind the ship right before the lens, where one filled a
+        /// third of the picture. Only the drawing shrinks: the pick volume (this object's collider) stays as it is. The
+        /// default view keeps every marker's own size.</summary>
+        void ShrinkNearLens()
+        {
+            float size = 1f;
+            if (CameraRig.OrbitCamera.MapTilted && Camera.main is Camera cam)
+            {
+                float d = Vector3.Dot(transform.position - cam.transform.position, cam.transform.forward);
+                size = d >= MarkerFullAt ? 1f : Mathf.Clamp01(d / MarkerFullAt) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MarkerGoneAt, MarkerFullAt * 0.6f, d));
+            }
+            if (Mathf.Approximately(size, _markerSize)) return;
+            _markerSize = Mathf.MoveTowards(_markerSize, size, 2.5f * Time.unscaledDeltaTime);
+            var scale = Vector3.one * Mathf.Max(0.001f, _markerSize);
+            if (_fx) _fx.transform.localScale = scale;
+            if (_model) _model.transform.localScale = scale;
         }
 
         /// <summary>"Environment model display distance": other characters beyond it are not drawn (ships x4).</summary>
@@ -276,6 +300,7 @@ namespace OpenVCO.World
                 // without them the sails fall back to the plain white sails\0 texture
                 var oceanProps = new Dictionary<string, int>();
                 foreach (string n in OceanShipProperties) { int? v = Prop(n); if (v.HasValue) oceanProps[n] = v.Value; }
+                if (oceanProps.TryGetValue("S/SailTex", out int cloth) && ItemModels.ItemModelIds.IsOurs(cloth)) oceanProps["S/SailTex"] = ItemModels.ItemModelLibrary.Fallback(cloth);
                 // Sail folder 1 has the black versions of both ship.bmp and fan.tga, including their reflections.
                 if (Entity.Kind == ObjectKind.OceanNpc && Prop("S/SailTex") == ShipFactory.PirateBlackSailCloth)
                     oceanProps["S/SailTex"] = 1;
@@ -378,6 +403,18 @@ namespace OpenVCO.World
         async void Rebuild(int model, Dictionary<string, int> props, string packId = null, bool selling = false)
         {
             int version = ++_buildVersion;
+            if (model == StormCloud.Model)
+            {
+                // a storm on the world map is seen, not clicked: ships and water behind it stay in reach of the cursor
+                if (_fx) Destroy(_fx);
+                _fx = new GameObject("effects");
+                _fx.transform.SetParent(transform, false);
+                StormCloud.Attach(_fx.transform);
+                _collider.enabled = false;
+                _labelHeight = 3f;
+                Loaded = true;
+                return;
+            }
             ActorFactory.ActorData data = null;
             CharacterPack pack = null;
             string error = null;
@@ -395,7 +432,9 @@ namespace OpenVCO.World
                 // effect sections the recipe skips (instance doors 4000190: the blue anchor and light column)
                 var fx = new GameObject("effects");
                 fx.transform.SetParent(transform, false);
-                if (ObjectEffects.Attach(model, fx.transform) > 0) _fx = fx; else Destroy(fx);
+                int scene = OpenVCO.Net.NetSession.Instance?.Client?.World.SceneId ?? 0;
+                if (Entity.Kind == ObjectKind.Door && Rooms.RoomSill.For(scene)) { Rooms.RoomSill.Attach(fx.transform); _fx = fx; }
+                else if (ObjectEffects.Attach(model, fx.transform) > 0) _fx = fx; else Destroy(fx);
             }
             if (data != null && !data.Drawable && AllHidden(data.Recipe))
             {
@@ -441,6 +480,16 @@ namespace OpenVCO.World
             }
             if (_model) Destroy(_model);
             _model = ActorFactory.Instance.Instantiate(data, transform);
+            // a world-map ship above the size of 0.70's biggest launch-block ship (the Destroyer 6011029) is drawn smaller by
+            // one even factor (owner 2026-12-24, Sea.OceanShipSize); its shadow, click volume and name tag follow below
+            float shrink = 1f;
+            if (Sea.OceanShipSize.IsWorldMapShip(model))
+            {
+                var hull = data.Recipe.Parts.Find(p => p.Visible && !string.IsNullOrEmpty(p.ModelPath)
+                    && System.IO.Path.GetFileNameWithoutExtension(p.ModelPath) == model.ToString(CultureInfo.InvariantCulture));
+                shrink = Sea.OceanShipSize.Factor(model, hull?.ModelPath);
+                if (shrink < 1f) _model.transform.localScale = Vector3.one * shrink;
+            }
             if (ItemModels.ItemModelIds.Kind(model) == ItemModels.ItemModelKind.Prop) BakedPropLight.Apply(_model);
             _anim = _model.GetComponent<ActorAnimator>();
             BodyData = data;
@@ -459,11 +508,24 @@ namespace OpenVCO.World
             // a new model of a corpse (look change, late load) lies at once
             if (_corpse) { _corpsePose = 0; _corpseFresh = false; }
             Audio.ActorSounds.Attach(this, _anim);
-            BlobShadow.Attach(transform, data.Recipe.Radius > 0.1f ? data.Recipe.Radius : 0.45f, IsSelf);
+            if (Entity.Kind == ObjectKind.Goods)
+            {
+                // an article on the ground: a small thing to click, nothing the camera or people have to mind
+                var size = GroundItemLook.Settle(_model, transform, model);
+                State = "";
+                Loaded = true;
+                _collider.isTrigger = true;
+                _collider.radius = Mathf.Clamp(Mathf.Max(size.x, size.z) / 2f, 0.25f, 0.6f);
+                _collider.height = Mathf.Max(2f * _collider.radius, size.y);
+                _collider.center = new Vector3(0, size.y / 2f, 0);
+                _labelHeight = size.y + 0.2f;
+                return;
+            }
+            BlobShadow.Attach(transform, (data.Recipe.Radius > 0.1f ? data.Recipe.Radius : 0.45f) * shrink, IsSelf);
             State = "";
             Loaded = true;
-            float h = data.Recipe.Height > 0.2f ? data.Recipe.Height : 1.8f;
-            float r = Mathf.Clamp(data.Recipe.Radius, 0.2f, 1.5f);
+            float h = (data.Recipe.Height > 0.2f ? data.Recipe.Height : 1.8f) * shrink;
+            float r = Mathf.Clamp(data.Recipe.Radius * shrink, 0.2f, 1.5f);
             _collider.height = Mathf.Max(h * 0.9f, 2 * r);
             _collider.radius = r;
             _collider.center = new Vector3(0, _collider.height / 2, 0);
@@ -719,10 +781,22 @@ namespace OpenVCO.World
             else if (Entity.Action == 12) state = "walk";
             else if (Entity.Action == 14 || Entity.Speed > 3f) state = "run";
             else state = "walk";
+            float hop = 0f;
             // a walking town guard (patrol): the walk clip at his real pace, as the townsfolk's (TownLife.Gait), so the stride
             // matches the ground instead of the clip's own quicker march (owner rc10: patrols looked to walk at ~2 m/s)
             if (Entity.IsCityGuard)
                 _anim.Speed = state == "walk" ? Mathf.Clamp(Entity.Speed / Town.TownLife.WalkClipSpeed, 0.6f, 1.3f) : 1f;
+            else if (moving && State == "walk" && state == "walk" && StrollsInSuburb)
+            {
+                _anim.Stride(Entity.Speed);
+                hop = _anim.HopLead(Entity.Speed);
+            }
+            // a hopping frog sits still on the ground and covers its way in the air; the place the server knows stays the even one
+            if (_hop != hop)
+            {
+                _hop = Mathf.MoveTowards(_hop, hop, 3f * Time.deltaTime);
+                if (_model) _model.transform.localPosition = new Vector3(0f, 0f, _hop);
+            }
             // 0.70 drives standing / walking / running through ActGroup.ini like every other action: the code (104 / 109 /
             // 111) names a clip in the section of the ActionSet the server sends for the weapon in hand ([5] standing5 /
             // walking5 / running5 with a pistol, [6] ... with a long gun, [4] with a sword); set 0 keeps the plain clips.
@@ -794,6 +868,26 @@ namespace OpenVCO.World
             return names;
         }
 
+        /// <summary>A suburb monster on an idle leg (server World.Wander): its stride follows the ground and it turns at a walk.</summary>
+        bool StrollsInSuburb
+        {
+            get
+            {
+                if (IsSelf || IsShip || Entity.Action != 12 || Entity.IsCityGuard) return false;
+                if (Entity.Category != EntityCategory.Monster && (Entity.Id < 100_000 || Entity.Id >= 890_000)) return false;
+                int scene = OpenVCO.Net.NetSession.Instance?.Client?.World.SceneId ?? 0;
+                return scene % 1000 == 999 && scene < 1_500_000; // as CombatRuleSet.SuburbWalker
+            }
+        }
+
+        float _hop;
+
+        /// <summary>Degrees per second a strolling suburb monster turns: about half a second for a turn back.</summary>
+        const float StrollTurn = 360f;
+
+        /// <summary>Normal of the walk surface under the entity.</summary>
+        Vector3 _slope = Vector3.up;
+
         void Place(bool snap)
         {
             double now = GameClient.Now;
@@ -811,14 +905,14 @@ namespace OpenVCO.World
                 int n = Physics.RaycastNonAlloc(new Vector3(x, _y + 50f, z), Vector3.down, Hits, 200f);
                 float best = float.MaxValue;
                 for (int i = 0; i < n; i++)
-                    if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; target.y = Hits[i].point.y; }
+                    if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; target.y = Hits[i].point.y; _slope = Hits[i].normal; }
                 if (best == float.MaxValue)
                 {
                     // nothing within 50 m above the server height (monsters in the suburbs come with Y 3.4 on ground 60+ m
                     // up and were drawn underground, out of reach of the cursor): take the top walk surface instead
                     n = Physics.RaycastNonAlloc(new Vector3(x, 2000f, z), Vector3.down, Hits, 4000f);
                     for (int i = 0; i < n; i++)
-                        if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; target.y = Hits[i].point.y; }
+                        if (Hits[i].distance < best && Hits[i].collider.GetComponent<WalkSurface>() != null) { best = Hits[i].distance; target.y = Hits[i].point.y; _slope = Hits[i].normal; }
                 }
             }
             _y = target.y;
@@ -843,7 +937,9 @@ namespace OpenVCO.World
                 if (dx * dx + dz * dz > 1e-4f) facing = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
             }
             var want = Quaternion.Euler(0, facing, 0);
-            float turn = ship ? 40f : InConversation && !IsSelf ? 210f : 720f;
+            // an article lies along the slope; level, one side of a chest would hang in the air
+            if (Entity.Kind == ObjectKind.Goods) want = GroundItemLook.Tilt(_slope) * want;
+            float turn = ship ? 40f : InConversation && !IsSelf ? 210f : Entity.IsMoving(now) && StrollsInSuburb ? StrollTurn : 720f;
             transform.rotation = snap ? want : Quaternion.RotateTowards(transform.rotation, want, turn * Time.deltaTime);
         }
 

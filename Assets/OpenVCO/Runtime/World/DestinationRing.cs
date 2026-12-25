@@ -26,7 +26,18 @@ namespace OpenVCO.World
             return r;
         }
 
-        static Mesh RingMesh(float inner, float outer, int segments)
+        static Material _shared;
+        /// <summary>The ring's glowing material, for marks that stay.</summary>
+        internal static Material Glow()
+        {
+            if (_shared) return _shared;
+            _shared = new Material(Shader.Find("OpenVCO/Particle")) { name = "ground mark" };
+            _shared.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            _shared.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            return _shared;
+        }
+
+        internal static Mesh RingMesh(float inner, float outer, int segments)
         {
             var v = new Vector3[segments * 2];
             var c = new Color[segments * 2];

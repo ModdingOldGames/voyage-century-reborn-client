@@ -56,6 +56,13 @@ namespace OpenVCO.Core
             return text;
         }
 
+        /// <summary>For search boxes: the text as the player reads it, or its English, holds what he typed.</summary>
+        public static bool Holds(string english, string wanted)
+            => SearchText.Contains(english, wanted) || !_t.IsEnglish && !string.IsNullOrEmpty(english) && SearchText.Contains(Tr(english), wanted);
+
+        /// <summary>The text's own entry, null without one (nothing is put together from parts).</summary>
+        public static string Exact(string english) => _t.IsEnglish ? null : _t.Exact(english);
+
         /// <summary>A page of our own text, line by line: it is too long to be looked up as one.</summary>
         public static string Page(string english)
             => _t.IsEnglish || string.IsNullOrEmpty(english) ? english : string.Join("\n", Array.ConvertAll(english.Split('\n'), Tr));
@@ -68,6 +75,9 @@ namespace OpenVCO.Core
             if (text.Length > Longest) return Reverse.TryGetValue(text, out var known) ? known : text;
             return _back.TryTranslate(text, out string english) ? english : text;
         }
+
+        /// <summary>A trade good's description, or with ".name" its name, by goods key; null without a translation.</summary>
+        public static string Goods(string key) => _t.IsEnglish ? null : _t.Key(TextFixes.GoodsTable, key);
 
         /// <summary>A piece of a 0.70 hover text in the chosen language, null when it has no translation.</summary>
         public static string Hover(string raw, Func<string, string> property)
@@ -130,7 +140,7 @@ namespace OpenVCO.Core
                         string name = Path.GetFileNameWithoutExtension(path);
                         var table = FlatJson.Parse(File.ReadAllText(path, System.Text.Encoding.UTF8));
                         if (name == "strings" || name == "official-strings") t.AddKeyed("strings", table);
-                        else if (name == HoverText.Table) t.AddKeyed(name, table);
+                        else if (name == HoverText.Table || name == TextFixes.GoodsTable) t.AddKeyed(name, table);
                         else
                         {
                             t.AddTable(table);

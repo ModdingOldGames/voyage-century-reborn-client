@@ -71,7 +71,7 @@ namespace OpenVCO.UI
 
         static string Task(int id)
         {
-            string s = UiText.Ini("task.ini", id.ToString());
+            string s = OpenVCO.Formats.I18n.TextFixes.Title(id) ?? UiText.Ini("task.ini", id.ToString());
             if (string.IsNullOrEmpty(s))
             {
                 string t = UiText.Get(id.ToString());

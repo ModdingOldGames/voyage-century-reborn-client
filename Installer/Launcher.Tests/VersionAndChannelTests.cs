@@ -7,6 +7,8 @@ public class VersionAndChannelTests
     [InlineData("0.1.0-rc9", "0.1.0-rc10")]
     [InlineData("0.1.0-rc10", "0.1.0")]
     [InlineData("0.1.0", "0.1.1-rc1")]
+    [InlineData("0.1.0-rc12", "0.2.0")]
+    [InlineData("0.2.0", "0.2.1")]
     [InlineData("0.1.9", "0.1.10")]
     [InlineData("0.9.0", "1.0.0-alpha")]
     [InlineData("1.0.0-alpha", "1.0.0-alpha.1")]

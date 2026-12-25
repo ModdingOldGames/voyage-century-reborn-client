@@ -34,16 +34,22 @@ namespace OpenVCO.World
             var w2 = new Vector2(wind.x, wind.z);
             if (w2.sqrMagnitude < 1e-4f) w2 = new Vector2(0.6f, -0.8f);
             w2.Normalize();
-            _tint.color = new Color(0.07f, 0.09f, 0.12f, 0.42f * Level);
-            _clouds.color = new Color(1f, 1f, 1f, 0.55f * Level);
+            // a low view (the player's own angle) shows the storm sky itself (SkyDome.Overcast): the painted cloud shadows and
+            // the cloud wall, made for looking down, step back there, and the tint more so at night
+            var cam = Camera.main;
+            float pitch = cam != null ? Mathf.DeltaAngle(0f, cam.transform.eulerAngles.x) : 60f;
+            float low = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(10f, 34f, pitch));
+            float dark = SceneEnvironment.Instance != null ? SceneEnvironment.Instance.Darkness : 0f;
+            _tint.color = new Color(0.07f, 0.09f, 0.12f, 0.42f * Level * Mathf.Lerp(1f, Mathf.Lerp(0.6f, 0.3f, dark), low));
+            _clouds.color = new Color(1f, 1f, 1f, 0.55f * Level * Mathf.Lerp(1f, 0.15f, low));
             _clouds.uvRect = new Rect(-w2.x * t * 0.012f, -w2.y * t * 0.012f, 1.6f, 0.9f);
-            _edge.color = new Color(1f, 1f, 1f, 0.9f * Level);
+            _edge.color = new Color(1f, 1f, 1f, 0.9f * Level * Mathf.Lerp(1f, 0.2f, low));
             _rainFar.color = new Color(0.78f, 0.82f, 0.88f, 0.35f * Level);
             _rainNear.color = new Color(0.85f, 0.88f, 0.92f, 0.5f * Level);
             // the streaks fall down the screen and drift sideways with the wind's screen direction
             float side = Mathf.Clamp(w2.x, -1f, 1f);
-            _rainFar.uvRect = new Rect(-side * t * 0.35f, t * 1.6f, 3f, 1.7f);
-            _rainNear.uvRect = new Rect(-side * t * 0.6f, t * 2.6f, 1.6f, 0.9f);
+            _rainFar.uvRect = new Rect(Mathf.Repeat(-side * t * 0.35f, 1f), Mathf.Repeat(t * 1.6f, 1f), 3f, 1.7f);
+            _rainNear.uvRect = new Rect(Mathf.Repeat(-side * t * 0.6f, 1f), Mathf.Repeat(t * 2.6f, 1f), 1.6f, 0.9f);
             float tilt = -side * 14f;
             _rainFar.rectTransform.localRotation = Quaternion.Euler(0, 0, tilt);
             _rainNear.rectTransform.localRotation = Quaternion.Euler(0, 0, tilt);

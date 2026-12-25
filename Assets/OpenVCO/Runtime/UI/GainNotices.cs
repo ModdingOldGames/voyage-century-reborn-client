@@ -88,6 +88,14 @@ namespace OpenVCO.UI
             for (int i = MaxShown; i < _live.Count; i++) _live[i].Until = Mathf.Min(_live[i].Until, now);
         }
 
+        /// <summary>The part of the screen's width (0..1) in whose middle the boxes stand.</summary>
+        public void Between(float left, float right)
+        {
+            if (_layer == null) return;
+            _layer.anchorMin = new Vector2(left, 0f);
+            _layer.anchorMax = new Vector2(right, 1f);
+        }
+
         public void Tick()
         {
             float now = Time.unscaledTime, dt = Time.unscaledDeltaTime;
@@ -122,7 +130,11 @@ namespace OpenVCO.UI
         static readonly Regex Bracketed = new Regex(@"\[([^\[\]]+)\]", RegexOptions.Compiled);
         static readonly Regex Counted = new Regex(@"\d+\s*x\s+(.+?)\.?\s*$", RegexOptions.Compiled);
 
-        static Sprite Picture(int kind, string text)
+        /// <summary>The line's picture; the Information one of systeminfo.ini when it has none (a bounty paid, a pet tamed): the
+        /// frame's picture square is never empty.</summary>
+        static Sprite Picture(int kind, string text) => OwnPicture(kind, text) ?? KindImage(2);
+
+        static Sprite OwnPicture(int kind, string text)
         {
             if (kind == SaleKind) return VcoUi.Sprites.Sub("part003", 119, 80, 142, 105); // HUD silver icon
             var image = KindImage(kind);

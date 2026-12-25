@@ -11,7 +11,7 @@ namespace OpenVCO.World.Town
     public static class TownHandItems
     {
         /// <summary>The models of the town lists that hold something of their own; the check fails when one is missing here.</summary>
-        public static readonly HashSet<int> Models = new HashSet<int> { 3202020, 3205022, 3206022, 3207022 };
+        public static readonly HashSet<int> Models = new HashSet<int> { 3202020, 3205022, 3206022, 3207022, 3205105 };
 
         /// <summary>A bare hand's skin never reaches this far (m) from the hand's point (measured: 0.19 at most).</summary>
         public const float Reach = .25f;

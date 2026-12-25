@@ -1,0 +1,1090 @@
+{
+ "format": 1,
+ "name": "blackpennant-genoa",
+ "title": "House of the Black Pennant",
+ "room": 1990003,
+ "kind": "hall",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.235,
+   0.2,
+   0.165
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "window_glass": {
+   "glow": 0.45,
+   "daylight": true
+  }
+ },
+ "pieces": [
+  {
+   "id": "table",
+   "glb": "pieces/trestle-table.glb",
+   "x": 3.7,
+   "y": 0,
+   "z": 11.4,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "bench_east_1",
+   "glb": "pieces/trestle-bench.glb",
+   "x": 4.72,
+   "y": 0,
+   "z": 9.62,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "bench_west_1",
+   "glb": "pieces/trestle-bench.glb",
+   "x": 2.68,
+   "y": 0,
+   "z": 9.62,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "bench_east_2",
+   "glb": "pieces/trestle-bench.glb",
+   "x": 4.72,
+   "y": 0,
+   "z": 13.18,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "bench_west_2",
+   "glb": "pieces/trestle-bench.glb",
+   "x": 2.68,
+   "y": 0,
+   "z": 13.18,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "mess_1",
+   "glb": "pieces/mess-a.glb",
+   "x": 3.7,
+   "y": 0.905,
+   "z": 9.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "mess_2",
+   "glb": "pieces/mess-b.glb",
+   "x": 3.7,
+   "y": 0.905,
+   "z": 11.4,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "mess_3",
+   "glb": "pieces/mess-a.glb",
+   "x": 3.7,
+   "y": 0.905,
+   "z": 13.8,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "bottle_1",
+   "game": "bottle",
+   "x": 3.55,
+   "y": 0.905,
+   "z": 10.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "bottle_2",
+   "game": "bottle",
+   "x": 3.95,
+   "y": 0.905,
+   "z": 12.55,
+   "turn": 40,
+   "blocks": "none"
+  },
+  {
+   "id": "jugs",
+   "game": "jugs",
+   "x": 3.65,
+   "y": 0.905,
+   "z": 12.7,
+   "turn": 20,
+   "blocks": "none"
+  },
+  {
+   "id": "mess_keg_1",
+   "game": "barrel-stand",
+   "x": 6.45,
+   "y": 0,
+   "z": 9.35,
+   "turn": 270,
+   "blocks": "box",
+   "scale": 1.05
+  },
+  {
+   "id": "mess_keg_2",
+   "game": "barrel-stand",
+   "x": 6.45,
+   "y": 0,
+   "z": 10.2,
+   "turn": 270,
+   "blocks": "box",
+   "scale": 1.05
+  },
+  {
+   "id": "gun_plinth",
+   "glb": "pieces/gun-plinth.glb",
+   "x": -4.4,
+   "y": 0,
+   "z": 2.85,
+   "turn": 62,
+   "blocks": "box"
+  },
+  {
+   "id": "gun",
+   "game": "gun",
+   "x": -4.4,
+   "y": 0.15,
+   "z": 2.85,
+   "turn": 62,
+   "blocks": "none",
+   "scale": 0.86
+  },
+  {
+   "id": "weapon_rack_1",
+   "glb": "pieces/weapon-rack-a.glb",
+   "x": 6.7,
+   "y": 0,
+   "z": 2.65,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "weapon_rack_2",
+   "glb": "pieces/weapon-rack-b.glb",
+   "x": 6.7,
+   "y": 0,
+   "z": 12.2,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "hearth_fire",
+   "glb": "pieces/hearth-fire.glb",
+   "x": -6.5,
+   "y": 0.12,
+   "z": 6.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "shield_and_sabres",
+   "glb": "pieces/shield-and-sabres.glb",
+   "x": -6.17,
+   "y": 2.55,
+   "z": 6.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "settle",
+   "glb": "pieces/fire-settle.glb",
+   "x": -4.3,
+   "y": 0,
+   "z": 9.0,
+   "turn": 162,
+   "blocks": "box"
+  },
+  {
+   "id": "shield_east",
+   "glb": "pieces/shield-and-sabres.glb",
+   "x": 6.97,
+   "y": 2.72,
+   "z": 2.65,
+   "turn": 270,
+   "blocks": "none",
+   "scale": 0.9
+  },
+  {
+   "id": "counter_barrel_1",
+   "game": "barrel",
+   "x": -3.45,
+   "y": 0,
+   "z": 6.35,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "counter_barrel_2",
+   "game": "barrel",
+   "x": -2.5,
+   "y": 0,
+   "z": 6.35,
+   "turn": 30,
+   "blocks": "box"
+  },
+  {
+   "id": "counter_barrel_3",
+   "game": "barrel",
+   "x": -1.55,
+   "y": 0,
+   "z": 6.35,
+   "turn": 60,
+   "blocks": "box"
+  },
+  {
+   "id": "counter",
+   "glb": "pieces/barrel-counter.glb",
+   "x": -2.5,
+   "y": 0,
+   "z": 6.35,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "counter_book",
+   "game": "book",
+   "x": -3.3,
+   "y": 0.885,
+   "z": 6.35,
+   "turn": 190,
+   "blocks": "none",
+   "scale": 1.3
+  },
+  {
+   "id": "counter_scroll",
+   "game": "scroll",
+   "x": -1.75,
+   "y": 0.885,
+   "z": 6.25,
+   "turn": 150,
+   "blocks": "none"
+  },
+  {
+   "id": "counter_bottle",
+   "game": "bottle",
+   "x": -1.45,
+   "y": 0.885,
+   "z": 6.55,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.9
+  },
+  {
+   "id": "leader_chair",
+   "glb": "pieces/leader-chair.glb",
+   "x": 0,
+   "y": 0.3,
+   "z": 18.9,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "banner",
+   "glb": "pieces/pennant-banner.glb",
+   "x": 0,
+   "y": 1.98,
+   "z": 19.9,
+   "turn": 180,
+   "blocks": "none",
+   "scale": 0.86
+  },
+  {
+   "id": "runner",
+   "glb": "pieces/crimson-runner.glb",
+   "x": 0,
+   "y": 0,
+   "z": 14.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "north_cloth_1",
+   "glb": "pieces/crimson-cloth.glb",
+   "x": -6.05,
+   "y": 2.0,
+   "z": 19.98,
+   "turn": 180,
+   "blocks": "none",
+   "scale": 0.9
+  },
+  {
+   "id": "north_cloth_2",
+   "glb": "pieces/crimson-cloth.glb",
+   "x": 6.05,
+   "y": 2.0,
+   "z": 19.98,
+   "turn": 180,
+   "blocks": "none",
+   "scale": 0.9
+  },
+  {
+   "id": "south_cloth_1",
+   "glb": "pieces/crimson-cloth.glb",
+   "x": -2.35,
+   "y": 2.15,
+   "z": 0.02,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.86
+  },
+  {
+   "id": "south_cloth_2",
+   "glb": "pieces/crimson-cloth.glb",
+   "x": 2.35,
+   "y": 2.15,
+   "z": 0.02,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.86
+  },
+  {
+   "id": "banner_lamp_1",
+   "game": "lamp-wall-iron",
+   "x": -1.75,
+   "y": 2.45,
+   "z": 19.42,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "banner_lamp_2",
+   "game": "lamp-wall-iron",
+   "x": 1.75,
+   "y": 2.45,
+   "z": 19.42,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "pennant_rail",
+   "glb": "pieces/pennant-rail.glb",
+   "x": -4.0,
+   "y": 3.0,
+   "z": 19.98,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "company_book",
+   "glb": "pieces/book-post.glb",
+   "x": -3.45,
+   "y": 0,
+   "z": 17.3,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "chart_table",
+   "glb": "pieces/chart-table.glb",
+   "x": 4.85,
+   "y": 0,
+   "z": 17.75,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "chart_chair",
+   "game": "chair-dark",
+   "x": 4.6,
+   "y": 0,
+   "z": 18.95,
+   "turn": 185,
+   "blocks": "box"
+  },
+  {
+   "id": "captains_chest",
+   "game": "chest-captain",
+   "x": 6.35,
+   "y": 0,
+   "z": 18.9,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "chart_hourglass",
+   "game": "hourglass",
+   "x": 5.65,
+   "y": 0.89,
+   "z": 17.5,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.7
+  },
+  {
+   "id": "chart_scroll",
+   "game": "scroll",
+   "x": 4.1,
+   "y": 0.89,
+   "z": 18.2,
+   "turn": 20,
+   "blocks": "none"
+  },
+  {
+   "id": "captured_board",
+   "glb": "pieces/captured-board.glb",
+   "x": -6.98,
+   "y": 1.85,
+   "z": 17.8,
+   "turn": 90,
+   "blocks": "none",
+   "scale": 1.12
+  },
+  {
+   "id": "sea_chest",
+   "game": "chest-round",
+   "x": -6.35,
+   "y": 0,
+   "z": 17.4,
+   "turn": 90,
+   "blocks": "box",
+   "scale": 0.72
+  },
+  {
+   "id": "captured_wheel",
+   "glb": "pieces/captured-wheel.glb",
+   "x": -6.97,
+   "y": 2.32,
+   "z": 10.75,
+   "turn": 90,
+   "blocks": "none",
+   "scale": 1.05
+  },
+  {
+   "id": "rope_coil",
+   "game": "rope-coil",
+   "x": -6.1,
+   "y": 0,
+   "z": 19.1,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.75
+  },
+  {
+   "id": "shipwright_trestle",
+   "glb": "pieces/shipwright-trestle.glb",
+   "x": -6.35,
+   "y": 0,
+   "z": 10.45,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "contract_board",
+   "item": 4990012,
+   "x": 6.9,
+   "y": 1.3,
+   "z": 15.4,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "door_barrels",
+   "game": "barrels-group",
+   "x": -5.95,
+   "y": 0,
+   "z": 0.62,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.95
+  },
+  {
+   "id": "door_crates",
+   "game": "crates-iron",
+   "x": 5.75,
+   "y": 0,
+   "z": 0.75,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.85
+  },
+  {
+   "id": "door_powder",
+   "game": "keg-powder",
+   "x": 4.55,
+   "y": 0,
+   "z": 0.55,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.9
+  },
+  {
+   "id": "door_chest",
+   "game": "chest-box",
+   "x": 3.6,
+   "y": 0,
+   "z": 0.45,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.9
+  },
+  {
+   "id": "lamp_ring_1",
+   "glb": "pieces/lamp-ring.glb",
+   "x": -3.3,
+   "y": 3.53,
+   "z": 9.75,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_ring_2",
+   "glb": "pieces/lamp-ring.glb",
+   "x": 3.3,
+   "y": 3.53,
+   "z": 6.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "gate_south",
+   "glb": "pieces/iron-gate.glb",
+   "x": 8.25,
+   "y": 0,
+   "z": 5.4,
+   "turn": 15,
+   "blocks": "box"
+  },
+  {
+   "id": "gate_north",
+   "glb": "pieces/iron-gate.glb",
+   "x": 7.95,
+   "y": 0,
+   "z": 9.05,
+   "turn": 300,
+   "blocks": "box"
+  },
+  {
+   "id": "gear_shelves",
+   "glb": "pieces/gear-shelves.glb",
+   "x": 13.12,
+   "y": 0,
+   "z": 8.1,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "outfitters_chest",
+   "game": "chest-captain",
+   "x": 10.15,
+   "y": 0,
+   "z": 9.5,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "store_shelf",
+   "game": "shelves-goods",
+   "x": 12.0,
+   "y": 0,
+   "z": 9.62,
+   "turn": 180,
+   "blocks": "box",
+   "scale": 0.95
+  },
+  {
+   "id": "powder_1",
+   "game": "keg-powder",
+   "x": 12.2,
+   "y": 0.112,
+   "z": 4.62,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.92
+  },
+  {
+   "id": "powder_2",
+   "game": "keg-powder",
+   "x": 12.92,
+   "y": 0.112,
+   "z": 4.6,
+   "turn": 25,
+   "blocks": "box",
+   "scale": 0.92
+  },
+  {
+   "id": "powder_3",
+   "game": "keg-powder",
+   "x": 12.95,
+   "y": 0.112,
+   "z": 5.28,
+   "turn": 50,
+   "blocks": "box",
+   "scale": 0.92
+  },
+  {
+   "id": "powder_4",
+   "game": "keg-powder",
+   "x": 12.22,
+   "y": 0.112,
+   "z": 5.34,
+   "turn": 75,
+   "blocks": "box",
+   "scale": 0.92
+  },
+  {
+   "id": "store_crate",
+   "game": "crate-b",
+   "x": 9.95,
+   "y": 0,
+   "z": 4.45,
+   "turn": 8,
+   "blocks": "box"
+  },
+  {
+   "id": "store_crate_2",
+   "game": "crate-b",
+   "x": 10.65,
+   "y": 0,
+   "z": 4.42,
+   "turn": -6,
+   "blocks": "box",
+   "scale": 0.9
+  },
+  {
+   "id": "powder_skid",
+   "glb": "pieces/powder-skid.glb",
+   "x": 12.6,
+   "y": 0,
+   "z": 4.95,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "store_lantern",
+   "game": "lamp-wall-iron",
+   "x": 8.95,
+   "y": 1.95,
+   "z": 9.44,
+   "turn": 180,
+   "blocks": "none",
+   "scale": 0.9
+  },
+  {
+   "id": "straw_dummy_1",
+   "glb": "pieces/straw-dummy.glb",
+   "x": -13.1,
+   "y": 0,
+   "z": 11.7,
+   "turn": 75,
+   "blocks": "box"
+  },
+  {
+   "id": "straw_dummy_2",
+   "glb": "pieces/straw-dummy.glb",
+   "x": -10.6,
+   "y": 0,
+   "z": 16.3,
+   "turn": 150,
+   "blocks": "box"
+  },
+  {
+   "id": "straw_dummy_3",
+   "glb": "pieces/straw-dummy.glb",
+   "x": -13.4,
+   "y": 0,
+   "z": 16.4,
+   "turn": 120,
+   "blocks": "box"
+  },
+  {
+   "id": "practice_rack",
+   "glb": "pieces/practice-rack.glb",
+   "x": -15.22,
+   "y": 0,
+   "z": 14.0,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "practice_bench",
+   "glb": "pieces/trestle-bench.glb",
+   "x": -9.6,
+   "y": 0,
+   "z": 10.35,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.82
+  },
+  {
+   "id": "practice_arms",
+   "game": "arms-leaning",
+   "x": -13.6,
+   "y": 0,
+   "z": 17.82,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "practice_bucket",
+   "game": "bucket",
+   "x": -8.0,
+   "y": 0,
+   "z": 10.45,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.8
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 0,
+   "y": 0,
+   "z": 2.2,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 0,
+   "y": 0,
+   "z": 0.7,
+   "facing": 180,
+   "radius": 1.0
+  },
+  {
+   "name": "keeper",
+   "x": -2.5,
+   "y": 0,
+   "z": 7.4,
+   "facing": 180
+  },
+  {
+   "name": "quest",
+   "x": 1.0,
+   "y": 0,
+   "z": 10.2,
+   "facing": 200
+  },
+  {
+   "name": "outfitter",
+   "x": 10.1,
+   "y": 0,
+   "z": 8.35,
+   "facing": 200
+  },
+  {
+   "name": "contracts",
+   "x": 6.0,
+   "y": 0,
+   "z": 15.4,
+   "facing": 270
+  },
+  {
+   "name": "shipwright",
+   "x": -5.2,
+   "y": 0,
+   "z": 10.45,
+   "facing": 90
+  },
+  {
+   "name": "leader_seat",
+   "x": 0,
+   "y": 0.3,
+   "z": 18.0,
+   "facing": 180
+  },
+  {
+   "name": "book",
+   "x": -3.45,
+   "y": 0,
+   "z": 16.3,
+   "facing": 0
+  },
+  {
+   "name": "banner",
+   "x": 0,
+   "y": 2.0,
+   "z": 19.8,
+   "facing": 180
+  },
+  {
+   "name": "fire",
+   "x": -6.05,
+   "y": 0,
+   "z": 6.5,
+   "facing": 90
+  },
+  {
+   "name": "practice",
+   "x": -11.5,
+   "y": 0,
+   "z": 13,
+   "facing": 90
+  },
+  {
+   "name": "story_pennants",
+   "x": -4.6,
+   "y": 0,
+   "z": 18.35,
+   "facing": 0
+  }
+ ],
+ "stories": [
+  {
+   "name": "pennants",
+   "place": "story_pennants",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "pennant_1",
+       "glb": "pieces/won-pennant-1.glb",
+       "x": -5.32,
+       "y": 1.627,
+       "z": 19.82,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 2,
+     "pieces": [
+      {
+       "id": "pennant_2",
+       "glb": "pieces/won-pennant-2.glb",
+       "x": -4.66,
+       "y": 1.627,
+       "z": 19.82,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 3,
+     "pieces": [
+      {
+       "id": "pennant_3",
+       "glb": "pieces/won-pennant-3.glb",
+       "x": -4.0,
+       "y": 1.627,
+       "z": 19.82,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 4,
+     "pieces": [
+      {
+       "id": "pennant_4",
+       "glb": "pieces/won-pennant-4.glb",
+       "x": -3.34,
+       "y": 1.627,
+       "z": 19.82,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 5,
+     "pieces": [
+      {
+       "id": "pennant_5",
+       "glb": "pieces/won-pennant-5.glb",
+       "x": -2.68,
+       "y": 1.627,
+       "z": 19.82,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "name": "window_south_w",
+   "kind": "window",
+   "x": -4.4,
+   "y": 3.5,
+   "z": 0.5,
+   "range": 9,
+   "strength": 0.65
+  },
+  {
+   "name": "window_south_e",
+   "kind": "window",
+   "x": 4.4,
+   "y": 3.5,
+   "z": 0.5,
+   "range": 9,
+   "strength": 0.9
+  },
+  {
+   "name": "window_north_w",
+   "kind": "window",
+   "x": -4.3,
+   "y": 4.25,
+   "z": 19.5,
+   "range": 10,
+   "strength": 0.7
+  },
+  {
+   "name": "window_north_e",
+   "kind": "window",
+   "x": 4.3,
+   "y": 4.25,
+   "z": 19.5,
+   "range": 9,
+   "strength": 0.75
+  },
+  {
+   "name": "window_west",
+   "kind": "window",
+   "x": -6.5,
+   "y": 3.5,
+   "z": 3.45,
+   "range": 9,
+   "strength": 0.8
+  },
+  {
+   "name": "window_east_1",
+   "kind": "window",
+   "x": 6.5,
+   "y": 3.5,
+   "z": 11.65,
+   "range": 9,
+   "strength": 0.8
+  },
+  {
+   "name": "window_east_2",
+   "kind": "window",
+   "x": 6.5,
+   "y": 3.5,
+   "z": 18.8,
+   "range": 9,
+   "strength": 0.8
+  },
+  {
+   "name": "window_store",
+   "kind": "window",
+   "x": 13.0,
+   "y": 3.02,
+   "z": 7.0,
+   "range": 8,
+   "strength": 1.0
+  },
+  {
+   "name": "window_practice_1",
+   "kind": "window",
+   "x": -15.0,
+   "y": 3.05,
+   "z": 12.0,
+   "range": 9,
+   "strength": 0.95
+  },
+  {
+   "name": "window_practice_2",
+   "kind": "window",
+   "x": -15.0,
+   "y": 3.05,
+   "z": 16.0,
+   "range": 9,
+   "strength": 0.95
+  },
+  {
+   "name": "lamp_ring_1",
+   "kind": "candle",
+   "x": -3.3,
+   "y": 3.95,
+   "z": 9.75,
+   "range": 12,
+   "strength": 0.95,
+   "color": [
+    1,
+    0.79,
+    0.55
+   ]
+  },
+  {
+   "name": "lamp_ring_2",
+   "kind": "candle",
+   "x": 3.3,
+   "y": 3.95,
+   "z": 6.0,
+   "range": 12,
+   "strength": 1.05,
+   "color": [
+    1,
+    0.79,
+    0.55
+   ]
+  },
+  {
+   "name": "banner_lamps",
+   "kind": "lamp",
+   "x": 1.0,
+   "y": 3.0,
+   "z": 17.0,
+   "range": 11,
+   "strength": 1.25,
+   "color": [
+    1,
+    0.79,
+    0.55
+   ]
+  },
+  {
+   "name": "hearth",
+   "kind": "fire",
+   "x": -6.05,
+   "y": 0.75,
+   "z": 6.5,
+   "range": 8,
+   "strength": 1.25,
+   "color": [
+    1,
+    0.7,
+    0.42
+   ]
+  },
+  {
+   "name": "practice_lamp",
+   "kind": "lamp",
+   "x": -11.5,
+   "y": 3.1,
+   "z": 14,
+   "range": 8,
+   "strength": 0.8,
+   "color": [
+    1,
+    0.79,
+    0.55
+   ]
+  },
+  {
+   "name": "store_lamp",
+   "kind": "lamp",
+   "x": 8.9,
+   "y": 2.2,
+   "z": 9.2,
+   "range": 8,
+   "strength": 0.85,
+   "color": [
+    1,
+    0.79,
+    0.55
+   ]
+  }
+ ]
+}

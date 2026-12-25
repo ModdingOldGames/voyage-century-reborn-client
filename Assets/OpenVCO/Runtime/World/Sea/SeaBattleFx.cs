@@ -162,7 +162,7 @@ namespace OpenVCO.World
                     Alert(Shorten(shown));
                 else if (text.StartsWith("Salvaged from the", StringComparison.Ordinal)) UI.GameUi.Instance?.Panel<UI.InformationPopup>().Push(shown);
                 else if (text.IndexOf(" has sunk the ", StringComparison.Ordinal) >= 0 && text.EndsWith("!", StringComparison.Ordinal))
-                    UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push("[System] " + shown);
+                    UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push(Core.Loc.Tr("[System] ") + shown);
                 return;
             }
             if (text.StartsWith("Pirates!", StringComparison.Ordinal) || text.StartsWith("A navy patrol has found you", StringComparison.Ordinal)
@@ -176,7 +176,7 @@ namespace OpenVCO.World
             else if (text.IndexOf("board your ship", StringComparison.Ordinal) >= 0) { Alert(Shorten(shown)); Board(c, text); }
             else if (text.StartsWith("Salvaged from the", StringComparison.Ordinal)) UI.GameUi.Instance?.Panel<UI.InformationPopup>().Push(shown);
             else if (text.IndexOf(" has sunk the ", StringComparison.Ordinal) >= 0 && text.EndsWith("!", StringComparison.Ordinal))
-                UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push("[System] " + shown);
+                UI.GameUi.Instance?.Panel<UI.SystemBroadcast>().Push(Core.Loc.Tr("[System] ") + shown);
         }
 
         static string Shorten(string text)

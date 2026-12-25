@@ -25,16 +25,48 @@ internal static class InstallUpdate
         }
     }
 
+    /// <summary>The folders of game definitions a package may bring. The updater moves files in them that the new version no longer
+    /// has to the backup; saves lie beside them in Server/data and are never touched.</summary>
+    static readonly string[] Definitions = [Path.Combine("Server","data","game"), Path.Combine("Server","data","i18n"), Path.Combine("Server","data","guides")];
+
+    static string Player(string platform) => platform switch { "win" => "Reborn Game.exe", "osx" => "OpenVCO2007.app", _ => "OpenVCO2007.x86_64" };
+    static string ServerExe(string platform) => platform == "win" ? "VoyageCentury.Server.exe" : "VoyageCentury.Server";
+
+    /// <summary>The one rule for what a package may contain (a path inside it). An update stops at anything else before it changes
+    /// a file. Installer/release.py holds every finished package against it: ImportAssets --check-package.</summary>
+    static bool Allowed(string name, string platform)
+    {
+        string[] parts = name.Split(Path.DirectorySeparatorChar);
+        if (parts[0] == "Server")
+            return name == Path.Combine("Server",ServerExe(platform)) || name == Path.Combine("Server","config","emulator.json") ||
+                   Definitions.Any(folder => name.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        return parts[0] is "Tools" or "D3D12" or "MonoBleedingEdge" or "OpenVCO2007_Data" or "OpenVCO2007.app" or "Reborn Game_Data"
+            || (parts.Length == 1 && (name == Player(platform) || (platform == "win" && name == "OpenVCO2007.exe")
+                || name is "UnityCrashHandler64.exe" or "UnityCrashHandler64" or "LAUNCHER-NOTICES.txt"
+                or "UnityPlayer.dll" or "UnityPlayer.so" or "dstorage.dll" or "dstoragecore.dll" or "libdecor-0.so.0"
+                or "libdecor-cairo.so" or "HD-NOTICES.txt" or "LICENSE-client.txt"));
+    }
+
+    /// <summary>What the updater would refuse in this package, for "win", "linux" or "osx".</summary>
+    public static List<string> Problems(string payload, string platform)
+    {
+        var bad = Directory.EnumerateFiles(payload,"*",SearchOption.AllDirectories).Select(f => Path.GetRelativePath(payload,f))
+            .Where(name => !Allowed(name,platform)).Select(name => "Unexpected file in package: " + name).ToList();
+        foreach (string needed in new[] { Player(platform), Path.Combine("Server",ServerExe(platform)), Path.Combine("Server","config","emulator.json") })
+            if (!Path.Exists(Path.Combine(payload,needed))) bad.Add("Missing in package: " + needed);
+        return bad;
+    }
+
     public static async Task Run(string root, string payload, Func<string,string,Task> generate, Action<string> log)
     {
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         string server = Path.Combine(root, "Server");
         string voyage = Path.Combine(root, "GameData", "voyage");
-        string exe = OperatingSystem.IsWindows() ? "VoyageCentury.Server.exe" : "VoyageCentury.Server";
+        string platform = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        string exe = ServerExe(platform);
         // Windows: the player is "Reborn Game.exe" + "Reborn Game_Data"; OpenVCO2007.exe, the file every shortcut starts, is the
         // launcher. An installation from before the launcher still has the player as OpenVCO2007.exe + OpenVCO2007_Data.
-        string player = OperatingSystem.IsWindows() ? "Reborn Game.exe" :
-                        OperatingSystem.IsMacOS() ? "OpenVCO2007.app" : "OpenVCO2007.x86_64";
+        string player = Player(platform);
         string entry = OperatingSystem.IsWindows() ? "OpenVCO2007.exe" : player;
         Require(File.Exists(Path.Combine(root,"installed.local")) && File.ReadAllText(Path.Combine(root,"installed.local")).Trim() == "0.70"
             && Path.Exists(Path.Combine(root,entry)) && File.Exists(Path.Combine(server,exe))
@@ -68,16 +100,7 @@ internal static class InstallUpdate
             {
                 string name = Path.GetRelativePath(payload,file);
                 if (name == config) continue;
-                string[] parts = name.Split(Path.DirectorySeparatorChar);
-                Require(parts[0] == "Server" ? name == Path.Combine("Server",exe) ||
-                        name.StartsWith(game + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-                        name.StartsWith(Path.Combine("Server","data","i18n") + Path.DirectorySeparatorChar, StringComparison.Ordinal) :
-                        parts[0] is "Tools" or "D3D12" or "MonoBleedingEdge" or "OpenVCO2007_Data" or "OpenVCO2007.app" or "Reborn Game_Data"
-                        || (parts.Length == 1 && (name == player || name == entry || name is "UnityCrashHandler64.exe" or "UnityCrashHandler64"
-                            or "LAUNCHER-NOTICES.txt"
-                            or "UnityPlayer.dll" or "UnityPlayer.so" or "dstorage.dll" or "dstoragecore.dll" or "libdecor-0.so.0"
-                            or "libdecor-cairo.so" or "HD-NOTICES.txt" or "LICENSE-client.txt")),
-                    "Unexpected file in package: " + name);
+                Require(Allowed(name,platform), "Unexpected file in package: " + name);
                 Copy(file,Path.Combine(stage,name));
             }
             await generate(voyage,tables);
@@ -126,7 +149,7 @@ internal static class InstallUpdate
                 // Game definitions and generated tables of the old version that the new one no longer has: the server would
                 // still read them, so they go to the backup.
                 var current = new HashSet<string>(files, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-                foreach (string folder in new[] { game, Path.Combine("Server","data","i18n") }.Where(f => Directory.Exists(Path.Combine(root,f))))
+                foreach (string folder in Definitions.Where(f => Directory.Exists(Path.Combine(root,f))))
                     foreach (string target in Directory.GetFiles(Path.Combine(root,folder),"*",
                                  new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
                     {

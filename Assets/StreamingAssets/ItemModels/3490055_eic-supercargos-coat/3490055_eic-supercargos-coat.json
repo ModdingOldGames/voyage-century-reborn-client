@@ -1,0 +1,38 @@
+{
+  "id": 3490055,
+  "kind": "body",
+  "name": "Supercargo's Coat",
+  "slot": "BodyType",
+  "pair": 3490056,
+  "sex": "male",
+  "stance": null,
+  "longGun": null,
+  "edge": "none",
+  "hand": null,
+  "wraps": false,
+  "item_keys": [],
+  "fallback_070_model": 3403093,
+  "hands": {
+    "kind": "bare",
+    "material": "hand_skin",
+    "graft_070": true,
+    "glove_texture": null
+  },
+  "tris": 5874,
+  "texture": [
+    1024,
+    1024
+  ],
+  "variants": 1,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry: cloth simulated in Blender on our own mannequin, detail parts built by our own scripts, then rebuilt as a low mesh by our own scripts",
+    "original texture: light, folds and seams baked in Blender Cycles from our own high model, cloth and leather painted by our own scripts: no photo, scan or game image",
+    "tool: OpenVCO original model kit (Python, NumPy)",
+    "tool: Blender 5.2 (cloth simulation, bake, source file, previews)",
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
+    "hands: our own kit hand, grafted at run time as for the other outfits",
+    "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/eic-03-man.png (AI image generator, used for shape and colour only; nothing projected, cut out or traced); form: merchant company officer's wool coat with a shoulder cape, c. 1650 (general knowledge of the type; no image used)"
+  ]
+}

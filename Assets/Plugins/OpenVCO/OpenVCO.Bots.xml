@@ -298,6 +298,10 @@
         <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour.SpoilsView">
             <summary>The spoils window of a kill (dlgCollect, item view 25): a player's kills wait there until taken.</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.PutDownByCaptain(OpenVCO.Client.World.Entity)">
+            <summary>An article a captain put on the ground (docs/ground-items.md): it may be meant for somebody, or be the
+            player's own, so the autopilot leaves it to a click. The server names its owner, "" once anyone may take it.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.Pick(OpenVCO.Bots.BotContext)">
             <summary>The next monster by the settings, null when none qualifies.</summary>
         </member>
@@ -391,6 +395,9 @@
             a reason when the seeds are gone everywhere, the skill or hoe is too low, or the way cannot be found.
             </summary>
         </member>
+        <member name="F:OpenVCO.Bots.Autopilot.PlantingBehaviour._wild">
+            <summary>No seed chosen ("wild seeds"): sow the seeds of the field's own wild plants, whichever are in the bag.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Autopilot.PlantingBehaviour._plants">
             <summary>Own plants seen: object id -> the time it was first seen (the growing clock).</summary>
         </member>
@@ -410,6 +417,10 @@
         </member>
         <member name="M:OpenVCO.Bots.Autopilot.PlantingBehaviour.OwnPlants(OpenVCO.Bots.BotContext)">
             <summary>The own plants in sight (crop objects named "[Name]'s foliage", Crops070.CropLabel).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.PlantingBehaviour.WildKind(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasNode)">
+            <summary>Of the field's wild kinds that the player can grow: the one being sown while its seeds last, else the first in
+            the bag, else the easiest. Other seeds in the bag (bought ones, a task's) are never sown without being chosen.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Autopilot.PlantingBehaviour.Plan(OpenVCO.Bots.BotContext)">
             <summary>What is missing before farming: a hoe, seeds; where to get them.</summary>
@@ -1134,6 +1145,12 @@
         <member name="F:OpenVCO.Bots.Behaviours.Fighting.EngagedKey">
             <summary>Memory key: id of the monster the grinder is fighting (Defend leaves that fight to it).</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.Fighting.SwingKey">
+            <summary>Memory key: the monster the bot last struck or shot at, and when.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Fighting.Striking(OpenVCO.Bots.BotContext)">
+            <summary>The monster the bot is striking or shooting at now (its last swing under three seconds ago), else 0.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.Fighting.MaxMonsterLevel(OpenVCO.Bots.BotContext)">
             <summary>Highest monster level the bot dares to fight: grows with the total skill level.</summary>
         </member>
@@ -1412,8 +1429,8 @@
             </summary>
         </member>
         <member name="F:OpenVCO.Bots.Behaviours.CraftBehaviour.CraftTools">
-            <summary>The craft tools a craft needs in the weapon hand, Inferior first (mirrors data/game/itemprops.json CraftSkill:
-            hammers, sewing kits, vessels; ship building, smelting and timber processing need none).</summary>
+            <summary>The craft tools a craft needs worn, Inferior first (mirrors data/game/itemprops.json CraftSkill:
+            hammers, sewing kits, vessels; ship building takes the hammers too, smelting and timber processing need none).</summary>
         </member>
         <member name="P:OpenVCO.Bots.Behaviours.CraftBehaviour.RecipesPerSkill">
             <summary>Recipes queried per crafting skill when choosing what to make.</summary>
@@ -1607,11 +1624,18 @@
             <summary>The ship's equipment cells (view 10: a fishing net bought at the shipyard is fitted at once, SHIP-09) and the
             ship's Equip page (gear taken off).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Gear.ShipArmourWorn(OpenVCO.Bots.BotContext,System.Double)">
+            <summary>The ship armour fitted in cell 1 of view 10 is down to <paramref name="share"/> of its durability or less: it
+            breaks apart and is lost at 0, so the bot has it mended at the yard with the hull first.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.Gear.WearTool(OpenVCO.Bots.BotContext,System.Collections.Generic.IList{System.String})">
             <summary>
             True when one of the tools is worn and usable. Otherwise right-clicks the best one carried (the later in the node's
             list, Inferior first) so the server puts it in the weapon hand, remembers the weapon it replaces, and returns false.
             </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Gear.IsBadgeTool(System.String)">
+            <summary>The vessels and the sewing kits, which are worn in a badge cell; the hammers go in the weapon hand.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.Gear.WearWeapon(OpenVCO.Bots.BotContext)">
             <summary>
@@ -1871,8 +1895,8 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PartyReflex.InFight(OpenVCO.Bots.BotContext)">
             <summary>
-            Fighting: hit in the last seconds (perception's attack memory), or a living monster in melee reach while a fight
-            behaviour runs. A summon waits for the end of it (docs/bots.md "Party summon").
+            Fighting: hit in the last seconds (perception's attack memory), or, while a fight behaviour runs, a living monster in
+            melee reach or the one it is shooting at. A summon waits for the end of it (docs/bots.md "Party summon").
             </summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.PartyReflex.Summon(OpenVCO.Bots.BotContext)">
@@ -2180,6 +2204,9 @@
             it resumes quests accepted in earlier sessions.
             </summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.ProfessionKey">
+            <summary>Memory key of the profession (int, 1-5) the population drew for the bot.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour._handed">
             <summary>Articles handed in on earlier trips (goods ride in the hold, so a big step goes in trip by trip).</summary>
         </member>
@@ -2303,6 +2330,16 @@
             Gets the articles a step wants: bought from the nearest shop that sells them, else taken from the monsters that
             drop them (a kill step's articles: the droppers first). Null once everything is carried.
             </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.WildPlant(OpenVCO.Bots.Knowledge.AtlasQuest,System.String)">
+            <summary>The kind of a crop a beginner's task asks for: anyone on it can pick the plant where it grows wild (server
+            ClientSession.QuestPlants); null for every other article or task.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.PlantScene(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.CropKind)">
+            <summary>The nearest land scene where this plant grows wild (0: none within reach).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.PickPlant(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.CropKind,System.Int32)">
+            <summary>Goes to the nearest standing plant of the kind, as the task log's link takes a player, and picks it.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.QuestBehaviour.LostTo(OpenVCO.Bots.BotContext,System.String)">
             <summary>
@@ -3040,6 +3077,15 @@
             <summary>Planting level at which Botany Study reaches this level: a stunt level L is bought at skill 6L - 5
             (SkillRules.StuntSkillLevel) [server rule].</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Knowledge.Crops070.PickSkillFor(System.Int32)">
+            <summary>Planting level a wild plant of this level needs to be picked (server GatheringRules: ten levels a grade).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Knowledge.Crops070.BeginnerTopLevel">
+            <summary>
+            A task whose top level is at most this is a beginner's: the wild plants it asks for can be picked without skill, study
+            or hoe (server ClientSession.QuestPlants) [Reborn addition: no 0.70, period or BBO source gives a level for picking].
+            </summary>
+        </member>
         <member name="F:OpenVCO.Bots.Knowledge.Crops070.Hoes">
             <summary>
             The hoes and the highest seed level each grows (itemprops.json GatherLevelMax; 0 = any): Inferior Hoe 3, Hoe 7,
@@ -3129,6 +3175,18 @@
             <summary>What an NPC shop pays for an article, percent of its base price: the server's EconomyRules.SellBackPercent
             default (50) [server rule], for the full bots that only know the base price (atlas).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.IsCommandDrawing(System.String)">
+            <summary>The drawings of the command sword, falchion, battle-axe and gun, levels 1 to 10: IDName_XDJ001009 to 1048.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Knowledge.MarketPriceRules.CommandDrawingWorth">
+            <summary>The most a bot pays for a command weapon drawing of any level: twice what a shop pays (the server's
+            EconomyRules.CommandDrawingSellBack, 975), for the full bots that only know the base price (atlas).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.MayPayForDrawing(System.String,System.String,System.Int64,System.Int64)">
+            <summary>Whether a bot pays <paramref name="price"/> for a drawing no shop sells (captains and bosses drop them often, and
+            their base prices reach millions): no more than a shop does, half of <paramref name="basePrice"/>, or
+            <see cref="F:OpenVCO.Bots.Knowledge.MarketPriceRules.CommandDrawingWorth"/> when that is more; for a command weapon drawing the latter only. True for anything else.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Knowledge.MarketPriceRules.NpcBuyBack(System.Int64)">
             <summary>NPC buy-back price of an article of base price <paramref name="basePrice"/>.</summary>
         </member>
@@ -3191,6 +3249,10 @@
         </member>
         <member name="F:OpenVCO.Bots.Knowledge.TargetNames.Aliases">
             <summary>Journal names with no monster of that name -> the monster that stands in [server].</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Knowledge.TargetNames.ShipClasses">
+            <summary>Ships of one rank whatever their kind: "Peg Leg Ship" counts the Smuggling, Raiding and Armed ones of every
+            region (quest 1005), but not their captain ("Crete Peg Leg Ship Captain").</summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.TargetNames.SameCreature(System.String,System.String)">
             <summary>
@@ -3295,6 +3357,9 @@
         <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Fee">
             <summary>Silver the step takes when it is handed in (a story purchase: 0.70 5280600 "sold ... for 10000 silver coins").</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.MaxLevel">
+            <summary>Top profession level of the task (0: none).</summary>
+        </member>
         <member name="P:OpenVCO.Bots.Knowledge.AtlasQuest.Story">
             <summary>A story step (Category "Story"): its people live in several ports, so its errands may sail.</summary>
         </member>
@@ -3375,6 +3440,10 @@
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.PriceOf(System.String)">
             <summary>Base price of an article (items.json Goods Price; hand-made first, then generated); 0 = unknown.</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Knowledge.WorldAtlas.ShopMadeCaps">
+            <summary>Articles made cheaply of shop goods -> the most a merchant, and so a bot, pays for one (the server's
+            GameData.ShopMadeCaps, handed over by the bots' host); empty when the bots run without one.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Knowledge.WorldAtlas.ShopPriceOf(System.String)">
             <summary>What an NPC shop (and the shipyard's supply list) charges for an article: items.json Goods ShopPrice when
@@ -3462,6 +3531,9 @@
         <member name="F:OpenVCO.Bots.Navigation.Navigator.MarkedPirateNotoriety">
             <summary>Notoriety at which a captain is a pirate (server PvpRules.PirateAtNotoriety): Tortue lets him in.</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Navigation.Navigator.StormClearance">
+            <summary>Distance kept from a storm's centre on the world map (it takes ships within 4.5).</summary>
+        </member>
         <member name="P:OpenVCO.Bots.Navigation.Navigator.Goal">
             <summary>The goal of the current in-scene move, if any.</summary>
         </member>
@@ -3488,6 +3560,16 @@
             nearest water + one cell + 12 (the server's LinkReach / SeaExitReach), so an ocean port mark on a coast catches a
             ship bound for a point up to ~25 units off it.</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Navigation.Navigator.AimRoundStorms">
+            <summary>The current waypoint, or a point beside the nearest storm that lies on the way to it.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.Navigator.RoundStorm(System.Collections.Generic.List{System.ValueTuple{System.Single,System.Single}},System.Single,System.Single,System.Single)">
+            <summary>A point beside the first storm on the way to a point (looking at least so far ahead); null when the way is clear.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.Navigator.SailToMark(OpenVCO.Bots.Knowledge.AtlasLink,System.Double)">
+            <summary>On the chart the server steers the ship to the port mark, straight through storms: with one ahead she is sent
+            to a point beside it, and to the mark again from there.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Navigation.Navigator.Update">
             <summary>Advances the current goal. Returns the status (Arrived once, then Idle on the next call without a goal).</summary>
         </member>
@@ -3503,6 +3585,9 @@
             stops in, so a goal there bounced the bot back through the link it came by (soak: the trader went "Birthplace
             sea" / "Back: Birthplace sea" every 2 s for 15 minutes).
             </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Navigation.Navigator._doorAskedAt">
+            <summary>When this try of the door began (the walk into it, or the click from inside).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Navigation.Navigator.IsDoorRefusal(System.String)">
             <summary>The server's answers to a door or exit it does not let the player through (ClientSession.UseLink).</summary>
@@ -3719,6 +3804,9 @@
         <member name="M:OpenVCO.Bots.Navigation.PortDirectory.IsHighSeas(System.Int32)">
             <summary>The high seas: the world maps 1000001 (west), 1000002 (birthplace sea) and 1000003 (east).</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Navigation.PortDirectory.StormScene">
+            <summary>The storm scene a ship is taken into (server SeaWorld.Storms) and the storm's cloud on the world map.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Navigation.PortDirectory.DockerStandOff">
             <summary>How far from the docker the voyage ends (metres, towards the berth's arrival point).</summary>
         </member>
@@ -3749,6 +3837,9 @@
         </member>
         <member name="F:OpenVCO.Bots.Navigation.VoyageStop.Failed">
             <summary>The route could not be followed (a scene change failed, no way found).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Navigation.VoyageStop.Storm">
+            <summary>Caught in a storm: the voyage waits until the ship is out of it.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Navigation.VoyagePilot">
             <summary>
@@ -3834,6 +3925,9 @@
         <member name="P:OpenVCO.Bots.Perception.BotPerception.PlayerShips">
             <summary>Sea NPC ships (pirates and merchants) in this sea scene.</summary>
             <summary>Other players' ships in a sea scene (object kind SeaPlayer).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.Storms">
+            <summary>The storms adrift on the world map (server SeaWorld.Storms): to be sailed round, never a target.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Perception.BotPerception.NpcOffering(System.String)">
             <summary>A visible NPC of this scene known (atlas) to offer the dialogue option, nearest first.</summary>

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenVCO.Client;
 using OpenVCO.Client.World;
+using OpenVCO.Core;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -25,9 +26,13 @@ namespace OpenVCO.UI
             {
                 if (cmd.Verb == "MIRes" && IsOpen && _info != null)
                 {
-                    var sb = new System.Text.StringBuilder("Materials:");
+                    var sb = new System.Text.StringBuilder(Loc.Tr("Materials") + ":");
                     for (int i = 0; i + 3 < cmd.Words.Length; i += 4)
-                        sb.Append("\n  ").Append(UiText.Material(cmd.Words[i + 2])).Append(" x").Append(cmd.Words[i + 1]).Append(cmd.Words[i + 3] != "0" ? " <color=#ff8060>(missing " + cmd.Words[i + 3] + ")</color>" : "");
+                    {
+                        sb.Append("\n  ").Append(UiText.Material(cmd.Words[i + 2])).Append(" x").Append(cmd.Words[i + 1]).Append(cmd.Words[i + 3] != "0" ? " <color=#ff8060>(" + Loc.Tr("missing " + cmd.Words[i + 3]) + ")</color>" : "");
+                        string note = UiText.MaterialNote(cmd.Words[i + 2]);
+                        if (note != "") sb.Append("\n  ").Append(note);
+                    }
                     _info.text = sb.ToString();
                 }
                 if (cmd.Verb == "MakingItemTimer" && IsOpen && _info != null && cmd.Int(0) > 0) _info.text = "Crafting... " + (cmd.Int(0) / 1000f).ToString("0.0") + " s";
@@ -173,7 +178,7 @@ namespace OpenVCO.UI
                 string name = UiData.Cell(row, t, "Name"), kind = UiData.Cell(row, t, "Kind");
                 if (skills.Count > 0 && !skills.Contains(kind) && shown > 40) continue;
                 string recipe = name;
-                UiKit.Row(_list, UiText.Get(name) + "   <color=#b2ad8a>" + UiText.Skill(kind) + "</color>   <color=#ffd66e>[make]</color>", () => Pick(recipe), UiStyle.Text, 12, 17);
+                UiKit.Row(_list, UiText.Get(name) + "   <color=#b2ad8a>" + UiText.Skill(kind) + "</color>   <color=#ffd66e>" + Core.Loc.Tr("[make]") + "</color>", () => Pick(recipe), UiStyle.Text, 12, 17);
                 if (++shown > 160) break;
             }
         }

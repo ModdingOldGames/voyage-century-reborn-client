@@ -182,7 +182,7 @@ namespace OpenVCO.UI
             f.Toggle("Pick up loot (Pick Up tab)", () => Farm.Loot, v => Farm.Loot = v, "Take the spoils of the kills by the Pick Up filters, and goods lying around.");
             f.Column(RightX, Col);
             f.Header("Passive Attack");
-            f.Toggle("Attack any targets that attack you first", () => Farm.FightBack, v => Farm.FightBack = v,
+            f.Toggle("Fight back when something attacks me", () => Farm.FightBack, v => Farm.FightBack = v,
                 "Land targets only. While the farm runs: a monster that attacks you is fought, whatever its level.");
             f.Toggle("   also when no script runs", () => P.PassiveAttack, v => P.PassiveAttack = v,
                 "While you play yourself: a monster that attacks you on land is fought back (as the 0.70 auto play's Passive Attack).");
@@ -290,13 +290,13 @@ namespace OpenVCO.UI
             var f = Form(page);
             f.Header("Pick Up");
             f.Toggle("Weight Warning Line", () => Pick.LoadCheck, v => Pick.LoadCheck = v,
-                "Take nothing once the load reaches the line (\"Your package load has reached the alert value of load\").");
+                "Take nothing once the load reaches the line.");
             f.Stepper("   alert at load", () => Pick.LoadLine, v => Pick.LoadLine = v, 10, 100, 5, " %", "Share of the most you can carry (the 0.70 window took a load value).");
             f.Header("Filter Looted Gear");
             f.Toggle("Loot Everything Except White Gear", () => Pick.SkipWhite, v => Pick.SkipWhite = v, "Leave equipment of the plain (white) quality.");
             f.Toggle("Loot Everything Except Green Gear", () => Pick.SkipGreen, v => Pick.SkipGreen = v, "Leave equipment of the green quality.");
             f.Toggle("Loot Everything Except Purple Gear", () => Pick.SkipPurple, v => Pick.SkipPurple = v, "Leave equipment of the purple quality.");
-            f.Toggle("Don't pick up the items that are heavy", () => Pick.SkipHeavy, v => Pick.SkipHeavy = v, "Leave everything that has a weight (silver and weightless items are taken).");
+            f.Toggle("Leave heavy items", () => Pick.SkipHeavy, v => Pick.SkipHeavy = v, "Leave everything that has a weight (silver and weightless items are taken).");
             f.Toggle("Keep room in the bag", () => Pick.SafeMode, v => Pick.SafeMode = v,
                 "Leave equipment when the equipment tab has 2 or fewer free slots, and ItemType 12 goods with 4 or fewer in the article tab (the 0.70 safe mode).");
             f.Header("Autoloot");

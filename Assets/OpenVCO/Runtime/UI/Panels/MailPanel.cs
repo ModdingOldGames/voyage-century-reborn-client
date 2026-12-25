@@ -63,7 +63,7 @@ namespace OpenVCO.UI
                     var row = letters.Rows[i];
                     int index = i;
                     bool saved = UiData.CellInt(row, letters, "Saved") != 0;
-                    UiKit.Row(_list, "  " + (saved ? "<color=#b2ad8a>[kept]</color> " : "") + "<color=#ffe6a0>" + UiData.Cell(row, letters, "Sender") + "</color>  <color=#b2ad8a>" + UiData.Cell(row, letters, "Date") + "</color>",
+                    UiKit.Row(_list, "  " + (saved ? "<color=#b2ad8a>" + Core.Loc.Tr("[kept]") + "</color> " : "") + "<color=#ffe6a0>" + UiData.Cell(row, letters, "Sender") + "</color>  <color=#b2ad8a>" + UiData.Cell(row, letters, "Date") + "</color>",
                         () => Read(index), null, 12, 18);
                 }
             var parcels = UiData.Table("RecvItem");
@@ -73,10 +73,13 @@ namespace OpenVCO.UI
                 foreach (var row in parcels.Rows)
                 {
                     int slot = UiData.CellInt(row, parcels, "Index");
-                    UiKit.Row(_list, "  <color=#ffe6a0>" + UiData.Cell(row, parcels, "Mailer") + "</color>: " + UiData.Cell(row, parcels, "LeaveWord") + "  <color=#ffd66e>[take]</color>",
+                    UiKit.Row(_list, "  <color=#ffe6a0>" + HouseWords(UiData.Cell(row, parcels, "Mailer")) + "</color>: " + HouseWords(UiData.Cell(row, parcels, "LeaveWord")) + "  <color=#ffd66e>" + Core.Loc.Tr("[take]") + "</color>",
                         () => Client?.TakeParcel(slot, 3), null, 12, 18);
                 }
         }
+
+        /// <summary>The auction house's own words on a parcel are translated, a player's name and words never.</summary>
+        static string HouseWords(string text) => text == "Auction House" || text == "Your lot was not sold." ? Core.Loc.Tr(text) : text;
 
         void Read(int index)
         {
@@ -161,7 +164,7 @@ namespace OpenVCO.UI
             if (!cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
             int view = cell.View, index = cell.Index, amount = UiText.Int(item, "Amount", 1);
             var box = Ui.Panel<MessageBoxPanel>();
-            box.Prompt("Post " + UiText.ItemName(item) + (amount > 1 ? " x" + amount : "") + " to:", "", to =>
+            box.Prompt(string.Format(Core.Loc.Tr("Post {0} to:"), Core.Loc.Tr(UiText.ItemName(item)) + (amount > 1 ? " x" + amount : "")), "", to =>
             {
                 if (to.Trim().Length == 0) return;
                 Client?.SendParcel(view, index, amount, to.Trim(), "-");

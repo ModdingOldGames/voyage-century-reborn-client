@@ -56,7 +56,7 @@ namespace OpenVCO.UI
             _seed.supportRichText = true;
             UiTooltip.Attach(_seedButton, SeedTip);
             _seedRow.gameObject.SetActive(false);
-            ScriptUi.RowLabel(w.transform, M, oy + 22, 60, "Store", "When to go and store: after this many gathered articles (they stack in one bag slot), or only when the bag is full.");
+            ScriptUi.RowLabel(w.transform, M, oy + 22, 60, "Store at", "When to go and store: after this many gathered articles (they stack in one bag slot), or only when the bag is full.");
             _storeAt = ScriptUi.ComboFace(w.transform, M + 64, oy + 22, CW, () => (StoreSteps.Select(StoreName).ToArray(), Array.IndexOf(StoreSteps, Profile?.StoreAt ?? 100)),
                 i => { var p = Profile; if (p != null) { p.StoreAt = StoreSteps[i]; Captain.Instance.Touch(); ShowOptions(); } }, "btnStoreAt", out _);
             ScriptUi.RowLabel(w.transform, M, oy + 44, 60, "Store in", "Where a full bag is emptied: your own warehouse, or the account storage every character of your account opens at a banker.");
@@ -192,9 +192,10 @@ namespace OpenVCO.UI
         static string Place(int scene) => Atlas != null && Atlas.Scenes.TryGetValue(scene, out var s) ? s.Place : "";
 
         bool Match(AtlasNode n) => _filter.Length == 0
-            || n.Name.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || Atlas.NameOf(n.Scene).IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || HarvestBehaviour.SkillLabel(n.Skill).IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0;
+            || Core.Loc.Holds(n.Name, _filter)
+            || Core.Loc.Holds(Atlas.NameOf(n.Scene), _filter)
+            || Core.Loc.Holds(Place(n.Scene), _filter)
+            || Core.Loc.Holds(HarvestBehaviour.SkillLabel(n.Skill), _filter);
 
         void Rebuild()
         {
@@ -231,14 +232,18 @@ namespace OpenVCO.UI
             var node = n;
             bool can = SkillLevel(n.Skill) > 0;
             Color color = can ? (Color)UiStyle.Text : UiStyle.TextDim;
-            string label = "   " + Core.Loc.Tr(n.Name) + "  (" + Core.Loc.Tr(Short(Atlas.NameOf(n.Scene))) + ", " + Core.Loc.Tr(HarvestBehaviour.SkillLabel(n.Skill)) + ")";
+            string label = "   " + Core.Loc.Tr(n.Name) + "  (" + Core.Loc.Tr(Short(Atlas.NameOf(n.Scene), Place(n.Scene))) + ", " + Core.Loc.Tr(HarvestBehaviour.SkillLabel(n.Skill)) + ")";
             var name = UiKit.Row(_list, label, () => Click(node), color, 12, 18);
             name.supportRichText = true;
             _rows.Add((n, name, color));
         }
 
-        static string Short(string scene)
+        /// <summary>The district without its place: "Offshore" of "Las Palmas Offshore".</summary>
+        static string Short(string scene, string place)
         {
+            if (place.Length > 0 && scene.StartsWith(place + " ", StringComparison.OrdinalIgnoreCase)) return scene.Substring(place.Length + 1);
+            foreach (string two in new[] { "Las Palmas ", "Sri Lanka ", "Colony 1 ", "Colony 2 ", "Colony 3 ", "Colony 4 " })
+                if (scene.StartsWith(two, StringComparison.Ordinal)) return scene.Substring(two.Length);
             int space = scene.IndexOf(' ');
             return space > 0 && space < scene.Length - 1 ? scene.Substring(space + 1) : scene;
         }

@@ -22,8 +22,10 @@ namespace OpenVCO.UI
     /// "Stunt Point". Texts: the 0.70 formatstring.ini / numtostring.ini [SkillTutor_*] lines, cut with ".." in their
     /// labels like the original, the whole line on hover.
     /// </summary>
-    public sealed class SkillTutorPanel : UiPanel, IUiInit
+    public sealed partial class SkillTutorPanel : UiPanel, IUiInit
     {
+        protected internal override int MenuNpc => TiedTo;
+
         sealed class Stunt
         {
             public string Skill, Key;
@@ -174,6 +176,8 @@ namespace OpenVCO.UI
 
         protected override VcoWindow Build()
         {
+            _wood = NpcDialogPanel.New;
+            if (_wood) return TimberKit.Bare("dlgSkillTutor", W, 500, ConversationView.X, ConversationView.Y);
             var w = OpenXml("dlgSkillTutor", 0, 185);
             if (w == null) return UiKit.Panel("dlgSkillTutor", "Skill Tutor", 346, 421, 0, 185);
             for (int i = 0; i < 3; i++)
@@ -434,6 +438,8 @@ namespace OpenVCO.UI
         void SetTab(int tab)
         {
             _tab = tab;
+            _first = 0;
+            _keys.Light(-1);
             Refresh();
         }
 
@@ -443,11 +449,13 @@ namespace OpenVCO.UI
             for (int i = 0; i < 3; i++) _picked[i] = null;
             _stunt = null;
             _reset = (0, null);
+            _first = 0;
             if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
         }
 
         public override void Refresh()
         {
+            if (_wood) { if (Window != null) RefreshTimber(); return; }
             if (Window == null || _pages[0] == null) return;
             var levels = new Dictionary<string, int>();
             var points = new Dictionary<string, int>();
@@ -491,18 +499,22 @@ namespace OpenVCO.UI
         void RefreshSkillPage(Dictionary<string, int> levels)
         {
             var info = Label(SkillPage, "lblSkillInfo");
-            if (info == null) return;
+            if (info != null) info.text = SkillWords(levels) ?? _skillInfoDefault;
+        }
+
+        /// <summary>What the tutor can do with the picked skill; null when none is picked.</summary>
+        string SkillWords(Dictionary<string, int> levels)
+        {
             string key = _picked[SkillPage];
-            if (key == null) { info.text = _skillInfoDefault; return; }
+            if (key == null) return null;
             int learn = Price(_learn, key), promote = Price(_promote, key);
             int level = levels.TryGetValue(key, out int l) ? l : 0;
             string missing = learn >= 0 && level <= 0 ? MissingRequirement(key, levels) : null;
-            if (missing != null) info.text = "<color=#ff8060>" + missing + "</color>";
-            else if (learn >= 0) info.text = Fmt("StudySkill", UiText.Skill(key), learn.ToString(CultureInfo.InvariantCulture));
-            else if (level <= 0) info.text = UiText.Skill(key) + ": this tutor cannot teach it.";
-            else if (promote >= 0) info.text = Fmt("StudySkillAdv", UiText.Skill(key), promote.ToString(CultureInfo.InvariantCulture));
-            else if (level < 31) info.text = Num("SkillTutor_SKILL", 1);
-            else info.text = Num("SkillTutor_SKILL", 0);
+            if (missing != null) return _wood ? missing : "<color=#ff8060>" + missing + "</color>";
+            if (learn >= 0) return Costs("StudySkill", UiText.Skill(key), learn);
+            if (level <= 0) return UiText.Skill(key) + ": this tutor cannot teach it.";
+            if (promote >= 0) return Costs("StudySkillAdv", UiText.Skill(key), promote);
+            return Num("SkillTutor_SKILL", level < 31 ? 1 : 0);
         }
 
         void RefreshStuntPage(Dictionary<string, int> points)
@@ -544,12 +556,16 @@ namespace OpenVCO.UI
         void RefreshTitlePage(Dictionary<string, int> levels)
         {
             var info = Label(TitlePage, "lblTitleInfo");
-            if (info == null) return;
+            if (info != null) info.text = TitleWords(levels) ?? _titleInfoDefault;
+        }
+
+        string TitleWords(Dictionary<string, int> levels)
+        {
             string key = _picked[TitlePage];
-            if (key == null) { info.text = _titleInfoDefault; return; }
+            if (key == null) return null;
             int level = levels.TryGetValue(key, out int l) ? l : 0;
-            if (!_titles.TryGetValue(key, out var next) || next.Title.Length == 0 || level < next.Level) info.text = Num("SkillTutor_TITLE", 1);
-            else info.text = Fmt("StudyTitle", next.Title, next.Fee.ToString(CultureInfo.InvariantCulture));
+            if (!_titles.TryGetValue(key, out var next) || next.Title.Length == 0 || level < next.Level) return Num("SkillTutor_TITLE", 1);
+            return Costs("StudyTitle", next.Title, next.Fee);
         }
 
         void Pick(string key)
@@ -578,13 +594,13 @@ namespace OpenVCO.UI
                 // a requirement not met is said at once, instead of a question the server would refuse (SKILL-04)
                 string missing = MissingRequirement(key, SkillLevels());
                 if (missing != null) { Ui.Panel<MessageBoxPanel>().Info(missing); return; }
-                Ui.Panel<MessageBoxPanel>().Ask(Fmt("StudySkill", name, price.ToString(CultureInfo.InvariantCulture)), () => Client?.TutorSkill(1, key));
+                Ui.Panel<MessageBoxPanel>().Ask(Costs("StudySkill", name, price), () => Client?.TutorSkill(1, key));
             }
             else if (kind == 2)
             {
                 int price = Price(_promote, key);
                 if (price < 0) { Say(Num("SkillTutor_SKILL", 1)); return; }
-                Ui.Panel<MessageBoxPanel>().Ask(Fmt("StudySkillAdv", name, price.ToString(CultureInfo.InvariantCulture)), () => Client?.TutorSkill(2, key));
+                Ui.Panel<MessageBoxPanel>().Ask(Costs("StudySkillAdv", name, price), () => Client?.TutorSkill(2, key));
             }
             else if (key == "SKILL_NAVIGATE") Say(Loc.Tr("Voyage is promoted from birth and stays so."));
             else if (!_taken.Exists(t => t.Type == "D" && t.Key == key)) Say(Loc.Tr("Only a promoted skill can be demoted."));
@@ -602,7 +618,7 @@ namespace OpenVCO.UI
             if (upgrade && s.Level <= 0) { Say(name + ": learn it first."); return; }
             if (!upgrade && s.Level > 0) { Say(name + ": already learned; Upgrade raises it."); return; }
             if (s.Level >= s.Top) { Say(name + ": this tutor has no higher level of it to teach."); return; }
-            Ui.Panel<MessageBoxPanel>().Ask(Fmt(upgrade ? "UpgradeUSkill" : "StudyUSkill", name, s.Cost.ToString(CultureInfo.InvariantCulture)), () => Client?.TutorSkill(3, s.Key));
+            Ui.Panel<MessageBoxPanel>().Ask(Costs(upgrade ? "UpgradeUSkill" : "StudyUSkill", name, s.Cost), () => Client?.TutorSkill(3, s.Key));
         }
 
         void Efface()

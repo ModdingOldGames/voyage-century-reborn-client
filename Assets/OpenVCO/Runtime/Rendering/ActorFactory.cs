@@ -36,6 +36,8 @@ namespace OpenVCO.Rendering
             public Mesh Mesh;
             public Material[] Materials;
             public bool Skinned;
+            /// <summary>A body of ours with more than the two bones a vertex of a 0.70 file.</summary>
+            public bool FourBones;
             public bool UsesAttachmentSocket;
             /// <summary>A rigid part's place in the bind space of the rig: its own space to the mesh's.</summary>
             public SN.Matrix4x4 Mount = SN.Matrix4x4.Identity;
@@ -245,6 +247,7 @@ namespace OpenVCO.Rendering
 
         public Task<ActorData> GetAsync(int modelId, IReadOnlyDictionary<string, int> properties)
         {
+            if (modelId == 3001001 || modelId == 3001002) properties = HeadCloth.WithoutHiddenHat(properties);
             if (!UsesItemModels(modelId, properties)) return GetStock(modelId, properties);
             // one of our own models (docs/item-models.md): read it first, then build with it, or with the 0.70 model it
             // falls back to. The caller shows nothing until the task ends, so neither pops in.
@@ -268,7 +271,12 @@ namespace OpenVCO.Rendering
         /// <summary>Our models in an actor's look; slot null is the actor itself (a scenery prop).</summary>
         static IEnumerable<(string Slot, int Id, int Dye)> ItemModelsOf(int modelId, IReadOnlyDictionary<string, int> properties)
         {
-            if (ItemModelIds.IsOurs(modelId)) yield return (null, modelId, 0);
+            if (ItemModelIds.IsOurs(modelId))
+            {
+                // a weapon or hat that stands by itself lies on the ground (World/GroundItemLook)
+                int own = ItemModelIds.Model(modelId, out int colour);
+                yield return (null, own, ItemModelIds.Kind(own) == ItemModelKind.Hat && properties.TryGetValue("CapColor", out int cap) ? cap : colour);
+            }
             foreach (var s in ItemModelSlots)
                 if (properties.TryGetValue(s.Slot, out int id) && ItemModelIds.IsOurs(id))
                 {
@@ -287,7 +295,7 @@ namespace OpenVCO.Rendering
         static bool FitsSlot(string slot, int id)
         {
             var kind = ItemModelIds.Kind(id);
-            if (slot == null) return kind == ItemModelKind.Prop;
+            if (slot == null) return kind == ItemModelKind.Prop || kind == ItemModelKind.Weapon || kind == ItemModelKind.Hat;
             foreach (var s in ItemModelSlots) if (s.Slot == slot) return s.Kind == kind || (kind == ItemModelKind.Carried && slot == "RightHand");
             return false;
         }
@@ -326,13 +334,23 @@ namespace OpenVCO.Rendering
                 if (slot == null) Part("", "", ActorPartKind.Skinned, null, model.Main);
                 else if (slot == "BodyType")
                 {
-                    var hands = model.Handless != null ? Hands(id) : null;
+                    var hands = model.Handless != null ? Hands(id, model.ForearmTop) : null;
                     if (hands == null) { Part("body", "", ActorPartKind.Skinned, null, model.Main); continue; }
                     Part("body", "", ActorPartKind.Skinned, null, model.Handless).ModelPath = ItemModelIds.Prefix + name + "_handless.glb";
                     string glove = Glove(model, hands, dye);
                     if (glove != null) { Part("hands", "", ActorPartKind.Skinned, null, HandGraft.Gloved(hands.Value.Model, glove)).ModelPath = ItemModelIds.Prefix + name + "_glove.glb"; continue; }
-                    loaded.Recipe.Parts.Add(hands.Value.Part);
-                    loaded.Models.Add((hands.Value.Part, hands.Value.Model));
+                    var (skin, bare) = hands.Value;
+                    string painted = null, arm = model.ForearmTop > 0f ? Forearm(model, skin, bare, out painted) : null;
+                    if (arm != null)
+                    {
+                        Part("hands", "", ActorPartKind.Skinned, null, HandGraft.Pieces(bare, painted, false, arm)).ModelPath = ItemModelIds.Prefix + name + "_arm.glb";
+                        bare = HandGraft.Pieces(bare, painted, true);
+                        var hand = new ActorPart { Section = "hands", Source = skin.Source, ModelPath = skin.ModelPath + "#hand", ModelFolder = skin.ModelFolder, Kind = ActorPartKind.Skinned, Technique = skin.Technique };
+                        hand.TextureFolders.AddRange(skin.TextureFolders);
+                        skin = hand;
+                    }
+                    loaded.Recipe.Parts.Add(skin);
+                    loaded.Models.Add((skin, bare));
                 }
                 else if (slot == "Hat") Part("cap", "hat/", ActorPartKind.Rigid, "s_cap", model.Main);
                 else if (slot == "LeftHand") Part("LeftWeapon", "weapon/", ActorPartKind.Rigid, "s_weapon2", model.Main);
@@ -345,34 +363,66 @@ namespace OpenVCO.Rendering
             }
         }
 
-        readonly Dictionary<int, (ActorPart Part, GmModel Model)?> _hands = new Dictionary<int, (ActorPart, GmModel)?>();
+        readonly Dictionary<(int Donor, int Top), (ActorPart Part, GmModel Model)?> _hands = new Dictionary<(int, int), (ActorPart, GmModel)?>();
 
-        /// <summary>The 0.70 hands for one of our bodies, cut once for each sex (see <see cref="HandGraft"/>); null when the
-        /// install's starter body is not there or has no hands of its own: ours are drawn then. On the loading thread.</summary>
-        (ActorPart Part, GmModel Model)? Hands(int body)
+        /// <summary>The 0.70 hands for one of our bodies, or the arms up to a height (metres, 0 for hands alone), cut once for
+        /// each sex and height (see <see cref="HandGraft"/>); null when the install's body is not there or has none of its own:
+        /// ours are drawn then. On the loading thread.</summary>
+        (ActorPart Part, GmModel Model)? Hands(int body, float top)
         {
-            int donor = HandGraft.Donor(body);
+            int donor = top > 0f ? HandGraft.ArmDonor(body) : HandGraft.Donor(body);
+            var key = (donor, (int)Math.Round(top * 1000f));
             lock (_lock)
             {
-                if (_hands.TryGetValue(donor, out var known)) return known;
+                if (_hands.TryGetValue(key, out var known)) return known;
                 (ActorPart, GmModel)? hands = null;
-                string why = "it has no hand that is a piece of its own";
+                string why = top > 0f ? "it has no bare arms" : "it has no hand that is a piece of its own";
                 try
                 {
                     var worn = _resolver.Resolve(donor, name => (int?)0)?.Parts.Find(p => p.Visible && !string.IsNullOrEmpty(p.ModelPath));
-                    var cut = worn != null ? HandGraft.Cut(GmModel.Load(worn.ModelPath)) : null;
+                    var cut = worn == null ? null : top > 0f ? HandGraft.Arms(GmModel.Load(worn.ModelPath), top) : HandGraft.Cut(GmModel.Load(worn.ModelPath));
                     if (cut != null)
                     {
-                        var part = new ActorPart { Section = "hands", Source = worn.Source, ModelPath = worn.ModelPath + "#hands", ModelFolder = worn.ModelFolder, Kind = ActorPartKind.Skinned, Technique = worn.Technique };
+                        var part = new ActorPart { Section = "hands", Source = worn.Source, ModelPath = worn.ModelPath + (top > 0f ? "#arms" + key.Item2.ToString(System.Globalization.CultureInfo.InvariantCulture) : "#hands"), ModelFolder = worn.ModelFolder, Kind = ActorPartKind.Skinned, Technique = worn.Technique };
                         part.TextureFolders.AddRange(worn.TextureFolders);
                         hands = (part, cut);
                     }
                 }
                 catch (Exception e) { why = e.Message; }
                 if (hands == null) Debug.LogWarning($"[OpenVCO] no hands from the 0.70 body {donor} ({why}): our clothes keep their own");
-                return _hands[donor] = hands;
+                return _hands[key] = hands;
             }
         }
+
+        /// <summary>The forearm's picture in the colour of a changed hand (see <see cref="HandGraft.Tint"/>), made once for each
+        /// model; null when the two match, as in the original game. painted: the picture it was made from.</summary>
+        string Forearm(ItemModel model, ActorPart part, GmModel arms, out string painted)
+        {
+            painted = null;
+            try
+            {
+                (int, int, byte[]) Picture(string texture)
+                {
+                    string file = _assets.Locator.FindTexture(texture, part.TextureFolders, part.ModelFolder);
+                    if (file == null) return (0, 0, null);
+                    var tx = OpenVCO.Formats.Textures.TxTexture.Load(file);
+                    return (tx.Width, tx.Height, tx.DecodeRgba32(0, 0));
+                }
+                (SN.Vector3? By, string Of) tint;
+                lock (_lock) if (!_tints.TryGetValue(part.ModelPath, out tint)) { var by = HandGraft.Tint(arms, Picture, out string of); _tints[part.ModelPath] = tint = (by, of); }
+                if (tint.By == null) return null;
+                painted = tint.Of;
+                string key = model.Key("glovearm", 0); // "glove": not read again from a file
+                lock (model.Images) if (model.Images.ContainsKey(key)) return key;
+                var (w, h, rgba) = Picture(painted);
+                var img = HandGraft.Tinted(rgba, w, h, tint.By.Value);
+                lock (model.Images) model.Images[key] = img;
+                return key;
+            }
+            catch (Exception e) { Debug.LogWarning($"[OpenVCO] item model {model.Id}: the forearm keeps its own colour: {e.Message}"); return null; }
+        }
+
+        readonly Dictionary<string, (SN.Vector3? By, string Of)> _tints = new Dictionary<string, (SN.Vector3?, string)>();
 
         /// <summary>The picture of the grafted hands in this model's glove, made once for each dye; null for bare hands or
         /// when a file is missing.</summary>
@@ -513,7 +563,7 @@ namespace OpenVCO.Rendering
             if (ours.Count > 0 && ours[0].Slot == null)
             {
                 // a prop stands by itself, like a 0.70 object ini with one MODEL and no skeleton
-                var size = ItemModelLibrary.Ready(modelId)?.Main;
+                var size = ItemModelLibrary.Ready(ours[0].Id)?.Main;
                 if (size == null) return null;
                 recipe = new ActorRecipe { ObjectId = modelId, Height = size.BoundsCenter.Y + size.BoundsSize.Y / 2f, Radius = Math.Max(size.BoundsSize.X, size.BoundsSize.Z) / 2f };
             }
@@ -561,7 +611,11 @@ namespace OpenVCO.Rendering
                 lock (_lock) _models.TryGetValue(part.ModelPath, out gm);
                 if (gm == null)
                 {
-                    try { gm = GmModel.Load(part.ModelPath); }
+                    try
+                    {
+                        gm = GmModel.Load(part.ModelPath);
+                        HeadRepairs.Apply(part.ModelPath, gm); // two 0.70 heads with a hole in the cheek
+                    }
                     catch (Exception e) { recipe.Notes.Add(part.ModelPath + ": " + e.Message); continue; }
                     lock (_lock) _models[part.ModelPath] = gm;
                 }
@@ -799,7 +853,7 @@ namespace OpenVCO.Rendering
                     var alpha = ItemModelLibrary.IsKey(texPath) ? (Opaque: ItemModelLibrary.Opaque(texPath), Cutoff: -1f) : TechniqueAlpha(part.Technique);
                     mats[i] = glow ? _assets.WeaponGlow(texPath) : _assets.ActorMaterial(texPath, gamma, alpha.Opaque, alpha.Cutoff, ItemModelLibrary.IsKey(texPath) && GlbModels.OneSided(gm.Materials[mi]));
                 }
-                data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, UsesAttachmentSocket = rigidBone >= 0, Mount = rigidMatrix });
+                data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, FourBones = skinned && rigidBone < 0 && Array.Exists(gm.Buffers, b => b.FourWeights != null), UsesAttachmentSocket = rigidBone >= 0, Mount = rigidMatrix });
                 foreach (var l in gm.Labels)
                 {
                     var lp = l.Position;
@@ -1060,7 +1114,7 @@ namespace OpenVCO.Rendering
         }
 
         /// <summary>One mesh per GM, one submesh per object. With a skeleton every vertex gets bone weights: skinned buffers use
-        /// their two bones (A with weight w, B with 1 - w); rigid parts are moved by rigidMatrix and bound to rigidBone.</summary>
+        /// their two bones (A with weight w, B with 1 - w), our own models up to four; rigid parts are moved by rigidMatrix and bound to rigidBone.</summary>
         static Mesh BuildMesh(GmModel model, string name, Skeleton sk, int rigidBone, SN.Matrix4x4 rigidMatrix,
             (Matrix4x4 Placement, Vector3 Pulse)[] planes, out int[] objectMaterials)
         {
@@ -1105,7 +1159,15 @@ namespace OpenVCO.Rendering
                     if (b.UVs.Length > 0 && b.UVs[0].Length > v) { var t = b.UVs[0][v]; uv.Add(float.IsFinite(t.X) && float.IsFinite(t.Y) ? new Vector2(t.X, 1f - t.Y) : Vector2.zero); } else uv.Add(Vector2.zero);
                     if (weights == null) continue;
                     var bw = new BoneWeight();
-                    if (!rigid && bufferSkinned)
+                    if (!rigid && bufferSkinned && b.FourWeights != null)
+                    {
+                        int Bone(int k) => b.BoneIndices[v * 4 + k] < boneCount ? b.BoneIndices[v * 4 + k] : 0;
+                        bw.boneIndex0 = Bone(0); bw.weight0 = b.FourWeights[v * 4];
+                        bw.boneIndex1 = Bone(1); bw.weight1 = b.FourWeights[v * 4 + 1];
+                        bw.boneIndex2 = Bone(2); bw.weight2 = b.FourWeights[v * 4 + 2];
+                        bw.boneIndex3 = Bone(3); bw.weight3 = b.FourWeights[v * 4 + 3];
+                    }
+                    else if (!rigid && bufferSkinned)
                     {
                         int a = b.BoneIndices[v * 4], c = b.BoneIndices[v * 4 + 1];
                         float w = Mathf.Clamp01(b.BlendWeights[v]);
@@ -1231,9 +1293,11 @@ namespace OpenVCO.Rendering
                 smr.rootBone = root;
                 var b = part.Mesh.bounds;
                 b.Expand(1.0f);
+                // down to the ground: the head of someone who sits or lies was cut away when the camera came close
+                b.Encapsulate(new Vector3(b.min.x, 0, b.min.z));
                 smr.localBounds = b;
                 smr.sharedMaterials = part.Materials;
-                smr.quality = SkinQuality.Bone2;
+                smr.quality = part.FourBones ? SkinQuality.Bone4 : SkinQuality.Bone2;
                 if (part.Mesh.blendShapeCount > 0)
                 {
                     smr.shadowCastingMode = ShadowCastingMode.Off;

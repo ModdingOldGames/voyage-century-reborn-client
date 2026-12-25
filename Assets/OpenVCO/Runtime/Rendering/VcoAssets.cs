@@ -43,8 +43,9 @@ namespace OpenVCO.Rendering
         public Texture2D Texture(string path)
         {
             if (path == null) return null;
-            // our own models keep their pictures themselves (no HD override, nothing to reload on that switch)
+            // our own models keep their pictures themselves (no HD override; ReloadTextures asks them too)
             if (ItemModels.ItemModelLibrary.IsKey(path)) return ItemModels.ItemModelLibrary.Texture(path);
+            if (Rooms.RoomLibrary.IsKey(path)) return Rooms.RoomLibrary.Texture(path);
             if (_textures.TryGetValue(path, out var cached)) return cached;
             Texture2D tex = null;
             // upscaled override (VCO/hd-pipeline output) when the Graphics option "HD textures" is on and one exists
@@ -54,6 +55,7 @@ namespace OpenVCO.Rendering
                 try { tex = Upload(TxTexture.Load(path), Path.GetFileName(path)); }
                 catch (Exception e) { Debug.LogWarning($"[OpenVCO] texture {path}: {e.Message}"); }
             }
+            if (BoardPapers.For(path) is string papers) tex = BoardPapers.Cover(tex, path, papers);
             _textures[path] = tex;
             return tex;
         }
@@ -62,7 +64,7 @@ namespace OpenVCO.Rendering
         /// Live switch between the HD overrides and the original textures (Control Panel "HD textures"): every cached
         /// texture is loaded again under the current ClientConfig.HdTextures (overrides that do not exist yet fall back to
         /// the original), every loaded material (scene, actors, ships, particles, sky) that pointed at an old texture is
-        /// pointed at the new one, and old textures no sprite or raw image still uses are destroyed. Returns the number of
+        /// pointed at the new one, our own models change between full and half size, and old textures no sprite or raw image still uses are destroyed. Returns the number of
         /// textures swapped.
         /// </summary>
         public int ReloadTextures()
@@ -75,6 +77,7 @@ namespace OpenVCO.Rendering
                 var fresh = Texture(path);
                 if (old != null && fresh != null && old != fresh) swap[old] = fresh;
             }
+            ItemModels.ItemModelLibrary.ReloadTextures(swap);
             if (swap.Count == 0) return 0;
             var ids = new List<int>();
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
@@ -252,6 +255,28 @@ namespace OpenVCO.Rendering
                 if (File.Exists(near)) path = near;
             }
             return path;
+        }
+
+        /// <summary>A surface of a room of our own: picture x the light in its vertex colours, by the rule of the 0.70 scenes.</summary>
+        public Material RoomMaterial(string texturePath, bool cutout, bool twoSided, bool soft = false)
+        {
+            string key = "room|" + (texturePath ?? "<none>") + (cutout ? "|c" : "") + (twoSided ? "|2" : "") + (soft ? "|s" : "");
+            if (_materials.TryGetValue(key, out var m) && m) return m;
+            var tex = Texture(texturePath);
+            if (texturePath != null && tex == null) MissingTextures++;
+            m = new Material(_sceneShader) { name = "room " + (tex != null ? tex.name : "untextured") };
+            if (tex != null) m.SetTexture("_BaseMap", tex);
+            m.SetFloat("_UseVertexColor", 1f);
+            if (!cutout) m.SetFloat("_Cutoff", 0f);
+            m.SetFloat("_Cull", (float)(twoSided ? CullMode.Off : CullMode.Back));
+            if (soft)
+            {
+                m.SetFloat("_Cutoff", 0f);
+                m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_ZWrite", 0f);
+                m.SetShaderPassEnabled("ShadowCaster", false);
+                m.renderQueue = 2900;
+            }
+            return _materials[key] = m;
         }
 
         /// <summary>Material for characters/creatures: diffuse texture, alpha-tested, no baked light, both sides.</summary>

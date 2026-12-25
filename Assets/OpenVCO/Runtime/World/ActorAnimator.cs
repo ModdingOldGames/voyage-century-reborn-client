@@ -108,6 +108,26 @@ namespace OpenVCO.World
             }
         }
 
+        AnimationClip _strideClip;
+        float _strideRate = 1f;
+
+        /// <summary>Plays the current clip at the rate that keeps its feet on the ground at that speed (<see cref="StrideSpeed"/>).
+        /// It holds for this clip only: a blow, a wound or a death that follows plays at its own rate.</summary>
+        public void Stride(float speed)
+        {
+            _strideClip = _current.Clip;
+            _strideRate = StrideSpeed.Rate(_skeleton, _strideClip, speed);
+        }
+
+        /// <summary>Metres a hopping body is ahead of (or behind) an even pace at this moment of its clip (<see cref="StrideSpeed.HopLead"/>).</summary>
+        public float HopLead(float speed)
+        {
+            var c = _current;
+            if (c.Clip == null || c.Type != PlayType.Normal || !c.Loop || _an == null || Speed <= 0f) return 0f;
+            float seconds = (c.Clip.EndFrame - c.Clip.StartFrame) / (_an.FramesPerSecond * c.Rate * Speed * (c.Clip == _strideClip ? _strideRate : 1f));
+            return StrideSpeed.HopLead(_skeleton, c.Clip, c.Position) * seconds * speed;
+        }
+
         public bool HasClip(string name) => _clips?.Find(name) != null;
 
         /// <summary>QA: the current clip, its events and how many clips of the .ani carry events.</summary>
@@ -220,7 +240,7 @@ namespace OpenVCO.World
         void LateUpdate()
         {
             if (_bones == null || _current.Clip == null) return;
-            float dt = Time.deltaTime * Speed;
+            float dt = Time.deltaTime * Speed * (_current.Clip == _strideClip ? _strideRate : 1f);
             _current.Time += dt;
             Advance(ref _current, dt);
             if (EventFired != null) FireEvents();

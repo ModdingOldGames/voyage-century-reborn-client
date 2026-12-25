@@ -14,7 +14,7 @@ namespace OpenVCO.UI
     /// grid with prices, and Buy / Sell / Repair / Back. Buy: click a shelf item (Select -> BuyInfo) and confirm the amount;
     /// Sell: press Sell, then click an item in the bag (or the cargo at the market). Ship hulls ask for a name (BuyShip).
     /// </summary>
-    public sealed class ShopPanel : UiPanel, IUiInit
+    public sealed partial class ShopPanel : UiPanel, IUiInit
     {
         static readonly int[] KnownOrder = { 15, 23, 17, 18, 20, 19, 22, 24, 21, 25, 27, 28, 29 };
         static readonly Dictionary<int, string> Names = new Dictionary<int, string>
@@ -41,6 +41,26 @@ namespace OpenVCO.UI
         BuyShipAskPanel _shipAsk;
 
         public bool SellMode => IsOpen && _sell;
+
+        /// <summary>Repair mode: the next own article clicked, in the bag or worn, is offered for repair.</summary>
+        public bool RepairMode => IsOpen && _repair;
+
+        /// <summary>A click on an own article while a shop or a stall is in Repair mode: the server names the price and asks.
+        /// True when the click was taken.</summary>
+        public static bool RepairClick(GameUi ui, ItemSlot cell)
+        {
+            if (cell.HasItem && CommandPanel.Repairing) { CommandPanel.RepairOwn(cell); return true; }
+            if (!cell.HasItem || !(ui.Panel<ShopPanel>().RepairMode || ui.Panel<BoothOtherPanel>().RepairMode)) return false;
+            if (Net.NetSession.Instance != null) Net.NetSession.Instance.Client?.Command("AskRepair " + cell.View + " " + cell.Index);
+            return true;
+        }
+
+        /// <summary>Repair mode begins: what to do, and the bag and the worn articles to do it with.</summary>
+        internal static void RepairBegins(GameUi ui)
+        {
+            (ui.Screen as HudScreen)?.ShowPrompt("Click the article you want repaired, in your bag or on your character.");
+            GameUi.ShowCharacter(ui);
+        }
 
         /// <summary>The Trader's window has no Sell button: a click on trade goods in the bag (gathered, looted, quest goods)
         /// sells them, as a click on a cabin cell does.</summary>
@@ -100,6 +120,7 @@ namespace OpenVCO.UI
                 _views.Sort((a, b) => Order(a).CompareTo(Order(b)));
                 // the first tab of the sorted views (the shipyard's Equipment, YardOrder), not the view that arrived last
                 _tab = 0;
+                _picked = false;
                 _scrollRow = 0;
                 _sell = false;
                 Show();
@@ -107,7 +128,18 @@ namespace OpenVCO.UI
             else if (IsOpen) Refresh();
         }
 
+        /// <summary>The player chose the tab; until then the first shelf with goods is shown (the Docker's provisions lie under
+        /// "Item", behind two empty shelves).</summary>
+        bool _picked;
+
+        int FirstFull()
+        {
+            for (int i = 0; i < _views.Count; i++) if (UiData.Items(_views[i]).Count > 0) return i;
+            return 0;
+        }
+
         int _npc;
+        protected internal override int MenuNpc => _npc;
         string _titleDraw;
 
         bool TooFar() => _npc != 0 && !Ui.Panel<NpcDialogPanel>().InRange(_npc);
@@ -173,6 +205,8 @@ namespace OpenVCO.UI
         protected override VcoWindow Build()
         {
             // beside the NPC menu (both default to 0,185 in the XML)
+            _woodShelf = false;
+            if (NpcDialogPanel.New) return BuildTimberShelf();
             // the shop replaces the NPC dialogue in the same left rectangle (x 2..348, y 185)
             // DlgBuyGoods.xml left 0 top 185 (the 1.21 audit frame starts at screen x 0)
             var w = OpenXml("dlgBuyGoods", 0, 185);
@@ -202,29 +236,29 @@ namespace OpenVCO.UI
                 srt.anchoredPosition = toolsTab.anchoredPosition + new Vector2(step, 0);
                 w.Add("btnShips", srt);
                 var sb = ships.GetComponent<Button>();
-                if (sb != null) { sb.onClick.RemoveAllListeners(); sb.onClick.AddListener(() => { _tab = 3; _scrollRow = 0; Refresh(); }); }
+                if (sb != null) { sb.onClick.RemoveAllListeners(); sb.onClick.AddListener(() => { _tab = 3; _picked = true; _scrollRow = 0; Refresh(); }); }
                 ships.SetActive(false);
             }
             for (int i = 0; i < 3; i++)
             {
                 int tab = i;
-                w.On(TabButtons[i], () => { _tab = tab; _scrollRow = 0; Refresh(); });
+                w.On(TabButtons[i], () => { _tab = tab; _picked = true; _scrollRow = 0; Refresh(); });
             }
             // Buy and Sell are modes (the cursor turns into the buy / sell hand): Buy, then click a shelf item for the
             // amount dialog; Sell, then click an item in the bag. Pressing the button again leaves the mode.
             w.On("btnBuy", () => { _buy = !_buy; _sell = false; _repair = false; Refresh(); });
             w.On("btnSell", () => { _sell = !_sell; _buy = false; _repair = false; Refresh(); if (_sell) GameUi.ShowCharacter(Ui); });
             var buyRt = w.Find("btnBuy");
-            if (buyRt != null) UiTooltip.Attach(buyRt, "<color=" + UiTooltip.Yellow + ">Buy</color>\nPress this button and move the cursor to the articles to be purchased; when click again, you can see the purchasing enquiry interface");
+            if (buyRt != null) UiTooltip.Attach(buyRt, "<color=" + UiTooltip.Yellow + ">Buy</color>\nPress this button, then click the articles you want. Click it again for the purchase window.");
             var sellRt = w.Find("btnSell");
             if (sellRt != null) UiTooltip.Attach(sellRt, "<color=" + UiTooltip.Yellow + ">Sell</color>\nPress this button, then click the article in your bag that you want to sell");
             // Repair is a mode as well: the cursor turns into the anvil (MOUSE.INI 17, xl1-2) over your own items (audit 101)
             w.On("btnRepair", () =>
             {
                 _repair = !_repair; _sell = false; _buy = false; Refresh();
-                if (_repair) Ui.Panel<MessageBoxPanel>().Info("Repair your equipment with a repair tool from the Item tab, or your ship at the shipyard.");
+                if (_repair) RepairBegins(Ui);
             });
-            w.On("btnBack", Hide);
+            w.On("btnBack", Dismiss);
             // Grid/GridItems at 35,41: viewrect 6,30-270,154, 6 x 3 cells of 44 x 41.33 px; the 36 px wells of the grid art
             // start 8 px in and at the top of each row (1.21 audit: rims at x 45 + 44c, y 256 / 297 / 339)
             var holder = UiKit.Node(w.transform, "cells", 35, 41, 302, 160);
@@ -325,11 +359,12 @@ namespace OpenVCO.UI
         /// (362), Back at 127,397. Grid/Grid6 wells sit at grid + (4 + 39i, 17) (1.21 audit, trader-goods).</summary>
         void BuildMarket(Transform w)
         {
+            if (NpcDialogPanel.New) { BuildTimberMarket(); return; }
             var bw = VcoUi.Open("dlgBourse");
             if (bw == null) return;
             _bourse = bw;
             _market = (RectTransform)bw.transform;
-            bw.On("btnBack", Hide);
+            bw.On("btnBack", Dismiss);
             bw.On("btnQuit", Hide);
             bw.CloseRequested += Hide;
             Text Label(string name, Transform under = null)
@@ -493,17 +528,18 @@ namespace OpenVCO.UI
             if (!string.IsNullOrEmpty(icon)) picture = VcoUi.Sprites.File("TEXTURES/" + icon.Replace("\\\\", "/").Replace('\\', '/'));
             if (picture == null) picture = UiData.ItemIcon(item);
             if (_balePicture != null) { _balePicture.sprite = picture; _balePicture.enabled = picture != null; }
-            string intro = (section?.Get("BaleIntro") ?? "").Replace('\u0003', ' ').Trim();
-            if (_baleText != null) FitIntro(_baleText, intro);
+            string intro = Core.Loc.Goods(key) ?? OpenVCO.Formats.I18n.TextFixes.Goods(key, section?.Get("BaleIntro"));
+            if (_hint != null) _hint.enabled = false;
+            if (_baleText != null) FitIntro(_baleText, intro, _timber != null ? 15 : 12);
         }
 
         /// <summary>BaleIntro in the 172 x 60 box: 12 px as the original's ST12; a longer text steps down a size rather than
         /// running out of the box.</summary>
-        static void FitIntro(Text t, string text)
+        static void FitIntro(Text t, string text, int most = 12)
         {
             t.text = text;
             var rt = t.rectTransform;
-            for (int size = 12; size >= 10; size--)
+            for (int size = most; size >= 10; size--)
             {
                 t.fontSize = size;
                 var settings = t.GetGenerationSettings(new Vector2(rt.rect.width, 0));
@@ -523,6 +559,7 @@ namespace OpenVCO.UI
 
         void RefreshMarket()
         {
+            if (_timber != null) { RefreshTimberMarket(); return; }
             var c = Client;
             var self = UiData.Self;
             string city = c != null && c.World.SceneProperties.TryGetValue("CityName", out object cn) && cn != null ? UiText.Get(cn.ToString()) : "";
@@ -583,12 +620,39 @@ namespace OpenVCO.UI
         protected override void OnShow()
         {
             Ui.Panel<NpcDialogPanel>().Hide();
-            // weapon / outfit shops open Character Property on the right as the player's side
-            if (_views.Contains(15)) GameUi.ShowCharacter(Ui);
+        }
+
+        bool _sideShown, _broughtShip;
+
+        /// <summary>The player's side of the shop, opened once when its goods are known: Character Property beside weapons and
+        /// outfits, Ship Property beside provisions, which go aboard (Cod 2026-12-24 SHIP-13). The server sends a provisions
+        /// shelf with an empty equipment tab, so the tab alone says nothing.</summary>
+        void OpenOwnSide()
+        {
+            if (_sideShown || !IsOpen) return;
+            if (_views.Contains(15) && UiData.Items(15).Count > 0)
+            {
+                _sideShown = true;
+                GameUi.ShowCharacter(Ui);
+                return;
+            }
+            foreach (int view in _views)
+                foreach (var pair in UiData.Items(view))
+                {
+                    if (UiText.Str(pair.Value, "Name") != ProvisionKey) continue;
+                    _sideShown = true;
+                    var ship = Ui.Panel<FleetPanel>();
+                    _broughtShip = !ship.IsOpen;
+                    if (_broughtShip) ship.Show();
+                    return;
+                }
         }
 
         protected override void OnHide()
         {
+            _sideShown = false;
+            if (_broughtShip) Ui.Panel<FleetPanel>().Hide();
+            _broughtShip = false;
             _pendingSince = -1;
             Ui.Panel<MessageBoxPanel>().CancelQuestions(this);
             Ui.Panel<QuantityPanel>().CancelFor(this);
@@ -607,6 +671,8 @@ namespace OpenVCO.UI
         public override void Refresh()
         {
             if (Window == null) return;
+            OpenOwnSide();
+            if (!_picked) _tab = FirstFull();
             bool marketOnly = MarketOnly;
             if (_market != null)
             {
@@ -619,6 +685,7 @@ namespace OpenVCO.UI
                 group.blocksRaycasts = !marketOnly;
                 group.interactable = !marketOnly;
             }
+            if (_woodShelf) { if (!marketOnly) RefreshTimberShelf(); return; }
             for (int i = 0; i < TabButtons.Length; i++)
             {
                 bool has = i < _views.Count;
@@ -785,7 +852,7 @@ namespace OpenVCO.UI
             string name = item != null ? UiText.ItemName(item) : "item";
             var c = Client;
             // 1.21 audit (15-buy-qty): "Please enter the amount 1-99 of the item Provision you want to buy."
-            Ui.Panel<QuantityPanel>().Ask("Please enter the amount 1-" + Mathf.Max(1, max) + " of the item " + name + " you want to buy.", Limit(item, price, max), 1, Mathf.Max(1, max), price,
+            Ui.Panel<QuantityPanel>().Ask(string.Format(Core.Loc.Tr("Please enter the amount 1-{0} of the item {1} you want to buy."), Mathf.Max(1, max), Core.Loc.Tr(name)), Limit(item, price, max), 1, Mathf.Max(1, max), price,
                 n => c?.BuyItem(view, index, n), owner: this);
         }
 
@@ -807,13 +874,15 @@ namespace OpenVCO.UI
             // Silver Coin.": the price is the ShowPrice the server puts on own items while a shop is open (Cod rc8: selling
             // "felt off", the dialogs named no price). No ShowPrice (an older server, or nothing sent yet) asks as before.
             int unit = UiText.Int(item, "ShowPrice");
-            if (amount <= 1)
-                Ui.Panel<MessageBoxPanel>().Ask(unit > 0 ? "Sell one " + name + ", you will obtain " + UiText.Money(unit) + " Silver Coin." : "Sell " + name + "?",
+            // no shop pays for the starter clothes: the server says so, there is nothing to ask first
+            if (StarterClothes.Is(UiText.Str(item, "Name"))) c?.SellItem(shop, view, index, 1);
+            else if (amount <= 1)
+                Ui.Panel<MessageBoxPanel>().Ask(unit > 0 ? string.Format(Core.Loc.Tr("Sell {0}: you receive {1} silver."), Core.Loc.Tr(name), UiText.Money(unit)) : "Sell " + name + "?",
                     () => c?.SellItem(shop, view, index, 1), owner: this);
             else
-                Ui.Panel<QuantityPanel>().Ask("Please enter the quantity of " + name + " (1~" + amount + ") to be sold.", "", 1, amount, 0, n => c?.SellItem(shop, view, index, n), "dlgSell",
-                    live: unit > 0 ? (System.Func<int, string>)(n => n >= 1 && n <= amount ? "Sell " + n + ", you will obtain " + UiText.Money((long)n * unit) + " Silver Coin." : "You have " + amount + ".") : null,
-                    owner: this);
+                Ui.Panel<QuantityPanel>().Ask(string.Format(Core.Loc.Tr("Please enter the quantity of {0} (1~{1}) to be sold."), Core.Loc.Tr(name), amount), "", 1, amount, 0, n => c?.SellItem(shop, view, index, n), "dlgSell",
+                    live: unit > 0 ? (System.Func<int, string>)(n => n >= 1 && n <= amount ? string.Format(Core.Loc.Tr("Sell {0}: you receive {1} silver."), n, UiText.Money((long)n * unit)) : "You have " + amount + ".") : null,
+                    owner: this, emptyIsAll: true);
         }
     }
 

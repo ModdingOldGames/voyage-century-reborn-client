@@ -26,8 +26,91 @@ namespace OpenVCO.UI
         Text _prompt, _money;
         string _window = "dlgBuy";
 
+        bool _wood;
+
+        /// <summary>The box in ship's timber, with the new conversation window: what is asked, the amount, what it comes to.</summary>
+        VcoWindow BuildTimber()
+        {
+            const float W = 380, H = 260;
+            var w = UiKit.Panel(_window, "", W, H, 0, 0, false);
+            foreach (Transform child in w.transform) child.gameObject.SetActive(false);
+            UiKit.Paint(w.gameObject, UiStyle.White, new Color(0, 0, 0, 0.001f), true);
+            var body = UiKit.Stretch(w.transform, "body");
+            var paper = UiKit.Node(body, "paper", 25, 71, W - 50, 46);
+            _prompt = TimberKit.Write(paper, 10, 2, W - 70, 42, "", 15, new Color32(43, 28, 14, 255), TextAnchor.MiddleCenter, false, "lblPrompt", pitch: 19);
+            TimberKit.Sheet(paper, W - 50, 46);
+            _money = TimberKit.Write(body, 25, 157, W - 50, 42, "", 15, new Color32(255, 220, 110, 255), TextAnchor.MiddleCenter, true, "lblMoney");
+            _money.resizeTextForBestFit = true;
+            _money.resizeTextMinSize = 10;
+            _money.resizeTextMaxSize = 15;
+            _money.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _money.verticalOverflow = VerticalWrapMode.Truncate;
+            TimberKit.Outlined(_money);
+            // both are put together where they are asked for, and translated on the screen
+            foreach (var t in new[] { _prompt, _money }) UnityEngine.Object.DestroyImmediate(t.GetComponent<LocDone>());
+            Step(w, body, "btnLess", 72, "\u2212", () => Add(-1));
+            Step(w, body, "btnMore", 212, "+", () => Add(1));
+            w.Know(TimberKit.Button(body, "btnAll", 250, 125, 78, 28, Core.Loc.Tr("All"), () => Put(_max)).Face);
+            _input = TimberKit.Entry(body, "inputNum", 104, 124, 104, true, 9);
+            _input.onValueChanged.AddListener(_ => UpdateMoney());
+            TimberKit.OnEnter(_input, Ok);
+            w.Know(TimberKit.Button(body, "btnOk", 21, 204, 166, 32, Core.Loc.Tr("Yes"), Ok).Face);
+            w.Know(TimberKit.Button(body, "btnCancel", W - 187, 204, 166, 32, Core.Loc.Tr("Cancel"), Hide).Face);
+            w.Know(_input);
+            TimberKit.Frame(body, W, H, null, null);
+            TimberKit.Title(body, W, Core.Loc.Tr("How many?"));
+            TimberKit.Timber(body, W, H);
+            return w;
+        }
+
+        static void Step(VcoWindow w, RectTransform body, string name, float x, string sign, Action go)
+        {
+            var plate = TimberKit.Board(body, name, x, 125, 28, 28, "plate");
+            var word = TimberKit.Write(plate.Words, 0, 0, 28, 27, sign, 19, new Color32(243, 207, 116, 255), TextAnchor.MiddleCenter, true);
+            TimberKit.Outlined(word);
+            plate.Lay(word, null, go);
+            w.Know(plate.Face);
+        }
+
+        void Add(int n) => Put((int.TryParse(_input.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int now) ? now : 0) + n);
+
+        void Put(int n)
+        {
+            _input.text = Mathf.Clamp(n, _min, _max).ToString(CultureInfo.InvariantCulture);
+            _input.ActivateInputField();
+        }
+
+        /// <summary>Beside the shop it belongs to, so that the prices stay in sight; else in the middle of the screen.</summary>
+        void Place()
+        {
+            var rt = (RectTransform)Window.transform;
+            var canvas = (RectTransform)rt.parent;
+            var shop = Ui.Panel<ShopPanel>();
+            float x = (canvas.rect.width - rt.sizeDelta.x) / 2, y = (canvas.rect.height - rt.sizeDelta.y) / 2;
+            if (shop.IsOpen && shop.ShopFrame is { } frame && frame.gameObject.activeInHierarchy)
+            {
+                x = frame.anchoredPosition.x + frame.sizeDelta.x + 8;
+                y = -frame.anchoredPosition.y + frame.sizeDelta.y - rt.sizeDelta.y;
+            }
+            // wholly on the screen, over the shop's edge if need be (4:3)
+            rt.anchoredPosition = new Vector2(Mathf.Max(8, Mathf.Min(x, canvas.rect.width - rt.sizeDelta.x - 8)), -Mathf.Max(8, y));
+        }
+
+        /// <summary>Up and down change the amount while it is typed.</summary>
+        public override void Tick()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (!_wood || !IsOpen || kb == null) return;
+            if (kb.upArrowKey.wasPressedThisFrame) Add(1);
+            else if (kb.downArrowKey.wasPressedThisFrame) Add(-1);
+        }
+
+        internal override void Restyle() { if (Window != null) { Hide(); Dispose(); } }
+
         protected override VcoWindow Build()
         {
+            _wood = NpcDialogPanel.New;
+            if (_wood) return BuildTimber();
             var w = OpenXml(_window, centre: true);
             if (w == null) w = UiKit.Panel(_window, "", 298, 151, closable: false);
             foreach (string n in new[] { "edPrompt", "edMoneyInfo", "sell_text", "server_text" }) w.SetVisible(n, false);
@@ -42,11 +125,7 @@ namespace OpenVCO.UI
             if (w.Find("btnCancel") == null) UiKit.Button(w.transform, 158, 120, 65, 22, "Cancel", Hide, "btnCancel");
             w.On("btnOk", Ok);
             w.On("btnCancel", Hide);
-            _input.onEndEdit.AddListener(_ =>
-            {
-                var kb = UnityEngine.InputSystem.Keyboard.current;
-                if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) Ok();
-            });
+            TimberKit.OnEnter(_input, Ok);
             return w;
         }
 
@@ -60,8 +139,8 @@ namespace OpenVCO.UI
         /// number of sailors you want to dismiss: (1~N)"; while typing edMoneyInfo reads [SailorDismiss] "You are dismissing n
         /// sailors. Are you sure?" or [SailorDismiss2] "Sorry, you cannot dismiss n sailors." (Yes disabled).</summary>
         public void AskDismiss(int sailors, Action<int> ok) =>
-            Ask("Please enter the number of sailors you want to dismiss: (1~" + sailors + ")", "", 1, Math.Max(1, sailors), 0, ok, "dlgSailorDismiss",
-                n => n >= 1 && n <= sailors ? "You are dismissing " + n + " sailors. Are you sure?" : "Sorry, you cannot dismiss " + n + " sailors.");
+            Ask("Sailors to dismiss (1~" + sailors + ")", "", 1, Math.Max(1, sailors), 0, ok, "dlgSailorDismiss",
+                n => n >= 1 && n <= sailors ? "Dismiss " + n + " sailors?" : "Sorry, you cannot dismiss " + n + " sailors.");
 
         public void AskExplore(int sailors, Action<int> ok) =>
             Ask("Please enter the number of sailors for exploration", "", 1, sailors, 0, ok,
@@ -69,11 +148,17 @@ namespace OpenVCO.UI
 
         Func<int, string> _live;
 
+        /// <summary>Own articles (sell, offer, take out): nothing typed means all of them, and the box says how many that is.</summary>
+        bool _emptyIsAll;
+
+        bool Blank => _emptyIsAll && _input.text.Trim().Length == 0;
+
         /// <summary>Asks for an amount between min and max; unit price (0 = none) shows the total; live (optional) replaces the
         /// money box with its text for each typed amount, and an amount outside min..max is then refused instead of clamped.</summary>
-        public void Ask(string prompt, string info, int min, int max, int unitPrice, Action<int> ok, string window = "dlgBuy", Func<int, string> live = null, int? initial = null, UiPanel owner = null)
+        public void Ask(string prompt, string info, int min, int max, int unitPrice, Action<int> ok, string window = "dlgBuy", Func<int, string> live = null, int? initial = null, UiPanel owner = null, bool emptyIsAll = false)
         {
             _owner = owner;
+            _emptyIsAll = emptyIsAll;
             _live = live;
             if (window != _window && Window != null) Dispose();
             _window = window;
@@ -82,6 +167,7 @@ namespace OpenVCO.UI
             _max = Math.Max(min, max);
             _unit = unitPrice;
             Show();
+            if (_wood) { Place(); UiTooltip.Hide(); }
             _prompt.text = prompt;
             _info = info ?? "";
             // the original box opens empty with the caret in it (1.21 audit 15-buy-qty)
@@ -96,16 +182,29 @@ namespace OpenVCO.UI
         {
             if (_money == null) return;
             bool typed = int.TryParse(_input.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n);
+            if (Blank)
+            {
+                _money.text = string.Format(Core.Loc.Tr("Nothing typed means all {0}."), _max) + (_live != null ? "\n" + _live(_max) : "");
+                return;
+            }
             if (_live != null) { _money.text = typed ? _live(n) : _info; return; }
+            if (_wood && typed && n > _max)
+            {
+                // the box shows what will be bought, never more
+                _input.text = _max.ToString(CultureInfo.InvariantCulture);
+                _input.MoveTextEnd(false);
+                return;
+            }
             // edMoneyInfo stays empty until an amount is typed (the range is in the prompt)
             // (more than the most is bought as the most: Ok)
-            string total = _unit > 0 && n > 0 ? "Total: " + UiText.Money((long)Math.Min(n, _max) * _unit) + " silver" : "";
+            string total = _unit > 0 && n > 0 ? string.Format(Core.Loc.Tr("Total: {0} silver"), UiText.Money((long)Math.Min(n, _max) * _unit)) : "";
             _money.text = _info + (total.Length > 0 && _info.Length > 0 ? "\n" : "") + total;
         }
 
         void Ok()
         {
-            if (!int.TryParse(_input.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return;
+            int n = _max;
+            if (!Blank && !int.TryParse(_input.text, NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) return;
             if (_live != null && (n < _min || n > _max)) return;
             n = Mathf.Clamp(n, _min, _max);
             var ok = _ok;
@@ -158,6 +257,20 @@ namespace OpenVCO.UI
             _buy = buy;
             _askFlagship = askFlagship;
             _name = "";
+            if (NpcDialogPanel.New)
+            {
+                // the same three steps in the timber boxes; closing one of them (Esc) buys nothing
+                var box = Ui.Panel<MessageBoxPanel>();
+                void Name() => box.Prompt("Name to new", "", n =>
+                {
+                    n = n.Trim();
+                    if (n.Length == 0) { Name(); return; }
+                    if (askFlagship) box.Ask("Change the new ship to flagship?", () => buy(n, true), () => buy(n, false), closed: () => { });
+                    else buy(n, false);
+                }, limit: 16);
+                box.Ask("Do you want to buy " + shipName + "? " + price + " for each.", Name);
+                return;
+            }
             Show();
             if (Window == null) return;
             Window.SetText("lab_ASK_BUY", "Do you want to buy " + shipName + "? " + price + " for each.");
@@ -225,11 +338,7 @@ namespace OpenVCO.UI
                 foreach (var img in _input.GetComponents<Image>()) img.color = new Color(0, 0, 0, 0);
             }
             _input.characterLimit = 16;
-            _input.onEndEdit.AddListener(_ =>
-            {
-                var kb = UnityEngine.InputSystem.Keyboard.current;
-                if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) Ok();
-            });
+            TimberKit.OnEnter(_input, Ok);
             w.On("btnOk", Ok);
             w.On("btnCancel", Hide);
             return w;
@@ -238,6 +347,11 @@ namespace OpenVCO.UI
         public void Ask(Action<string> invite)
         {
             _invite = invite;
+            if (NpcDialogPanel.New)
+            {
+                Ui.Panel<MessageBoxPanel>().Prompt("Please enter the player name to the team.", "", n => { if (n.Trim().Length > 0) invite?.Invoke(n.Trim()); }, limit: 16);
+                return;
+            }
             Show();
             if (_input == null) return;
             _input.text = "";

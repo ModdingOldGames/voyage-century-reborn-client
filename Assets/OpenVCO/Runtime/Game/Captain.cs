@@ -218,6 +218,7 @@ namespace OpenVCO.Game
             if (Pilot == null || string.IsNullOrEmpty(node) || !Loaded()) return false;
             EnsureProfile();
             StopOthers();
+            PlantingBehaviour.ItemName = key => UiText.Get(key); // a field is farmed (PlantingBehaviour)
             bool ok = _pilot.StartHarvest(node);
             if (!ok) Say(_pilot.LastEnd.Length > 0 ? _pilot.LastEnd : "Harvest cannot start here.");
             Touch();

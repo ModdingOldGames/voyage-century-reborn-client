@@ -178,10 +178,13 @@ namespace OpenVCO.Game
 
         void BakedLightTick()
         {
-            float f = Mathf.Clamp01((Time.time - _colFadeStart) / ColFadeSeconds);
+            var room = Rooms.RoomView.Current; // a room of ours lights itself
+            if (room && room.TakeFade()) _colFadeStart = Time.time;
+            float f = Mathf.Clamp01((Time.time - _colFadeStart) / (room ? 1.2f : ColFadeSeconds));
             Shader.SetGlobalFloat("_VcoColFrom", 1f - f);
             var env = SceneEnvironment.Instance;
             if (Loading || _colSwitching || _sceneRoot == null || env == null || env.Profile == null || _loadedCol < 0) return;
+            if (room) return;
             int want = env.Profile.ColIndex;
             if (want != _loadedCol) SwitchCol(env, want);
         }
@@ -214,6 +217,7 @@ namespace OpenVCO.Game
         {
             try
             {
+                if (root && root.TryGetComponent<Rooms.RoomView>(out var room)) { SceneEnvironment.Instance?.SetActorLight(room.People); return; }
                 if (_noonMean == null) _noonMean = await SceneBuilder.MeanColAsync(root, WeatherProfile.ColIndexForHour(12));
                 var cur = await SceneBuilder.MeanColAsync(root, phase);
                 if (root != _sceneRoot || SceneEnvironment.Instance == null) return;
@@ -248,7 +252,7 @@ namespace OpenVCO.Game
             for (int i = 0; i < 20 && c != null && !c.World.SceneProperties.ContainsKey("Hour"); i++) await Task.Delay(25);
             if (seq != _sceneLoadSeq) return;
             string iniPath = VcoAssets.Instance.Locator.FindScene(sceneId);
-            _scene = iniPath != null ? SceneDefinition.Load(iniPath) : null;
+            _scene = RoomFile.IsRoom(sceneId) ? Rooms.RoomLibrary.Scene(sceneId) : iniPath != null ? SceneDefinition.Load(iniPath) : null;
             var env = SceneEnvironment.Ensure();
             env.SetScene(sceneId, _scene);
             int hour = env.HourOverride ?? SceneEnvironment.SceneInt(c?.World.SceneProperties, "Hour", 12);
@@ -361,6 +365,10 @@ namespace OpenVCO.Game
             _cam.MinPitch = s.MinPitch > 0 ? s.MinPitch : 28.6f;
             _cam.MaxPitch = s.MaxPitch > _cam.MinPitch ? s.MaxPitch : 68.8f;
             _cam.PitchNear = _cam.PitchFar = float.NaN;
+            // the player's own angle on the world map lasts through a new set-up of the same view
+            bool keepOwn = _camContext == "map" && _cam.OwnAngle && ClientConfig.Current.FreeCamera;
+            float ownPitch = _cam.Pitch, ownDistance = _cam.Distance;
+            _cam.OwnAngle = _cam.AllowOwnAngle = false;
             if (ship && camModel / 1000 == 6011)
             {
                 // world map: vidicon [60110nn] (MinDistance 10, DefaultDistance 20) inside the scene class [test] (MaxDistance
@@ -377,6 +385,15 @@ namespace OpenVCO.Game
                 _cam.PitchFar = elev; _cam.PitchNear = elev - 25.4f;
                 _cam.HeightOffset = 0.5f;
                 _cam.CloserAtLowPitch = false;
+                _cam.DefaultDistance = _cam.Distance;
+                if (ClientConfig.Current.FreeCamera)
+                {
+                    // free camera: the view stays the original's until the player tilts it, then he has it from the horizon to
+                    // almost straight down (OrbitCamera.OwnAngle); Home goes back
+                    _cam.AllowOwnAngle = true;
+                    _cam.MinPitch = MapMinPitch; _cam.MaxPitch = FreeMaxPitch;
+                    if (keepOwn) { _cam.OwnAngle = true; _cam.Pitch = ownPitch; _cam.Distance = ownDistance; }
+                }
             }
             else if (ship)
             {
@@ -420,7 +437,7 @@ namespace OpenVCO.Game
             var cfg = ClientConfig.Current;
             // OPERATION "Free camera" (default): pitch from just below the horizon (the ground / sea floor keeps the camera
             // above the surface: looking up at buildings and masts) to almost straight down, zoom from over the shoulder to
-            // ~3x the original far limit (2.5x at sea, which is already far), continuous zoom; the world map keeps its limits
+            // ~3x the original far limit (2.5x at sea, which is already far), continuous zoom; the world map has its own rule (above)
             _cam.ProportionalZoom = false;
             _cam.FeetOrbitNear = 0f;
             if (cfg.FreeCamera && !worldMap)
@@ -445,6 +462,7 @@ namespace OpenVCO.Game
                 {
                     _cam.Yaw = saved[0];
                     if (float.IsNaN(_cam.PitchNear)) _cam.Pitch = saved[1];
+                    else if (_cam.AllowOwnAngle && saved.Length > 3 && saved[3] > 0f) { _cam.OwnAngle = true; _cam.Pitch = saved[1]; }
                     _cam.Distance = saved[2];
                 }
                 _camContext = context;
@@ -456,7 +474,7 @@ namespace OpenVCO.Game
         }
 
         /// <summary>Free camera limits (OPERATION "Free camera").</summary>
-        public static float FreeMinPitch = -10f, FreeSeaMinPitch = -5f, FreeMaxPitch = 85f, FreeMinDistance = 1.5f;
+        public static float FreeMinPitch = -10f, FreeSeaMinPitch = -5f, FreeMaxPitch = 85f, FreeMinDistance = 1.5f, MapMinPitch = 3f;
         string _camContext;
 
         /// <summary>Remembers the view of the current camera context in openvco.json (scene changes, quit).</summary>
@@ -467,7 +485,7 @@ namespace OpenVCO.Game
             float dist = _camInterior && _outdoorDistance > 0f ? _outdoorDistance : _cam.Distance;
             float pitch = _camInterior && _outdoorDistance > 0f ? _outdoorPitch : _cam.Pitch;
             var v = new[] { Mathf.Repeat(_cam.Yaw, 360f), pitch, dist };
-            if (_camContext == "map") cfg.CameraMap = v; else if (_camContext == "sea") cfg.CameraSea = v; else cfg.CameraLand = v;
+            if (_camContext == "map") cfg.CameraMap = new[] { v[0], v[1], v[2], _cam.OwnAngle ? 1f : 0f }; else if (_camContext == "sea") cfg.CameraSea = v; else cfg.CameraLand = v;
             cfg.Save();
         }
 
@@ -532,7 +550,12 @@ namespace OpenVCO.Game
         EntityView View(Entity e)
         {
             if (e == null) return null;
-            if (_views.TryGetValue(e.Id, out var v) && v) return v;
+            if (_views.TryGetValue(e.Id, out var v) && v)
+            {
+                if (v.Entity == e || v.IsSelf) return v;
+                // the same scene entered again brings new entities under the old ids: the old figure stood still for good
+                Destroy(v.gameObject);
+            }
             v = EntityView.Create(e);
             _views[e.Id] = v;
             // zone exits: the door / gate geometry beside the marker picks as the door too (ExitDoors)
@@ -767,7 +790,7 @@ namespace OpenVCO.Game
             float bd = within * within;
             foreach (var e in c.World.Entities.Values)
             {
-                if ((e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) || !Alive(e)) continue;
+                if ((e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) || StormCloud.Is(e) || !Alive(e)) continue;
                 var v = ViewOf(e.Id);
                 if (v == null) continue;
                 float d = (v.transform.position - _self.transform.position).sqrMagnitude;
@@ -850,6 +873,17 @@ namespace OpenVCO.Game
             Hovered = overUi ? null : hoverEntity;
             OverBlocked = !overUi && hoverEntity == null && blocked && _self != null && !_self.IsShip;
 
+            // Home: the world map's default view again
+            var homeKeys = VcoInput.Keys;
+            if (homeKeys != null && !UI.VcoUi.Typing && _cam != null && homeKeys.homeKey.wasPressedThisFrame) _cam.ResetView();
+            // the first time a player tilts the world map's view: one line on how to get the usual one back
+            if (_camContext == "map" && _cam != null && _cam.OwnAngle && !ClientConfig.Current.MapViewHintSeen
+                && UI.GameUi.Instance?.Screen is UI.HudScreen mapHud)
+            {
+                ClientConfig.Current.MapViewHintSeen = true;
+                mapHud.ShowPrompt("Your own view of the sea: it stays when you zoom. Home brings the usual view back.", 6f);
+            }
+
             // wheel zoom
             float wheel = mouse.scroll.ReadValue().y;
             if (!overUi && Mathf.Abs(wheel) > 0.01f && _cam != null)
@@ -880,7 +914,7 @@ namespace OpenVCO.Game
                 // Soldier96 rc8 MOVE-01: a walk order goes out when the move button goes down, not when it comes up again, which
                 // added the whole click (~100-200 ms) to every move [inference: the 0.70 feel; not measured on the original].
                 // Only when the button cannot start a camera drag and nothing is under the cursor to select.
-                if (b == mov && mov != camBtn && hoverEntity == null && ClickSwitch == null && WorldClickOverride == null)
+                if (b == mov && mov != camBtn && hoverEntity == null && RoomUse == null && ClickSwitch == null && WorldClickOverride == null)
                 {
                     _movedOnPress = true;
                     if (_self != null && _self.IsShip) SailClick(c, ray);
@@ -915,6 +949,15 @@ namespace OpenVCO.Game
                     return;
                 }
                 if (WorldClickOverride != null && WorldClickOverride()) return;
+                if (RoomUse != null)
+                {
+                    // the server walks him there and decides whether anything happens
+                    PlayerOrder?.Invoke();
+                    StopAttack();
+                    HideMoveMarker();
+                    c.Say("/room use " + _roomUse);
+                    return;
+                }
                 if (hoverEntity != null)
                 {
                     SelectClick(c, hoverEntity);
@@ -940,7 +983,15 @@ namespace OpenVCO.Game
             // a click on a person / monster / object on land is a new order (walk up, talk, attack): the old target goes;
             // at sea a ship click only selects and the course holds
             if (_self == null || !_self.IsShip) HideMoveMarker();
-            Selected?.Invoke(e.Id);
+            if (e.Kind != ObjectKind.Goods) Selected?.Invoke(e.Id); // an article has no portrait to show
+            // a low view on the world map shows ships and ports far beyond the default view: a click there marks the ship, or
+            // sets the course towards the port; it starts no chase or voyage across half the map
+            if (TooFarOnMap(hoverEntity))
+            {
+                var eye = Camera.main;
+                if (!hoverEntity.IsShip && eye != null) SailClick(c, new Ray(eye.transform.position, hoverEntity.transform.position - eye.transform.position));
+                return;
+            }
             // at sea a left click on a ship only selects it (Force Attack / auto fire attack it, second audit 18)
             // on the world map a click on an NPC ship engages it: the server moves the fight offshore (SeaWorld.Ocean)
             // at sea too the original 0.70 client sends one Interact for a ship click (live 2026-12-06): the server answers
@@ -1060,9 +1111,38 @@ namespace OpenVCO.Game
             var plane = new Plane(Vector3.up, new Vector3(0, OceanWaves.SeaLevel, 0));
             if (!plane.Raycast(ray, out float d)) return;
             var p = ray.GetPoint(d);
+            // a low view on the world map reaches to the horizon, where a pixel is miles: the click gives the course, and the
+            // ship goes no farther than a click in the default view could send it
+            if (_self != null && _loadedScene / 1000 == 1000)
+            {
+                var off = p - _self.transform.position;
+                off.y = 0f;
+                if (off.magnitude > MapClickReach)
+                {
+                    p = _self.transform.position + off.normalized * MapClickReach;
+                    p.y = OceanWaves.SeaLevel;
+                    ray = new Ray(p + Vector3.up * 0.5f, Vector3.down);
+                    d = 0.5f;
+                }
+            }
             // never steer onto land: a click on an island sails to the last open water on the way there
             if (SailTarget(ray, d, ref p)) OrderMove(c, p);
         }
+
+        bool TooFarOnMap(EntityView view)
+        {
+            if (_loadedScene / 1000 != 1000 || _self == null || !_self.IsShip || _cam == null || !_cam.OwnAngle) return false;
+            var off = view.transform.position - _self.transform.position;
+            off.y = 0f;
+            return off.magnitude > MapPickReach;
+        }
+
+        /// <summary>World map at the player's own angle: farther ships are only marked, not chased (world units) [estimate: the
+        /// far corners of the default view lie about 45 away].</summary>
+        public static float MapPickReach = 60f;
+
+        /// <summary>World map: farthest a click sends the ship (world units) [estimate: about the top corner of the default view].</summary>
+        public static float MapClickReach = 40f;
 
         /// <summary>QA (AgentBridge "sailclick x y"): a move click at sea at a screen point (top-left origin), as the mouse.</summary>
         public string SailClickAtScreen(float x, float y)
@@ -1139,6 +1219,11 @@ namespace OpenVCO.Game
             if (_anchor != null) _anchor.Hide();
         }
 
+        /// <summary>What a click under the pointer uses in a room of our own (RoomClick), or null.</summary>
+        public static OpenVCO.Formats.Scenes.RoomTrigger RoomUse { get; private set; }
+
+        static string _roomUse = "";
+
         static readonly RaycastHit[] PickHits = new RaycastHit[32];
 
         void Pick(Ray ray, GameClient c, out EntityView target, out Vector3? ground, out bool blocked)
@@ -1148,12 +1233,19 @@ namespace OpenVCO.Game
             float best = float.MaxValue, bestGround = float.MaxValue, bestAny = float.MaxValue;
             Vector3 anyPoint = default;
             bool anyScenery = false;
-            EntityView doorBox = null;
+            EntityView doorBox = null, lying = null;
+            float bestLying = float.MaxValue, lyingOff = float.MaxValue;
             ExitDoorPick doorPick = null;
-            float doorBoxDistance = float.MaxValue;
+            float doorBoxDistance = float.MaxValue, bestUse = float.MaxValue;
+            Rooms.RoomClick use = null;
             for (int i = 0; i < n; i++)
             {
                 var h = PickHits[i];
+                if (h.collider.TryGetComponent<Rooms.RoomClick>(out var click))
+                {
+                    if (h.distance < bestUse && click.Now != null) { bestUse = h.distance; use = click; }
+                    continue;
+                }
                 var ev = h.collider.GetComponentInParent<EntityView>();
                 // a zone exit's invisible pick box (ExitDoors, e26fb09) is decided after the loop: it reaches over the floor,
                 // benches and townsfolk in front of the exit and must not turn those clicks into "walk through the door"
@@ -1174,6 +1266,14 @@ namespace OpenVCO.Game
                         && !(playerShip && sel == 0 && entity.Int("Dead") == 0)) continue;
                     // a corpse (Dead, lying) is not picked: no attack cursor or name plate, the click walks to the ground
                     if (ev.IsCorpse) continue;
+                    // an article on the ground never takes the click from anybody standing over or behind it
+                    if (entity.Kind == ObjectKind.Goods)
+                    {
+                        // the one nearest to the pointer: a crate's round pick volume reaches over what lies behind it
+                        float off = Vector3.Cross(ray.direction, h.collider.bounds.center - ray.origin).magnitude;
+                        if (off < lyingOff) { lyingOff = off; bestLying = h.distance; lying = ev; }
+                        continue;
+                    }
                     if (ev.Entity.Id != c.World.Self.Id && h.distance < best) { best = h.distance; target = ev; }
                     continue;
                 }
@@ -1185,7 +1285,13 @@ namespace OpenVCO.Game
                 }
                 if (h.collider.GetComponent<WalkSurface>() != null && h.distance < bestGround) { bestGround = h.distance; ground = h.point; }
             }
+            // it does win over a door marker, whose wide pick volume would swallow what lies in the doorway
+            if (lying != null && bestLying < bestAny + 1f && (target == null || target.Entity.Category == EntityCategory.Door)) { target = lying; best = bestLying; }
             blocked = ground == null || bestAny + 0.5f < bestGround;
+            // a lever or chest of a room of ours, unless somebody stands before it
+            RoomUse = use != null && bestUse < best && bestUse < bestGround + 0.5f ? use.Now : null;
+            _roomUse = RoomUse != null ? use.Name : "";
+            if (RoomUse != null) { target = null; blocked = false; return; }
             // the door box counts only where the ray finds no floor, or meets the floor inside the box's own footprint
             // (the doorway itself); a floor point in front of or beside the exit stays a walk
             if (target == null && doorBox != null)
@@ -1237,7 +1343,7 @@ namespace OpenVCO.Game
             Entity best = null; float bd = float.MaxValue;
             foreach (var e in c.World.Entities.Values)
             {
-                if (e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) continue;
+                if (e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc || StormCloud.Is(e)) continue;
                 if (e.Int("Dead") != 0) continue;
                 var p = e.PositionAt(GameClient.Now);
                 float d = (p.X - self.X) * (p.X - self.X) + (p.Z - self.Z) * (p.Z - self.Z);

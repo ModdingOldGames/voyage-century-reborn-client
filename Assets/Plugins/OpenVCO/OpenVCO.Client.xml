@@ -16,6 +16,12 @@
         <member name="M:OpenVCO.Client.ClientCommands.UseItem(OpenVCO.Client.GameClient,System.Int32,System.Int32)">
             <summary>Right-click a slot ("Select view 2 index"): use a consumable, equip gear, load ammunition.</summary>
         </member>
+        <member name="M:OpenVCO.Client.ClientCommands.DestroyItem(OpenVCO.Client.GameClient,System.Int32,System.Int32,System.Int32,System.String)">
+            <summary>Destroys pieces of a stack; the server checks that the article is still the one named.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.ClientCommands.DropItem(OpenVCO.Client.GameClient,System.Int32,System.Int32,System.Int32,System.String)">
+            <summary>Puts pieces of a stack on the ground.</summary>
+        </member>
         <member name="M:OpenVCO.Client.ClientCommands.Unequip(OpenVCO.Client.GameClient,System.Int32)">
             <summary>Take off the item worn in an equipment slot (view 4 index).</summary>
         </member>
@@ -171,6 +177,12 @@
             0.70 fallbacks (docs/models.md section 10). Off when standing in for an original client.
             </summary>
         </member>
+        <member name="P:OpenVCO.Client.GameClientOptions.OpensRooms">
+            <summary>
+            Tells the server that this client can open the project's own rooms (docs/models.md section 11). Without it the hall
+            doors stay shut and a doorkeeper outside offers the same.
+            </summary>
+        </member>
         <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.ServerPath">
             <summary>Path of VoyageCentury.Server.exe (the self-contained publish output) or of VoyageCentury.Server.dll (run with dotnet).</summary>
         </member>
@@ -186,17 +198,27 @@
         <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.Bots">
             <summary>Server-side bots; null keeps the config value.</summary>
         </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.StopWithParent">
+            <summary>The server watches this process and, when it is gone, saves and stops by itself (<see cref="P:OpenVCO.Client.Hosting.ServerProcess.WatchesParent"/>
+            says whether the server knows how).</summary>
+        </member>
         <member name="T:OpenVCO.Client.Hosting.ServerProcess">
             <summary>
             Runs the emulator as a child process (the offline-play path for hosts that cannot load the net9 server in-process,
             such as Unity's Mono runtime). Reads the "Ready list=N game=M" line to learn the bound ports.
             </summary>
         </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcess.WatchesParent">
+            <summary>The server has said that it watches the process that started it (older servers do not).</summary>
+        </member>
+        <member name="F:OpenVCO.Client.Hosting.ServerProcess.StopTimeout">
+            <summary>How long <see cref="M:OpenVCO.Client.Hosting.ServerProcess.Stop"/> waits for the server to save. The server itself gives up after 90 s.</summary>
+        </member>
         <member name="E:OpenVCO.Client.Hosting.ServerProcess.Output">
             <summary>Server console output lines (raised on a thread-pool thread).</summary>
         </member>
         <member name="M:OpenVCO.Client.Hosting.ServerProcess.Stop">
-            <summary>Stops the server gracefully ("quit" on its console, which saves accounts); kills it after 5 s.</summary>
+            <summary>Stops the server gracefully ("quit" on its console, which saves accounts); kills it after <see cref="F:OpenVCO.Client.Hosting.ServerProcess.StopTimeout"/>.</summary>
         </member>
         <member name="T:OpenVCO.Client.Net.VcoConnection">
             <summary>
@@ -230,6 +252,39 @@
         </member>
         <member name="P:OpenVCO.Client.ScriptCommand.Rest">
             <summary>Text after the verb, unchanged except that LF/0x08 become spaces (for MBox lines).</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.ConditionCues">
+            <summary>
+            When a lasting state (a healing potion at work, poison, excitement) is heard and when its particles are drawn. The
+            sound comes once, as the state begins or a further potion changes its value (server: HealCondition 1, 2, 1 ...); the
+            particles go on calmly while it lasts. A state somebody already has when he comes into view (a login, a scene change, a
+            player met on the way) is silent. Other people's sounds keep a distance in time, so a crowd is no chorus.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ConditionCues.Arrival">
+            <summary>Seconds after first sight in which states only arrive, without a sound.</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ConditionCues.ParticleSeconds">
+            <summary>Seconds between two bursts of particles of a lasting state [ours: no 0.70 program file starts these effects].</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ConditionCues.SameDrink">
+            <summary>One potion that heals HP and SP changes two states: one sound.</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ConditionCues.OthersGap">
+            <summary>Seconds between two sounds of the same kind from other people.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.ConditionCues.See(System.Int64,System.Double)">
+            <summary>The object is in view this frame, with or without a state.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.ConditionCues.Step(System.Int64,System.Boolean,System.String,System.String,System.Int32,System.Double)">
+            <summary>One state of one object, asked every frame while it lasts.</summary>
+            <param name="owner">The object's appearance in the scene: a new one after a scene change.</param>
+            <param name="own">The player himself.</param>
+            <param name="state">The property, such as HealCondition.</param>
+            <param name="effect">The effect it plays; HealCondition and FreshCondition share "heal".</param>
+        </member>
+        <member name="M:OpenVCO.Client.World.ConditionCues.EndFrame">
+            <summary>After a frame's steps: forgets the objects that are gone and the states not asked for.</summary>
         </member>
         <member name="F:OpenVCO.Client.World.EntityCategory.Npc">
             <summary>Land NPC (people you talk to).</summary>

@@ -6,7 +6,7 @@ using VoyageCentury.Core.Data;
 /// Ship and creature pictures of the handbook: one capture-manifest line per picture (key, then the model column the
 /// release player's item capture reads: "ship" / "seaship" / "actor", the model and the properties the server sends
 /// for it, see ClientSession.Fleet / SeaCombat). A table row's picture is images.js[pic + key]: "ship/" + the ship type's
-/// name, "sea/" + model-sailcloth, "monster/" + model.
+/// name, "sea/" + the roster entry's key, "monster/" + model.
 /// </summary>
 public static class HandbookModels
 {
@@ -30,13 +30,13 @@ public static class HandbookModels
         ["S/MastFront"] = 2211101, ["S/MastMiddle"] = 2211401, ["S/MastBack"] = 2211101, ["RatioSailHP"] = 100, ["HaveConsTask"] = 0,
     };
 
-    public static IEnumerable<string> Lines(IEnumerable<ShipDefinition> ships, FleetRules rules, IEnumerable<SeaNpcDefinition> sea, IEnumerable<int> monsters)
+    public static IEnumerable<string> Lines(IEnumerable<ShipDefinition> ships, FleetRules rules, IEnumerable<(string Key, SeaNpcDefinition Ship)> sea, IEnumerable<int> monsters)
     {
         static string Line(string key, string kind, int model, Dictionary<string, int>? props) =>
             key + "\t\t\t" + kind + ":" + model.ToString(CultureInfo.InvariantCulture) + ":" +
             (props == null ? "" : string.Join(",", props.Select(p => p.Key + "=" + p.Value.ToString(CultureInfo.InvariantCulture))));
         foreach (var ship in ships) yield return Line("ship/" + ShipKey(ship), "ship", ship.Model, Ship(ship, rules));
-        foreach (var ship in sea.DistinctBy(SeaKey)) yield return Line("sea/" + SeaKey(ship), "seaship", ship.Model, Sea(ship));
+        foreach (var (key, ship) in sea) yield return Line("sea/" + key, "seaship", ship.Model, Sea(ship));
         foreach (int model in monsters.Distinct().Where(m => m > 0)) yield return Line("monster/" + MonsterKey(model), "actor", model, null);
     }
 

@@ -122,12 +122,12 @@ namespace OpenVCO.UI
         }
 
         bool Match(NpcListing n) => _filter.Length == 0
-            || n.Name.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || n.Label.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || n.Service.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || NpcDirectory.Title(n.Group).IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || n.SceneName.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || (n.InJournal && n.JournalQuest.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0)
+            || Loc.Holds(n.Name, _filter)
+            || Loc.Holds(n.Label, _filter)
+            || Loc.Holds(n.Service, _filter)
+            || Loc.Holds(NpcDirectory.Title(n.Group), _filter)
+            || Loc.Holds(n.SceneName, _filter)
+            || (n.InJournal && Loc.Holds(n.JournalQuest, _filter))
             || (n.InJournal && "journal".StartsWith(_filter, StringComparison.OrdinalIgnoreCase))
             || ((n.QuestAvailable || n.QuestReady) && "quest".StartsWith(_filter, StringComparison.OrdinalIgnoreCase));
 

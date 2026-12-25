@@ -47,8 +47,10 @@ namespace OpenVCO.ItemModelCheck
             string parent = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(info.Folder)));
             if (info.Kind == ItemModelKind.Ship) Must(parent == "ships", "a ship lies in ships/");
             else if (info.Kind == ItemModelKind.Prop) Must(parent == "props", "a prop lies in props/");
+            else if (info.Kind == ItemModelKind.Sail) Must(parent == "sails", "a sail cloth lies in sails/");
             if (ItemModelIds.IsTest(info.Id)) Should(false, "the id is not a reserved test id", $"{info.Id} can never be released");
             Json(info);
+            if (info.Kind == ItemModelKind.Sail) { Sail(info); return; }
             string blend = Path.ChangeExtension(info.Glb, ".blend");
             Should(File.Exists(blend), ".blend source beside the .glb");
             Should(Directory.Exists(Path.Combine(info.Folder, "preview")) && Directory.GetFiles(Path.Combine(info.Folder, "preview"), "*.png").Length > 0, "preview/ holds screenshots");
@@ -142,6 +144,7 @@ namespace OpenVCO.ItemModelCheck
 
         string FallbackIni(ItemModelInfo info)
         {
+            if (info.Kind == ItemModelKind.Sail) return new[] { Path.Combine(_client, $"resource/TEXTURES/object/sails/{info.Fallback}.tga.tx") }.FirstOrDefault(File.Exists);
             string ini = Path.Combine(_client, "resource/ini/objects");
             var at = info.Kind == ItemModelKind.Weapon ? new[] { "weapon/0/", "weapon/1/" } : info.Kind == ItemModelKind.Hat ? new[] { "hat/" } : new[] { "" };
             return at.Select(a => Path.Combine(ini, a + info.Fallback + ".ini")).FirstOrDefault(File.Exists);
@@ -165,13 +168,14 @@ namespace OpenVCO.ItemModelCheck
             Must(same < ours.Count * 0.15f, rule, $"{same} of {ours.Count} within 0.5 mm of {info.Fallback}");
         }
 
-        void Textures(ItemModelInfo info, ItemModel m, int longSide, int shortSide, int warnSide, int minVariants, bool failVariants)
+        void Textures(ItemModelInfo info, ItemModel m, int longSide, int shortSide, int warnSide, int minVariants, bool failVariants, int extraSide = 0)
         {
             foreach (var p in m.Images)
             {
                 int hi = Math.Max(p.Value.Width, p.Value.Height), lo = Math.Min(p.Value.Width, p.Value.Height);
                 string t = p.Key == m.DyedTexture ? "texture" : "extra texture";
-                Must(hi <= longSide && lo <= shortSide, $"{t} at most {longSide}x{shortSide}", $"{p.Value.Width}x{p.Value.Height}");
+                int most = p.Key == m.DyedTexture || extraSide == 0 ? longSide : extraSide, least = Math.Min(shortSide, most);
+                Must(hi <= most && lo <= least, $"{t} at most {most}x{least}", $"{p.Value.Width}x{p.Value.Height}");
                 if (p.Key == m.DyedTexture && hi > warnSide) Should(false, $"{t} within the usual {warnSide}x{warnSide}", $"{p.Value.Width}x{p.Value.Height}");
                 Should((hi & (hi - 1)) == 0 && (lo & (lo - 1)) == 0, $"{t} sizes are powers of two", $"{p.Value.Width}x{p.Value.Height}");
             }
@@ -193,8 +197,22 @@ namespace OpenVCO.ItemModelCheck
             if (info.JsonError == null && info.Json["variants"].Exists) Must(info.Json["variants"].Int() == variants, "\"variants\" in the .json is the number of colours", $"{info.Json["variants"].Int()} written, {variants} files");
         }
 
-        void Triangles(int tris, int lo, int hi, int max)
+        /// <summary>Single models that may have more triangles than their kind, each on the owner's word. The limit of the kind stays.</summary>
+        static readonly Dictionary<int, (int Max, string Why)> MoreTriangles = new Dictionary<int, (int, string)>
         {
+            [3490055] = (6000, "owner wants more detail on the company coats"),
+            [3490056] = (6000, "owner wants more detail on the company coats"),
+            [3490009] = (2100, "repaired treasure fleet armour"),
+            [3490010] = (2100, "repaired treasure fleet armour"),
+        };
+
+        void Triangles(int id, int tris, int lo, int hi, int max)
+        {
+            if (MoreTriangles.TryGetValue(id, out var more) && tris > max)
+            {
+                Must(tris <= more.Max, $"at most {more.Max} triangles (exception for {id}: {more.Why})", $"{tris}");
+                return;
+            }
             Must(tris <= max, $"at most {max} triangles", $"{tris}");
             Should(tris >= lo && tris <= hi, $"within the budget of {lo}-{hi} triangles", $"{tris}");
         }
@@ -212,7 +230,7 @@ namespace OpenVCO.ItemModelCheck
             Must(m.Main.Objects.Length == 1, "one material", $"{m.Main.Objects.Length}");
             Textures(info, m, 512, 512, 256, 3, true);
             Must(ItemModelIds.Model(info.Id, out _) == info.Id, "the id is a model id (4995001-4995899), not a colour of one", $"{info.Id}");
-            Triangles(tris, 200, 500, 700);
+            Triangles(info.Id, tris, 200, 500, 700);
             Must(j["slot"].Text("") == "RightHand", "\"slot\" is RightHand", $"\"{j["slot"].Text("")}\"");
             Must(j["edge"].Text("") == "none", "\"edge\" is none", $"\"{j["edge"].Text("")}\"");
             Must(j["stance"].Int() == 0, "no \"stance\"", $"{j["stance"].Int()}");
@@ -255,7 +273,7 @@ namespace OpenVCO.ItemModelCheck
             int stance = j["stance"].Int();
             bool blade = stance == 2 || stance == 4 || stance == 9 || stance == 10 || stance == 11, axe = stance == 1 || stance == 8, longGun = stance == 6 || (stance == 5 && j["longGun"].Bool()), tool = stance == 3;
             Must(blade || axe || tool || stance == 5 || stance == 6, "\"stance\" is one of 1-6, 8-11", $"{stance}");
-            if (axe || longGun) Triangles(tris, 250, 600, 1100); else Triangles(tris, 150, 900, 1100);
+            if (axe || longGun) Triangles(info.Id, tris, 250, 600, 1100); else Triangles(info.Id, tris, 150, 900, 1100);
             var pts = Points(m.Main);
             var (lo, hi) = Box(pts);
             string hand = j["hand"].Text(""), want = axe || stance == 6 || tool ? "s_weapon2" : "s_weapon";
@@ -312,7 +330,7 @@ namespace OpenVCO.ItemModelCheck
         {
             Must(m.Main.Objects.Length == 1, "one material", $"{m.Main.Objects.Length}");
             Textures(info, m, 256, 256, 256, 3, true);
-            Triangles(tris, 80, 350, 600);
+            Triangles(info.Id, tris, 80, 350, 600);
             var (lo, hi) = Box(Points(m.Main));
             bool wraps = info.Json["wraps"].Bool();
             Must(wraps == lo.Y < -0.045f, wraps ? "a wrapping hat goes below -0.045 m" : "a brimmed hat stays above -0.045 m", $"lowest point {lo.Y:0.000} m, \"wraps\": {(wraps ? "true" : "false")}");
@@ -376,7 +394,10 @@ namespace OpenVCO.ItemModelCheck
             if (graft)
             {
                 Must(m.Handless != null, "hands.material names the one material of the hands, and the garment has its own", $"\"{material}\" of {string.Join(", ", m.Main.Materials.Select(x => x.Name))}");
-                if (m.Handless != null) Sleeves(glb, m.Handless);
+                bool forearm = h["forearm_070"].Bool();
+                if (forearm) Must(kind == "bare", "hands.forearm_070 is for bare hands only", $"{kind}");
+                if (m.Handless != null && m.ForearmTop > 0f) ShortSleeves(m);
+                else if (m.Handless != null) Sleeves(glb, m.Handless);
             }
             string glove = info.Glove(0);
             Must((kind == "glove") == (glove != null), "hands.glove_texture names the leather of a glove, null otherwise", $"\"{h["glove_texture"].Text("")}\" for {kind}");
@@ -390,6 +411,103 @@ namespace OpenVCO.ItemModelCheck
                 try { if (File.Exists(file)) img = PngImage.Decode(File.ReadAllBytes(file), false); } catch (FormatException) { }
                 Must(img != null && img.Width == 64 && img.Height == 64, $"the leather {Path.GetFileName(file)} is a 64 x 64 PNG in textures/", $"{(img == null ? "missing or damaged" : img.Width + " x " + img.Height)}");
             }
+        }
+
+        /// <summary>"forearm_070": the 0.70 arm ends level at the top of our hands' material. The sleeve has to reach below that and
+        /// be wider than the arm, or the cut edge shows.</summary>
+        void ShortSleeves(ItemModel m)
+        {
+            GmModel arms = null;
+            if (_client != null)
+            {
+                _resolver ??= new ActorResolver(new ResourceLocator(Path.Combine(_client, "resource")));
+                arms = Worn.Donor(_resolver, m, out _);
+                Must(arms != null, "the 0.70 install gives the bare arms");
+            }
+            foreach (int side in new[] { 1, -1 })
+            {
+                string name = side > 0 ? "left" : "right";
+                // the lower edge of what hangs on this arm
+                float hem = float.MaxValue;
+                foreach (var o in m.Handless.Objects)
+                {
+                    var b = m.Handless.Buffers[o.BufferIndex];
+                    foreach (var (i, j, k) in m.Handless.ObjectTriangles(o))
+                        foreach (int v in new[] { i, j, k })
+                        {
+                            int bone = b.BlendWeights[v] >= 0.5f ? b.BoneIndices[v * 4] : b.BoneIndices[v * 4 + 1];
+                            if (b.Positions[v].X * side > 0f && (bone >= 17 && bone <= 20 || bone >= 22 && bone <= 25)) hem = MathF.Min(hem, b.Positions[v].Y);
+                        }
+                }
+                Must(hem <= m.ForearmTop - 0.02f, $"the {name} sleeve reaches 2 cm or more below the top of the bare arm", $"hem at {hem:0.000} m, arm up to {m.ForearmTop:0.000} m");
+                Should(hem <= m.ForearmTop - 0.035f, $"the {name} sleeve reaches 4 cm below it, where the client starts to draw the arm in", $"{(m.ForearmTop - hem) * 100f:0.0} cm");
+                if (arms == null || hem > m.ForearmTop - 0.02f) continue;
+                // the cloth goes all round the arm at the cut and lies outside it
+                float worst = float.MaxValue, at = 0f; bool closed = true;
+                for (float y = m.ForearmTop - 0.005f; y > hem; y -= 0.01f)
+                {
+                    var skin = Slice(arms, y, side); var cloth = Slice(m.Handless, y, side);
+                    if (skin.Count == 0) continue;
+                    var mid = Vector2.Zero; foreach (var (p, q) in skin) mid += (p + q) / 2f / skin.Count;
+                    float least = float.MaxValue; bool round = true; // a slanting edge: only where the cloth goes all round
+                    for (int a = 0; a < 24; a++)
+                    {
+                        var to = new Vector2(MathF.Cos(a * MathF.PI / 12f), MathF.Sin(a * MathF.PI / 12f));
+                        float r = Reach(skin, mid, to), s = Reach(cloth, mid, to);
+                        if (r <= 0f) continue;
+                        if (s <= 0f) round = false; else least = MathF.Min(least, s - r);
+                    }
+                    if (!round) { if (y > m.ForearmTop - 0.02f) closed = false; }
+                    else if (least < worst) { worst = least; at = y; }
+                }
+                Must(closed, $"the {name} sleeve goes all round the arm at the cut ({m.ForearmTop:0.000} m)");
+                if (worst == float.MaxValue) { Must(false, $"the 0.70 arm stays inside the {name} sleeve", $"nothing measured: at no height does the cloth go all round the arm"); continue; }
+                Must(worst >= 0f, $"the 0.70 arm stays inside the {name} sleeve", $"{worst * 1000f:0} mm between them at {at:0.000} m");
+                Should(worst >= 0.004f, $"the {name} sleeve leaves the arm 4 mm of room", $"{worst * 1000f:0} mm at {at:0.000} m");
+            }
+        }
+
+        /// <summary>How much of a vertex hangs on the bones of an arm, 0 to 1.</summary>
+        static float OnArm(GmVertexBuffer b, int v)
+        {
+            static bool Arm(int bone) => bone >= 17 && bone <= 20 || bone >= 22 && bone <= 25;
+            return (Arm(b.BoneIndices[v * 4]) ? b.BlendWeights[v] : 0f) + (Arm(b.BoneIndices[v * 4 + 1]) ? 1f - b.BlendWeights[v] : 0f);
+        }
+
+        /// <summary>What a level cut at a height goes through on one arm. The arm is told by its bones: a woman's hangs closer to the
+        /// body than a man's, so a distance from the middle would lose the inner half of her sleeve.</summary>
+        static List<(Vector2, Vector2)> Slice(GmModel gm, float y, int side)
+        {
+            var l = new List<(Vector2, Vector2)>();
+            foreach (var o in gm.Objects)
+            {
+                var buffer = gm.Buffers[o.BufferIndex];
+                var p = buffer.Positions;
+                foreach (var (i, j, k) in gm.ObjectTriangles(o))
+                {
+                    if ((p[i].X + p[j].X + p[k].X) * side <= 0f || OnArm(buffer, i) + OnArm(buffer, j) + OnArm(buffer, k) < 1.5f) continue;
+                    var at = new List<Vector2>();
+                    foreach (var (a, b) in new[] { (p[i], p[j]), (p[j], p[k]), (p[k], p[i]) })
+                        if (a.Y < y != b.Y < y) { var c = Vector3.Lerp(a, b, (y - a.Y) / (b.Y - a.Y)); at.Add(new Vector2(c.X, c.Z)); }
+                    if (at.Count == 2) l.Add((at[0], at[1]));
+                }
+            }
+            return l;
+        }
+
+        /// <summary>How far the outermost of the cut lines is from a point in a direction, 0 for none.</summary>
+        static float Reach(List<(Vector2 P, Vector2 Q)> lines, Vector2 from, Vector2 to)
+        {
+            float far = 0f;
+            foreach (var (p, q) in lines)
+            {
+                var e = q - p; var d = p - from;
+                float det = to.X * e.Y - to.Y * e.X;
+                if (MathF.Abs(det) < 1e-9f) continue;
+                float t = (d.X * e.Y - d.Y * e.X) / det, s = (d.X * to.Y - d.Y * to.X) / det;
+                if (t > far && s >= -0.001f && s <= 1.001f && t < 0.2f) far = t;
+            }
+            return far;
         }
 
         /// <summary>The 0.70 hand starts at the wrist joint. A sleeve that stops before it shows a gap, one that goes far past
@@ -420,6 +538,9 @@ namespace OpenVCO.ItemModelCheck
 
         // ---- body -------------------------------------------------------------------------------------------------
 
+        /// <summary>The outfits of the companies: smoother and finer than the 0.70 bodies (owner, December 2026).</summary>
+        static readonly (int First, int Last) CompanyBodies = (3490051, 3490068);
+
         void Body(ItemModelInfo info, GlbFile glb, ItemModel m, int tris)
         {
             bool female = ItemModelIds.IsFemale(info.Id);
@@ -428,10 +549,17 @@ namespace OpenVCO.ItemModelCheck
             int pair = female ? info.Id - 1 : info.Id + 1;
             Must(info.Json["pair"].Int() == pair, $"\"pair\" is {pair}", $"{info.Json["pair"].Int()}");
             Must(Directory.GetDirectories(Path.GetDirectoryName(Path.GetFullPath(info.Folder)), pair + "_*").Length > 0, "the other half of the pair is delivered too");
-            Must(m.Main.Objects.Length <= 2, "at most two materials (garment, hands)", $"{m.Main.Objects.Length}");
+            string fault = ItemModel.BodyMaterialFault(info.Json["hands"]["material"].Text(""), m.Main.Objects.Select(o =>
+            {
+                var mat = m.Main.Materials[o.MaterialIndex];
+                string t = m.Main.Textures[mat.DiffuseTexture];
+                return (mat.Name, t, Math.Max(m.Images[t].Width, m.Images[t].Height));
+            }).ToList(), m.DyedTexture);
+            Must(fault == null, "at most two materials (garment, hands), and one more for other bare skin", $"{fault}");
             if (m.Main.Objects.Length == 2) Must(m.Main.Materials.Count(x => ItemModel.IsSkin(x.Name)) == 1, "the hands' material has \"hand\" or \"skin\" in its name, so no dye colours it", $"{string.Join(", ", m.Main.Materials.Select(x => x.Name))}");
-            Textures(info, m, 512, 512, 512, 1, true);
-            Triangles(tris, 800, 1500, 2000);
+            bool fine = info.Id >= CompanyBodies.First && info.Id <= CompanyBodies.Last;
+            Textures(info, m, fine ? 2048 : 512, fine ? 2048 : 512, fine ? 2048 : 512, 1, true, 512);
+            if (fine) Triangles(info.Id, tris, 3000, 12000, 14000); else Triangles(info.Id, tris, 800, 1500, 2000);
 
             Hands(info, glb, m);
 
@@ -447,11 +575,12 @@ namespace OpenVCO.ItemModelCheck
                 for (int v = 0; v < w.Length / 4; v++)
                 {
                     vertices++;
-                    var all = Enumerable.Range(0, 4).Select(k => w[v * 4 + k]).Concat(w1 != null ? Enumerable.Range(0, 4).Select(k => w1[v * 4 + k]) : Array.Empty<float>()).OrderByDescending(x => x).ToArray();
-                    if (all[2] > 0.004f) { over++; worst = MathF.Max(worst, all.Skip(2).Sum()); }
+                    // the client reads the first set only
+                    float lost = w1 != null ? Enumerable.Range(0, 4).Sum(k => w1[v * 4 + k]) : 0f;
+                    if (lost > 0.004f) { over++; worst = MathF.Max(worst, lost); }
                 }
             }
-            Must(over == 0, "at most 2 bones per vertex", $"{over} of {vertices} vertices have more, up to {worst * 100:0} % of the weight would be lost");
+            Must(over == 0, "at most 4 bones per vertex, all in JOINTS_0 / WEIGHTS_0", $"{over} of {vertices} vertices have more, up to {worst * 100:0} % of the weight would be lost");
 
             var (lo, hi) = Box(Points(m.Main));
             Must(MathF.Abs(lo.Y) <= 0.03f, "the soles stand on y = 0", $"lowest point {lo.Y:0.000} m");
@@ -500,10 +629,10 @@ namespace OpenVCO.ItemModelCheck
             var (lo, hi) = Box(Points(hull));
             float length = hi.Z - lo.Z, beam = hi.X - lo.X;
             Textures(info, m, 1024, 512, length > 60 ? 1024 : 512, 3, false);
-            if (length < 32) Triangles(tris, 800, 2000, 2300);
-            else if (length < 58) Triangles(tris, 1500, 3200, 3500);
-            else if (length < 78) Triangles(tris, 2000, 3500, 3700);
-            else Triangles(tris, 2000, 6000, 6000);
+            if (length < 32) Triangles(info.Id, tris, 800, 2000, 2300);
+            else if (length < 58) Triangles(info.Id, tris, 1500, 3200, 3500);
+            else if (length < 78) Triangles(info.Id, tris, 2000, 3500, 3700);
+            else Triangles(info.Id, tris, 2000, 6000, 6000);
             var j = info.Json;
             if (info.JsonError == null)
             {
@@ -608,7 +737,7 @@ namespace OpenVCO.ItemModelCheck
         {
             foreach (var p in m.Images) Must(Math.Max(p.Value.Width, p.Value.Height) <= 512, "texture at most 512x512", $"{p.Value.Width}x{p.Value.Height}");
             Must(m.Main.Objects.Length <= 2, "at most two materials", $"{m.Main.Objects.Length}");
-            Triangles(tris, 40, 1000, 1500);
+            Triangles(info.Id, tris, 40, 1000, 1500);
             var (lo, hi) = Box(Points(m.Main));
             string mount = info.Json["mount"].Text("");
             Must(mount == "" || mount == "wall" || mount == "ground", "\"mount\" is wall or ground (or left out)", $"\"{mount}\"");
@@ -622,6 +751,49 @@ namespace OpenVCO.ItemModelCheck
             }
             Must(lo.Y <= 0.02f && lo.Y >= -0.6f, "it stands on y = 0 (posts may go into the ground)", $"lowest point {lo.Y:0.00} m");
             Must(lo.X < 0.05f && hi.X > -0.05f && lo.Z < 0.05f && hi.Z > -0.05f, "the origin is its foot", $"x {lo.X:0.00}..{hi.X:0.00}, z {-hi.Z:0.00}..{-lo.Z:0.00} m in glTF");
+        }
+
+        /// <summary>A sail cloth is one picture: 3 x 2 square cells of a third of the height, below them 3 x 2 triangle cells of a
+        /// sixth, damage 0 to 5 from left to right, the upper row first (ShipFactory.Square and Triangle).</summary>
+        void Sail(ItemModelInfo info)
+        {
+            if (!Must(File.Exists(info.Texture(0)), "the picture is there", $"textures/{info.Id}.png")) return;
+            PngImage img;
+            try { img = PngImage.Decode(File.ReadAllBytes(info.Texture(0)), false); }
+            catch (FormatException e) { Must(false, "the picture can be read", $"{e.Message}"); return; }
+            int w = img.Width, h = img.Height;
+            Must(w == h && (w == 512 || w == 1024), "512 x 512 or 1024 x 1024", $"{w}x{h}");
+            var d = img.Levels[0];
+            bool On(int x, int y) => d[(y * w + x) * 4 + 3] >= 128;
+            int half = 0;
+            for (int i = 3; i < d.Length; i += 4) if (d[i] > 8 && d[i] < 247) half++;
+            Must(half <= w * h / 100, "alpha is cut out, not blended", $"{half} half transparent texels");
+            // the share of the cloth that is there, inside the 3 pixels of each cell's edge the client leaves out
+            var square = new double[6]; var triangle = new double[6]; double outside = 0;
+            for (int c = 0; c < 6; c++)
+            {
+                double x0 = c % 3 * w / 3.0 + w / 160.0, x1 = (c % 3 + 1) * w / 3.0 - w / 160.0;
+                double[] rows = { c / 3 * h / 3.0, h * 2 / 3.0 + c / 3 * h / 6.0 }, tall = { h / 3.0, h / 6.0 };
+                int n = 0, on = 0, tn = 0, ton = 0, en = 0, eon = 0;
+                for (int kind = 0; kind < 2; kind++)
+                    for (int y = (int)(rows[kind] + h / 160.0) + 1; y < rows[kind] + tall[kind] - h / 160.0; y++)
+                        for (int x = (int)x0 + 1; x < x1; x++)
+                        {
+                            bool there = On(x, y);
+                            if (kind == 0) { n++; if (there) on++; continue; }
+                            double u = (x - x0) / (x1 - x0), v = (y - rows[1]) / tall[1];
+                            if (u + v > 1.08) { tn++; if (there) ton++; } else if (u + v < 0.85) { en++; if (there) eon++; }
+                        }
+                square[c] = on / (double)n; triangle[c] = ton / (double)tn;
+                outside = Math.Max(outside, eon / (double)en);
+            }
+            Must(square[0] > 0.95 && triangle[0] > 0.9, "damage 0 is whole", $"square {square[0]:P0}, triangle {triangle[0]:P0} of the cell");
+            Must(outside < 0.05, "the upper left half of every triangle cell is empty", $"up to {outside:P0} drawn");
+            bool falls = true;
+            for (int c = 1; c < 6; c++) falls &= square[c] <= square[c - 1] + 0.005 && triangle[c] <= triangle[c - 1] + 0.005;
+            Must(falls, "every damage state has less cloth than the one before", $"square {string.Join(" ", square.Select(s => (s * 100).ToString("0", CultureInfo.InvariantCulture)))} %, triangle {string.Join(" ", triangle.Select(s => (s * 100).ToString("0", CultureInfo.InvariantCulture)))} %");
+            Should(square[5] > 0.2 && triangle[5] > 0.15, "damage 5 still shows some cloth", $"square {square[5]:P0}, triangle {triangle[5]:P0}");
+            Must(ItemModelIds.Kind(info.Fallback) == ItemModelKind.None && info.Fallback / 10000 >= 290 && info.Fallback / 10000 <= 292, "\"fallback_070_model\" is a 0.70 cloth (2900000 ...)", $"{info.Fallback}");
         }
 
         public void Delivery(string root)

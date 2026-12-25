@@ -48,6 +48,8 @@ namespace OpenVCO.UI
             if (keyOrText == "Seawhistle002") return "Lively Dolphin Whistle";
             if (keyOrText == "PetRosterSlot") return "Pet roster expansion (+1)";
             if (ServerArticles.TryGetValue(keyOrText, out string article)) return Loc.Tr(article);
+            // a good whose English name also means something else: "Date" is the day of a letter, Linen and Ivory are people
+            if (Loc.Goods(keyOrText + ".name") is string good) return good;
             try { return VcoUi.Library.Text.Resolve(keyOrText); }
             catch (Exception) { return keyOrText; }
         }
@@ -57,8 +59,15 @@ namespace OpenVCO.UI
         public static string Material(string token)
         {
             if (string.IsNullOrEmpty(token)) return "";
-            if (token.IndexOf('\u0003') >= 0) return token.Replace('\u0003', ' ').Trim();
-            return Get(token);
+            if (token.IndexOf('\u0003') >= 0) return Loc.Tr(token.Replace('\u0003', ' ').Trim());
+            return Loc.Tr(Get(token));
+        }
+
+        /// <summary>A line under a recipe's materials ("" for most): sage grows in one suburb only.</summary>
+        public static string MaterialNote(string token)
+        {
+            string name = Material(token), sage = Get("IDName00000255");
+            return name == sage || name == "Sage (Affine Cudweed)" || Loc.Tr(name) == sage ? Loc.Tr("Sage grows wild in the suburb of Beirut.") : "";
         }
 
         /// <summary>Puts back the spaces the English data INIs lost at word boundaries visible in the casing.</summary>
@@ -116,7 +125,7 @@ namespace OpenVCO.UI
                     if (v != null) break;
                 }
             }
-            return v == null ? null : Readable(v.Replace('\u0003', ' ').Trim());
+            return v == null ? null : OpenVCO.Formats.I18n.TextFixes.Apply(Readable(v.Replace('\u0003', ' ').Trim()));
         }
 
         /// <summary>English data text with its lost spaces restored: case/digit boundaries (<see cref="Spaced"/>), then the
@@ -126,6 +135,7 @@ namespace OpenVCO.UI
             if (string.IsNullOrEmpty(s)) return s ?? "";
             // 0x03 is the English build's own word separator ("1.\u0003Getting\u0003Started")
             s = s.Replace('\u0003', ' ');
+            s = OpenVCO.Formats.I18n.HoverText.Clean(s);
             var sb = new StringBuilder(s.Length + 16);
             foreach (string line in s.Replace("\\n", "\n").Split('\n'))
             {
@@ -150,6 +160,8 @@ namespace OpenVCO.UI
 
         public static IniFile IniOf(string file)
         {
+            // the map square of a room of our own
+            if (file.StartsWith("map/199", StringComparison.Ordinal) && file.Length == 15 && int.TryParse(file.Substring(4, 7), out int room) && OpenVCO.Formats.Scenes.RoomFile.IsRoom(room)) return Rooms.RoomLibrary.MapIni(room);
             if (Inis.TryGetValue(file, out var cached)) return cached;
             IniFile ini = null;
             try
@@ -175,6 +187,9 @@ namespace OpenVCO.UI
             return k.Length > 0 ? char.ToUpperInvariant(k[0]) + k.Substring(1) : key;
         }
 
+        /// <summary>The names of a comma list of skills of which any will do ("Foundry / Ship-building").</summary>
+        public static string AnySkill(string keys) => string.Join(" / ", Array.ConvertAll(keys.Split(','), key => Core.Loc.Tr(Skill(key.Trim()))));
+
         // ---- property dictionaries ---------------------------------------------------------------------------------
 
         public static int Int(IDictionary<string, object> d, string key, int fallback = 0)
@@ -199,18 +214,23 @@ namespace OpenVCO.UI
         public static string Money(long amount) => amount.ToString("#,0", CultureInfo.InvariantCulture);
 
         /// <summary>Tooltip for an item slot: name, type, level, stats, durability, weight, price, requirement.</summary>
-        /// <summary>Gear the character can wear (equipment item type 10, or a wear slot).</summary>
+        /// <summary>Gear the character can wear: equipment (item type 10), a tool (the Inferior pickaxe, axe, hoe, hammer, vessel and
+        /// sewing kit are item type 12 and could not be dropped on the paperdoll), or a wear slot.</summary>
         public static bool Wearable(IDictionary<string, object> item)
-            => item != null && !IsShipGear(item) && (Int(item, "ItemType") == 10 || Str(item, "WearProp").Length > 0);
+            => item != null && !IsShipGear(item) && (Int(item, "ItemType") == 10 || Str(item, "GoodsType") == "Tool" || Str(item, "WearProp").Length > 0);
 
         /// <summary>The three 0.70 fishing nets (suspend_goods.ini "Necessity for fishing").</summary>
         static readonly HashSet<string> FishingNets = new HashSet<string> { "IDName00003395", "S/Fishnet", "IDName00003396" };
+
+        /// <summary>The four kinds of treasure map pieces (server: treasures.json PieceItems).</summary>
+        static readonly HashSet<string> MapPieces = new HashSet<string> { "cbtsp1", "cbtsp2", "cbtsp3", "cbtsp4" };
 
         /// <summary>Ship equipment (SHIP-06): rams, grappling hooks, fishing nets and other ship articles (item type 13) fit
         /// into the Ship Property cells, never onto the character's paperdoll.</summary>
         public static bool IsShipGear(IDictionary<string, object> item)
         {
-            if (item == null) return false;
+            // the story's articles (treasure map pieces, letters) are type 13 as well: nothing to fit
+            if (item == null || Str(item, "GoodsType") == "Task") return false;
             if (Int(item, "ItemType") == 13 || Int(item, "ShipArmType") > 0) return true;
             string type = Str(item, "GoodsType");
             return type == "Ram" || type == "Hook" || FishingNets.Contains(Str(item, "Name")) || Str(item, "GatherSkill") == "SKILL_HALIEUTICS";
@@ -226,20 +246,44 @@ namespace OpenVCO.UI
             if (item == null) return "";
             if (IsProvision(item)) return "\n<color=#ffda86>" + Loc.Tr("The crew eats these automatically at sea.") + "</color>";
             if (PetPanel.Whistle(item)) return "\n<color=#ffda86>" + Loc.Tr("Right-click to add to your pet roster") + "</color>";
+            if (MapPieces.Contains(Str(item, "Name"))) return TipText.Hint("The Treasure Hunter in Barcelona puts pieces of one kind together into a treasure map.");
+            // the maps share the ship articles' item type 13
+            if (Str(item, "Name").StartsWith("TreasureMap", StringComparison.Ordinal)) return TipText.Hint("Right-click: use");
             if (IsShipGear(item)) return TipText.Hint("Right-click: fit to your ship (in port)");
             if (Wearable(item)) return TipText.Hint("Right-click: equip");
             if (SlotUnlocks.Of(item) is SlotUnlocks.Entry unlock) return SlotUnlocks.Hint(unlock);
+            if (RebornTips.NotUsed(Str(item, "Name"))) return "";
             int type = Int(item, "ItemType");
             return type == 11 || type == 13 || type == 14 || type == 15 ? "" : TipText.Hint("Right-click: use");
         }
 
+        /// <summary>Ship armour wears by the hull damage the ship takes and is lost at 0 (server ClientSession.ShipFittings,
+        /// owner's decision 2026-12-25): every armour tip says so.</summary>
+        static string ArmourNote => "\n<color=#ff7a3c>" + Loc.Tr("Ship armour breaks apart and is lost at 0 durability. Have it repaired at a shipyard in time.") + "</color>";
+
         /// <summary>Two 0.70 articles are called Linen (in Turkish both "Keten"): the plant and the woven trade good. The tip says
-        /// which one this is, for task 746 asks for the plant and the Athens trader sells the other.</summary>
+        /// which one this is, for task 746 asks for the plant and the Athens trader sells the other. The herb sage, wanted for
+        /// the first potion of Alchemy, grows in one suburb only: the tip says which.</summary>
         static string NamesakeNote(IDictionary<string, object> item)
         {
+            if (Str(item, "GoodsType") == "Ship Armor") return ArmourNote;
             string note = Str(item, "Name") == "IDName00000245" ? "The plant: it grows wild in some suburbs, or from Linen seed."
-                : Str(item, "Name") == "IDName00003456" ? "A trade good: woven cloth, not the plant." : null;
+                : Str(item, "Name") == "IDName00003456" ? "A trade good: woven cloth, not the plant."
+                : Str(item, "Name") == "IDName00000255" || Str(item, "Name") == "IDName00004422" ? "Sage grows wild in the suburb of Beirut." : null;
             return note == null ? "" : "\n<color=#b2ad8a>" + Loc.Tr(note) + "</color>";
+        }
+
+        /// <summary>"Rex, level 40" for a whistle with a pet in it, else nothing.</summary>
+        public static string PetInside(IDictionary<string, object> item)
+        {
+            string pet = item != null ? Str(item, "WhistlePet") : "";
+            return pet.Length == 0 ? "" : Loc.Tr(pet).Replace('<', '(').Replace('>', ')') + ", " + string.Format(Loc.Tr("level {0}"), Int(item, "WhistlePetLevel", 1));
+        }
+
+        static string PetNote(IDictionary<string, object> item)
+        {
+            string pet = PetInside(item);
+            return pet.Length == 0 ? "" : "\n<color=#ffe08a>" + string.Format(Loc.Tr("Pet in this whistle: {0}"), pet) + "</color>";
         }
 
         public static string ItemTooltip(IDictionary<string, object> item, bool showPrice = false)
@@ -247,7 +291,7 @@ namespace OpenVCO.UI
             if (item == null) return null;
             // the 0.70 layout from suspend_goods.ini (ItemTips); the code below is the fallback without that file
             string original = ItemTips.Render(item, showPrice);
-            if (original != null) return SlotUnlocks.Mark(original + NamesakeNote(item), item);
+            if (original != null) return StarterClothes.Note(SlotUnlocks.Mark(original + NamesakeNote(item) + PetNote(item), item), item);
             var sb = new StringBuilder();
             sb.Append("<color=#ffd66e><b>").Append(ItemName(item)).Append("</b></color>");
             string type = Str(item, "GoodsType");
@@ -270,6 +314,7 @@ namespace OpenVCO.UI
             Stat("DamageSail", "Sail damage");
             Stat("DamageSailor", "Crew damage");
             if (item.ContainsKey("DFGMax")) sb.Append("\nDurability ").Append(Int(item, "DFG")).Append('/').Append(Int(item, "DFGMax"));
+            if (type == "Ship Armor") sb.Append(ArmourNote);
             if (item.ContainsKey("S/MaxHP")) sb.Append("\nHull ").Append(Int(item, "S/HP")).Append('/').Append(Int(item, "S/MaxHP"))
                 .Append("\nSail ").Append(Int(item, "S/SailHP")).Append('/').Append(Int(item, "S/MaxSailHP"))
                 .Append("\nSailors ").Append(Int(item, "NumSailor")).Append('/').Append(Int(item, "NumSailorMax"))
@@ -278,10 +323,12 @@ namespace OpenVCO.UI
             if (Float(item, "Weight") > 0) sb.Append("\nWeight ").Append(Float(item, "Weight").ToString("0.00", CultureInfo.InvariantCulture));
             string need = Str(item, "NeedSkill");
             if (need.Length > 0) sb.Append("\n<color=#c8a060>Needs ").Append(Skill(need)).Append(' ').Append(Int(item, "NeedSkillLevel")).Append("</color>");
+            string any = Str(item, "NeedAnySkill");
+            if (any.Length > 0 && any.IndexOf(',') > 0) sb.Append("\n<color=#c8a060>Needs ").Append(AnySkill(any)).Append(' ').Append(Int(item, "NeedAnySkillLevel")).Append("</color>");
             if (Int(item, "NeedShipLevel") > 0) sb.Append("\n<color=#c8a060>Needs ship level ").Append(Int(item, "NeedShipLevel")).Append("</color>");
             int price = Int(item, "ShowPrice", Int(item, "Cost"));
             if (showPrice && price > 0) sb.Append("\n<color=#ffe08a>Price ").Append(Money(price)).Append("</color>");
-            return SlotUnlocks.Mark(sb.ToString(), item);
+            return StarterClothes.Note(SlotUnlocks.Mark(sb + PetNote(item), item), item);
         }
     }
 }

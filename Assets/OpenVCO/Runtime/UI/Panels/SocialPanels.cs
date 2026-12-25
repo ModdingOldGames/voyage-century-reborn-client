@@ -489,8 +489,9 @@ namespace OpenVCO.UI
         }
     }
 
-    /// <summary>Interact > Special (page3): Title (honor points) / Position / Relationship rows; this server keeps no
-    /// titles or master and apprentice relations yet, so the rows stay empty and the buttons only answer.</summary>
+    /// <summary>Interact > Special (page3): 0.70's list of masters and apprentices (DlgConsortia.xml "name (honor points) /
+    /// position / relationship"; its English "Title" means the name, the captain's own titles are chosen on the Society tab).
+    /// This game has no masters and apprentices, so the rows stay empty and the buttons only answer.</summary>
     public sealed class SpecialPanel : UiPanel
     {
         public override bool RightSlot => true;
@@ -501,7 +502,7 @@ namespace OpenVCO.UI
             if (w == null) return UiKit.Panel("specialPanel", "Interact", 349, 511, 675, 114);
             var p = w.transform.Find("page3");
             foreach (var b in new[] { "btnPrivateChat", "btnTeam", "btnRelease" })
-                Interact.Click(p, b, () => (Ui.Screen as HudScreen)?.ShowPrompt("Special: titles and relations are not kept by this server yet."));
+                Interact.Click(p, b, () => (Ui.Screen as HudScreen)?.ShowPrompt("This page lists masters and apprentices, which this game does not have. Your own title is chosen in the character window, Society tab."));
             return w;
         }
     }

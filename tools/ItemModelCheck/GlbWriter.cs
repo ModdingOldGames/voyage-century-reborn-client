@@ -93,6 +93,8 @@ namespace OpenVCO.ItemModelCheck
         readonly List<List<int>> _children = new List<List<int>>();
         readonly List<int> _roots = new List<int>();
         readonly MemoryStream _bin = new MemoryStream();
+        /// <summary>Skins every vertex to five bones, the fifth in a second set (a damaged delivery).</summary>
+        public bool FiveBones;
         public string Generator = "ItemModelCheck testmodels";
 
         static string F(float f) => f.ToString("0.######", CultureInfo.InvariantCulture);
@@ -144,7 +146,11 @@ namespace OpenVCO.ItemModelCheck
                 string at = $"\"POSITION\":{Accessor(Bytes(s.Pos.SelectMany(p => new[] { p.X, p.Y, -p.Z })), 5126, s.Pos.Count, "VEC3", $",\"min\":{V(min)},\"max\":{V(max)}")}"
                     + $",\"NORMAL\":{Accessor(Bytes(n.SelectMany(p => new[] { p.X, p.Y, -p.Z })), 5126, n.Length, "VEC3")}"
                     + $",\"TEXCOORD_0\":{Accessor(Bytes(s.Uv.SelectMany(p => new[] { p.X, p.Y })), 5126, s.Uv.Count, "VEC2")}";
-                if (skinned)
+                if (skinned && FiveBones)
+                    foreach (int set in new[] { 0, 1 })
+                        at += $",\"JOINTS_{set}\":{Accessor(s.Skin.SelectMany(w => set == 0 ? new[] { (byte)w.A, (byte)((w.A + 1) % 26), (byte)((w.A + 2) % 26), (byte)((w.A + 3) % 26) } : new byte[] { (byte)((w.A + 4) % 26), 0, 0, 0 }).ToArray(), 5121, s.Pos.Count, "VEC4")}"
+                            + $",\"WEIGHTS_{set}\":{Accessor(Bytes(s.Skin.SelectMany(w => set == 0 ? new[] { 0.6f, 0.1f, 0.1f, 0.1f } : new[] { 0.1f, 0f, 0f, 0f })), 5126, s.Pos.Count, "VEC4")}";
+                else if (skinned)
                     at += $",\"JOINTS_0\":{Accessor(s.Skin.SelectMany(w => new[] { (byte)w.A, (byte)w.B, (byte)0, (byte)0 }).ToArray(), 5121, s.Pos.Count, "VEC4")}"
                         + $",\"WEIGHTS_0\":{Accessor(Bytes(s.Skin.SelectMany(w => new[] { w.A == w.B ? 1f : w.W, w.A == w.B ? 0f : 1f - w.W, 0f, 0f })), 5126, s.Pos.Count, "VEC4")}";
                 var idx = new List<byte>();
@@ -198,6 +204,12 @@ namespace OpenVCO.ItemModelCheck
 
     static class PngWriter
     {
+        public static byte[] Encode(int width, int height, byte[] rgba) => Rgba(width, height, (u, v) =>
+        {
+            int at = ((int)(v * height) * width + (int)(u * width)) * 4;
+            return (rgba[at] / 255f, rgba[at + 1] / 255f, rgba[at + 2] / 255f, rgba[at + 3] / 255f);
+        });
+
         public static byte[] Rgba(int width, int height, Func<float, float, (float R, float G, float B, float A)> paint)
         {
             using var raw = new MemoryStream();

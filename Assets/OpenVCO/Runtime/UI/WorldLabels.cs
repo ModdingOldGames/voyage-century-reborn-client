@@ -435,6 +435,16 @@ namespace OpenVCO.UI
             return level > 0 ? job + "  Lv " + level : job;
         }
 
+        /// <summary>An article on the ground: "Cutlass x 5 (belongs to Ann)", the owner as long as only he may take it.</summary>
+        internal static string GroundName(Entity e)
+        {
+            string name = Loc.Tr(UiText.Get(e.Name));
+            int amount = e.Int("Amount", 1);
+            if (amount > 1) name += " x " + amount;
+            string owner = e.Properties.TryGetValue("StallPlayerName", out object who) ? who as string : null;
+            return string.IsNullOrEmpty(owner) ? name : string.Format(Loc.Tr("{0} (belongs to {1})"), name, owner);
+        }
+
         static bool IsPickup(Entity e)
         {
             int sel = e.Int("SelectState", 1);
@@ -562,7 +572,7 @@ namespace OpenVCO.UI
                     string title = e.Text("Title");
                     // BBO prints the player's name yellow on the scroll (bbo.jpg); the rank / title keeps its own colour before it
                     p.Name.color = PlayerNameColor;
-                    p.Name.text = (title.Length > 0 ? "<color=#ffffff>" + UiText.Get(title) + "</color> " : "") + name;
+                    p.Name.text = (title.Length > 0 ? "<color=#ffffff>" + Loc.Tr(UiText.Get(title)) + "</color> " : "") + name;
                     // a name longer than the band widens the scroll (only the band between the bows stretches), centred
                     float nameWidth = Mathf.Ceil(p.Name.preferredWidth);
                     float ribbonWidth = Mathf.Max(RibbonWidth, nameWidth + 2f * RibbonNameMargin);
@@ -588,7 +598,7 @@ namespace OpenVCO.UI
                     // reference: "[Nederland]'s foliage" over the hovered plant, "Ore stack" over ore)
                     p.Back.enabled = false;
                     p.Name.text = name;
-                    Place(p.Name, 0, 0, 200, 18);
+                    Place(p.Name, 0, 0, e.Category == EntityCategory.Goods ? 420 : 200, 18);
                     nameBoxY = 3;
                     top = 18;
                     break;
@@ -760,11 +770,12 @@ namespace OpenVCO.UI
                     // gathering objects and crops (MouseShape.ini SelectState 8 ore, 9 timber, 10 field, 12 pick-up): the name
                     // on a dark box while hovered, no HP bar
                     else if ((hover || e.Id == target) && e.Category == EntityCategory.Npc && IsPickup(e)) kind = PlateKind.Pickup;
+                    else if ((hover || e.Id == target) && e.Category == EntityCategory.Goods) kind = PlateKind.Pickup;
                     // NPCs and monsters: name and HP bar while hovered or selected
                     else if ((hover || e.Id == target) && (e.Category == EntityCategory.Npc || e.Category == EntityCategory.Monster)) kind = PlateKind.Hover;
                     else continue;
                     // an NPC by his personal name (the server's PersonalName, docs/npc-names.md), else his 0.70 name
-                    string name = kind == PlateKind.PlayerShip ? ShipName(e) : e.Category == EntityCategory.Npc ? e.Shown : e.Name;
+                    string name = kind == PlateKind.PlayerShip ? ShipName(e) : e.Category == EntityCategory.Npc ? e.Shown : e.Category == EntityCategory.Goods ? GroundName(e) : e.Name;
                     if (string.IsNullOrEmpty(name)) continue;
                     var sp = cam.WorldToScreenPoint(view.transform.position + Vector3.up * view.LabelHeight);
                     if (sp.z < 0 || sp.z > (view.IsShip ? 600 : 70)) continue;

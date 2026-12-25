@@ -19,15 +19,16 @@ Code: `Assets/OpenVCO/Runtime/ItemModels/` (reading, checking, cache), `ActorFac
 | carried by NPCs for looks (parasols) | 4995001-4995999, colours 1 and 2 at 4996001 and 4997001 | `<id>_<slug>/` |
 | bodies | 3490001-3499999, odd = male, even = female | `<id>_<slug>/` |
 | ships | 2019001-2019999 | `ships/<id>_<slug>/` |
+| sail cloths (`S/SailTex`) | 2990001-2990899 | `sails/<id>_<slug>/` |
 
 No 0.70 or BBO file has a number in these ranges. The number alone decides where the client looks: an id of ours is never
 looked up in the 0.70 install, and every other id never in our folders. The last hundred of thousands 4949, 4989, 4994, 4995,
-3499 and 2019 (4949900-4949999 ...) belongs to the test models and can never be released.
+3499, 2019 and 2990 (4949900-4949999 ...) belongs to the test models and can never be released.
 
 ## Folders
 
 - **Released models: `Assets/StreamingAssets/ItemModels/`**, with `LICENSE.txt`, `CHANGELOG.md` and `fallbacks.json`. Only
-  `.glb`, `.png` and `.json` belong in a model folder; the `.blend` and the previews stay in the delivery. Every player
+  `.glb`, `.png`, `.json` and the made `.textures` belong in a model folder; the `.blend` and the previews stay in the delivery. Every player
   build contains this folder as it is, and stops with a list of reasons when it holds anything else: another file type, a
   test model, an `OpenVCO.Dump` export of a 0.70 model, a model without a usable licence, provenance or fallback
   (`Editor/ItemModelsBuildGuard.cs`, `ItemModelPackage.Problems`).
@@ -53,8 +54,11 @@ through that export gives the original vertices, normals, UVs, joints and weight
 - **Hat:** origin at `s_cap`. How far it reaches down decides which head goes under it, as for 0.70 hats. The hair that would
   still stick out is tucked in, see "Hair under hats". `sex` and `pair` tell a man's and a woman's version of one hat apart: two
   models, on the article as `WearModel` and `WearModelF`.
-- **Body:** skinned to the 26 joints of the player rig. Joints are matched by name, in any order; the two strongest
-  influences count. The hands' material needs `hand` or `skin` in its name, so that a dye leaves it alone.
+- **Body:** skinned to the 26 joints of the player rig. Joints are matched by name, in any order; up to four
+  influences a vertex count (0.70 files have two; two or fewer are fine). The renderer of a body that uses more than two asks for
+  four; the player build always runs the quality level "PC", which allows four. The hands' material needs `hand` or `skin` in its name, so that a dye leaves it alone.
+  Other bare skin (the chest in an open shirt) may be a third material: `skin` in its name, a texture of its own of at most
+  512 px, and `hands.material` then has to name the hands, because an empty one takes every skin away with them. No dye colours it.
   **Hands** (`"hands": {"kind": "bare" | "glove" | "armour", "material": "hand_skin", "graft_070": true, "glove_texture": null}`):
   with `graft_070` the game leaves out the objects of that material and draws the hands of the player's own 0.70 starter body
   (3401001, 3401002) instead, cut out while loading (`HandGraft`), so they match the face, the grip and every other outfit. The
@@ -62,6 +66,15 @@ through that export gives the original vertices, normals, UVs, joints and weight
   forearm's axis on the man, 3.3 cm on the woman). `glove_texture` is our own 64 x 64 leather in textures/, `_c1` ... for the
   dyes; it gets the light and shade of the 0.70 hand in memory. Our own hands stay in the file: they are drawn when the install
   has no starter body, and always for armour gauntlets.
+  **Bare forearms** (`"forearm_070": true` beside `graft_070`, bare hands only): the game draws the whole arm of a 0.70 body with
+  bare arms (3401003, 3402066), from the finger tips up to the top of our hands' material, so skin and hand have one colour and
+  one surface (`HandGraft.Arms`). Its last 4 cm inside the sleeve get up to 30 % narrower. If somebody has changed the picture of the
+  man's 0.70 hand, his forearm takes that colour (`HandGraft.Tint`; the woman's arm is one picture). Our own forearm therefore belongs to the hands' material, up to at least 2 cm above the lowest
+  point of the sleeve and no higher than 1.42 m (man) or 1.36 m (woman), and the sleeve must go round the 0.70 arm; the check
+  measures it. **The neck** comes with the 0.70 head, in the colour of the face: clothes have none of their own. The collar has to
+  cover the neck's lower edge: man 1.616 m in front, 1.678 m behind; woman 1.541 m in front, 1.572 m at the sides and behind.
+  `ItemModelCheck worn <folder> <out.glb> [--face <id>]` puts head, arms and clothes together for looking at the joins (never
+  deliver that file: it holds 0.70 meshes).
 - **Ship:** hull, masts (`2211KNN`) and yards (`<mast>_reyNN_MM`) as nodes standing in place; `<id>f.glb` is the foam band,
   `<id>m.glb` the oar bank with its strokes as animations `walking0`, `turning0_r`, `turning0_l` and optionally
   `running0`. Sails come from the corner labels, or, for shapes those cannot describe, from meshes whose node name starts
@@ -101,7 +114,7 @@ through that export gives the original vertices, normals, UVs, joints and weight
 Every model names the 0.70 model it stands in for: `fallback_070_model` in its .json. That is the one source. `ItemModelCheck
 package` collects them in `fallbacks.json`, which lies beside the models, so the fallback is known even when a model's own
 folder is gone. An id in neither place gets a plain model of its kind: sword 4000039, hat 4000192, starter clothes 3401001 /
-3401002, training post 4000254, starter ship 2011001.
+3401002, training post 4000254, starter ship 2011001, plain cloth 2900000.
 
 The fallback is drawn (hats and clothes undyed) when the folder, the .glb or a texture is missing, or when a file cannot be read or makes no
 sense (a sabre 99 m long). The log then has one line per model:
@@ -128,6 +141,51 @@ Measured in the editor at 1280 x 720 with 100 animated figures in view (`ItemCap
 models): 3.75 ms a frame with our coats, hats and sabres against 3.42 ms in their 0.70 fallbacks. Loading them cold and
 building all 100 took 0.06 s, the longest frame 21 ms (0.70 fallbacks: 0.07 s and 37 ms). Test models are light: measure
 again with finished ones.
+
+Four bones and finer bodies, measured in a player on a busy machine (December 2026, `ItemCapture`, one plain camera, no scene):
+- the 50 outfits with two and with four bones a vertex, 300 figures, 6 runs each in turn: 3.7 and 3.4 ms a frame, which is
+  within the noise.
+- 60 figures, 30 of them in 18 test bodies of 4,400 triangles with a 1024 x 1024 texture, 5 runs each: 2.1 ms, and 2.2 ms
+  with all in the usual bodies. Loading cold took 0.39 s instead of 0.22 s, the longest frame 64 ms instead of 36 ms.
+These two were measured before the textures were compressed.
+
+14,000 triangles and 2048 x 2048, 60 figures in 12 such test bodies in Athens City, December 2026 (player, 960 x 540, RTX 5090, 600
+frames): 2.2 ms a frame, the usual bodies 2.0 to 2.3 ms, no crowd 1.7 ms. The 12 pictures take 67 MB on the graphics card,
+17 MB with "HD textures: No". Loading all 12 at once for the first time took 1.2 s with one frame of 670 ms; in later runs with one to
+five new bodies at a time the longest frame was 32 ms. Not measured on a weak graphics card.
+
+**Textures** are read as BC7 from `<id>.textures`, one file per model beside its .glb, with every colour and mip level
+(`TexturePack`). `ItemModelCheck textures` makes them from the PNGs; they are not in git, and **a build stops while one is
+missing or older than its PNG**. **A finished build has no PNGs:** after the build, `ItemModelsBuildGuard` takes them out of its
+copy of the models, also those inside the .glb files (`TexturePack.Slim`; by hand `ItemModelCheck slim <folder>`, which refuses
+the project). Bag pictures and the leather of gloves stay PNG. That makes the models 144 instead of 323 MB, 108 MB zipped.
+A graphics card without BC7 gets the same files, decoded by the processor (`Bc7Decoder`, about 15 ms a model with all its
+colours, off the main thread; `-nobc7` tries it). Every level has a checksum. A damaged or missing pack is logged with the
+file's name and the 0.70 stand-in is drawn; if only a dye's picture is damaged, the model is drawn undyed. A folder under
+development without a pack is read from its PNGs, uncompressed. BC7 takes a quarter of the memory: 1.4 instead of 5.6 MB for 1024 x 1024.
+The pictures lose nothing one can see: the worst is at 39 dB, most outfits above 42 dB, and no texel changes between drawn and cut
+out. All 142 packs are 135 MB, about 105 MB zipped.
+
+**"HD textures: No"** leaves out the largest level of pictures over 512, so 2048 x 2048 is drawn at 1024 x 1024 and 1024 x 1024 at
+512 x 512; smaller ones stay (`PngImage.Most`).
+The switch works at once (`VcoAssets.ReloadTextures`). ItemCapture always takes full size, unless `-itemCaptureLow` is given.
+
+60 figures, "finer" = 30 of them in the test bodies above, December 2026, 1280 x 720, a busy machine:
+
+| ItemCapture, 5 runs | cold load, PNG | BC7 | longest frame, PNG | BC7 |
+|---|---|---|---|---|
+| usual bodies | 0.18 s | 0.12 s | 30 ms | 18 ms |
+| finer | 0.30 s | 0.17 s | 43 ms | 21 ms |
+
+| Athens Port, median of the runs' average frame | no crowd | usual | finer |
+|---|---|---|---|
+| RTX 5090, all options on, sun shadows | 3.0 ms | 3.8 ms | 3.8 ms |
+| RTX 5090, lowest options, HD textures off | 2.1 ms | 3.1 ms | 3.1 ms |
+| Intel integrated graphics, all options on | 6.3 ms | 8.4 ms | 8.8 ms |
+| Intel integrated graphics, lowest options | 4.6 ms | 5.3 ms | 5.7 ms |
+
+The pictures of the 56 models loaded then took 44 MB, and 25 MB with HD textures off. A simpler far version is not worth it at
+these numbers. In the game, the bridge command `crowd 60 <body,body...>` puts such a crowd before the player, `fps` measures.
 
 ## Check a delivery
 
@@ -169,6 +227,93 @@ In capture.tsv, `ok-item-mesh-not-found` for a worn look means that the fallback
 log. `-itemCaptureCrowd N` adds the frame time measurement. In the editor, the same options are lines in
 Temp/openvco-agent/itemcapture.txt (`manifest=`, `out=`, `models=`, `crowd=`).
 
+## Sail cloths
+
+A cloth is one picture, `textures/<id>.png`, and a .json; no .glb. Its layout is that of 0.70's European cloths: in the upper two
+thirds 3 x 2 square cells, damage 0 to 5, in the lower third the same for triangular sails, whose upper left half stays empty.
+Alpha is cut out. `ShipFactory` draws it on every square and triangular sail of a ship, ours or 0.70's, junk hulls too. The
+small ship of the world map, whose cloth is part of its hull picture, takes the 0.70 stand-in, and so does an original client.
+
+```
+ItemModelCheck sail <sail_x.png> <id> <0.70 cloth> <out>
+```
+
+makes the folder from a delivered picture and its .json, and checks it: whole at damage 0, less cloth in every state after it,
+nothing in the empty halves. `package` takes it from there. Numbers given out: 2990001 East India Company (stand-in 2900000),
+2990002 Astrolabe Society (2910006), 2990003 Black Pennant (2910004). They are not in the released folder yet.
+
+## Rooms
+
+Halls and dungeons of our own, ids 1990001 to 1998999 (1998900 and above are tests and never ship). A room is a folder with
+`places.json`, the shell and its new pieces as .glb, `<name>.json` (licence, provenance) and `LICENSE.txt`. The fields are
+described in the 3D side's PLACES-FORMAT.md; what the server does with a room is in its docs/models.md, section 11.
+
+- **Folders:** `Assets/StreamingAssets/Rooms/<name>/` for a release. For a room being made: `RoomsPath` in openvco.json (one or
+  more folders separated by `;`, searched first) or `-rooms <folder>` for one run; the folder holds one folder a room.
+- **Loading** (`Runtime/Rooms/`): `SceneBuilder` hands these scene numbers to `RoomView`. `RoomModel` reads the files and cuts the
+  0.70 pieces a room names out of the player's own install, `RoomLighting` works out the light per corner, both beside the
+  game; the loading picture stays until everything stands. A piece that cannot be read is left out with a log line.
+- **Light:** everything is in the vertex colours: `ambient`, the lamps whose state says they burn (stopped by walls), and
+  windows by the hour. When a lamp's state or the daylight changes, new colours fade in. Characters take the room's mean
+  light. There is no sky, sun shadow or weather in a room.
+- **Open sky and hour:** `look` / `sky` shows the sky and lights what `camera` leaves open above; `look` / `hour` fixes the hour, and
+  `look` / `states` changes hour and `ambient` with a state.
+- **Panes:** `glow` under `materials` makes a material bright by itself, with or without a 0.70 `texture`; `daylight` lets it fade
+  to 15 % at night. The emission inside a .glb is not read.
+- **Stains:** a material with glTF `alphaMode` BLEND is laid softly over the wall behind it (rooms and camps only).
+- **Withdrawn 0.70 piece:** `map-board`; its papers are letters of the 1930s-40s with party letterhead and eagle stamps.
+- **Ways out** are a low glow on the door sill (`RoomSill`), not the 0.70 gate with its anchor.
+- **States:** the server's table `Room_States` says which pieces, lamps and sounds are there. A click on a piece (or on the ring
+  on the ground, when a trigger has no piece) sends `/room use <trigger>`; the server walks there and decides.
+- **Map:** drawn from the room's ground when it loads; its name is `title`.
+- **Room missing or damaged on this client:** a message names the launcher's repair, and `/room out` asks the server to put the
+  player outside the door. Rooms stay shut to him until his next login.
+
+```
+ItemModelCheck room <folder> [--view <dir>] [--out <file.room>]   check, draw it without the game, write the server's file
+ItemModelCheck roompackage <folder> <Rooms>                       check and copy what the game needs, nothing else (pictures once each, in pictures/)
+ItemModelCheck testroom <dir>                                     a plain grey hall, dungeon and open court for tests
+```
+
+**Camps** are groups of our own things on a 0.70 map (tents, fire, banner, chest): the same folder with `camp.json` instead of
+`places.json`, `kind` "camp", numbers 1997001-1997999 (tests from 1997900), under the same `Rooms` folders. `RoomModel` puts them on
+the map, every height counted from the walk patch; `CampView` builds them with the scene, before the loading picture goes, and
+shows a camp only when the server names it in `Room_States` (rows `<camp>` and `<camp>/<state>`). The pieces take the baked light of
+their place (`BakedPropLight`), `CampFire` draws flames and smoke at `fire` lights (less smoke with fewer weather effects), and
+clicks send `/room use <camp>/<trigger>`. A camp that cannot be read is left out with a log line, and `/room nocamps` asks the server
+not to let the unseen tents stand in the way. The camera does not stop at them. `ItemModelCheck testcamps <dir>` writes three grey
+ones; `room` and `roompackage` take camps too and need the 0.70 install for them (`--client`). Server: its docs/models.md section 12.
+Small low bushes and grass are cleared within 4 m of a camp's things.
+
+**In the game now:** `eic-london` (1990001, the East India House), `astrolabe-lisbon` (1990002, the Astrolabe Society's house) and
+`blackpennant-genoa` (1990003, the House of the Black Pennant). The server's `data/game/rooms` has no door to any of them yet.
+
+The pictures of `--view` may show 0.70 furniture: never deliver or commit them. The Unity build stops when
+`StreamingAssets/Rooms` holds a test room, a file the game does not read, or a room without licence and provenance.
+
+## Pictures we cover
+
+Some 0.70 pictures show papers or signs we don't want in the game. The client replaces them in memory
+(`Rendering/BoardPapers.cs`), always and without a setting, with the original and with the HD textures. The player's
+files are not changed.
+
+| 0.70 picture (`TEXTURES/`) | Where | Why | Ours (`StreamingAssets/OpenVCO/`) |
+|---|---|---|---|
+| `scene/603/001/qingbfao8.bmp` | notice boards of the Seward map (1603001) | letters of the National Socialist party, eagle stamps | `board-papers.png` |
+| `scene/701`, `702`, `703/000045.bmp` | plank walls of the guild colonies (1702003, 1703003) | a form with an eagle stamp and two sheets like it | `wall-papers.png` |
+| `object/ztgao.tga` | the notice board models 4002546 and 4002547; the client shows them nowhere yet | the same three sheets, and a modern English verse on the planks | `notice-papers.png` |
+| `prop/200213.tga` | flag icon in the series 200201 to 200214; no article uses it | the rising-sun war flag | `icon-200213.png` |
+
+- **Original:** the boards, planks, carving, snow and the old maps on them, from the player's own install.
+- **Ours:** the sea chart, handwriting, harbour sketch, building plan, town map, lists and nails.
+  `tools/BoardPapers/make_papers.py` draws them and stops if any part of the old papers would stay visible. The writing
+  says nothing: no letterhead, no stamp, no readable word. `make_flag.py` draws the icon, a plain flag with an anchor
+  that belongs to no country.
+
+If our picture is missing, a board is plain brown wood and the icon plain cloth, never the original. The board
+(`map-board`) and other 0.70 pieces with modern writing or signs are not in the list of furniture for our rooms
+(`Rooms/GamePieces.cs`).
+
 ## Add a model
 
 1. `ItemModelCheck check <delivery folder>` shows no FAIL. Look at its pictures, both sexes and every colour.
@@ -180,7 +325,10 @@ Temp/openvco-agent/itemcapture.txt (`manifest=`, `out=`, `models=`, `crowd=`).
 3. Copy `fallbacks.json` to the server's `data/game/item-models.json`.
 4. Give the id to the item, ship or NPC in the server data: articles in `item-looks.json`, NPC ships in `ship-looks.json`,
    notice boards in `BountyBoards.ModelOf` (server docs/models.md section 10).
-5. Look at it in the game, then commit the folder, `fallbacks.json` and the `.meta` files.
+5. Look at it in the game, then commit the folder, `fallbacks.json` and the `.meta` files (git ignores the `.textures`).
+
+**Before every build**, on the machine that builds: `ItemModelCheck textures Assets/StreamingAssets/ItemModels`. It writes only what
+is new or changed; all 142 models take about 8 minutes, an unchanged folder a second.
 
 **In the game now:** the 21 weapons, 20 hats and 25 outfits (a man's and a woman's model each), 13 ships, 12 notice boards
 (6 free-standing, 6 for walls) and 6 parasols. Known small flaws of the outfits, for the next delivery: a dark spot at the back
@@ -193,8 +341,10 @@ server's `data/game/item-looks.json` wears, one for each colour variant and one 
 or [man's, woman's]. `OwnItemIcons` shows them in the bag, the shop, the tooltip and the Codex; an article without one keeps its
 0.70 `Photo`, and so does the original client, which never sees ours. Run it again after packaging a model or changing the
 looks. The package check accepts only pictures that `icons.json` names for a model in the folder.
+Two articles without a model show a drawing of ours as well, because 0.70 has no fitting picture: the squid and the yellow
+stone golem's fragments. `tools/item-icons/draw_icons.py` builds them from numbers; their files begin with `drawn_`.
 
 ## Test models
 
-`ItemModelCheck testmodels <folder>` writes procedural models, one of each kind, and four damaged ones. They exist only
+`ItemModelCheck testmodels <folder>` writes procedural models, one of each kind, and five damaged ones, among them a coat with five bones a vertex, which `check` must refuse. They exist only
 where that command puts them. Use a folder outside the project with `ItemModelsPath` or `-itemmodels`.

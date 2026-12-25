@@ -17,6 +17,30 @@ namespace OpenVCO.UI
     /// </summary>
     public static class BigMapArt
     {
+        /// <summary>The thin line from a mark to a name that stands apart from it (ChartLabels.Tied); a name beside its mark has
+        /// none. Hangs on the name, so it is hidden with it. <paramref name="corner"/> is the name's lower left corner relative to
+        /// the middle of the mark, <paramref name="dot"/> half the mark's size.</summary>
+        public static void Tie(Text name, Vector2 corner, float width, float dot)
+        {
+            var end = new Vector2(Mathf.Clamp(0f, corner.x, corner.x + width), Mathf.Clamp(0f, corner.y + 2f, corner.y + 10f));
+            var line = name.transform.Find("tie") as RectTransform;
+            float length = end.magnitude - dot - 1f;
+            bool wanted = end.magnitude > dot + OpenVCO.Formats.Ui.ChartLabels.Tied;
+            if (line != null) line.gameObject.SetActive(wanted);
+            if (!wanted) return;
+            if (line == null)
+            {
+                line = UiKit.Image(name.rectTransform, "tie", 0, 0, 1, 1, UiStyle.White, new Color(1f, 0.93f, 0.75f, 0.65f)).rectTransform;
+                line.anchorMin = line.anchorMax = new Vector2(0f, 1f);
+                line.pivot = new Vector2(0f, 0.5f);
+            }
+            var way = end.normalized;
+            // the name's node is 14 high with the 12 px of text in its middle: its top left corner is (corner.x, corner.y + 13)
+            line.anchoredPosition = way * dot - new Vector2(corner.x, corner.y + 13f);
+            line.sizeDelta = new Vector2(length, 1f);
+            line.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg);
+        }
+
         /// <summary>The control cluster on its own node (top-left corner of the parent), for a window built in code.</summary>
         public static RectTransform Cluster(Transform parent, Action close, Action zoomIn, Action zoomOut, Action myPosition)
         {

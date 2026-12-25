@@ -102,13 +102,14 @@ namespace OpenVCO.Audio
                 loop.Silent = 0f;
                 if (loop.Source == null)
                 {
-                    var clip = SoundBank.PickClip(SoundBank.Get(loop.Id));
+                    var bed = SoundBank.Bed(SoundBank.Get(loop.Id));
+                    var clip = bed != null ? bed : SoundBank.PickClip(SoundBank.Get(loop.Id));
                     if (clip == null) continue;
                     loop.Source = Source(loop.Id, out loop.Filter);
                     loop.Source.gameObject.AddComponent<Lift>();
                     loop.Source.clip = clip;
                     loop.Source.loop = true;
-                    loop.Source.time = UnityEngine.Random.Range(0f, clip.length * 0.9f);
+                    if (bed == null) loop.Source.time = UnityEngine.Random.Range(0f, clip.length * 0.9f);
                     loop.Source.Play();
                 }
                 else if (!loop.Source.isPlaying) loop.Source.UnPause();

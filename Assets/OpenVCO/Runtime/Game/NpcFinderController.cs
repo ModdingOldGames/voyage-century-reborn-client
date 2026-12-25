@@ -259,7 +259,8 @@ namespace OpenVCO.Game
                 string reached = JourneyTarget;
                 var npc = _contactScene == _client.World.SceneId ? ContactHere(reached) : null;
                 StopJourney();
-                if (npc != null && _see.DistanceTo(npc) <= 5) AutoPilot.Instance.ApproachNpc(npc);
+                // someone beside a gate: the way ends a few steps short of him, clear of the exit
+                if (npc != null && _see.DistanceTo(npc) <= 12) AutoPilot.Instance.ApproachNpc(npc);
                 // a place (Codex "Go there" to a port, suburb or battlefield entrance) has no contact to greet
                 else if (_contactId == 0) Note("Reached " + reached + ".");
                 else Note("The contact is unavailable at this location.");

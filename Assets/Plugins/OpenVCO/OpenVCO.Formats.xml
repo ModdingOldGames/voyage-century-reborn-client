@@ -67,9 +67,20 @@
             <summary>Includes of these kinds are status effects / stall signs, not body geometry, and are skipped.</summary>
         </member>
         <member name="M:OpenVCO.Formats.Actors.ActorResolver.Resolve(System.Int32,System.Func{System.String,System.Nullable{System.Int32}})">
-            <summary>Resolves an object id. Returns null when ini/objects/&lt;id&gt;.ini does not exist.</summary>
+            <summary>Resolves an object id. Returns null when neither ini/objects/&lt;id&gt;.ini nor a plain object's GM exists.</summary>
             <param name="objectId">The entity model id (ini/objects/&lt;id&gt;.ini).</param>
             <param name="property">Entity property lookup by name (null = not set).</param>
+        </member>
+        <member name="F:OpenVCO.Formats.Actors.ActorResolver.IsatisRoot">
+            <summary>The plant Isatis Root: its GM is the plant (texture banlan), but 4000816.ini is a carrier for another object
+            (hidden box 4999999 and 4001803) and draws nothing of it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Actors.ActorResolver.PlainObject(System.Int32)">
+            <summary>
+            A plain object (4000001-4009999) whose GM the client ships without a recipe: the 0.70 scenes draw it straight from the
+            GM, and 17 of the 24 plant models of the fields (Jute 4000616, Catnip 4000814 ...) are such objects. It is drawn as the
+            plants with a recipe are (4000548.ini: one rigid part, MODELTYPE 8, TEX1 object\, TECHNIC 5). Null when no GM exists.
+            </summary>
         </member>
         <member name="M:OpenVCO.Formats.Actors.ActorResolver.Resolve(System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32})">
             <summary>Convenience overload taking a name/value dictionary.</summary>
@@ -771,6 +782,187 @@
         <member name="M:OpenVCO.Formats.Animation.Skeleton.SkinMatrices(System.Single)">
             <summary>Skinning matrices (inverse bind * world) at a frame.</summary>
         </member>
+        <member name="T:OpenVCO.Formats.Audio.SoundBed">
+            <summary>
+            Makes an endless bed out of a short recording (docs/voices.md, "Beds"). The 0.70 town, sea and weather loops are 1 to 9
+            seconds long and repeat with a hard cut; here a stretch of the file, never the same twice, runs into the next one with an
+            equal-power cross-fade, so neither the cut nor the rhythm of the repetition is heard. A spot that stands out (one voice in
+            a crowd) is left out of every second stretch at least. Works on the samples the player's own file gives; Read is made for
+            the audio thread: it allocates nothing and takes no lock.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.SoundBed.Plain">
+            <summary>Loops that are a rhythm or single noises, not a bed: the smith's anvil and the creaking wood (its file is silent
+            at both ends). They keep their plain loop.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.SoundBed.Paused">
+            <summary>Steady noises which soundlist.ini plays once with a pause, so that they break in and off: the murmur of a crowd
+            and running water.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.SoundBed.Wanted(System.String,System.Boolean)">
+            <summary>Is this entry of soundlist.ini played as a bed? loop: it is marked so there.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.SoundBed.Crowd(System.String)">
+            <summary>A crowd gets a second, softer layer from elsewhere in the file: voices come back less recognisably.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.SoundBed.ShortFade">
+            <summary>Seconds of a cross-fade; a short file gets a shorter one (at most this share of a stretch).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.SoundBed.LongFade">
+            <summary>Seconds of a cross-fade; a short file gets a shorter one (at most this share of a stretch).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.SoundBed.FadeShare">
+            <summary>Seconds of a cross-fade; a short file gets a shorter one (at most this share of a stretch).</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Audio.SoundBed.First">
+            <summary>The part of the file that is used (frames): silence at its ends is left out.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Audio.SoundBed.SpotFrom">
+            <summary>The spot that stands out (frames), empty when there is none.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.SoundBed.#ctor(System.Single[],System.Int32,System.Int32,System.Int32,System.Boolean)">
+            <summary>samples: interleaved; kept, not copied, never written. seed: another one for every place, so that two are not in step.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.SoundBed.Levels(System.Boolean,System.Int32@)">
+            <summary>Level (dB) in steps of 50 ms; bright: only what a voice carries by, about 1 to 4 kHz.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.SoundBed.Draw(OpenVCO.Formats.Audio.SoundBed.Layer,System.Int32)">
+            <summary>The next stretch of the file. fadeIn: the length of the cross-fade it comes in with (0: the first one).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.SoundBed.Read(System.Single[])">
+            <summary>Fills the buffer (interleaved, as many channels as the file) with the next piece of the bed.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Audio.SoundBed.Playing">
+            <summary>The stretch now playing, for the tests: from, length and fade in frames.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Audio.VoiceBody">
+            <summary>Whose voice a model needs. None: a child, a soldier, a monk, or a look nobody has put in a list: silent.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Audio.VoiceMoment">
+            <summary>Why somebody makes a sound (docs/voices.md).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Audio.VoiceClip">
+            <summary>One recorded clip: a row of voices.csv.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.File">
+            <summary>File name in the voices folder.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Kind">
+            <summary>One of <see cref="P:OpenVCO.Formats.Audio.VoiceBook.Kinds"/>.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Sex">
+            <summary>"woman", "man" or "both"; anything else is not known and never plays.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Age">
+            <summary>"adult", "old" or "any".</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Tongue">
+            <summary>The language of a spoken clip ("en"); "" = no words, fits every culture. A sigh or yawn that may hold a word has one too.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Voice">
+            <summary>The speaker: a person of the game keeps to one of them.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Machine">
+            <summary>The "author" of the phrases a computer speaks; players are told so.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Confirmed">
+            <summary>The day a person read the licence on the page; a clip without it is not shipped.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceClip.Gain">
+            <summary>dB the clip is turned down by (never up), so that all voices are heard equally loud; 0 when the row says nothing.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Audio.VoiceClip.Volume">
+            <summary>The same as a factor for the volume.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Audio.VoiceBook">
+            <summary>voices.csv (docs/voices.md): file, kind, sex, age, tongue, voice, author, page, licence, confirmed, gain. Players may add rows of their own.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceBook.Wordless">
+            <summary>Sounds without words.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceBook.Spoken">
+            <summary>
+            Spoken phrases; morning, afternoon and evening only at that time of day, welcome only from who sells, fair ("a fine day") and
+            heat only when the weather is so, bye only as a conversation ends. "yes" answers a call, "careful" is for a passer-by.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.VoiceBook.Parse(System.String)">
+            <summary>The usable rows: a known kind, words only with their language, no path in the file name.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Audio.VoicePeople">
+            <summary>
+            Whose voice the 0.70 people have, by model: each portrait looked at. The texture variants 3206xxx and 3207xxx are the people of
+            3205xxx. Children, soldiers and the men of faith are in no list.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Audio.VoiceDirector">
+            <summary>
+            Who may be heard, when, and with which clip. One voice at a time; a long pause between two sounds nobody asked for and a longer one
+            for each person; never the same clip twice in a row; coughs, sighs and yawns seldom, so that a town does not sound like a sick ward.
+            Times are seconds of any steady clock.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.PassingPause">
+            <summary>Between two sounds of passers-by, and before the same passer-by is heard again.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.PersonPause">
+            <summary>Between two sounds of passers-by, and before the same passer-by is heard again.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.AnswerPause">
+            <summary>Before somebody who is spoken to again makes another sound, and between two sounds of the same tiresome kind (cough, sigh, yawn) in a town.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.KindPause">
+            <summary>Before somebody who is spoken to again makes another sound, and between two sounds of the same tiresome kind (cough, sigh, yawn) in a town.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.ClipPause">
+            <summary>Before the same clip is heard again, unasked or as an answer: rather nobody than the same laugh all over the town.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.ClipAnswerPause">
+            <summary>Before the same clip is heard again, unasked or as an answer: rather nobody than the same laugh all over the town.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.MenPause">
+            <summary>
+            There are few recordings of men without words: twice the pause for each of them, and this long between two men passing by. Not for
+            a man who has words in his language.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.FarewellPause">
+            <summary>Before the goodbye of somebody who has just greeted.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.BeggarPause">
+            <summary>A beggar is heard at most this often.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.Words">
+            <summary>The words of a moment, for who speaks the language; "time" is the greeting of the hour. Hush: the share of times it is a sound without words instead.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.Parting">
+            <summary>What a voice without a goodbye says instead as it parts, the first of these it has: a greeting serves for both, but not the plain "hello" of the recorded voices; never "yes?" or "welcome".</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Audio.VoiceDirector.Meeting">
+            <summary>And what a passer-by with neither "careful" nor "hello" says: "looking for somebody?"</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.VoiceDirector.Pitch(System.Int32)">
+            <summary>Speech rate and height of a person's voice: up to 4 % either way, always the same for the same person.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.VoiceDirector.Next(System.Int32,OpenVCO.Formats.Audio.VoiceBody,OpenVCO.Formats.Audio.VoiceMoment,System.Boolean,System.String,System.Single,System.Double,System.Boolean,System.Boolean)">
+            <summary>
+            The clip for this person now, or null for silence. person: a number that stays the same for the same person; tongue: the language
+            spoken by birth ("" = one we have no words for); asked: the player clicked or began a talk; seller: keeps a shop or a tavern;
+            fair: a clear sky.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.VoiceDirector.Pick(System.Collections.Generic.IEnumerable{System.ValueTuple{System.Int32,System.Collections.Generic.List{OpenVCO.Formats.Audio.VoiceClip}}})">
+            <summary>A clip of one of the kinds that have any, by weight.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.VoiceDirector.Fitting(System.Collections.Generic.List{OpenVCO.Formats.Audio.VoiceClip},System.String,System.String,System.Boolean,System.Double)">
+            <summary>The own voice's clips of a kind; another's cough or sigh of the same sex is as good, but not one with words in it, and a laugh is known again.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.VoiceDirector.Began(System.Int32,OpenVCO.Formats.Audio.VoiceClip,System.Double,System.Double)">
+            <summary>The clip is being played, for so many seconds.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Audio.VoiceDirector.Forget">
+            <summary>Another scene: other people (the last clip and the pauses of the town stay).</summary>
+        </member>
         <member name="T:OpenVCO.Formats.ClientVersion">
             <summary>
             The original client builds OpenVCO supports. 0.70 (Sept 2009, the last full client) is the primary target;
@@ -1038,6 +1230,11 @@
         <member name="M:OpenVCO.Formats.I18n.HiddenKey.Of(System.String)">
             <summary>The first 128 bits of the SHA-256 of the key's UTF-8 text.</summary>
         </member>
+        <member name="M:OpenVCO.Formats.I18n.HiddenKey.Late(System.String)">
+            <summary>The key of a text that holds a run of the game's words but is none of its sentences, so that setup cannot
+            find it: the translator compares the hash itself when it meets a text of that length. A sentence of seven words and
+            more is not guessed from its hash; who has the sentence learns nothing from it.</summary>
+        </member>
         <member name="T:OpenVCO.Formats.I18n.HoverText">
             <summary>
             The 0.70 hover texts (resource/ini/window/suspend/data: skills, effects, window controls). Their English is one piece
@@ -1046,6 +1243,10 @@
             number and property, so "Increases damage by 5%" and "... by 10%" are one entry. tools/i18n/hover.py makes the same
             keys.
             </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.HoverText.Clean(System.String)">
+            <summary>The Windows and Chinese signs in the English hover texts, whether the file was read as Latin-1 (the client)
+            or as GBK (the tools): "your target's skills", "After Binding an Item: You can't ...".</summary>
         </member>
         <member name="M:OpenVCO.Formats.I18n.HoverText.Key(System.String,System.Collections.Generic.List{System.String})">
             <summary>The table key of a piece, and the numbers and ${properties} that stood in its holes.</summary>
@@ -1083,6 +1284,50 @@
         <member name="M:OpenVCO.Formats.I18n.Placeholders.Compare(System.String,System.String)">
             <summary>Null when the translation keeps the source's placeholders; otherwise what differs.</summary>
         </member>
+        <member name="T:OpenVCO.Formats.I18n.SearchText">
+            <summary>
+            What a player types into a search box, looked for in a name: small and capital letters are the same, and so are letters
+            with and without their marks ("Ol" finds "Öl", "istanbul" finds "İstanbul").
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.SearchText.Contains(System.String,System.String,System.String)">
+            <summary>The English name or the one the player reads holds the words.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.I18n.TextFixes">
+            <summary>
+            Wordings of the 0.70 text files that Reborn does not repeat: insults and disparaging words for a people. The files are
+            the player's own and are read at run time, so every reader (content generator, server, client) passes its text through
+            here; the translation tables are keyed by the corrected English. Only these words change (docs/values/world.csv).
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.I18n.TextFixes.GoodsTable">
+            <summary>data/i18n/&lt;lang&gt;/goods.json: descriptions of the trade goods by goods key, and "&lt;key&gt;.name" for a name
+            whose English also means something else (the fruit and the day "Date").</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.I18n.TextFixes.English">
+            <summary>task.ini titles whose wording cannot be repeated even here: id -> ours.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.I18n.TextFixes.Phrases">
+            <summary>Applied in this order; the longer wording stands before the shorter one it contains.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.I18n.TextFixes.GoodsTexts">
+            <summary>Trade goods whose 0.70 description (buyview.ini BaleIntro) does not fit the time or a people (a brand name, a
+            drug's use, man-made fibres, "Orientals"):
+            goods key -> ours.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.TextFixes.Goods(System.String,System.String)">
+            <summary>The description of a trade good as Reborn shows it in English, from the file's own text.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.TextFixes.Title(System.Int32,System.Boolean)">
+            <summary>Our title for a task, null where the file's own stands.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.TextFixes.Quotes(System.String)">
+            <summary>The quotation marks and dashes of the English texts are Windows signs the game reads as control characters:
+            they were invisible ("Sun Yatsens Uniform"), and some closing ones are a question mark ("dead body?away").</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.TextFixes.Apply(System.String)">
+            <summary>The text with the wordings above replaced. A blank may still be the files' 0x03.</summary>
+        </member>
         <member name="T:OpenVCO.Formats.I18n.Translator">
             <summary>
             The text of one language (docs/i18n.md). Two kinds of table:
@@ -1097,7 +1342,7 @@
             Thread-safe for reading once loaded.
             </summary>
         </member>
-        <member name="P:OpenVCO.Formats.I18n.Translator.Count">
+        <member name="F:OpenVCO.Formats.I18n.Translator._late">
             <summary>English-keyed entries (exact texts and templates).</summary>
         </member>
         <member name="M:OpenVCO.Formats.I18n.Translator.AddTable(System.Collections.Generic.IDictionary{System.String,System.String})">
@@ -1149,9 +1394,15 @@
         <member name="M:OpenVCO.Formats.I18n.Translator.Labelled(System.String,System.String@)">
             <summary>A person's label, as windows and lists show it: "Verne, Profession Mentor" (NpcNameTable.Label).</summary>
         </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.CountedGoods(System.String,System.String@)">
+            <summary>The articles a task asks for: "40 Mutton, 40 Beef, 1 Merchant Prince Hat". Every one must be known.</summary>
+        </member>
         <member name="M:OpenVCO.Formats.I18n.Translator.NameWithTitle(System.String,System.String@)">
             <summary>Inside a sentence: a list of articles, a list of short lines, or a person with a title ("Verne the
             Profession Mentor", shown as "Verne (Berufsmentor)" like the name plates).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.I18n.Translator.CountedList">
+            <summary>Articles with their numbers and nothing else; a name may have a comma of its own ("Lieutenant, Junior Grade Gun").</summary>
         </member>
         <member name="M:OpenVCO.Formats.I18n.Translator.Compose(System.String,System.Int32)">
             <summary>Lays entries end to end over the text, the longest that fits at each place. Null unless they cover
@@ -1166,6 +1417,9 @@
         </member>
         <member name="M:OpenVCO.Formats.I18n.Translator.Loose(OpenVCO.Formats.I18n.Translator.Template,System.Text.RegularExpressions.Match)">
             <summary>A pattern of little text ("{0} and {1} {2}.") that swallowed a whole sentence: not what it is for.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.I18n.Translator.Swallowed(OpenVCO.Formats.I18n.Translator.Template,System.Text.RegularExpressions.Match)">
+            <summary>A hole holds the end of one sentence and the start of the next, and is no text of its own.</summary>
         </member>
         <member name="P:OpenVCO.Formats.I18n.Translator.Template.Head">
             <summary>The text before the first hole and after the last.</summary>
@@ -1682,8 +1936,54 @@
         <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.BoneIndices">
             <summary>Skinned only: 4 bytes per vertex; bytes 0 and 1 are skeleton bone indices (2-bone skinning).</summary>
         </member>
+        <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.FourWeights">
+            <summary>The weights of all four <see cref="P:OpenVCO.Formats.Models.GmVertexBuffer.BoneIndices"/> of each vertex, strongest first, or null: only our own models
+            have them. A 0.70 file holds two bones, and <see cref="P:OpenVCO.Formats.Models.GmVertexBuffer.BlendWeights"/> stays the share of the first of the two strongest.</summary>
+        </member>
         <member name="P:OpenVCO.Formats.Models.GmVertexBuffer.Raw">
             <summary>The untouched vertex bytes.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.HeadRepairs">
+            <summary>
+            Two 0.70 heads lack one corner point of the cheek, and with it every triangle around it, so one sees through the
+            face (player report 2026-12-24, the Seville Arena Manager; the later BBO client has the same file). The heads are symmetrical, and
+            the other cheek has the point: it is mirrored in memory after loading, and the triangles are drawn between it and the
+            head's own edge points, with their own texture coordinates. No file is changed. All 434 people and creatures were
+            looked at from both sides; these two are the only ones.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.HeadRepairs.Near">
+            <summary>How far a mirrored edge point may lie from the head's own (m): 3205017 is not quite symmetrical.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.HeadRepairs.Missing">
+            <summary>Head model -> the point of the whole cheek whose mirror image is missing (x, y; the head's front/back is z).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.HeadRepairs.Apply(System.String,OpenVCO.Formats.Models.GmModel)">
+            <summary>Closes the hole of a model that is in the table; gives the number of triangles added (0: not in the table,
+            or this file has no such hole, as in an install whose files were changed).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Models.OceanShipScale">
+            <summary>
+            Drawn size of the small world-map ships (models/object/6011NNN.gm, the sea map's stand-ins for ship type 2011NNN, about
+            1/22 of the hull). The owner (2026-12-24): high-tier ships grew too big on the sea map, none may be bigger than the
+            biggest everyday ship of 0.70's own sea map. Ceiling: the longest and the tallest model of the launch block scene
+            1000001.ini preloads first (premodel2-24, 6011001-6011034): both are the Destroyer 6011029, 2.37 long, 1.73 high
+            (header bounds) [client]. A model above it is scaled down evenly by the one factor that fits it under both limits;
+            everything else keeps its 0.70 size. Drawing only: speed, arrival distances and the server's collision stay.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.OceanShipScale.MaxLength">
+            <summary>Length (bounds z) of the longest launch-block world-map ship, the Destroyer 6011029 [client].</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Models.OceanShipScale.MaxHeight">
+            <summary>Height (bounds y, keel to masthead) of the tallest launch-block world-map ship, also 6011029 [client].</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.OceanShipScale.Factor(System.Numerics.Vector3)">
+            <summary>The scale for a world-map ship model of these header bounds (x beam, y height, z length): 1, or less.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Models.OceanShipScale.IsWorldMapShip(System.Int32)">
+            <summary>World-map ship models: 6011001-6011998 except 6011099 (6011000 is their shared skeleton, 6011099 and
+            6011999 the battlefield marker).</summary>
         </member>
         <member name="T:OpenVCO.Formats.Navigation.Headroom">
             <summary>
@@ -1723,8 +2023,29 @@
             <summary><see cref="M:OpenVCO.Formats.Navigation.NavGrid.LineOfSight(System.Single,System.Single,System.Single,System.Single)"/> that also keeps <see cref="F:OpenVCO.Formats.Navigation.NavGrid.SeaClearance"/> off land, except within that distance of
             either end (a goal or start on the coast stays reachable). The same as LineOfSight on grids without clearance.</summary>
         </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.FromRoom(OpenVCO.Formats.Scenes.RoomFile,System.Collections.Generic.IReadOnlyList{OpenVCO.Formats.Scenes.RoomBlock})">
+            <summary>The walk grid of one of our own rooms: its ground, less walls and what stands on it. Half-metre cells, so that
+            one can pass between furniture.</summary>
+        </member>
         <member name="M:OpenVCO.Formats.Navigation.NavGrid.Without(System.Func{System.Single,System.Single,System.Boolean})">
             <summary>A copy of the grid with the cells closed whose middle the test names (furniture put down in a town).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Navigation.NavGrid.Fine">
+            <summary>Whole cells of the grid cut into cells of half a metre or less, where small things stand: a tent wall falls
+            between the middles of 1 m cells, and big maps have cells of more than 2 m.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Navigation.NavGrid._ground">
+            <summary>With fine parts: the cells as the map has them. <see cref="M:OpenVCO.Formats.Navigation.NavGrid.IsOpen(System.Int32,System.Int32)"/> then says whether one can stand in the middle.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.WithSmallThings(System.Collections.Generic.IEnumerable{System.ValueTuple{System.Single,System.Single,System.Single}},System.Func{System.Single,System.Single,System.Boolean})">
+            <summary>A copy of the grid with small things put on it, exact to half a metre within the given circles; way finding, lines of
+            sight and standing go by it. Cells keep their size and number.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.TraverseFine(OpenVCO.Formats.Navigation.NavGrid.Fine,System.Single,System.Single,System.Single,System.Single,System.Func{System.Int32,System.Int32,System.Single,System.Boolean})">
+            <summary>The segment inside a fine part: false as soon as the visitor is done; t runs along the whole segment.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.FindPathFine(System.ValueTuple{System.Single,System.Single},System.ValueTuple{System.Single,System.Single},System.Int32)">
+            <summary>A* over cells and, in the fine parts, their small cells; costs in cells. Otherwise as <see cref="M:OpenVCO.Formats.Navigation.NavGrid.FindPath(System.Single,System.Single,System.Single,System.Single,System.Int32,System.Int32)"/>.</summary>
         </member>
         <member name="P:OpenVCO.Formats.Navigation.NavGrid.Source">
             <summary>"walk_patch+path", "walk_patch", "walk_patch+terrain" (sea) or "path".</summary>
@@ -1811,8 +2132,14 @@
             <summary>Opens the cells on the way from each corner of a triangle toward its centroid, up to 1.5 cells in (inside
             the triangle), so triangles that meet at a corner share an open cell.</summary>
         </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGrid.WalkSurface(OpenVCO.Formats.ResourceLocator,System.Int32)">
+            <summary>The faces of the walk patch, for the height of the ground at a point (camps).</summary>
+        </member>
         <member name="T:OpenVCO.Formats.Navigation.NavGridCache">
             <summary>Process-wide cache of built grids, keyed by client install and scene (built once, lazily, thread-safe).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Navigation.NavGridCache.Get(System.String,System.Int32,System.Boolean)">
+            <param name="camps">False: the 0.70 map as it is, for a client that does not show our camps.</param>
         </member>
         <member name="T:OpenVCO.Formats.Navigation.OpenGroundMap">
             <summary>
@@ -1900,13 +2227,13 @@
             agreement 75 % in 1024003, about 50 % on the open ocean, in every orientation).
             </summary>
         </member>
-        <member name="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean)">
+        <member name="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean,System.Boolean)">
             <summary>The grid that bounds movement in the scene, or null when movement is not constrained there.</summary>
         </member>
         <member name="M:OpenVCO.Formats.Navigation.SceneNavigation.ForLand(System.String,System.Int32)">
             <summary>
             The walk grid that bounds land monsters in a scene: the movement grid on land, else (an island scene walked at sea
-            level, whose walk patch <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean)"/> leaves unconstrained for players) the walk patch grid itself; null
+            level, whose walk patch <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean,System.Boolean)"/> leaves unconstrained for players) the walk patch grid itself; null
             without a walk patch.
             </summary>
         </member>
@@ -2132,6 +2459,9 @@
             <summary>The spawn ground of a land scene, or null without a walk patch. <paramref name="entries"/>: where players
             come into the scene (link arrivals, the scene's spawn point).</summary>
         </member>
+        <member name="M:OpenVCO.Formats.Navigation.SpawnGround.ForRoom(System.String,OpenVCO.Formats.Scenes.RoomFile,OpenVCO.Formats.Navigation.NavGrid)">
+            <summary>The ground of one of our own rooms as its gates stand now.</summary>
+        </member>
         <member name="M:OpenVCO.Formats.Navigation.SpawnGround.Clearance(System.Single)">
             <summary>Room a creature needs around its spot (m), by the model's height: 1 m, 2 m over 3 m, 3 m over 6 m.</summary>
         </member>
@@ -2205,7 +2535,7 @@
         <member name="M:OpenVCO.Formats.Navigation.StandingGround.Build(System.String,System.Int32)">
             <summary>The standing ground of a land scene, or null where the server does not bound movement on land (no walk
             patch, or a sea-level one). <paramref name="resourcePath"/> is the client's resource folder, as the server's
-            <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean)"/> takes it.</summary>
+            <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForMovement(System.String,System.Int32,System.Boolean,System.Boolean)"/> takes it.</summary>
         </member>
         <member name="M:OpenVCO.Formats.Navigation.StandingGround.ForGrid(System.String,System.Int32,OpenVCO.Formats.Navigation.NavGrid)">
             <summary>The standing ground on a given walk grid (a land monster's: <see cref="M:OpenVCO.Formats.Navigation.SceneNavigation.ForLand(System.String,System.Int32)"/>, which also
@@ -2542,6 +2872,148 @@
         </member>
         <member name="P:OpenVCO.Formats.Scenes.PathGrid.Blocked">
             <summary>Row-major, true = blocked.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.RoomWhen">
+            <summary>A condition on a room's states, "gate=open&amp;lamp=lit|dim": every named state has one of the values. Empty = always.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.RoomState">
+            <summary>Whose a state is: one for everybody in this copy of the room, or each character's own (kept with him).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomState.Values">
+            <summary>The first is what a new copy, or a new character, begins with.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.RoomBlock">
+            <summary>Something that closes the way: a turned box on the floor, there while its condition holds.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomBlock.X">
+            <summary>Middle, half sizes along the box's own axes, degrees clockwise from north, and from where to where it stands.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomBlock.Z">
+            <summary>Middle, half sizes along the box's own axes, degrees clockwise from north, and from where to where it stands.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomBlock.HalfX">
+            <summary>Middle, half sizes along the box's own axes, degrees clockwise from north, and from where to where it stands.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomBlock.HalfZ">
+            <summary>Middle, half sizes along the box's own axes, degrees clockwise from north, and from where to where it stands.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomBlock.Turn">
+            <summary>Middle, half sizes along the box's own axes, degrees clockwise from north, and from where to where it stands.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomBlock.Bottom">
+            <summary>Middle, half sizes along the box's own axes, degrees clockwise from north, and from where to where it stands.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomBlock.Top">
+            <summary>Middle, half sizes along the box's own axes, degrees clockwise from north, and from where to where it stands.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.RoomBlock.Distance(System.Single,System.Single)">
+            <summary>Metres from a point to the box seen from above; 0 inside.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.RoomTrigger">
+            <summary>What happens when somebody uses a spot, steps into an area, or the named enemies are beaten.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomTrigger.On">
+            <summary>"use", "enter" or "beaten".</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomTrigger.Item">
+            <summary>Item key he must carry, and whether it is used up.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomTrigger.Set">
+            <summary>States and their new values; "+1" is the next value of the list and stays at the last.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomTrigger.Go">
+            <summary>A place of the room he is moved to (a ladder), or empty.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomTrigger.Kind">
+            <summary>The kind of thing, for its mouse pointer: "lever", "chest", "dig", "look", "climb", "door".</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomEnemy.Monster">
+            <summary>Name of the enemy in the server's data; the place says only which and where.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomEnemy.Path">
+            <summary>The corners of his round, each with the seconds he waits there; empty = he stands.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomEnemy.Sight">
+            <summary>How far he sees (m); 0 = he never starts a fight, null = as his kind does.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomEnemy.View">
+            <summary>How wide he sees, in degrees round the way he faces; 360 = all round.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomEnemy.Calm">
+            <summary>He starts no fight while this holds.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.RoomEnemy.Hostile(System.Boolean,System.Func{System.String,System.String})">
+            <summary>Whether he starts fights now; <paramref name="kind"/> = what his kind does.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.RoomEnemy.Sees(System.Single,System.Single,System.Single,System.Single,System.Single,OpenVCO.Formats.Navigation.NavGrid)">
+            <summary>With a sight of his own: whether he, at (x, z) and facing <paramref name="heading"/> degrees, sees somebody at
+            (px, pz). What stops walking stops his look too.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.RoomFile">
+            <summary>
+            One of our own rooms as the server and the walking code need it: ground, obstacles, places, states. The check tool of the
+            client makes it (&lt;name&gt;.room) from the hall's places.json and models, so nobody else has to read a model. Text, one thing a
+            line, words separated by a space; metres, x east, y up, z north, degrees clockwise from north.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.First">
+            <summary>The numbers rooms may have (no 0.70 scene does).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.Last">
+            <summary>The numbers rooms may have (no 0.70 scene does).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.Kind">
+            <summary>"hall", "dungeon", "scene", or "camp": things of ours on a 0.70 map, everything in that map's coordinates.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.Map">
+            <summary>A camp's 0.70 scene, its middle and how far it reaches.</summary>
+        </member>
+        <member name="P:OpenVCO.Formats.Scenes.RoomFile.Scene">
+            <summary>The scene one is in when one is here.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.Solids">
+            <summary>Walls and pillars: closed bodies, each with the triangles of its surface.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.Shoulder">
+            <summary>A walker keeps this far from walls and furniture, and passes under what hangs higher than he is.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.StepUp">
+            <summary>A walker keeps this far from walls and furniture, and passes under what hangs higher than he is.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Scenes.RoomFile.Headroom">
+            <summary>A walker keeps this far from walls and furniture, and passes under what hangs higher than he is.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.RoomFile.HeightAt(System.Single,System.Single)">
+            <summary>The ground's height at a point, or null beside it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.RoomFile.Grid(System.Func{System.String,System.String})">
+            <summary>The walk grid while the states are these (null: as the room begins). Grids are kept, one for every set of
+            blocks that stand.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.RoomFile.Start(System.String)">
+            <summary>What a state is in a new copy.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.RoomFile.InWall(System.Single,System.Single,System.Single,System.Single)">
+            <summary>A body of the walls stands in the way of somebody on ground of this height here.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.Camps">
+            <summary>
+            The camps this process knows: groups of our own things on 0.70 maps (docs/models.md section 12). What of them stands in the
+            way never comes and goes, so it is simply cut out of the map's walk grid (NavGridCache): people, bots and monsters all
+            walk round it. Rooms.Load finds them; the server does that before it reads any grid.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.Camps.Inside(System.Int32,System.Single,System.Single,System.Single)">
+            <summary>The point lies in a camp: nobody without business there stands about in it.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.Camps.Close(OpenVCO.Formats.Navigation.NavGrid)">
+            <summary>The map's grid without the ground the camps stand on; the same object as long as nothing changes.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Scenes.Rooms">
+            <summary>The rooms this process knows, by number. Both the server and the client fill it when they start.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Scenes.Rooms.Load(System.String,System.Collections.Generic.List{System.String})">
+            <summary>Reads every .room file of a folder and the folders in it; what is wrong with one goes to <paramref name="bad"/>.</summary>
         </member>
         <member name="T:OpenVCO.Formats.Scenes.SceneCollision">
             <summary>
@@ -2884,6 +3356,76 @@
         </member>
         <member name="M:OpenVCO.Formats.Textures.TxTexture.DecodeRgba32(System.Int32,System.Int32)">
             <summary>CPU-decodes one level to RGBA32 (R,G,B,A bytes, top row first).</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.ChartLabels">
+            <summary>
+            Where the names of the ports stand on the sea chart. The 0.70 marks of the Mediterranean lie a few pixels apart; a name
+            that found no room to the right of its dot used to be hidden, and Genoa and Thassos were bare dots (MAP-01, players'
+            report 2026-12-24). Now every name is shown, close to its dot where it covers nothing or the least.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ChartLabels.Dot">
+            <summary>Half the size of a dot.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ChartLabels.Tied">
+            <summary>A name further from its dot than this is tied to it with a line.</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ChartLabels.Tries">
+            <summary>Orders the names are placed in; the best result counts.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ChartLabels.Place(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single}},System.Collections.Generic.IReadOnlyList{System.Single},System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            The lower left corner of each name relative to its dot (y up). <paramref name="dots"/>, the chart
+            (<paramref name="width"/> x <paramref name="height"/>) and the names' <paramref name="widths"/> are in pixels;
+            <paramref name="dot"/> is half the size of a dot (the icons of a town map are larger).
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ChartLabels.Spots(System.Single,System.Single,System.Single)">
+            <summary>The spots round a dot, the usual one (to the right, level with it) first; the further off, the dearer.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ChartLabels.Away(System.Single,System.Single,System.Single,System.Single,System.ValueTuple{System.Single,System.Single})">
+            <summary>How far a point lies from a rectangle (lower left corner, size); 0 inside.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ChartLabels.LineAway(System.Single,System.Single,System.Single,System.Single,System.ValueTuple{System.Single,System.Single})">
+            <summary>How far a point lies from the line between a dot (at 0, 0) and its name (lower left corner relative to it).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ChartLabels.Overlap(System.Single,System.Single,System.Single,System.Single,System.Single,System.Single,System.Single,System.Single)">
+            <summary>The area two rectangles (lower left corner, size) share.</summary>
+        </member>
+        <member name="T:OpenVCO.Formats.Ui.ExitRings">
+            <summary>
+            Which rings the minimap and the town map show for the gates of a scene. 0.70 draws them from the marks of its map file
+            (ini/window/map); it leaves some gates out (Istanbul City's southern gate, the pyramid) and has others metres from where
+            they are (Semarang Suburb 96 m). The gates are those the server sends: each has one ring, where it stands.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ExitRings.Close">
+            <summary>A mark this close to its gate stays where 0.70 drew it (m; the marks are whole numbers).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ExitRings.Same">
+            <summary>An exit mark of another name this close to a gate is its ring (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ExitRings.Building">
+            <summary>A tavern or church icon this close to a gate is its sign: the door gets no ring as well (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ExitRings.Quay">
+            <summary>The Docker's icon this close to a "Set sail" door is its sign (m).</summary>
+        </member>
+        <member name="F:OpenVCO.Formats.Ui.ExitRings.Ring">
+            <summary>The ring in interface/part9 for a gate without a mark, as 0.70 cuts it (left, top, right, bottom).</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ExitRings.IconOf(System.String,System.Int32[])">
+            <summary>What a mark's icon is, by its place in interface/part9.</summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ExitRings.Arrange(System.Collections.Generic.IReadOnlyList{System.ValueTuple{OpenVCO.Formats.Ui.ExitRings.Icon,System.Single,System.Single,System.String}},System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single,System.String}})">
+            <summary>
+            The changes to the marks of the map file: (mark, gate) puts the mark on the gate, (-1, gate) is a new ring. Marks that
+            are not named stay as they are. A mark and a gate of one name belong together, the nearest first.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Formats.Ui.ExitRings.Plain(System.String)">
+            <summary>Letters and digits only (the client spaces and trims the names for display), without a leading "Go to" or "To":
+            0.70's marks say one, some gates the other.</summary>
         </member>
         <member name="T:OpenVCO.Formats.Ui.UiIniTemplate">
             <summary>One section of control.ini / interface_main.ini: a control template or a window layout.</summary>

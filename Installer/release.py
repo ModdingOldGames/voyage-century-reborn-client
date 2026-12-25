@@ -1,5 +1,5 @@
 """Build the player, publish offline tools for the target and assemble a data-free installer."""
-import argparse, os, re, shutil, subprocess as sp, tarfile
+import argparse, json, os, re, shutil, subprocess as sp, tarfile
 from pathlib import Path
 import upscaler, innoextract, item_models
 
@@ -87,9 +87,17 @@ if windows:
 inputs = sp.check_output(['git','ls-files','-z','--','data/game','data/i18n','config/emulator.json'],cwd=server).decode().split('\0')
 for path in filter(None,inputs):
     f=Path(path)
-    if f.suffix not in ('.csv','.json','.tsv','.psv'): continue
+    if f.suffix=='.md': continue # reports of the research, nothing the server reads
+    if f.suffix not in ('.csv','.json','.tsv','.psv','.room'): raise SystemExit('Unknown kind of data file, add it here or leave it out on purpose: '+path)
     if any(s.startswith('generated') for s in f.parts): raise SystemExit('Unexpected generated input: '+path)
     copy(server/f,payload/'Server'/f)
+# the player guides of the in-game Codex; a server without the repository looks for them in data/guides
+guides = [Path(p) for p in sp.check_output(['git','ls-files','-z','--','docs/guides'],cwd=server).decode().split('\0') if p.endswith('.md') and not p.endswith('/README.md')]
+if not guides: raise SystemExit('No player guides in docs/guides')
+for f in guides: copy(server/f,payload/'Server/data/guides'/f.name)
+rooms = json.loads((payload/'Server/data/game/rooms/rooms.json').read_text(encoding='utf-8'))['Rooms']
+built = {int(line.split()[2]) for f in (payload/'Server/data/game/rooms').glob('*.room') for line in f.read_text(encoding='utf-8').splitlines() if line.startswith('room ')}
+if missing := [r['Name'] for r in rooms if r['Room'] not in built]: raise SystemExit('Rooms without their .room file, the server would close them: '+', '.join(missing))
 if windows:
     # what a player's setup makes from the packaged tables has to be the game of the working repository (server docs/releasing-data.md)
     import tempfile
@@ -114,7 +122,7 @@ for managed in payload.rglob('Managed'):
 # our own item models: the folder's full check, then every .glb against the reviewed list (Installer/item-models.sha256)
 models = stamp.parent/'ItemModels'
 item_models.check_folder(models)
-if bad := item_models.problems(models): raise SystemExit('Item models:\n'+'\n'.join(bad))
+if bad := item_models.problems(models, item_models.slimmed()): raise SystemExit('Item models:\n'+'\n'.join(bad))
 private = re.compile(rb'(?i)(?:[a-z]:[\\/]+Users[\\/]+|/Users/|/home/)[^\\/\0\r\n]{1,96}[\\/]')
 for f in payload.rglob('*'):
     if f.is_file() and not f.is_symlink():
@@ -141,9 +149,12 @@ for f in payload.rglob('*'):
     if f.is_symlink() and not f.resolve().is_relative_to(payload.resolve()): raise SystemExit('External link '+str(f))
     if f.name.lower() in {'accounts.json','guilds.json','market.json','population.json','openvco.json','model.json',
                            'auditmodels','hd-manifest.tsv','clientdata','installed.local','player.log','characterpacks'} or \
-        (f.suffix.lower()=='.glb' and not f.is_relative_to(models)) or \
+        (f.suffix.lower()=='.glb' and not (f.is_relative_to(models) or f.is_relative_to(models.parent/item_models.ROOMS))) or \
         f.suffix.lower() in {'.gm','.tx','.dds','.bon','.ani','.fbx','.pdb','.dmp','.log','.idres','.sln'}:
         raise SystemExit('Forbidden release file: '+str(f))
+# an update stops at any file it does not know: hold the finished package against the updater's own rule (InstallUpdate.cs)
+sp.run(['dotnet','run','--project',client/'Installer/Setup','-c','Release','--artifacts-path',out/'compiler'/'check','--',
+        '--check-package',payload,'--platform',rid.split('-')[0]],check=True)
 dest = out/'dist'
 dest.mkdir(exist_ok=True)
 if windows:

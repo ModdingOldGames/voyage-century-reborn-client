@@ -31,6 +31,9 @@ namespace OpenVCO.Audio
             public Transform Follow;
             public float Base = 1f;
             public bool Owned; // a loop handed to a caller (not pooled)
+            public AudioClip Bed;  // of its own: an endless bed (SoundBank.Bed)
+            public float Swell = 1f, Phase; // a loop comes in and goes out softly
+            public bool Leaving;
         }
 
         readonly List<Voice> _voices = new List<Voice>();
@@ -215,17 +218,19 @@ namespace OpenVCO.Audio
         {
             var e = SoundBank.Get(id);
             if (e == null) return null;
-            var clip = SoundBank.PickClip(e);
+            var bed = SoundBank.Bed(e);
+            var clip = bed != null ? bed : SoundBank.PickClip(e);
             if (clip == null) return null;
             var conf = e.Config ?? new SoundConfig();
             var go = new GameObject("loop " + e.Id);
             go.transform.SetParent(transform, false);
-            var voice = new Voice { Source = go.AddComponent<AudioSource>(), Owned = true };
+            var voice = new Voice { Source = go.AddComponent<AudioSource>(), Owned = true, Bed = bed, Swell = 0f, Phase = UnityEngine.Random.Range(0f, 100f) };
             _voices.Add(voice);
             Setup(voice, e, conf, conf.Is3D && (at != null || follow != null), follow != null ? follow.position : at ?? Vector3.zero, follow, volume);
             voice.Source.loop = true;
             voice.Source.clip = clip;
-            voice.Source.time = UnityEngine.Random.Range(0f, clip.length * 0.9f);
+            if (bed == null) voice.Source.time = UnityEngine.Random.Range(0f, clip.length * 0.9f);
+            voice.Source.volume = 0f;
             voice.Source.Play();
             Played++;
             return voice.Source;
@@ -235,15 +240,38 @@ namespace OpenVCO.Audio
         {
             if (s == null) return;
             for (int i = _voices.Count - 1; i >= 0; i--)
-                if (_voices[i].Source == s) _voices.RemoveAt(i);
+                if (_voices[i].Source == s) { _voices[i].Leaving = true; _voices[i].Follow = null; return; }
             Destroy(s.gameObject);
+        }
+
+        /// <summary>Seconds a loop takes to come in and to go out.</summary>
+        const float LoopIn = 1.5f, LoopOut = 0.8f;
+
+        /// <summary>The slow life of a loop; false when it has gone out.</summary>
+        bool Tend(Voice v)
+        {
+            float to = v.Leaving ? 0f : 1f;
+            if (v.Swell != to)
+            {
+                v.Swell = Mathf.MoveTowards(v.Swell, to, Mathf.Min(Time.unscaledDeltaTime, 0.1f) / (v.Leaving ? LoopOut : LoopIn));
+                if (v.Leaving && v.Swell <= 0f)
+                {
+                    Destroy(v.Source.gameObject);
+                    if (v.Bed != null) Destroy(v.Bed);
+                    return false;
+                }
+                v.Source.volume = v.Base * v.Swell * SfxVolume;
+            }
+            // at most 1 % higher or lower, so that nothing comes back exactly
+            if (v.Bed != null) v.Source.pitch = 1f + 0.01f * Mathf.Sin((Time.unscaledTime + v.Phase) * 0.17f);
+            return true;
         }
 
         /// <summary>Sets a loop's volume factor (0..1, before the SET SOUND volume).</summary>
         public void SetLoopVolume(AudioSource s, float volume)
         {
             foreach (var v in _voices)
-                if (v.Source == s) { v.Base = volume; s.volume = volume * SfxVolume; return; }
+                if (v.Source == s) { v.Base = volume; s.volume = volume * v.Swell * SfxVolume; return; }
         }
 
         Voice FreeVoice()
@@ -313,7 +341,7 @@ namespace OpenVCO.Audio
         public void ApplyVolumes()
         {
             float sfx = SfxVolume;
-            foreach (var v in _voices) if (v.Source != null) v.Source.volume = v.Base * sfx;
+            foreach (var v in _voices) if (v.Source != null) v.Source.volume = v.Base * v.Swell * sfx;
             AudioListener.volume = 1f;
         }
 
@@ -380,7 +408,8 @@ namespace OpenVCO.Audio
             for (int i = 0; i < _voices.Count; i++)
             {
                 var v = _voices[i];
-                if (v.Source == null) { _voices.RemoveAt(i--); continue; }
+                if (v.Source == null) { if (v.Bed != null) Destroy(v.Bed); _voices.RemoveAt(i--); continue; }
+                if (v.Owned && !Tend(v)) { _voices.RemoveAt(i--); continue; }
                 if (v.Follow != null && (v.Owned || v.Source.isPlaying)) v.Source.transform.position = v.Follow.position;
             }
 

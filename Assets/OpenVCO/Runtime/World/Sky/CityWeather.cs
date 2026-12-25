@@ -44,6 +44,9 @@ namespace OpenVCO.World
         /// <summary>Rain that sends everybody off the street: on from .6, off below .45.</summary>
         public static bool HeavyRain => _heavy && !Indoors;
 
+        /// <summary>Few clouds and no rain near: weather to praise. False where there is no city weather.</summary>
+        public static bool Fair => Spells != null && !_raining && _now.Clouds < 0.35f && RainWarning < 0f;
+
         /// <summary>A thunderstorm is over the city (indoors too).</summary>
         public static bool Thunder => _now.Thunder > 0.5f;
 

@@ -191,6 +191,8 @@ namespace OpenVCO.Game
             var config = ClientConfig.Current;
             if (!string.IsNullOrEmpty(client)) config.ForRun(nameof(config.ClientPath), client);
             config.ForRun(nameof(config.HdTextures), false);
+            // our own models at full size all the same; "-itemCaptureLow" shows them as "HD textures: No" does
+            ItemModels.ItemModelLibrary.AlwaysFull = !Array.Exists(Args, a => string.Equals(a, "-itemCaptureLow", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(models)) { config.ForRun(nameof(config.ItemModelsPath), models); ItemModels.ItemModelLibrary.Rescan(); }
             StartCoroutine(Run());
         }

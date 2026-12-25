@@ -10,6 +10,7 @@ item-looks.json or to a model. "ItemModelCheck packaged" checks the result."""
 import argparse, glob, json, os, re, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image, ImageFilter
+from draw_icons import DRAWN, draw
 S=32
 def ground():
     y=np.linspace(0,1,S)[:,None]; top=np.array([5,18,66.]);bot=np.array([46,56,90.]); t=np.clip((y-.38)/.62,0,1)**1.25
@@ -52,7 +53,7 @@ def main():
     game = os.path.join(a.server, 'data', 'game')
     looks = json.load(open(os.path.join(game, 'item-looks.json'), encoding='utf-8'))['Items']
     names = json.load(open(os.path.join(game, 'generated', 'strings.json'), encoding='utf-8'))['Strings']
-    only = {int(x) for x in a.only.split(',') if x}
+    only = {int(x) for x in a.only.split(',') if x.isdigit()} or ({0} if a.only else set())
     name = lambda m, c: '%d%s' % (m, '_c%d' % c if c else '')
     table, want = {}, set()
     for key, l in looks.items():
@@ -62,6 +63,9 @@ def main():
         table[key] = [name(*x) for x in w]; want |= set(w)
     out = os.path.join(root, 'icons'); os.makedirs(out, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
+        for key, n in DRAWN.items():              # articles without a model: drawn from numbers (draw_icons.py)
+            table[key] = [n]
+            if not only or n in a.only.split(','): icon(draw(n, tmp)).save(os.path.join(out, n + '.png'), optimize=True)
         jobs = []
         for m, c in sorted(want):
             if only and m not in only: continue
@@ -79,7 +83,7 @@ def main():
         for j in jobs:
             if not os.path.exists(j['out']): sys.exit('Blender drew no ' + j['out'] + '\n' + r.stdout[-3000:] + r.stderr[-2000:])
             icon(j['out'], **TUNE.get(j['id'], {})).save(os.path.join(out, os.path.basename(j['out'])), optimize=True)
-    keep = {name(*x) + '.png' for x in want}
+    keep = {name(*x) + '.png' for x in want} | {n + '.png' for n in DRAWN.values()}
     for p in os.listdir(out):
         if p.endswith('.png') and p not in keep: os.remove(os.path.join(out, p)); print('removed', p)
     rows = ['  "%s": %s' % (k, json.dumps(v[0] if len(v) == 1 else v)) for k, v in table.items()]

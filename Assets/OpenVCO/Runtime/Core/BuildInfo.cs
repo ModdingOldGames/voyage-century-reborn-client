@@ -32,7 +32,7 @@ namespace OpenVCO.Core
         /// <summary>"Reborn 0.1.0-rc10", "Reborn dev 8e3ed38" (the login screen's corner).</summary>
         public static string Short => "Reborn " + Version + (IsDev && ClientCommit.Length > 0 ? " " + ClientCommit : "");
 
-        /// <summary>"client 8e3ed38, server d8b2e9d" ("" when neither is known).</summary>
+        /// <summary>"client 8e3ed38, server 8eab9a7" ("" when neither is known).</summary>
         public static string Commits
         {
             get
@@ -44,7 +44,7 @@ namespace OpenVCO.Core
             }
         }
 
-        /// <summary>"Voyage Century Online: Reborn 0.1.0-rc10 (client 8e3ed38, server d8b2e9d)".</summary>
+        /// <summary>"Voyage Century Online: Reborn 0.1.0-rc10 (client 8e3ed38, server 8eab9a7)".</summary>
         public static string Long => Branding.ProductTitle + " " + Version + (Commits.Length > 0 ? " (" + Commits + ")" : "");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

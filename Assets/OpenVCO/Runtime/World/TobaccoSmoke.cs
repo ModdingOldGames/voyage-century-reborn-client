@@ -22,7 +22,7 @@ namespace OpenVCO.World
         public static int Alive => _smoke ? _smoke.particleCount : 0;
         public static void Clear() { if (_smoke) _smoke.Clear(); }
 
-        static Texture2D Soft(string name, float core)
+        internal static Texture2D Soft(string name, float core)
         {
             const int n = 64;
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp };
@@ -73,7 +73,7 @@ namespace OpenVCO.World
         }
 
         /// <summary>How much smoke the settings leave, 0..1: none with the weather effects off, half with few.</summary>
-        static float Share => ClientConfig.Current.WeatherEffects <= 0 ? 0f : (ClientConfig.Current.WeatherEffects == 1 ? .5f : 1f) * Mathf.Clamp01(ClientConfig.Current.FxParticles / 100f);
+        internal static float Share => ClientConfig.Current.WeatherEffects <= 0 ? 0f : (ClientConfig.Current.WeatherEffects == 1 ? .5f : 1f) * Mathf.Clamp01(ClientConfig.Current.FxParticles / 100f);
 
         static bool Near(Vector3 at)
         {

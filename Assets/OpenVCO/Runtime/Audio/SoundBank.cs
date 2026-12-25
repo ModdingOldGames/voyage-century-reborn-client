@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using OpenVCO.Formats.Audio;
 using OpenVCO.Formats.Ini;
 using OpenVCO.Rendering;
 using OpenVCO.World;
@@ -59,7 +60,7 @@ namespace OpenVCO.Audio
         public static int LoadedClips => Clips.Count;
 
         /// <summary>Forgets the tables and clips (after the first-run setup changed ClientPath).</summary>
-        public static void Reset() { _entries = null; _configs = null; Clips.Clear(); Missing.Clear(); }
+        public static void Reset() { _entries = null; _configs = null; Clips.Clear(); Raw.Clear(); Missing.Clear(); }
 
         static void Load()
         {
@@ -166,6 +167,32 @@ namespace OpenVCO.Audio
             if (c != null) return c;
             foreach (var f in e.Files)
                 if ((c = Clip(f)) != null) return c;
+            return null;
+        }
+
+        static readonly Dictionary<string, (float[] Samples, int Channels, int Rate)> Raw = new Dictionary<string, (float[], int, int)>(StringComparer.OrdinalIgnoreCase);
+        static int _beds;
+
+        /// <summary>The entry as an endless bed without a seam (SoundBed), or null when it is none or its file is missing. Every call
+        /// gives a clip of its own, to be destroyed with its source; the samples are read once and shared.</summary>
+        public static AudioClip Bed(SoundEntry e)
+        {
+            if (e == null || !SoundBed.Wanted(e.Id, e.Loop)) return null;
+            foreach (var file in e.Files)
+            {
+                if (!Raw.TryGetValue(file, out var raw))
+                {
+                    string path = SoundPath(file);
+                    if (path != null && path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                        try { raw.Samples = WavLoader.Decode(File.ReadAllBytes(path), out raw.Channels, out raw.Rate); }
+                        catch (Exception ex) { Debug.LogWarning("[OpenVCO] sound " + path + ": " + ex.Message); }
+                    Raw[file] = raw;
+                }
+                if (raw.Samples == null || raw.Samples.Length < 4 * raw.Channels) continue;
+                var bed = new SoundBed(raw.Samples, raw.Channels, raw.Rate, Environment.TickCount + 7919 * ++_beds, SoundBed.Crowd(e.Id));
+                // the length only says how often Unity asks from the top again: the bed itself goes on
+                return AudioClip.Create("bed " + Path.GetFileNameWithoutExtension(file), raw.Rate * 60, raw.Channels, raw.Rate, true, bed.Read);
+            }
             return null;
         }
 

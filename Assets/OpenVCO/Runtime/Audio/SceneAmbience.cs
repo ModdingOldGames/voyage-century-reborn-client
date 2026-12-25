@@ -13,7 +13,7 @@ namespace OpenVCO.Audio
     /// Scene ambience. Scene INIs list an invisible "sound" / "sound1" model; its GM labels are named after soundlist.ini
     /// entries (e.g. Athens Port day/3/sound1.gm: SE4008 SE4009 SE4013 SE4049 SE4050 SE4053 SE4054) and placed in world
     /// coordinates. Time-of-day variants live in MODELPATH/day|night/&lt;n&gt;/ (n = 3 or 4: weather folders, the WeatherType
-    /// 3 sunny / 4 cloudy). Looping entries play continuously at their label; the others repeat after a random min_time ..
+    /// 3 sunny / 4 cloudy). Looping entries play continuously at their label (as seamless beds, server repo docs/voices.md); the others repeat after a random min_time ..
     /// max_time pause. At sea the ship-water bed (SE5102, class "condition") and seagulls (SE5028) are added.
     /// </summary>
     public sealed class SceneAmbience : MonoBehaviour
@@ -25,8 +25,16 @@ namespace OpenVCO.Audio
             public SoundEntry Entry;
             public Vector3 Position;
             public AudioSource Loop;
+            /// <summary>Runs on without a pause: the loops of soundlist.ini, and the crowd and the water it lets break in and off (SoundBed).</summary>
+            public bool Bed => Entry.Loop || OpenVCO.Formats.Audio.SoundBed.Wanted(Entry.Id, false);
             public float Next;
+            /// <summary>Of a room of our own: how far it is heard (0 = as the sound says), and whether it is there now.</summary>
+            public float Radius;
+            public Func<bool> On;
         }
+
+        /// <summary>Loudness of a sound which the original plays now and then, and which is there all the time here.</summary>
+        const float AlwaysThere = 0.75f;
 
         readonly List<Emitter> _emitters = new List<Emitter>();
         SceneDefinition _scene;
@@ -115,6 +123,11 @@ namespace OpenVCO.Audio
                     });
                 }
             }
+            if (Rooms.RoomView.Current && Rooms.RoomView.Current.Model.File.Room == _sceneId)
+                foreach (var (sound, at, radius, on) in Rooms.RoomView.Current.Sounds())
+                    if (SoundBank.Get(sound) is SoundEntry entry) _emitters.Add(new Emitter { Entry = entry, Position = at, Radius = radius, On = on, Next = Time.time + UnityEngine.Random.Range(1f, 8f) });
+            foreach (var (sound, at, radius, on) in Rooms.CampView.Sounds(_sceneId))
+                if (SoundBank.Get(sound) is SoundEntry entry) _emitters.Add(new Emitter { Entry = entry, Position = at, Radius = radius, On = on, Next = Time.time + UnityEngine.Random.Range(1f, 8f) });
             if (_sea) _seaBed = VcoAudio.Ensure().PlayLoop("SE5102", null, null, 0.7f);
             _nextGull = Time.time + UnityEngine.Random.Range(4f, 10f);
             Debug.Log($"[OpenVCO] ambience scene {_sceneId}: {_emitters.Count} emitters ({(_night ? "night" : "day")}/{_weatherFolder}), sea {_sea}, music {_scene.PeaceMusic}/{_scene.BattleMusic}");
@@ -133,10 +146,12 @@ namespace OpenVCO.Audio
                 var conf = e.Entry.Config ?? new SoundConfig();
                 float range = conf.Is3D ? conf.MaxDistance : 60f;
                 float d2 = (lp - e.Position).sqrMagnitude;
-                if (e.Entry.Loop)
+                if (e.Radius > 0f) range = Mathf.Min(range, e.Radius);
+                if (e.On != null && !e.On()) { if (e.Loop != null) { a.StopLoop(e.Loop); e.Loop = null; } continue; }
+                if (e.Bed)
                 {
                     // keep real voices only for loops in earshot
-                    if (e.Loop == null && d2 < range * range * 1.1f) e.Loop = a.PlayLoop(e.Entry.Id, e.Position);
+                    if (e.Loop == null && d2 < range * range * 1.1f) e.Loop = a.PlayLoop(e.Entry.Id, e.Position, null, e.Entry.Loop ? 1f : AlwaysThere);
                     else if (e.Loop != null && d2 > range * range * 1.4f) { a.StopLoop(e.Loop); e.Loop = null; }
                     continue;
                 }

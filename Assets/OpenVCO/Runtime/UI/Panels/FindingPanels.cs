@@ -108,6 +108,29 @@ namespace OpenVCO.UI
             return other == null ? null : PicturePair(other.Image, other.ImageView, thumbnail);
         }
 
+        /// <summary>True for an item picture number that names a 64 x 64 picture of this catalogue.</summary>
+        public static bool IsPicture(int photo) => photo >= 231000 && photo < 236000;
+
+        static readonly Dictionary<int, Sprite> _thumbnails = new Dictionary<int, Sprite>();
+
+        /// <summary>The bag picture of a discovered article, from the player's install. Where this install lacks it: the entry's
+        /// large picture or stand-in, else what these articles showed before, the basket for a plant and the book for the rest.</summary>
+        public static Sprite Thumbnail(int photo)
+        {
+            if (_thumbnails.TryGetValue(photo, out var known) && known != null) return known;
+            string file = "interface/finding/" + photo + ".bmp";
+            var pic = Picture(file);
+            if (pic == null)
+            {
+                Load();
+                pic = Picture(_all.Find(e => e.Image != null && e.Image.EndsWith(photo + ".bmp", StringComparison.OrdinalIgnoreCase)), true);
+                if (pic == null) pic = VcoUi.Sprites.Icon(photo / 1000 == 233 ? 170116 : 140803);
+                Debug.LogWarning("[OpenVCO.UI] discovery picture TEXTURES/" + file + " is missing: " + (pic != null ? pic.name : "nothing") + " is shown instead");
+            }
+            _thumbnails[photo] = pic;
+            return pic;
+        }
+
         static Sprite PicturePair(string tile, string card, bool thumbnail)
         {
             var pic = Picture(thumbnail ? tile : card);
@@ -327,7 +350,7 @@ namespace OpenVCO.UI
             Sprite first = frames.Length > 0 ? frames[0] : null;
             n.Button = UiKit.IconButton(_row, 0, 0, 53, 50, first, () => Open(n), "notice");
             if (first == null) n.Button.GetComponent<Image>().color = new Color32(232, 191, 32, 255);
-            UiTooltip.Attach(n.Button, "<color=" + UiTooltip.Yellow + ">" + entry.Name + "</color>\n" + entry.Category + ", level " + entry.Grade + "\nClick: open the discovery");
+            UiTooltip.Attach(n.Button, "<color=" + UiTooltip.Yellow + ">" + entry.Name + "</color>\n" + entry.Category + ", level " + entry.Grade + "\n" + Core.Loc.Tr("Click: open the discovery"));
             _notices.Add(n);
             Layout();
         }

@@ -42,6 +42,8 @@ namespace OpenVCO.UI
         /// <summary>The server moves articles within a page of the bag or ship (its line ends in "moves"; servers up to rc11
         /// do not, and there an article clicked onto another cell of its page goes back as before).</summary>
         public static bool Moves { get; private set; }
+        /// <summary>The server lets articles be put on the ground (its line has the word "drops"; servers up to rc12 do not).</summary>
+        public static bool Drops { get; private set; }
         /// <summary>Changes with every report of the server (an open tip redraws).</summary>
         public static int Version { get; private set; }
 
@@ -54,6 +56,7 @@ namespace OpenVCO.UI
             Ship = cmd.Int(2);
             ShipMax = cmd.Int(3);
             Moves = Array.IndexOf(cmd.Words, "moves") >= 0;
+            Drops = Array.IndexOf(cmd.Words, "drops") >= 0;
             Entries.Clear();
             for (int i = 4; i < cmd.Words.Length; i++)
             {

@@ -50,6 +50,11 @@ namespace OpenVCO.UI
         Sprite _selfLand, _selfSea;
         readonly Dictionary<int, (RectTransform Rt, ObjectKind Kind)> _dots = new Dictionary<int, (RectTransform, ObjectKind)>();
         readonly List<(RectTransform Rt, Vector2 Pos, Text Label)> _marks = new List<(RectTransform, Vector2, Text)>();
+        /// <summary>The marks as the map file has them; what stands in _marks after them are our own rings (ExitRings).</summary>
+        readonly List<(Formats.Ui.ExitRings.Icon Icon, float X, float Z, string Name)> _file = new List<(Formats.Ui.ExitRings.Icon, float, float, string)>();
+        readonly MapGates _gates = new MapGates();
+        readonly List<(RectTransform Rt, Vector2 Pos, Text Label)> _named = new List<(RectTransform, Vector2, Text)>();
+        float _namesKey;
         readonly List<int> _gone = new List<int>();
         /// <summary>Set by the Find NPC picker's "Scene Map" button: the next NPC mark click starts Find NPC and closes the map.
         /// With the option on, a click on an NPC mark always starts it.</summary>
@@ -169,6 +174,9 @@ namespace OpenVCO.UI
             if (!any) _bounds = new Bounds(new Vector3(x, 0, z), new Vector3(600, 50, 600));
             foreach (var m in _marks) Object.Destroy(m.Rt.gameObject);
             _marks.Clear();
+            _file.Clear();
+            _gates.Reset();
+            _namesKey = 0;
             int mapScene = VcoUi.Sprites.MapSceneOf(_scene); // stand-in taverns / churches: the template's map
             var ini = UiText.IniOf("map/" + mapScene + ".ini");
             float mw = ini != null ? ini.Global.GetFloat("width", 0f) : 0f, mh = ini != null ? ini.Global.GetFloat("height", mw) : 0f;
@@ -191,27 +199,48 @@ namespace OpenVCO.UI
                     float mx = g.GetFloat("mark" + i + ".x", float.NaN), mz = g.GetFloat("mark" + i + ".y", float.NaN);
                     if (float.IsNaN(mx) || float.IsNaN(mz)) continue;
                     var rect = BigMapArt.Ints(g.Get("mark" + i + ".rect"));
+                    if (mapScene != _scene && Formats.Ui.ExitRings.IconOf(g.Get("mark" + i + ".image"), rect) == Formats.Ui.ExitRings.Icon.Exit) continue; // a borrowed map names the other town's exit
                     var sprite = BigMapArt.InterfaceSprite(g.Get("mark" + i + ".image"), rect);
                     string name = UiText.Spaced(UiText.Get(g.Get("mark" + i + ".name") ?? "").Replace('\u0003', ' ').Trim());
-                    float w = sprite != null ? rect[2] - rect[0] : 12, h = sprite != null ? rect[3] - rect[1] : 12;
-                    var mark = UiKit.Node(_icons, "mark" + i, 0, 0, w, h);
-                    mark.anchorMin = mark.anchorMax = new Vector2(0.5f, 0.5f);
-                    // the icon's top-left corner on the mark's point, not its centre (BBO captures of Alexander Port and
-                    // City: every icon sits about half its size right of and below its ini point)
-                    mark.pivot = new Vector2(0f, 1f);
-                    var img = UiKit.Paint(mark.gameObject, sprite ?? UiStyle.Circle, sprite != null ? Color.white : new Color(0.2f, 0.85f, 0.25f), true);
-                    Text label = null;
-                    if (name.Length > 0)
-                    {
-                        UiTooltip.Attach(img, name);
-                        label = UiKit.Label(mark, w + 2, (h - 14) / 2f, 220, 14, name, 12, new Color32(255, 241, 200, 255), TextAnchor.MiddleLeft, "label");
-                        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-                        label.raycastTarget = false;
-                        label.gameObject.AddComponent<Shadow>().effectColor = Color.black;
-                    }
-                    _marks.Add((mark, new Vector2(mx, mz), label));
+                    AddMark("mark" + i, sprite, rect, new Vector2(mx, mz), name);
+                    _file.Add((Formats.Ui.ExitRings.IconOf(g.Get("mark" + i + ".image"), rect), mx, mz, Loc.English(name)));
                 }
             }
+            _dirty = true;
+        }
+
+        void AddMark(string node, Sprite sprite, int[] rect, Vector2 at, string name)
+        {
+            float w = sprite != null ? rect[2] - rect[0] : 12, h = sprite != null ? rect[3] - rect[1] : 12;
+            var mark = UiKit.Node(_icons, node, 0, 0, w, h);
+            mark.anchorMin = mark.anchorMax = new Vector2(0.5f, 0.5f);
+            // the icon's top-left corner on the mark's point, not its centre (BBO captures of Alexander Port and
+            // City: every icon sits about half its size right of and below its ini point)
+            mark.pivot = new Vector2(0f, 1f);
+            var img = UiKit.Paint(mark.gameObject, sprite ?? UiStyle.Circle, sprite != null ? Color.white : new Color(0.2f, 0.85f, 0.25f), true);
+            Text label = null;
+            if (name.Length > 0)
+            {
+                UiTooltip.Attach(img, name);
+                label = UiKit.Label(mark, w + 2, (h - 14) / 2f, 220, 14, name, 12, new Color32(255, 241, 200, 255), TextAnchor.MiddleLeft, "label");
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.raycastTarget = false;
+                label.gameObject.AddComponent<Shadow>().effectColor = Color.black;
+            }
+            _marks.Add((mark, at, label));
+        }
+
+        /// <summary>Every gate the server sends has its ring where it stands (ExitRings).</summary>
+        void PlaceGateRings()
+        {
+            for (int i = _file.Count; i < _marks.Count; i++) Object.Destroy(_marks[i].Rt.gameObject);
+            _marks.RemoveRange(_file.Count, _marks.Count - _file.Count);
+            for (int i = 0; i < _file.Count; i++) _marks[i] = (_marks[i].Rt, new Vector2(_file[i].X, _file[i].Z), _marks[i].Label);
+            var cut = Formats.Ui.ExitRings.Ring;
+            foreach (var (mark, x, z, name) in _gates.Arrange(_file))
+                if (mark >= 0) _marks[mark] = (_marks[mark].Rt, new Vector2(x, z), _marks[mark].Label);
+                else AddMark("gate", VcoUi.Sprites.Sub("part9", cut[0], cut[1], cut[2], cut[3]), cut, new Vector2(x, z), name);
+            _namesKey = 0;
             _dirty = true;
         }
 
@@ -335,6 +364,38 @@ namespace OpenVCO.UI
             }
         }
 
+        /// <summary>The names of the marks, each on the side of its icon with room for it (ChartLabels): a name to the right ran off
+        /// the map ("Go to Alexander City") or over the next one. Placed again when the zoom, the window or a name changes.</summary>
+        void PlaceNames()
+        {
+            float whole = Size * _scale * (1 << _level); // the whole map at this zoom, in pixels
+            float key = whole + _scene;
+            _named.Clear();
+            foreach (var m in _marks) if (m.Label != null) { _named.Add(m); key += _named.Count * m.Label.preferredWidth; }
+            if (key == _namesKey) return;
+            _namesKey = key;
+            var dots = new (float X, float Y)[_named.Count];
+            var widths = new float[_named.Count];
+            float half = 0f;
+            for (int i = 0; i < dots.Length; i++)
+            {
+                var (rt, pos, label) = _named[i];
+                var size = rt.sizeDelta;
+                // the icon hangs from its top left corner; the names go round its middle
+                dots[i] = (-(pos.x - _area.center.x) * (K * _scale) + whole / 2f + size.x / 2f, -(pos.y - _area.center.y) * (K * _scale) + whole / 2f - size.y / 2f);
+                widths[i] = label.preferredWidth;
+                half = Mathf.Max(half, size.x / 2f);
+            }
+            var spots = OpenVCO.Formats.Ui.ChartLabels.Place(dots, widths, whole, whole, 12f, half);
+            for (int i = 0; i < dots.Length; i++)
+            {
+                var size = _named[i].Rt.sizeDelta;
+                // the label is 14 high and hangs from the icon's top left corner
+                _named[i].Label.rectTransform.anchoredPosition = new Vector2(size.x / 2f + spots[i].X, -size.y / 2f + spots[i].Y + 13f);
+                BigMapArt.Tie(_named[i].Label, new Vector2(spots[i].X, spots[i].Y), widths[i], half);
+            }
+        }
+
         /// <summary>Position on the icon layer (screen-scaled map units) of a world point.</summary>
         Vector2 ToMap(float wx, float wz) => new Vector2(-(wx - _centre.x), -(wz - _centre.y)) * (K * _scale);
 
@@ -362,7 +423,7 @@ namespace OpenVCO.UI
                     if (target == null || !NpcFinderController.OptionOn) return;
                     if (NpcFinderController.Instance.StartForEntity(target)) Hide();
                 });
-                UiTooltip.Attach(img, () => NpcFinderController.OptionOn ? "<color=" + UiTooltip.Yellow + ">" + name + "</color>\nClick: Find NPC walks there" : name);
+                UiTooltip.Attach(img, () => NpcFinderController.OptionOn ? "<color=" + UiTooltip.Yellow + ">" + name + "</color>\n" + Core.Loc.Tr("Click: Find NPC walks there") : name);
             }
             else if (name.Length > 0) UiTooltip.Attach(img, name);
             return rt;
@@ -373,6 +434,7 @@ namespace OpenVCO.UI
             var c = Client;
             if (c == null || Window == null) return;
             if (c.World.SceneId != _scene) { Setup(c); _nextRender = 0; }
+            if (_picture != null && !WorldController.SelfAtSea && _gates.Changed(c)) PlaceGateRings();
             if (_pickHint != null) _pickHint.gameObject.SetActive(PickNpc && NpcFinderController.OptionOn);
             // the map square as high as the screen, centred
             float height = ((RectTransform)Window.transform).rect.height;
@@ -412,6 +474,7 @@ namespace OpenVCO.UI
                 m.Rt.anchoredPosition = ToMap(m.Pos.x, m.Pos.y);
                 if (m.Label != null && m.Label.gameObject.activeSelf != names) m.Label.gameObject.SetActive(names);
             }
+            if (names) PlaceNames();
             // NPCs and players: the [publicmap] shapes by object kind, as the minimap
             var shapes = BigMapArt.Shapes;
             _gone.Clear();

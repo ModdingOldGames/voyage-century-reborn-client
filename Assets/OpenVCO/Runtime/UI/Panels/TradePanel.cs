@@ -29,6 +29,9 @@ namespace OpenVCO.UI
                 // the partner (the server's PartnerId on their view): the trade window closes and the trade is cancelled
                 // when the two walk apart (Soldier96 rc6 UI-03)
                 int partner = UiText.Int(UiData.View(ViewId.TradeTheirs)?.Properties, "PartnerId");
+                // a changed offer or a failed trade unlocks both sides on the server: my tick follows it
+                var mine = UiData.View(ViewId.TradeMine)?.Properties;
+                if (mine != null && mine.ContainsKey("IsReady")) _locked = UiText.Int(mine, "IsReady") != 0;
                 if (open) { if (partner != 0) TiedTo = partner; Show(); GameUi.ShowCharacter(Ui); }
                 else { _locked = false; TiedTo = 0; Hide(); }
             };
@@ -96,7 +99,7 @@ namespace OpenVCO.UI
             int amount = UiText.Int(item, "Amount", 1);
             int view = cell.View, index = cell.Index;
             if (amount <= 1) Client?.OfferItem(view, index, 1);
-            else Ui.Panel<QuantityPanel>().Ask("How many do you offer?", UiText.ItemName(item), 1, amount, 0, n => Client?.OfferItem(view, index, n));
+            else Ui.Panel<QuantityPanel>().Ask("How many do you offer?", UiText.ItemName(item), 1, amount, 0, n => Client?.OfferItem(view, index, n), emptyIsAll: true);
         }
 
         public override void Refresh()

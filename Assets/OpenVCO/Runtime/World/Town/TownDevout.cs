@@ -493,6 +493,7 @@ namespace OpenVCO.World.Town
             d.AnsweredAt = Time.time;
             _devoutSaidAt = Time.time;
             TownBubbles.Say(f.Root.transform, HeadHeight(f), LineFor(f, false), 5.5f);
+            AnswerVoice(f);
             return true;
         }
 

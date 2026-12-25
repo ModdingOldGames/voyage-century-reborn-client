@@ -19,8 +19,11 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownCultures.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownDay.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/LampClock.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/HeadCloth.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownHandItems.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/ItemModels/*.cs" Exclude="../../Assets/OpenVCO/Runtime/ItemModels/ItemModelLibrary.cs;../../Assets/OpenVCO/Runtime/ItemModels/OwnItemIcons.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/UiInputs.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/OptionTip.cs" LinkBase="Client" />
     <Reference Include="../../Assets/Plugins/OpenVCO/*.dll" />
   </ItemGroup>
 

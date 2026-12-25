@@ -16,8 +16,10 @@ namespace OpenVCO.UI
     /// flagship, then the docked ships with ShipType, Level and PortCity). A ship docked in another port says where she lies
     /// (formatstring [shipplace] "X is located at Y").
     /// </summary>
-    public sealed class DockPanel : UiPanel, IUiInit
+    public sealed partial class DockPanel : UiPanel, IUiInit
     {
+        protected internal override int MenuNpc => TiedTo;
+
         public const int View = 19;
         const int Rows = 2;
         static readonly float[] RowY = { 115, 158 };
@@ -47,6 +49,8 @@ namespace OpenVCO.UI
 
         protected override VcoWindow Build()
         {
+            _wood = NpcDialogPanel.New;
+            if (_wood) return BuildTimber();
             var w = OpenXml("dlgDock", 0, 185) ?? UiKit.Panel("dlgDock", "Dock", 347, 270, 0, 185);
             foreach (string n in new[] { "mlist1", "mlist2", "mlist3", "imgMouseOn" }) w.SetVisible(n, false);
             _current = UiKit.Slot(w.transform, 20, 55, 36, true, "curShip");
@@ -108,6 +112,7 @@ namespace OpenVCO.UI
         public override void Refresh()
         {
             if (Window == null) return;
+            if (_wood) { RefreshTimber(); return; }
             var flag = UiData.Item(View, 1);
             if (flag != null) { _current.Set(UiData.ItemIcon(flag), 0, flag, Lines(flag, true)); _currentText.text = Lines(flag, true); }
             else { _current.Clear(); _currentText.text = ""; }
@@ -156,8 +161,10 @@ namespace OpenVCO.UI
     /// RebuildShipNeed (one token per requirement, "+" met / "-" missing); RebuildShipResult closes it or says why not.
     /// The requirement list and the effect line use the space of the original's material icons and nine effect boxes.
     /// </summary>
-    public sealed class RebuildPanel : UiPanel, IUiInit
+    public sealed partial class RebuildPanel : UiPanel, IUiInit
     {
+        protected internal override int MenuNpc => TiedTo;
+
         public const int View = 28;
         static readonly string[] KindRadios = { "btRWarship", "btRTrader", "btRAdventure" };
 
@@ -200,6 +207,7 @@ namespace OpenVCO.UI
                         for (int i = 0; i + 1 < cmd.Words.Length; i += 2)
                         {
                             int d = cmd.Int(i + 1);
+                            _change[cmd.Word(i)] = d;
                             string label = cmd.Word(i) == "Cannon" ? "Cannons" : cmd.Word(i);
                             parts.Add(label + " " + (d >= 0 ? "+" : "") + d);
                         }
@@ -233,6 +241,8 @@ namespace OpenVCO.UI
 
         protected override VcoWindow Build()
         {
+            _wood = NpcDialogPanel.New;
+            if (_wood) return BuildTimber();
             var w = OpenXml("dlgShipRebuild", 0, 185) ?? UiKit.Panel("dlgShipRebuild", "Ship Rebuild", 347, 425, 0, 185);
             for (int k = 0; k < KindRadios.Length; k++)
             {
@@ -345,6 +355,7 @@ namespace OpenVCO.UI
             if (index <= 0) return;
             _selected = index;
             _showTarget = true;
+            _change.Clear();
             _needLines.Clear();
             _effectLine = "";
             Client?.Command("QueryRebuildShip 0 " + index.ToString(CultureInfo.InvariantCulture));
@@ -356,9 +367,11 @@ namespace OpenVCO.UI
             if (_selected <= 0) { Ui.Panel<MessageBoxPanel>().Info("Please select the type of ship that you want to rebuild!"); return; }
             var item = UiData.Item(View, _selected);
             string name = item != null ? UiText.Get(UiText.Str(item, "Name")) : "the new ship";
+            if (_wood && item != null) { AskTimber(item, name); return; }
             Ui.Panel<MessageBoxPanel>().Ask("Rebuild your ship into a " + name + " for " + UiText.Money(item != null ? UiText.Int(item, "ShipRebuildCost") : 0) + " silver coins?",
                 () => Client?.Command("RebuildShip 0 " + _selected.ToString(CultureInfo.InvariantCulture)));
         }
+
 
         public override void Refresh()
         {
@@ -372,6 +385,7 @@ namespace OpenVCO.UI
                 _kind = all.Exists(p => UiText.Int(p.Value, "ShipKind") == k) ? k : all.Count > 0 ? UiText.Int(all[0].Value, "ShipKind") : 0;
             }
             var offers = Offers();
+            if (_wood) { RefreshTimber(offers); return; }
             for (int i = 0; i < _ships.Count; i++)
             {
                 if (i < offers.Count)

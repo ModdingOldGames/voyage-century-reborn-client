@@ -37,11 +37,11 @@ namespace OpenVCO.UI
                 if (path == null) return;
                 var bytes = File.ReadAllBytes(path);
                 var sb = new StringBuilder(bytes.Length);
-                foreach (byte b in bytes) sb.Append(b < 0x80 ? (char)b : '?');
+                foreach (byte b in bytes) sb.Append((char)b);
                 string section = "";
                 foreach (string raw in sb.ToString().Split('\n'))
                 {
-                    string line = raw.Trim().Replace('\u0003', ' ');
+                    string line = Formats.I18n.HoverText.Clean(raw).Trim().Replace('\u0003', ' ');
                     if (line.Length == 0 || line[0] == ';' || line.StartsWith("//", StringComparison.Ordinal)) continue;
                     if (line[0] == '[')
                     {
@@ -88,12 +88,15 @@ namespace OpenVCO.UI
                 if (!string.IsNullOrEmpty(l)) lines.Add(l);
             }
             string key = UiText.Str(item, "Name");
-            if (key.Length > 0 && Only.TryGetValue(key, out var own))
+            string instead = RebornTips.Description(key), note = RebornTips.Note(key);
+            if (instead != null) lines.Add(instead);
+            else if (key.Length > 0 && Only.TryGetValue(key, out var own))
                 foreach (string fmt in own)
                 {
-                    string l = Line(fmt, item, false);
+                    string l = Line(fmt, item, false, true);
                     if (!string.IsNullOrEmpty(l)) lines.Add(l);
                 }
+            if (note != null) lines.Add(note);
             if (lines.Count == 0) return null;
             var sb = new StringBuilder();
             foreach (string l in lines)
@@ -105,8 +108,9 @@ namespace OpenVCO.UI
         }
 
         /// <summary>One line: values substituted, then colour codes turned into rich text. Null hides the line (a Common
-        /// line about a property the item lacks, or whose values are all zero).</summary>
-        static string Line(string fmt, IDictionary<string, object> item, bool common)
+        /// line about a property the item lacks, or whose values are all zero). A <paramref name="description"/> is a hover
+        /// text of the 0.70 file, looked up in the hover table (Loc.Hover).</summary>
+        static string Line(string fmt, IDictionary<string, object> item, bool common, bool description = false)
         {
             // "#hideX," prefixes name [hideX] property pairs that the zero-hide rule already covers
             if (fmt.StartsWith("#hide", StringComparison.Ordinal))
@@ -145,7 +149,7 @@ namespace OpenVCO.UI
                 sb.Append(text);
             }
             if (common && (props == 0 || nonZero == 0)) return null;
-            return Rich(sb.ToString());
+            return Rich(sb.ToString(), description);
         }
 
         static bool IsZero(object v)
@@ -170,6 +174,8 @@ namespace OpenVCO.UI
                 case double db: return db.ToString("0.00", CultureInfo.InvariantCulture);
                 case string s:
                     if (prop == "Name") return UiText.Get(s);
+                    // the kind of article, not the healing skill of the same English name
+                    if (prop == "GoodsType" && s == "Medicine") return Core.Loc.Exact("Medicine (article)") ?? s;
                     if (prop.StartsWith("NeedSkill", StringComparison.Ordinal) && !prop.EndsWith("Level", StringComparison.Ordinal)) return UiText.Skill(s);
                     return UiText.Get(s);
                 default: return Convert.ToString(v, CultureInfo.InvariantCulture);
@@ -212,7 +218,7 @@ namespace OpenVCO.UI
 
         /// <summary>"\1c&lt;ARGB decimal&gt;#" colour runs to rich text (default colour 0xFFFFFBE7), "\1f..#" font codes
         /// dropped, words of the space-less English build split.</summary>
-        static string Rich(string s)
+        static string Rich(string s, bool description)
         {
             var sb = new StringBuilder();
             uint color = DefaultColor;
@@ -222,7 +228,8 @@ namespace OpenVCO.UI
             {
                 if (run.Length == 0) return;
                 // the word splitter also parts "1.00": a value's decimals stay together
-                string text = Decimals.Replace(UiText.Readable(run.ToString()), "$1.$2").Replace("<", "\u2039").Replace(">", "\u203a");
+                string own = description ? Core.Loc.Hover(run.ToString(), _ => "") : null;
+                string text = (own ?? Decimals.Replace(UiText.Readable(run.ToString()), "$1.$2")).Replace("<", "\u2039").Replace(">", "\u203a");
                 run.Clear();
                 if (text.Length == 0) return;
                 sb.Append("<color=#").Append(((color >> 16) & 0xff).ToString("x2")).Append(((color >> 8) & 0xff).ToString("x2"))

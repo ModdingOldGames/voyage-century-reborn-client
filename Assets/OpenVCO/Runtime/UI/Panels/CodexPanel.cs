@@ -28,7 +28,7 @@ namespace OpenVCO.UI
         [Serializable] sealed class Hit { public string Kind, Id, Name, Sub; public int Icon; }
         [Serializable] sealed class Group { public string Kind, Label; public int Total; public Hit[] Hits; }
         [Serializable] sealed class Found { public string Query; public Group[] Groups; }
-        [Serializable] sealed class Listing { public string Kind, Group; public string[] Groups; public int[] Counts; public Hit[] Hits; }
+        [Serializable] sealed class Listing { public string Kind, Group; public string[] Groups, Labels; public int[] Counts; public Hit[] Hits; }
         [Serializable] sealed class Row { public string[] Cells; }
         [Serializable] sealed class Go
         {
@@ -43,7 +43,7 @@ namespace OpenVCO.UI
 
         static readonly (string Kind, string Label)[] Kinds =
         {
-            ("home", "Start"), ("guide", "Guides"), ("item", "Items"), ("monster", "Monsters"), ("npc", "NPCs"), ("scene", "Places"),
+            ("home", "Start page"), ("guide", "Guides"), ("item", "Items"), ("monster", "Monsters"), ("npc", "NPCs"), ("scene", "Places"),
             ("quest", "Quests"), ("ship", "Ships"), ("skill", "Skills"), ("pet", "Pets"),
         };
 
@@ -103,6 +103,13 @@ namespace OpenVCO.UI
             Visit(new Stop { Mode = "Page", Kind = kind, Id = id });
         }
 
+        /// <summary>Opens the codex on what it finds for a name.</summary>
+        public void Find(string name)
+        {
+            Show();
+            Visit(new Stop { Mode = "Found", Id = name });
+        }
+
         protected override VcoWindow Build()
         {
             var w = UiKit.Panel("codex", "Codex", W, H);
@@ -120,7 +127,7 @@ namespace OpenVCO.UI
             _forward = UiKit.Button(t, 374, 38, 30, 22, ">", () => Step(1), "btnForward");
             UiTooltip.Attach((RectTransform)_back.transform, "Back");
             UiTooltip.Attach((RectTransform)_forward.transform, "Forward");
-            var home = UiKit.Button(t, 410, 38, 65, 22, "Start", () => Open("home", "home"), "btnHome");
+            var home = UiKit.Button(t, 410, 38, 65, 22, "Start page", () => Open("home", "home"), "btnHome");
             w.Add("btnHome", (RectTransform)home.transform);
             var keys = UiKit.Button(t, W - 18 - 65, 38, 65, 22, "Controls", () => Ui.Panel<ControlsHelpPanel>().Show(), "btnControls");
             UiTooltip.Attach((RectTransform)keys.transform, "Mouse, keys and hotkeys");
@@ -155,7 +162,8 @@ namespace OpenVCO.UI
             if (_searchAt > 0f && Time.unscaledTime >= _searchAt)
             {
                 _searchAt = -1f;
-                if (_pendingSearch.Length >= 2) Visit(new Stop { Mode = "Found", Id = _pendingSearch });
+                // one Chinese character is a word
+                if (_pendingSearch.Length >= 2 || (_pendingSearch.Length == 1 && _pendingSearch[0] >= '\u3400')) Visit(new Stop { Mode = "Found", Id = _pendingSearch });
             }
             if (_retryAt > 0f && Time.unscaledTime >= _retryAt)
             {
@@ -258,7 +266,7 @@ namespace OpenVCO.UI
                     string g = _navList.Groups[i];
                     int count = _navList.Counts != null && i < _navList.Counts.Length ? _navList.Counts[i] : 0;
                     bool sel = g == _navGroup && Current?.Mode == "List";
-                    UiKit.Row(_nav, "    " + g + " <color=#8c8270>" + count + "</color>", () =>
+                    UiKit.Row(_nav, "    " + GroupLabel(_navList, g) + " <color=#8c8270>" + count + "</color>", () =>
                     {
                         _navGroup = g;
                         Visit(new Stop { Mode = "List", Kind = k, Id = g });
@@ -290,7 +298,7 @@ namespace OpenVCO.UI
 
         static Sprite IconOf(string kind, string id, int icon)
         {
-            if (kind == "item" && ItemModels.OwnItemIcons.Get(id, UiData.IsFemale) is Sprite own) return own;
+            if (kind == "item" && (ItemModels.OwnItemIcons.Get(id, UiData.IsFemale) ?? StarterClothes.Icon(id)) is Sprite own) return own;
             if (icon <= 0) return null;
             return kind == "monster" || kind == "pet" ? VcoUi.Sprites.PetPortrait(icon) : VcoUi.Sprites.Icon(icon);
         }
@@ -306,6 +314,8 @@ namespace OpenVCO.UI
             }
             var t = UiKit.Label(_content, x, y, ContentWidth - x, 24, title, 17, Head, TextAnchor.MiddleLeft, "title");
             t.fontStyle = FontStyle.Bold;
+            Fit(t, ContentWidth - x - 4);
+            if (t.text != title) { t.raycastTarget = true; UiTooltip.Attach(t.rectTransform, title); }
             if (!string.IsNullOrEmpty(sub))
             {
                 var s = UiKit.Label(_content, x, y + 24, ContentWidth - x, 18, sub, 12, Dim, TextAnchor.MiddleLeft, "sub");
@@ -500,11 +510,18 @@ namespace OpenVCO.UI
             End(y);
         }
 
+        /// <summary>A group in the player's language; the group itself is the English word the server knows it by.</summary>
+        static string GroupLabel(Listing list, string group)
+        {
+            int i = Array.IndexOf(list.Groups ?? Array.Empty<string>(), group);
+            return i >= 0 && list.Labels != null && i < list.Labels.Length ? list.Labels[i] : group;
+        }
+
         void DrawList(Listing list)
         {
             Begin();
             string label = Kinds.FirstOrDefault(k => k.Kind == list.Kind).Label ?? list.Kind;
-            float y = Title(4, "", label + (string.IsNullOrEmpty(list.Group) ? "" : ": " + list.Group), (list.Hits?.Length ?? 0) + " entries", 0);
+            float y = Title(4, "", Core.Loc.Tr(label) + (string.IsNullOrEmpty(list.Group) ? "" : ": " + GroupLabel(list, list.Group)), (list.Hits?.Length ?? 0) + " entries", 0);
             float width = ContentWidth;
             foreach (var h in list.Hits ?? Array.Empty<Hit>()) HitRow(ref y, h, width);
             End(y);
@@ -648,8 +665,11 @@ namespace OpenVCO.UI
             foreach (var r in rows)
                 for (int c = 0; c < (r.Cells?.Length ?? 0); c++)
                     natural[c] = Mathf.Max(natural[c], Mathf.Min(320, Measure(Plain(r.Cells[c]), 12) + 14));
-            float total = natural.Sum();
-            var widths = natural.Select(n => total > width - 8 ? Mathf.Max(50, n * (width - 8) / total) : n).ToArray();
+            // a table too wide for the page: narrow columns (chance, amount) keep their width, the wide ones wrap; the last
+            // column ran over the edge while all of them were scaled
+            float cap = 320, room = width - 10;
+            while (cap > 50 && natural.Sum(n => Mathf.Min(n, cap)) > room) cap -= 2;
+            var widths = natural.Select(n => Mathf.Min(n, cap)).ToArray();
             for (int i = 0; i < rows.Length; i++)
             {
                 float x = 8, h = 18;

@@ -1,12 +1,23 @@
+using System;
+using System.Linq;
+using System.Text;
 using OpenVCO.Bots.Navigation;
+using OpenVCO.Client;
+using OpenVCO.Client.World;
+using OpenVCO.Core;
+using OpenVCO.Game;
 using OpenVCO.Protocol;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace OpenVCO.UI
 {
     /// <summary>
-    /// NPC dialogue (DlgNpcMenu.xml: C3DtMultiListBox "dlgnpcmenu" at 0,185, viewrect 20,70-300,235, lineheight 18, the
+    /// The conversation with an NPC. It holds the page the server sent last and shows it in one of two windows: OpenVCO's
+    /// (<see cref="ConversationView"/>, the default) or the classic one of 0.70 (ClientConfig.ConversationWindow). Everything
+    /// that belongs to the NPC (distance, shops, the server's goodbye) asks this panel, whichever window is up.
+    /// The classic window: NPC dialogue (DlgNpcMenu.xml: C3DtMultiListBox "dlgnpcmenu" at 0,185, viewrect 20,70-300,235, lineheight 18, the
     /// NPC's name in lblTitle): the server's text lines and options; clicking an option sends it back (0x09). Every line,
     /// wrapped continuation lines included, takes one 18 px row; text lines in 0xB2AD8A, options in 0xDFB943 (1.21 audit:
     /// bank clerk / docker menus), type-2 options prefixed with numtostring.ini [DlgNpcMenu] 0 ("|"), the option under the
@@ -20,6 +31,19 @@ namespace OpenVCO.UI
         static readonly Color32 BodyColor = new Color32(178, 173, 138, 255), OptionColor = new Color32(223, 185, 67, 255);
         static readonly Color32 SelectBar = new Color32(82, 112, 117, 51);
         NpcDialogueMessage _dialogue;
+        ConversationView _view;
+        ConversationView.Page _page, _coming;
+        readonly StringBuilder _incoming = new StringBuilder();
+        GameClient _told;
+
+        /// <summary>The answer that leads back to the NPC's first page (server ClientSession.TalkMenuOption).</summary>
+        internal const int MenuOption = 694;
+
+        /// <summary>OpenVCO's window is the chosen one.</summary>
+        public static bool New => ClientConfig.Current.ConversationWindow == 0;
+        internal Entity Speaker => _dialogue != null ? Client?.World.Find(_dialogue.ObjectId) : null;
+        internal string Place => Client != null ? Loc.Tr(UiData.SceneName(Client.World.SceneId) ?? "") : "";
+        internal void Command(string words) => Client?.Command(words);
         World.EntityView _speaker, _self;
 
         void SetSpeaker(World.EntityView speaker)
@@ -41,6 +65,7 @@ namespace OpenVCO.UI
 
         protected override void OnShow()
         {
+            if (_view != null) return;
             // the warehouse (DlgDepot) opens where this menu sits (0,185): keep its menu under it instead of over it
             var depot = Ui.Panel<WarehousePanel>();
             if (depot.IsOpen) DockUnder(depot);
@@ -52,6 +77,7 @@ namespace OpenVCO.UI
         /// other; <see cref="Undock"/> puts it back.</summary>
         public void DockUnder(UiPanel other)
         {
+            if (_view != null) { if (IsOpen) Refresh(); return; }
             if (Window == null || other?.Window == null) return;
             var rt = (RectTransform)Window.transform;
             var below = (RectTransform)other.Window.transform;
@@ -63,6 +89,22 @@ namespace OpenVCO.UI
             // corners: 0 bottom-left, 1 top-left; the menu's top-left goes to the other window's bottom-left
             rt.position += new Vector3(theirs[0].x - mine[1].x, theirs[0].y - mine[1].y, 0);
             UiDragHandle.Clamp(rt);
+        }
+
+        internal bool StoreOpen => Ui.Panel<WarehousePanel>().IsOpen;
+        Vector2? _storeAt;
+
+        /// <summary>The warehouse stands under the new conversation window, whose answers belong to it; one the player has moved
+        /// stays where he put it.</summary>
+        internal void StoreUnder(RectTransform talk)
+        {
+            if (!StoreOpen) return;
+            var store = (RectTransform)Ui.Panel<WarehousePanel>().Window.transform;
+            var at = store.anchoredPosition;
+            if ((at - new Vector2(0, -185)).sqrMagnitude > 1f && !(_storeAt is Vector2 last && (at - last).sqrMagnitude < 1f)) return;
+            store.anchoredPosition = talk.anchoredPosition + new Vector2((talk.sizeDelta.x - store.sizeDelta.x) / 2, -talk.sizeDelta.y - 4);
+            UiDragHandle.Clamp(store);
+            _storeAt = store.anchoredPosition;
         }
 
         public void Undock()
@@ -86,10 +128,90 @@ namespace OpenVCO.UI
 
         public int NpcId => _dialogue?.ObjectId ?? 0;
 
-        public void Init() => Ui.Dialogue += Open;
+        public void Init()
+        {
+            Ui.Dialogue += Open;
+            Ui.Script += (cmd, m) => Receive(cmd);
+            // the server sends its pages to the clients that draw them: said once per connection
+            Ui.SceneEntered += _ => Tell();
+            Loc.Changed += () => { if (IsOpen && _view != null) Refresh(); };
+        }
+
+        void Tell(bool again = false)
+        {
+            if (Client == null || _told == Client && !again) return;
+            _told = Client;
+            Client.Command("Talk window " + (New ? "new" : "classic"));
+        }
+
+        /// <summary>The other window was chosen in the settings: it takes over the open conversation at once.</summary>
+        public void Switch()
+        {
+            Tell(true);
+            bool open = IsOpen;
+            _view = null;
+            _home = null;
+            Dispose();
+            // the shop has a window of each kind as well: built anew when it opens next
+            int back = 0;
+            foreach (var p in Ui.Panels) if (back == 0 && p.IsOpen) back = p.MenuNpc;
+            foreach (var p in Ui.Panels) p.Restyle();
+            if (open) Show();
+            // a shop was open: the talk it came from is there again, and leads to the shop in its other look
+            else if (back != 0 && back == NpcId && InRange(back)) Client?.ChooseOption(back, (OpenVCO.Protocol.DialogueAction)MenuOption);
+        }
+
+        /// <summary>"NpcPage Page offset length piece": the page that belongs to the next dialogue message.</summary>
+        void Receive(ScriptCommand cmd)
+        {
+            if (cmd.Verb != "NpcPage" || cmd.Words.Length != 4 || cmd.Words[0] != "Page") return;
+            if (!int.TryParse(cmd.Words[1], out int offset) || !int.TryParse(cmd.Words[2], out int length)) return;
+            if (offset == 0) { _incoming.Clear(); _coming = null; }
+            if (offset != _incoming.Length || offset + cmd.Words[3].Length > length) return;
+            _incoming.Append(cmd.Words[3]);
+            if (_incoming.Length != length) return;
+            _coming = JsonUtility.FromJson<ConversationView.Page>(Encoding.UTF8.GetString(Convert.FromBase64String(_incoming.ToString())));
+        }
+
+        /// <summary>The keys of the new window (digits, arrows, Enter, Page Up / Down, Backspace); true when one was used.</summary>
+        internal bool Keys(Keyboard kb) => IsOpen && _view != null && !Ui.Panel<MessageBoxPanel>().IsOpen && !Ui.Panel<QuantityPanel>().IsOpen && _view.Keys(kb);
+
+        /// <summary>The new window is open and moves its highlight with the up and down keys.</summary>
+        public static bool TakesArrows => GameUi.Instance != null && GameUi.Instance.Panel<NpcDialogPanel>() is var p && p.IsOpen && p._view != null;
+
+        /// <summary>QA: a key of the new window by name ("1".."9", "up", "down", "enter", "back", "pageup", "pagedown").</summary>
+        public string Press(string key) => !IsOpen || _view == null ? "not open" : key == "rows" ? _view.Describe() : _view.Press(key) ? "used" : "not used";
+
+        /// <summary>Esc: one page back in the new window (goodbye on the first). The classic window only closes.</summary>
+        internal override void Dismiss()
+        {
+            if (_view != null) _view.Back();
+            else Hide();
+        }
+
+        /// <summary>Goodbye, said to the server too.</summary>
+        internal void Leave()
+        {
+            if (_dialogue != null) Choose(_dialogue.ObjectId, (int)DialogueAction.Bye);
+            else Hide();
+        }
+
+        /// <summary>Where a task leads now: its nearest quarry, else the one to speak with; null when that is here.</summary>
+        internal (string Name, Action Go)? WayTo(QuestLogPanel.Mission task)
+        {
+            if (task == null || task.Id == 0) return null;
+            if (!task.Ready && task.Hunts?.FirstOrDefault(h => h.Amount < Mathf.Max(1, h.Goal) && h.Spots != null && h.Spots.Length > 0) is { } hunt)
+                return (hunt.Name, () => { Leave(); NpcFinderController.Instance.TravelToHunt(hunt.Name, hunt.Spots); });
+            var contacts = (task.Contacts ?? Array.Empty<QuestLogPanel.Contact>()).Where(n => n.Id != NpcId && n.Scene > 0).ToList();
+            var to = contacts.FirstOrDefault(n => n.Id == task.ReturnTo) ?? contacts.FirstOrDefault(n => n.Named);
+            if (to == null) return null;
+            return (QuestLogPanel.Said(to), () => { Leave(); NpcFinderController.Instance.TravelToContact(to.Id, to.Name, to.Scene, to.X, to.Z); });
+        }
 
         protected override VcoWindow Build()
         {
+            _view = null;
+            if (New) return ConversationView.Build(this, out _view);
             // DlgNpcMenu.xml left 0 top 185 (the 1.21 audit frame starts at screen x 0)
             var w = OpenXml("dlgnpcmenu", 0, 185);
             if (w == null) w = UiKit.Panel("dlgnpcmenu", "", 350, 255, 0, 185);
@@ -100,17 +222,23 @@ namespace OpenVCO.UI
 
         void Open(NpcDialogueMessage m)
         {
+            var page = _coming;
+            _coming = null;
             // A delayed reply may arrive after the player has already walked away.
             if (!InRange(m.ObjectId)) return;
             // Never over the loading picture: nothing of the player's talks to an NPC while a scene loads (the automatic
             // drivers wait for SceneGate), so a menu arriving then answers a click from the scene before (stale).
             if (!OpenVCO.Game.SceneGate.Shown(Client)) return;
             _dialogue = m;
+            _page = page != null && page.Npc == m.ObjectId ? page : null;
+            var world = Game.WorldController.Instance;
+            World.Town.TownLife.GreetVoice(world != null ? world.ViewOf(m.ObjectId) : null, Client.World.SceneId);
             Show();
         }
 
         public override void Refresh()
         {
+            if (_view != null && _dialogue != null) { _view.Open(_dialogue, _page); return; }
             if (_list == null || _dialogue == null) return;
             var c = Client;
             var npc = c?.World.Find(_dialogue.ObjectId);
@@ -184,7 +312,7 @@ namespace OpenVCO.UI
             var textGo = new GameObject("text", typeof(RectTransform));
             textGo.transform.SetParent(go.transform, false);
             var t = UiKit.Text(textGo, text ?? "", 12, color, TextAnchor.UpperLeft, true);
-            foreach (var fx in textGo.GetComponents<Shadow>()) Object.Destroy(fx);
+            foreach (var fx in textGo.GetComponents<Shadow>()) UnityEngine.Object.Destroy(fx);
             var trt = t.rectTransform;
             trt.anchorMin = Vector2.zero;
             trt.anchorMax = Vector2.one;
@@ -220,13 +348,18 @@ namespace OpenVCO.UI
             b.onClick.AddListener(() => click());
         }
 
-        void Choose(int npc, int option)
+        internal void Choose(int npc, int option)
         {
             var c = Client;
             if (c == null) return;
             Audio.VcoAudio.Click("SE3027"); // 0.70 soundlist.ini: interface option selected
             c.ChooseOption(npc, option);
-            if (option == (int)DialogueAction.Bye) Hide();
+            if (option == (int)DialogueAction.Bye)
+            {
+                var world = Game.WorldController.Instance;
+                World.Town.TownLife.PartVoice(world != null ? world.ViewOf(npc) : null, c.World.SceneId);
+                Hide();
+            }
         }
 
         internal bool InRange(int id)

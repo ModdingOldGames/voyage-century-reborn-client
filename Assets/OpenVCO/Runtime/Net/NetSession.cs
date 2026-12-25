@@ -30,7 +30,8 @@ namespace OpenVCO.Net
         /// Offline mode: the local server runs on its own (Start-Server.cmd next to the player: 127.0.0.1, list port
         /// ListPort); this checks that it listens and returns its list port. Only with the option "Start local server
         /// automatically" (openvco.json AutoStartLocalServer, or -startserver on the command line) does the client spawn one
-        /// itself when nothing listens (tied to the client by a job object, so it never outlives it).
+        /// itself when nothing listens. That server runs on the same port, so a second game or Start-Server.cmd finds it, and it
+        /// saves and stops when this client ends, however it ends (ServerProcess.WatchesParent).
         /// </summary>
         public async Task<int> EnsureServerAsync(ClientConfig cfg)
         {
@@ -52,6 +53,8 @@ namespace OpenVCO.Net
                     LocalServer = await ServerProcess.StartAsync(new ServerProcessOptions
                     {
                         ServerPath = exe,
+                        ListPort = cfg.ListPort,
+                        StopWithParent = true,
                         ClientPath = cfg.ClientPath,
                         Bots = 0,                                        // legacy scripted BotDirector off
                         StartTimeout = TimeSpan.FromMinutes(3), // safety margin: the server reports Ready in seconds now (population warms up after it)
@@ -62,10 +65,13 @@ namespace OpenVCO.Net
                 }
                 catch (Exception e)
                 {
+                    // somebody else's server came up on this world meanwhile (a second game, Start-Server.cmd): play on that one
+                    if (await ProbeAsync("127.0.0.1", cfg.ListPort, 1500)) { LocalServerSeen = true; return cfg.ListPort; }
                     throw new InvalidOperationException(DescribeStartFailure(exe, e), e);
                 }
                 LocalServer.Output += line => Debug.Log("[server] " + line);
-                ChildProcessJob.Adopt(LocalServer.ProcessId);
+                // The job object ends the server on the spot, without a save: only for a server too old to watch this process.
+                if (!LocalServer.WatchesParent) ChildProcessJob.Adopt(LocalServer.ProcessId);
             }
             return LocalServer.ListPort;
         }
@@ -121,6 +127,8 @@ namespace OpenVCO.Net
                 ClientVersion = cfg.ProtocolVersion,
                 // the server sends its text in this language (login tail "OVL:xx"; the original servers ignore it)
                 Language = OpenVCO.Core.Loc.LoginLanguage,
+                // halls and dungeons of our own (Rooms/RoomView): the doors open, no doorkeeper
+                OpensRooms = true,
             });
             Debug.Log("[OpenVCO] client install " + (cfg.InstallVersion ?? "unknown") + ", protocol " + cfg.ProtocolVersion);
             Client.Disconnected += e => { Status = "disconnected" + (e != null ? ": " + e.Message : ""); Debug.LogWarning("[OpenVCO] " + Status); };
@@ -170,7 +178,29 @@ namespace OpenVCO.Net
             });
         }
 
-        void Update() => Client?.Pump();
+        Task _saving;
+
+        void OnEnable() => Application.wantsToQuit += SaveBeforeQuit;
+        void OnDisable() => Application.wantsToQuit -= SaveBeforeQuit;
+
+        /// <summary>The X, Alt+F4 and Quit: the window stays, with a message, until the server this client started has saved.</summary>
+        bool SaveBeforeQuit()
+        {
+            var server = LocalServer;
+            if (server == null || server.HasExited) return true;
+            if (_saving == null)
+            {
+                Game.GameFlow.Instance?.ShowSaving();
+                _saving = Task.Run(() => server.Stop());
+            }
+            return _saving.IsCompleted;
+        }
+
+        void Update()
+        {
+            Client?.Pump();
+            if (_saving != null && _saving.IsCompleted) Application.Quit();
+        }
 
         void OnApplicationQuit() => Shutdown();
         void OnDestroy() => Shutdown();

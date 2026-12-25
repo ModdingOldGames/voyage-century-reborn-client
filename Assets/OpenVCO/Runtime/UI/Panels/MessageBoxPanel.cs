@@ -42,10 +42,20 @@ namespace OpenVCO.UI
         {
             public string Text;
             public bool Question, Input, Error;
+            /// <summary>A question whose Yes can cost something for good: No is lit from the start and Enter means No.</summary>
+            public bool NoFirst;
             /// <summary>Error with a Retry button (btnOk = Retry -> Yes, btnCancel = Cancel -> No).</summary>
             public bool Retry;
             public string InputText;
             public Action Yes, No;
+            /// <summary>A choice of two things to do and Cancel: the words on the first two buttons, the first one's answer is
+            /// Yes / Submit, the second one's Other. Null: an ordinary box.</summary>
+            public string First, Second;
+            public Action<string> Other;
+            /// <summary>Closed without an answer (Esc), where that is not the same as No.</summary>
+            public Action Closed;
+            /// <summary>Longest text to type; 0: as the box has it.</summary>
+            public int Limit;
             public UiPanel Owner;
             public Action<string> Submit;
             /// <summary>Sent by the server (MBox, QBox, ShowQBox): replaced by the next server box.</summary>
@@ -65,8 +75,107 @@ namespace OpenVCO.UI
 
         public bool Busy => _busy;
 
+        // ---- the box in ship's timber (with the new conversation window)
+
+        const float W = 380;
+        bool _wood;
+        RectTransform _body;
+        readonly TimberKit.BoardKeys _keys = new TimberKit.BoardKeys();
+
+        /// <summary>A box with a choice is answered with the arrows and Enter; nothing is lit until an arrow is pressed.</summary>
+        internal override bool HasArrows => _wood && _keys.Count > 1;
+        internal override bool KeyIn(string key)
+        {
+            // Yes may stand under the mouse that has just pressed Drop: only the arrows choose it for Enter
+            if (key == "enter" && _current != null && _current.NoFirst && (_keys.At < 0 || _keys.At != _arrowAt)) { Answer(false); return true; }
+            bool used = _keys.Press(key == "left" ? "up" : key == "right" ? "down" : key);
+            if (key != "enter") _arrowAt = _keys.At;
+            return used;
+        }
+
+        /// <summary>The board the arrows chose, -1 for none.</summary>
+        int _arrowAt = -1;
+
+        internal override void Restyle() { if (Window != null && _current == null && !_busy) { Hide(); Dispose(); } }
+
+        VcoWindow BuildTimber()
+        {
+            var w = TimberKit.Bare("dlgMessageBox", W, 200, 0, 0);
+            w.Draggable = true;
+            _input = TimberKit.Entry((RectTransform)w.transform, "inputText", 60, 0, W - 120, false, 0);
+            w.Add("inputText", (RectTransform)_input.transform);
+            TimberKit.OnEnter(_input, () => Answer(true));
+            return w;
+        }
+
+        /// <summary>Lays the box for one text: as high as its words, with the boards that answer it.</summary>
+        void Lay(string words, bool input, string yes, string no, string other = null)
+        {
+            var w = (RectTransform)Window.transform;
+            if (_body != null) { _body.gameObject.SetActive(false); UnityEngine.Object.Destroy(_body.gameObject); }
+            _keys.Clear();
+            _arrowAt = -1;
+            _body = UiKit.Stretch(w, "body");
+            const float at = 25, wide = W - 2 * at;
+            float y = TimberKit.Inner + 8;
+            var paper = UiKit.Node(_body, "paper", at, y, wide, 60);
+            _text = TimberKit.Write(paper, 14, 9, wide - 28, 40, Core.Loc.Tr(words), 16, new Color32(43, 28, 14, 255), TextAnchor.UpperLeft, false, "message", pitch: 21);
+            _text.supportRichText = true;
+            _text.text = _text.text.Replace("#ff8060", "#8e1c10").Replace("#b2ad8a", "#5e4a30");
+            float high = _text.preferredHeight;
+            if (high > 340) // a long error (server start-up, missing files) gets smaller letters instead of leaving the screen
+            {
+                _text.resizeTextForBestFit = true;
+                _text.resizeTextMinSize = 9;
+                _text.resizeTextMaxSize = 16;
+                _text.verticalOverflow = VerticalWrapMode.Truncate;
+                high = 340;
+            }
+            high = Mathf.Max(42, high);
+            _text.rectTransform.sizeDelta = new Vector2(wide - 28, high);
+            if (_text.preferredHeight < 24) _text.alignment = TextAnchor.MiddleCenter;
+            paper.sizeDelta = new Vector2(wide, high + 18);
+            TimberKit.Sheet(paper, wide, high + 18);
+            y += high + 26;
+            _input.gameObject.SetActive(input);
+            if (input)
+            {
+                ((RectTransform)_input.transform).anchoredPosition = new Vector2(60, -y);
+                y += 38;
+            }
+            if (yes != null)
+            {
+                float each = other != null ? (wide - 16) / 3 : no != null ? wide / 2 - 4 : 166;
+                var plank = TimberKit.Button(_body, "btnOk", no != null ? at : (W - each) / 2, y, each, 32, Core.Loc.Tr(yes), () => Answer(true));
+                _keys.Add(plank.Answer, () => Answer(true));
+                Window.Know(plank.Face);
+                if (other != null)
+                {
+                    plank = TimberKit.Button(_body, "btnOther", at + each + 8, y, each, 32, Core.Loc.Tr(other), AnswerOther);
+                    _keys.Add(plank.Answer, AnswerOther);
+                    Window.Know(plank.Face);
+                }
+                if (no != null)
+                {
+                    plank = TimberKit.Button(_body, "btnCancel", W - at - each, y, each, 32, Core.Loc.Tr(no), () => Answer(false));
+                    _keys.Add(plank.Answer, () => Answer(false));
+                    Window.Know(plank.Face);
+                }
+                y += 36;
+            }
+            y += TimberKit.Inner + 4;
+            TimberKit.Frame(_body, W, y, null, null);
+            TimberKit.Timber(_body, W, y);
+            _body.SetAsFirstSibling();
+            w.sizeDelta = new Vector2(W, y);
+            var canvas = (RectTransform)w.parent;
+            w.anchoredPosition = new Vector2((canvas.rect.width - W) / 2, -(canvas.rect.height - y) / 2);
+        }
+
         protected override VcoWindow Build()
         {
+            _wood = NpcDialogPanel.New;
+            if (_wood) return BuildTimber();
             var w = OpenXml("dlgMessageBox", centre: true);
             if (w == null) w = UiKit.Panel("dlgMessageBox", "", 298, 151, closable: false);
             w.Draggable = true;
@@ -83,6 +192,7 @@ namespace OpenVCO.UI
             if (w.Find("btnCancel") == null) w.Add("btnCancel", (RectTransform)UiKit.Button(w.transform, 158, 116, 65, 22, "Cancel", null, "btnCancel").transform);
             w.On("btnOk", () => Answer(true));
             w.On("btnCancel", () => Answer(false));
+            if (w.Find("btnOther") == null) w.Add("btnOther", (RectTransform)UiKit.Button(w.transform, 116, 116, 65, 22, "", AnswerOther, "btnOther").transform);
             _input.onEndEdit.AddListener(_ =>
             {
                 var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -128,11 +238,16 @@ namespace OpenVCO.UI
             }
         }
 
-        public void Ask(string text, Action yes, Action no = null, UiPanel owner = null) =>
-            Enqueue(new Request { Text = text, Question = true, Yes = yes, No = no, Owner = owner });
+        public void Ask(string text, Action yes, Action no = null, UiPanel owner = null, Action closed = null, bool noFirst = false) =>
+            Enqueue(new Request { Text = text, Question = true, Yes = yes, No = no, Owner = owner, Closed = closed, NoFirst = noFirst });
 
-        public void Prompt(string text, string initial, Action<string> submit, Action cancel = null) =>
-            Enqueue(new Request { Text = text, Input = true, InputText = initial, Submit = submit, No = cancel });
+        public void Prompt(string text, string initial, Action<string> submit, Action cancel = null, int limit = 0) =>
+            Enqueue(new Request { Text = text, Input = true, InputText = initial, Submit = submit, No = cancel, Limit = limit });
+
+        /// <summary>Two things to do and Cancel. With an amount to type (<paramref name="initial"/>) both get what was typed.</summary>
+        public void Choose(string text, string initial, string first, Action<string> onFirst, string second, Action<string> onSecond) =>
+            Enqueue(new Request { Text = text, Question = initial == null, Input = initial != null, InputText = initial, First = first, Second = second,
+                Yes = () => onFirst(""), Submit = onFirst, Other = onSecond });
 
         public void ShowError(string text, Action ok)
         {
@@ -155,7 +270,13 @@ namespace OpenVCO.UI
         {
             _busy = true;
             Show();
+            if (_wood)
+            {
+                Lay(Core.Loc.Tr(text ?? "Please wait...") + (string.IsNullOrEmpty(status) ? "" : "\n<color=#b2ad8a>" + Core.Loc.Tr(status) + "</color>"), false, null, null);
+                return;
+            }
             _text.text = (text ?? "Please wait...") + (string.IsNullOrEmpty(status) ? "" : "\n<color=#b2ad8a>" + status + "</color>");
+            Window.SetVisible("btnOther", false);
             Window.SetVisible("btnOk", false);
             Window.SetVisible("btnCancel", false);
             _input.gameObject.SetActive(false);
@@ -199,6 +320,19 @@ namespace OpenVCO.UI
             Show();
             var r = _current;
             r.CloseAt = r.AutoClose > 0f ? Time.unscaledTime + r.AutoClose : 0f;
+            if (_wood)
+            {
+                bool two = r.Question || r.Input || r.Retry;
+                Lay(r.Text ?? "", r.Input, r.First ?? (r.Retry ? "Retry" : r.Question ? "Yes" : "OK"), !two ? null : r.First == null && r.Question ? "No" : "Cancel", r.Second);
+                if (r.NoFirst) _keys.Light(_keys.Count - 1);
+                if (r.Input)
+                {
+                    _input.characterLimit = r.Limit;
+                    _input.text = r.InputText ?? "";
+                    _input.ActivateInputField();
+                }
+                return;
+            }
             _text.text = r.Text ?? "";
             // long errors (server start-up, missing files) shrink to fit the parchment instead of running off it
             _text.resizeTextForBestFit = r.Error;
@@ -207,12 +341,16 @@ namespace OpenVCO.UI
             Window.SetVisible("btnOk", true);
             Window.SetVisible("btnCancel", r.Question || r.Input || r.Retry);
             // the 0.70 server box keeps its "Yes" caption on the single button of an MBox (live 2026-12-06, bribe outcome)
-            Window.SetText("btnOk", r.Retry ? "Retry" : r.Question || (r.Server && Client070Dialogs.Available) ? "Yes" : "OK");
+            Window.SetVisible("btnOther", r.Second != null);
+            Window.SetText("btnOther", r.Second ?? "");
+            Window.SetText("btnOk", r.First ?? (r.Retry ? "Retry" : r.Question || (r.Server && Client070Dialogs.Available) ? "Yes" : "OK"));
             // the 0.70 question box answers Yes / Cancel and reads left to right (capture 60-encounter-bribe)
-            Window.SetText("btnCancel", r.Question && !Client070Dialogs.Available ? "No" : "Cancel");
+            Window.SetText("btnCancel", r.First == null && r.Question && !Client070Dialogs.Available ? "No" : "Cancel");
             _text.alignment = TextAnchor.UpperLeft;
             var ok = Window.Find("btnOk");
-            if (ok != null) ok.anchoredPosition = new Vector2(r.Question || r.Input || r.Retry ? 62 : 116, ok.anchoredPosition.y);
+            if (ok != null) ok.anchoredPosition = new Vector2(r.Second != null ? 30 : r.Question || r.Input || r.Retry ? 62 : 116, ok.anchoredPosition.y);
+            var cancel = Window.Find("btnCancel");
+            if (cancel != null) cancel.anchoredPosition = new Vector2(r.Second != null ? 202 : 158, cancel.anchoredPosition.y);
             _input.gameObject.SetActive(r.Input);
             if (r.Input)
             {
@@ -236,11 +374,21 @@ namespace OpenVCO.UI
             _busy = false;
             if (r != null)
             {
-                try { if (r.Input) r.No?.Invoke(); else if (r.Question || r.Retry) r.No?.Invoke(); }
+                try { if (r.Closed != null) r.Closed(); else if (r.Input) r.No?.Invoke(); else if (r.Question || r.Retry) r.No?.Invoke(); }
                 catch (Exception e) { Debug.LogException(e); }
             }
             // the next queued box comes up in its place
             if (_queue.Count > 0) Next();
+        }
+
+        void AnswerOther()
+        {
+            if (_busy || _current == null) return;
+            var r = _current;
+            _current = null;
+            try { r.Other?.Invoke(r.Input ? _input.text : ""); }
+            catch (Exception e) { Debug.LogException(e); }
+            if (_current == null) Next();
         }
 
         void Answer(bool yes)
@@ -258,7 +406,8 @@ namespace OpenVCO.UI
                 }
                 catch (Exception e) { Debug.LogException(e); }
             }
-            Next();
+            // the answer may have asked the next question already (a price asked again): that one stays
+            if (_current == null) Next();
         }
     }
 }

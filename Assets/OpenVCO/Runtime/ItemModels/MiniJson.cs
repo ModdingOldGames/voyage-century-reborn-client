@@ -42,6 +42,65 @@ namespace OpenVCO.ItemModels
             return new JsonValue(v);
         }
 
+        /// <summary>The value as JSON; <paramref name="change"/> may replace a member of an object (by its path, "images/0/uri"
+        /// style; return null to keep it, "" to leave it out).</summary>
+        public string Write(Func<string, string> change = null)
+        {
+            var sb = new StringBuilder();
+            Write(sb, _v, "", change);
+            return sb.ToString();
+        }
+
+        static void Write(StringBuilder sb, object v, string path, Func<string, string> change)
+        {
+            switch (v)
+            {
+                case null: sb.Append("null"); break;
+                case bool b: sb.Append(b ? "true" : "false"); break;
+                case double d: sb.Append(d.ToString("R", CultureInfo.InvariantCulture)); break;
+                case string s: Quote(sb, s); break;
+                case List<object> l:
+                    sb.Append('[');
+                    for (int i = 0, n = 0; i < l.Count; i++)
+                    {
+                        string p = path + "/" + i, other = change?.Invoke(p);
+                        if (other == "") continue;
+                        if (n++ > 0) sb.Append(',');
+                        if (other != null) sb.Append(other); else Write(sb, l[i], p, change);
+                    }
+                    sb.Append(']');
+                    break;
+                case Dictionary<string, object> d:
+                {
+                    sb.Append('{');
+                    int n = 0;
+                    foreach (var kv in d)
+                    {
+                        string p = path + "/" + kv.Key, other = change?.Invoke(p);
+                        if (other == "") continue;
+                        if (n++ > 0) sb.Append(',');
+                        Quote(sb, kv.Key);
+                        sb.Append(':');
+                        if (other != null) sb.Append(other); else Write(sb, kv.Value, p, change);
+                    }
+                    sb.Append('}');
+                    break;
+                }
+            }
+        }
+
+        static void Quote(StringBuilder sb, string s)
+        {
+            sb.Append('"');
+            foreach (char c in s)
+            {
+                if (c == '"' || c == '\\') sb.Append('\\').Append(c);
+                else if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                else sb.Append(c);
+            }
+            sb.Append('"');
+        }
+
         static FormatException Bad(string t, int at, string what)
         {
             int line = 1;

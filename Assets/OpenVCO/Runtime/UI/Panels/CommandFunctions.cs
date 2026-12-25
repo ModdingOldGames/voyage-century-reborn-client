@@ -176,6 +176,36 @@ namespace OpenVCO.UI
             }
         }
 
+        /// <summary>Functions of fun.ini whose feature this game does not have: masters and apprentices, the item mall, guild war
+        /// assistance, the message book, the port list, the war report, automatic aiming, extortion and stolen goods. The
+        /// server only answered "not available", so the window leaves them out (Cod 2026-12-24 UI-08: "half of it is not
+        /// working"). A feature that gets built is taken off this list.</summary>
+        static readonly HashSet<string> NotBuilt = new HashSet<string>
+        {
+            "Division", "Prentice", "getteacher", "StoreBuy", "AskAssistWar", "ListAssist", "Other_00000958", "PortBrowser", "War", "AutoAim", "OceanRob", "disposal",
+        };
+
+        public static bool Built(Function f) => !NotBuilt.Contains(f.Name);
+
+        /// <summary>Why a red function does nothing now, in one line; null when it is enabled.</summary>
+        public static string WhyNot(Function f)
+        {
+            if (Enabled(f)) return null;
+            int s = State;
+            switch (f.Name)
+            {
+                case "IDName00006520": case "IDName00006820": case "IDName00006821": return "Select a player first.";
+                case "IDName00006819": return "You are not in a team.";
+                case "IDName00006826": return s == 1 || s == 2 ? "The ship is already sailing." : "This works at sea only.";
+                case "IDName00006827": return s == 1 || s == 2 ? "The ship is already at anchor." : "This works at sea only.";
+                case "IDName00006825": return s == 0 || s == 4 ? "This works at sea only." : "Select someone you may attack first.";
+                case "IDName00006817": return s == 0 || s == 4 || s == 6 ? "Select someone you may attack first." : "This works on land only.";
+                case Discovery: return "This works on the high seas only.";
+                case "AutoCannon": return "This works at sea only.";
+                default: return "This works on land only.";
+            }
+        }
+
         /// <summary>The selected object's kind as OceanRob tests it (0x69); the server sends none, so 0.</summary>
         static int SelectedKind
         {

@@ -97,7 +97,7 @@
         <member name="F:OpenVCO.Protocol.ClientPackets.BetaClientVersion">
             <summary>Client version word the beta 1.21 VoyClient.dll writes at login offset 0x42.</summary>
         </member>
-        <member name="M:OpenVCO.Protocol.ClientPackets.Login(System.Byte[],System.Byte[],System.UInt32,System.String,System.Boolean)">
+        <member name="M:OpenVCO.Protocol.ClientPackets.Login(System.Byte[],System.Byte[],System.UInt32,System.String,System.Boolean,System.Boolean)">
             <summary>
             86-byte login: id 0, encrypted identity[32] at 2, password field[32] at 0x22, client version u32 at 0x42,
             16-byte NUL-terminated string at 0x46 (meaning unknown; the original clients send it empty). The OpenVCO client puts
@@ -115,6 +115,12 @@
             True when the client that sent this login draws the project's own item, ship and prop models (docs/models.md
             section 10): the last byte of the tail is 1 behind an empty string or a language tag. The original clients send 0
             there, or stack garbage behind a garbage string.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ClientPackets.OpensRooms(System.Byte[])">
+            <summary>
+            True when that client can also open the project's own rooms (docs/models.md section 11): the byte before the last is 1.
+            Older servers do not look at it; a language tag never reaches it.
             </summary>
         </member>
         <member name="M:OpenVCO.Protocol.ClientPackets.LoginLanguage(System.Byte[])">
@@ -400,6 +406,9 @@
         </member>
         <member name="F:OpenVCO.Protocol.ViewId.ShipArticleBaseSlots">
             <summary>The ship's Article page before any ship chest, and with all three.</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ViewId.EquippedSlots">
+            <summary>Cells of the 0.70 paperdoll the server uses: RoleEquip0-8 (interface_main.ini [Role]).</summary>
         </member>
         <member name="F:OpenVCO.Protocol.ViewId.ShipEquipSlots">
             <summary>The ship's Equipment page: the 9 x 4 page of 0.70 dlgShipGoods grid_Arms.</summary>

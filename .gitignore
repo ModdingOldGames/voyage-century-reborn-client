@@ -12,6 +12,7 @@ MemoryCaptures/
 !Installer/GenerateHD/GenerateHD.csproj
 !Installer/Launcher/Launcher.csproj
 !Installer/Launcher.Tests/Launcher.Tests.csproj
+!Installer/GenerateHD.Tests/GenerateHD.Tests.csproj
 !Wiki/Export/Export.csproj
 *.sln
 *.slnx
@@ -53,3 +54,7 @@ __pycache__/
 
 # the original game's Chinese, made locally by the server's tools/sync-unity.sh
 /Assets/StreamingAssets/OpenVCO/i18n/*/official-*.json*
+
+# made by "ItemModelCheck textures" from the PNGs before a build (docs/item-models.md)
+/Assets/StreamingAssets/ItemModels/**/*.textures
+/Assets/StreamingAssets/ItemModels/**/*.textures.meta

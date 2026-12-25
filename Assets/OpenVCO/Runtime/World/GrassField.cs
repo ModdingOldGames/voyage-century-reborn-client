@@ -99,6 +99,20 @@ namespace OpenVCO.World
             Debug.Log($"[OpenVCO] grass scene {scene.SceneId}: {field._layers.Count} layers, {total} tufts");
         }
 
+        /// <summary>Takes away the tufts at these places (a camp of ours stands there).</summary>
+        public static void Clear(GameObject root, Func<Vector3, bool> there)
+        {
+            if (!root.TryGetComponent<GrassField>(out var field)) return;
+            foreach (var l in field._layers)
+            {
+                var tufts = new GpuTuft[l.Tufts];
+                l.Buffer.GetData(tufts);
+                bool any = false;
+                for (int i = 0; i < tufts.Length; i++) if (there(tufts[i].Pos)) { tufts[i].HalfWidth = tufts[i].Height = 0f; any = true; }
+                if (any) l.Buffer.SetData(tufts);
+            }
+        }
+
         static Parsed Build(string name, GrassFile file, GrassType type, ResourceLocator loc)
         {
             float bd = type.BlockDist;

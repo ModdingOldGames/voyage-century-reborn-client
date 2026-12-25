@@ -218,8 +218,9 @@ namespace OpenVCO.UI
     /// On-entity condition effects (SpecialEffect.ini, whose comment block lists HealCondition / ToxicCondition /
     /// ExciteCondition / DetoxCondition beside the [heal] [toxic] [excite] [detox] sections, all "loop = 1"): while an
     /// object's property is set its section plays on it - [heal] sound 132 and buxue3 rising at Point02 (a lasting healing
-    /// potion), [toxic] sound 139 and zhongdu, [excite] like heal. Repeated every 2 s while the property lasts [approx: the
-    /// original loops the effect model; the period is ours].
+    /// potion), [toxic] sound 139 and zhongdu, [excite] like heal. The sound comes once as the state begins or another
+    /// potion is drunk, the particles go on calmly (<see cref="ConditionCues"/>). No 0.70 program file starts these sections
+    /// from the properties (wn_3dwnd.dll reads them for the icons only); that they do here is ours.
     /// </summary>
     public static class ConditionFx
     {
@@ -228,30 +229,25 @@ namespace OpenVCO.UI
             ("HealCondition", "heal"), ("FreshCondition", "heal"), ("ToxicCondition", "toxic"), ("ExciteCondition", "excite"), ("DetoxCondition", "detox"),
         };
 
-        static readonly Dictionary<string, float> Next = new Dictionary<string, float>();
+        static readonly OpenVCO.Client.World.ConditionCues Cues = new OpenVCO.Client.World.ConditionCues();
 
         public static void Tick(GameClient c)
         {
             var wc = Game.WorldController.Instance;
             if (c == null || wc == null) return;
-            float now = Time.unscaledTime;
-            var alive = new HashSet<string>();
+            double now = Time.unscaledTimeAsDouble;
             foreach (var kv in wc.Views)
             {
                 var view = kv.Value;
                 if (view == null || view.Entity == null || view.Entity.Properties == null) continue;
                 foreach (var (prop, section) in Conditions)
                 {
-                    if (UiText.Int(view.Entity.Properties, prop) == 0) continue;
-                    string id = kv.Key + "/" + section;
-                    if (alive.Contains(id)) continue;
-                    alive.Add(id);
-                    if (Next.TryGetValue(id, out float at) && now < at) continue;
-                    Next[id] = now + 2f;
-                    OpenVCO.World.SpecialEffects.Play(section, view.transform, Mathf.Max(1f, view.LabelHeight));
+                    // the view's own number: a new view after a scene change is a new sight, also of the same object
+                    var (particles, sound) = Cues.Step(view.GetInstanceID(), view.Entity == c.World.Self, prop, section, UiText.Int(view.Entity.Properties, prop), now);
+                    if (particles) OpenVCO.World.SpecialEffects.Play(section, view.transform, Mathf.Max(1f, view.LabelHeight), sound);
                 }
             }
-            foreach (string id in new List<string>(Next.Keys)) if (!alive.Contains(id)) Next.Remove(id);
+            Cues.EndFrame();
         }
     }
 }

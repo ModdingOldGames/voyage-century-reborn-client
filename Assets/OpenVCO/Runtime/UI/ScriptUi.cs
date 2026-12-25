@@ -377,6 +377,8 @@ namespace OpenVCO.UI
         }
 
         static RectTransform _dropBlocker;
+        /// <summary>A longer list scrolls (a captain can hold dozens of titles).</summary>
+        const int MostRows = 12;
 
         /// <summary>The list of a combo box: under the box (above it near the screen's bottom), over everything; a click on a
         /// row picks it, a click anywhere else closes it.</summary>
@@ -396,17 +398,27 @@ namespace OpenVCO.UI
             anchor.GetWorldCorners(corners);
             Vector2 bottomLeft = _dropBlocker.InverseTransformPoint(corners[0]);
             Vector2 topLeft = _dropBlocker.InverseTransformPoint(corners[1]);
-            float w = anchor.rect.width, rowH = 18f, h = names.Length * rowH + 4f;
+            float w = anchor.rect.width, rowH = 18f, h = Mathf.Min(names.Length, MostRows) * rowH + 4f;
+            bool scrolls = names.Length > MostRows;
             float canvasH = _dropBlocker.rect.height;
             // pivot top-left: local y runs negative downwards
             bool above = -bottomLeft.y + h > canvasH;
             var list = UiKit.Node(_dropBlocker, "list", 0, 0, w, h);
             list.anchoredPosition = above ? new Vector2(topLeft.x, topLeft.y + h) : new Vector2(bottomLeft.x, bottomLeft.y);
-            Box(list, new Color32(6, 6, 14, 245), true);
+            Box(list, new Color32(6, 6, 14, 255), true);
+            RectTransform rows = list;
+            if (scrolls)
+            {
+                rows = UiKit.ScrollList(list, 0, 0, w, h, out var scroll, "rows");
+                rows.GetComponent<VerticalLayoutGroup>().spacing = 0;
+                scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01((selected - MostRows / 2f) / (names.Length - MostRows));
+                w -= 12;
+            }
             for (int i = 0; i < names.Length; i++)
             {
                 int n = i;
-                var row = UiKit.Node(list, "item " + names[i], 2, 2 + i * rowH, w - 4, rowH);
+                var row = UiKit.Node(rows, "item " + names[i], 2, 2 + i * rowH, w - 4, rowH);
+                if (scrolls) row.gameObject.AddComponent<LayoutElement>().preferredHeight = rowH;
                 var bg = UiKit.Paint(row.gameObject, UiStyle.White, Color.white, true);
                 var rb = row.gameObject.AddComponent<Button>();
                 rb.targetGraphic = bg;

@@ -293,7 +293,7 @@ namespace OpenVCO.UI
             {
                 bool selling = o[1] == "S";
                 string who = ScriptText.Untoken(o.Length > 4 ? o[4] : ""), place = ScriptText.Untoken(o.Length > 5 ? o[5] : "");
-                UiKit.Row(_offers, (selling ? "<color=#e25a46>Sells</color> " : "<color=#5ec25a>Buys</color> ") + L(o, 3) + " at <color=#ffff00>" + UiText.Money(L(o, 2)) + "</color>  " +
+                UiKit.Row(_offers, "<color=" + (selling ? "#e25a46" : "#5ec25a") + ">" + string.Format(Core.Loc.Tr(selling ? "Sells {0} at {1}" : "Buys {0} at {1}"), L(o, 3), "</color><color=#ffff00>" + UiText.Money(L(o, 2))) + "</color>  " +
                     "<color=#a09680>" + who + ", " + place + "</color>", null, UiStyle.Text, 11, 15);
             }
             if (offers.Count == 0) UiKit.Row(_offers, "Nobody offers or asks for it now.", null, UiStyle.TextDim, 11, 15);

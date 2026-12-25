@@ -128,14 +128,15 @@ namespace OpenVCO.World
             return 0.5f;
         }
 
-        /// <summary>Plays the section on the object (height: its name plate height, for particles at mid body).</summary>
-        public static bool Play(string name, Transform target, float height)
+        /// <summary>Plays the section on the object (height: its name plate height, for particles at mid body); without
+        /// <paramref name="sound"/> its sound events are left out.</summary>
+        public static bool Play(string name, Transform target, float height, bool sound = true)
         {
             if (string.IsNullOrEmpty(name) || target == null) return false;
             _special ??= VcoIni.Load("ini/SpecialEffect.ini");
             var s = _special?.GetSection(name.Trim());
             if (s == null) return false;
-            PlaySection(s, target, height, null, Quaternion.identity);
+            PlaySection(s, target, height, null, Quaternion.identity, null, sound);
             return true;
         }
 
@@ -153,7 +154,7 @@ namespace OpenVCO.World
         /// <summary>Events and resource of a section; at / rot place a hit effect (particles at the effect's origin, emitting
         /// along its up axis; the effect model turned by modelRot, rot when not given), else it plays on the target
         /// (particles at 0.6 x height).</summary>
-        static string PlaySection(IniSection s, Transform target, float height, Vector3? hit, Quaternion rot, Quaternion? modelRot = null)
+        static string PlaySection(IniSection s, Transform target, float height, Vector3? hit, Quaternion rot, Quaternion? modelRot = null, bool sounds = true)
         {
             // isfollow (GameProj.dll's effect update, by the section's mode): 1 = the actor's world matrix (feet, facing);
             // 2 = the followpoint label's matrix; 3 = that matrix with the actor's height (ship cannon fire, lipao*);
@@ -171,7 +172,7 @@ namespace OpenVCO.World
                 var p = Clean(e.Value).Split(',');
                 if (p.Length < 2) continue;
                 string kind = p[0].Trim().ToLowerInvariant();
-                if (kind == "s" && int.TryParse(p[1].Trim(), out int sound)) Audio.VcoAudio.Effect(sound, at, follow ? target : null);
+                if (kind == "s" && int.TryParse(p[1].Trim(), out int sound)) { if (sounds) Audio.VcoAudio.Effect(sound, at, follow ? target : null); }
                 else if (kind == "p" && ParticleFx.Exists(p[1].Trim()))
                     ParticleFx.Spawn(p[1].Trim(), burst, hit != null ? rot : Quaternion.identity, 1f, follow ? target : null);
                 // "f,<particles>,n,<label>": particles that ride on the object ([heal] / [excite] buxue3, [toxic] zhongdu)

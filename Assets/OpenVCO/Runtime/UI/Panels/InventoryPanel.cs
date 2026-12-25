@@ -20,6 +20,7 @@ namespace OpenVCO.UI
         /// <summary>The Ship Property equipment cells (FleetPanel, server SeaPackets.ShipEquipmentView).</summary>
         const int ShipGearView = 10;
         public override bool RightSlot => true;
+        internal void BringToFront() => Window?.BringToFront();
         protected override bool SharesSlotWith(UiPanel other) => other is CharacterPanel || other is BoothPanel;
         static readonly string[] Tabs = { "option0", "option1", "option2" };
         readonly List<ItemSlot> _cells = new List<ItemSlot>();
@@ -189,7 +190,7 @@ namespace OpenVCO.UI
                 cell.enabled = !locked;
                 if (locked) { cell.Clear(); continue; }
                 if (view != null && view.Items.TryGetValue(cell.Index, out var item))
-                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item, Ui.Panel<ShopPanel>().SellMode) + UiText.RightClickHint(item));
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item, Ui.Panel<ShopPanel>().SellMode) + UiText.RightClickHint(item) + (SlotUnlocks.Drops && !Ui.Panel<ShopPanel>().SellMode ? PutDownHint : ""));
                 else cell.Clear();
             }
             var self = UiData.Self;
@@ -243,16 +244,19 @@ namespace OpenVCO.UI
             {
                 var rt = w.Find(Tabs[i]);
                 if (rt == null) continue;
-                rt.anchoredPosition = new Vector2(TabX070[i], rt.anchoredPosition.y);
-                rt.sizeDelta = new Vector2(TabW070, rt.sizeDelta.y);
+                // other languages have longer words: the tabs stand 18 further apart, up to the wardrobe button's free side
+                float wider = Core.Loc.IsEnglish ? 0 : 18;
+                rt.anchoredPosition = new Vector2(TabX070[i] + i * wider, rt.anchoredPosition.y);
+                rt.sizeDelta = new Vector2(TabW070 + wider, rt.sizeDelta.y);
                 foreach (var t in rt.GetComponentsInChildren<Text>(true))
                 {
                     var fit = t.GetComponent<FitText>();
                     if (fit != null && !string.IsNullOrEmpty(fit.Full)) t.text = fit.Full;
                     if (!TabCaptions070.TryGetValue(t, out string caption)) TabCaptions070[t] = caption = t.text;
                     t.text = Core.Loc.IsEnglish ? caption : Core.Loc.Tr(TabWords070[i]);
-                    // the caption area left of the tab's slanted edge ("Equipment" -> "Equip.." as captured)
-                    FitText.Apply(t, TabW070 - 21);
+                    // the caption area left of the tab's slanted edge ("Equipment" -> "Equip.." as captured). In the other
+                    // languages the words are whole: they fit what the next tab leaves of this one ("Teçhizat" lost its t)
+                    FitText.Apply(t, Core.Loc.IsEnglish ? TabW070 - 21 : TabX070[1] - TabX070[0] + wider - 12);
                 }
             }
         }
@@ -312,6 +316,7 @@ namespace OpenVCO.UI
             if (!cell.HasItem) return;
             var c = Client;
             if (c == null) return;
+            if (ShopPanel.RepairClick(Ui, cell)) return;
             if (Ui.Panel<ShopPanel>().SellMode || Ui.Panel<ShopPanel>().TraderTakes(cell)) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return; }
             if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return; }
             if (Ui.Panel<TradePanel>().IsOpen) { Ui.Panel<TradePanel>().Offer(cell); return; }
@@ -326,6 +331,7 @@ namespace OpenVCO.UI
         bool ClickActs(ItemSlot cell)
         {
             if (!cell.HasItem) return false;
+            if (ShopPanel.RepairClick(Ui, cell)) return true;
             if (Ui.Panel<ShopPanel>().SellMode || Ui.Panel<ShopPanel>().TraderTakes(cell)) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return true; }
             if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return true; }
             if (Ui.Panel<MailPanel>().IsOpen) { Ui.Panel<MailPanel>().Attach(cell); return true; }
@@ -343,21 +349,9 @@ namespace OpenVCO.UI
             Client?.UseItem(cell.View, cell.Index);
         }
 
-        void Discard(ItemSlot cell)
-        {
-            if (!cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
-            int view = cell.View, index = cell.Index;
-            int amount = UiText.Int(item, "Amount", 1);
-            string label = (amount > 1 ? amount + " x " : "") + UiText.ItemName(item);
-            Ui.Panel<MessageBoxPanel>().Ask("Throw away " + label + "?", () =>
-            {
-                // A sale, swap or stack change while the confirmation is up invalidates it.
-                if (ReferenceEquals(UiData.Item(view, index), item) && UiText.Int(item, "Amount", 1) == amount)
-                {
-                    Audio.ItemSounds.Play(item);
-                    Client?.DiscardItem(view, index);
-                }
-            });
-        }
+        /// <summary>Said in the tip because nothing else does: players looked for a way to drop things and found none (ITEM-01).</summary>
+        static readonly string PutDownHint = TipText.Hint("Drag it onto the ground to drop or destroy it");
+
+        void Discard(ItemSlot cell) => PutAway.Ask(Ui, Client, cell);
     }
 }

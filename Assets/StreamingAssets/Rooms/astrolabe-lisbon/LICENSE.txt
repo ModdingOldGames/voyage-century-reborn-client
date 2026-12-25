@@ -1,0 +1,27 @@
+OpenVCO original item and ship models
+=====================================
+
+The models, textures and .blend files in the folders listed in CHANGELOG.md, and the sail sheets in ships/sails/,
+are original work and are licensed under
+
+    Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0)
+    https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+You may share and adapt them, also commercially, if you give credit, link the licence, say what you changed, and
+license your adaptations under the same terms.
+
+Suggested credit: "OpenVCO original item models, CC-BY-SA-4.0".
+
+How they were made
+------------------
+Geometry and textures are the output of purpose-written Python scripts, authored with a generative AI tool
+(Claude Code, by Anthropic) for this project. No image or mesh generator was used, and no third-party mesh or
+texture is included. Each model's .json has its own provenance section.
+Voyage Century 0.70 exports were used only as a scale, attachment and orientation reference, and the 0.70 skeleton's
+joint names and transforms are used as the rig so that the bodies move with the game's clips.
+
+Not covered by this licence
+---------------------------
+The pictures in the preview/ folders show the models on Voyage Century 0.70 heads and next to 0.70 player hulls, for
+fit and scale. Those heads and hulls belong to their owners. They appear in the pictures only; no .glb, .blend or
+texture here contains them. The .csv audit files in this folder were not made with these models.

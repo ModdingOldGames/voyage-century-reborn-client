@@ -76,6 +76,9 @@ namespace OpenVCO.UI
         /// <summary>Binds a handler to a control's click (replaces an earlier binding for the same control).</summary>
         public void On(string controlName, Action handler) => _handlers[controlName] = handler;
 
+        /// <summary>A control made in code, so that it is found by its name like those of a definition file.</summary>
+        internal void Know(Component control) => _controls[control.name] = (RectTransform)control.transform;
+
         public RectTransform Find(string controlName) => _controls.TryGetValue(controlName, out var rt) ? rt : null;
 
         public T Get<T>(string controlName) where T : Component
@@ -132,7 +135,14 @@ namespace OpenVCO.UI
             if (selectable != null) selectable.interactable = interactable;
         }
 
-        public void BringToFront() => transform.SetAsLastSibling();
+        /// <summary>After this window came to the front: a window laid over a part of it (the bag in the booth) follows.</summary>
+        public Action Raised;
+
+        public void BringToFront()
+        {
+            transform.SetAsLastSibling();
+            Raised?.Invoke();
+        }
 
         public void Close() => VcoUi.Close(WindowName);
 

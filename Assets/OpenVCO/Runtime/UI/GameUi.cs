@@ -167,7 +167,6 @@ namespace OpenVCO.UI
             Client.UseSkill(row);
         }
         /// <summary>The scene state's Name when the current scene was entered (stale until the new scene sends its own).</summary>
-        public string StaleSceneName { get; set; } = "";
         public UiScreen Screen => _screen;
         public GameClient Client => NetSession.Instance != null ? NetSession.Instance.Client : null;
 
@@ -205,7 +204,7 @@ namespace OpenVCO.UI
             int best = -1;
             foreach (var p in _order)
             {
-                if (!p.IsOpen || p is HudPart || p is WorldMapPanel || p is SceneMapPanel || p is ShopPanel || p is InformationPopup) continue;
+                if (!p.IsOpen || p is HudPart || p is WorldMapPanel || p is SceneMapPanel || p is ShopPanel && !NpcDialogPanel.New || p is InformationPopup) continue;
                 // The docked bag is a child of the character window. Its sibling index
                 // is relative to the sheet controls, not to the other open windows.
                 if (p is InventoryPanel && !p.Window.enabled) continue;
@@ -213,13 +212,14 @@ namespace OpenVCO.UI
                 if (index > best) { best = index; top = p; }
             }
             if (top == null) return false;
-            top.Hide();
+            top.Dismiss();
             return true;
         }
 
         public void HideWorldPanels()
         {
-            foreach (var p in _order) if (!(p is MessageBoxPanel)) p.Hide();
+            // a copy: a window that closes may ask for one that was never built yet, which joins the list
+            foreach (var p in _order.ToArray()) if (!(p is MessageBoxPanel)) p.Hide();
         }
 
         void Update()
@@ -279,7 +279,8 @@ namespace OpenVCO.UI
             _placed.Clear();
             if (!Client070Dialogs.Available) return;
 
-            RectTransform sheet = null, tool = null, vendor = null;
+            RectTransform sheet = null, tool = null, vendor = null, bag = null;
+            bool booth = false;
             foreach (var panel in _order)
             {
                 if (!panel.IsOpen) continue;
@@ -287,8 +288,12 @@ namespace OpenVCO.UI
                 if (panel is CharacterPanel) sheet = frame;
                 else if (panel is ShopPanel shop) vendor = shop.ShopFrame;
                 else if (panel is NpcDialogPanel && vendor == null) vendor = frame;
-                else if (panel.RightSlot && !(panel is InventoryPanel)) tool = frame;
+                else if (panel is InventoryPanel) { if (panel.Window.enabled) bag = frame; } // docked: part of the sheet
+                else if (panel.RightSlot) { tool = frame; booth = panel is BoothPanel; }
             }
+            // the bag alone stands beside a tool window as the sheet does; it covered the lower half of the Command window
+            // (UI-08 "overlapped"). The booth has the bag below itself, as drawn.
+            if (sheet == null && !booth) sheet = bag;
             if (sheet == null || tool == null) return;
 
             const float gap = 6f;
@@ -402,6 +407,12 @@ namespace OpenVCO.UI
 
         void UpdateScreen()
         {
+            // the game is closing: the picture stays as it is, whatever the dying connection does to the flow
+            if (Flow.Saving && _screen != null)
+            {
+                Panel<MessageBoxPanel>().ShowBusy(Flow.BusyText, null);
+                return;
+            }
             var want = WantedScreen();
             if (_screen == null || _screen.GetType() != want)
             {
@@ -481,8 +492,9 @@ namespace OpenVCO.UI
                 TargetId = 0;
                 _pendingAid = null;
                 ItemSlot.CancelHeld();
-                // the scene state outlives the scene: remember the old Name (the open ocean sends none, minimap ribbon)
-                StaleSceneName = c.World.SceneProperties.TryGetValue("Name", out object old) && old != null ? old.ToString().Trim() : "";
+                // the scene state outlives the scene: forget the old Name (the open ocean sends none, minimap ribbon). It is
+                // dropped, not compared: a second storm or sea battle rightly brings the same name again
+                c.World.SceneProperties.Remove("Name");
                 Raise(SceneEntered, id);
             };
             c.EntityDespawned += e =>
@@ -518,7 +530,14 @@ namespace OpenVCO.UI
                 CloseTopmost();
                 return;
             }
-            if (VcoUi.Typing) return;
+            if (VcoUi.Typing || TimberKit.Entered) return;
+            // the warehouse stands under a talk: it takes the keys that belong to its cells, the talk the others
+            if (!VcoInput.Ctrl(kb) && !VcoInput.Alt(kb) && !Panel<QuantityPanel>().IsOpen)
+            {
+                if (Panel<MessageBoxPanel>().IsOpen) { if (Panel<MessageBoxPanel>().TakeKeys(kb)) return; }
+                else foreach (var p in Panels) if (p.TakeKeys(kb)) return;
+            }
+            if (!VcoInput.Ctrl(kb) && !VcoInput.Alt(kb) && Panel<NpcDialogPanel>().Keys(kb)) return;
             bool ctrl = VcoInput.Ctrl(kb), alt = VcoInput.Alt(kb);
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) { hud.FocusChat(); return; }
             if (alt && kb.xKey.wasPressedThisFrame) { Panel<ExitPanel>().Show(); return; }

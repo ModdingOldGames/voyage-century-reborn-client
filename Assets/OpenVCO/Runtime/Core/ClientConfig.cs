@@ -84,6 +84,10 @@ namespace OpenVCO.Core
         public int FxTextures = 100, FxParticles = 100, FxOthers = 20, ReflectionAmount = 100, DetailShips = 50, RoleShadow = 100, ModelDistance = 75;
         /// <summary>SET SOUND ([sound]) 0..100.</summary>
         public int SoundVolume = 100, MusicVolume = 100;
+        /// <summary>SET SOUND "Voices" 0..100 (Audio/PeopleVoices.cs), 0 = off; -1 = never set: as loud as the other sounds, so that an
+        /// update is not suddenly heard by a player who plays without sound.</summary>
+        public int VoiceVolume = -1;
+        public int VoicePercent => VoiceVolume < 0 ? SoundVolume : VoiceVolume;
         /// <summary>0.70 Control Panel "OldAction" (system_set.ini [game] OldAction; the install's file is never written):
         /// -1 = follow system_set.ini, 1 = old action set (resource/animation), 0 = the new set (resource/animation_new).</summary>
         public int OldAction = -1;
@@ -106,6 +110,11 @@ namespace OpenVCO.Core
         /// the bottom of item tips (UI/MarketQuotes.cs, the server's market, docs/market-prices.md). An OpenVCO addition, on
         /// by default; No hides the line.</summary>
         public bool MarketPriceInTooltips = true;
+        /// <summary>The window an NPC talks in (Control Panel OPERATION "Conversation window"): 0 OpenVCO's (default, also for
+        /// players who update), 1 the classic one of 0.70. Switches at once.</summary>
+        public int ConversationWindow = 0;
+        /// <summary>Letters of OpenVCO's conversation window: 0 normal, 1 large.</summary>
+        public int ConversationTextSize = 0;
         /// <summary>Volume (0..100, on top of SET SOUND) of UI click sounds (tabs, buttons). Inaudible in the original
         /// (most of those files are not installed), so kept low.</summary>
         public int UiClickVolume = 15;
@@ -129,6 +138,9 @@ namespace OpenVCO.Core
         /// (';'-separated) are searched first, e.g. a delivery folder while a model is being made. Empty = only the shipped
         /// ones. Not the Models folder: that is for character packs.</summary>
         public string ItemModelsPath = "";
+        /// <summary>Rooms of our own (docs/item-models.md, "Rooms"): besides StreamingAssets/Rooms, these folders (';'-separated) are
+        /// searched first, for a room being made. Empty = only the shipped ones.</summary>
+        public string RoomsPath = "";
         /// <summary>Most characters drawn with a character pack model at once; the others keep the native look.</summary>
         public int MaxPackAvatars = 24;
         /// <summary>Character pack chosen at creation for own characters (by character name): shown in character select and sent
@@ -196,12 +208,15 @@ namespace OpenVCO.Core
         /// <summary>OPERATION "Fade objects in the way": posts, trees and people between the camera and the player are dithered.</summary>
         public bool CameraFade = true;
         /// <summary>OPERATION "Free camera": pitch from slightly below the horizon to almost straight down, zoom from 1.5 m to
-        /// ~3x the original far limit (larger at sea); No = the 0.70 limits (vidicon.ini). The world map keeps its own.</summary>
+        /// ~3x the original far limit (larger at sea); No = the 0.70 limits (vidicon.ini). On the world map
+        /// the usual view stays until the player tilts it (3 deg above the horizon to straight down).</summary>
         public bool FreeCamera = true;
         /// <summary>OPERATION "Camera follows behind": the view turns behind the player / ship while it moves.</summary>
         public bool CameraFollowBehind = false;
         /// <summary>Last camera view per context (yaw, pitch, distance): land, sea, world map.</summary>
         public float[] CameraLand = new float[0], CameraSea = new float[0], CameraMap = new float[0];
+        /// <summary>The line about the Home key was shown when the player first tilted the world map's view.</summary>
+        public bool MapViewHintSeen = false;
         /// <summary>Find NPC: open the dialogue on arrival (false: only walk there).</summary>
         public bool FindNpcTalk = true;
         /// <summary>Find NPC's recent picks: NPC ids, newest first.</summary>
@@ -282,6 +297,9 @@ namespace OpenVCO.Core
             // -itemmodels DIR: a folder of our own models being tested (docs/item-models.md), the saved ItemModelsPath is untouched
             int im = Array.IndexOf(args, "-itemmodels");
             if (im >= 0 && im + 1 < args.Length) c.ForRun(nameof(ItemModelsPath), args[im + 1]);
+            // -rooms DIR: a folder of rooms being tested, the saved RoomsPath is untouched
+            int ro = Array.IndexOf(args, "-rooms");
+            if (ro >= 0 && ro + 1 < args.Length) c.ForRun(nameof(RoomsPath), args[ro + 1]);
             // -lang CODE: the language of this run (QA pictures), the saved Language is untouched
             int la = Array.IndexOf(args, "-lang");
             if (la >= 0 && la + 1 < args.Length) c.ForRun(nameof(Language), OpenVCO.Formats.I18n.Languages.Normalize(args[la + 1]));

@@ -30,9 +30,9 @@ public sealed class OptionsForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9f);
-        AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(560, 470);
+        var scaling = new Scaling(this);
+        Font = scaling.Font("Segoe UI", 9f);
         _gameRunning = install.RunningPrograms().Any(p => p.Name.Equals(Installation.GameExe, StringComparison.OrdinalIgnoreCase));
 
         int y = 12;
@@ -41,8 +41,8 @@ public sealed class OptionsForm : Form
 
         Controls.Add(Head("Updates"));
         Controls.Add(At(_check));
-        _channel.Items.AddRange(["Stable releases", "Pre-releases too (test versions)"]);
-        Controls.Add(new Label { Text = "Channel", AutoSize = true, Location = new Point(24, y + 3) });
+        _channel.Items.AddRange(["Released versions (recommended)", "Early test builds too"]);
+        Controls.Add(new Label { Text = "Which updates", AutoSize = true, Location = new Point(24, y + 3) });
         Controls.Add(At(_channel, 120, 36));
 
         Controls.Add(Head("Game"));
@@ -87,6 +87,13 @@ public sealed class OptionsForm : Form
         _hd.Enabled = hdAvailable && _original.Enabled;
         _folder.Text = settings.OriginalClientPath;
         CheckFolder();
+        scaling.Apply(this);
+        int wide = Controls.OfType<Label>().Max(l => l.Right) + 12;
+        if (scaling.Factor != 1f && wide > ClientSize.Width)     // larger text is not exactly as much wider as the window
+        {
+            ok.Left += wide - ClientSize.Width; cancel.Left += wide - ClientSize.Width;
+            ClientSize = new Size(wide, ClientSize.Height);
+        }
     }
 
     void Browse()

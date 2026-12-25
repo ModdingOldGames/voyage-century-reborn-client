@@ -98,11 +98,11 @@ namespace OpenVCO.UI
             float d = AutoNavigator.Instance.Estimate(p, out float eta);
             reachable = d >= 0f;
             if (!reachable) return "no route";
-            return Mathf.RoundToInt(d).ToString(CultureInfo.InvariantCulture) + "  ~" + VoyagePilot.Eta(eta);
+            return Mathf.RoundToInt(d).ToString(CultureInfo.InvariantCulture) + "  ~" + Core.Loc.Tr(VoyagePilot.Eta(eta));
         }
 
-        bool Match(PortDestination p) => _filter.Length == 0 || p.Name.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0
-            || p.Region.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0;
+        bool Match(PortDestination p) => _filter.Length == 0 || Core.Loc.Holds(p.Name, _filter)
+            || Core.Loc.Holds(p.Region, _filter);
 
         void Rebuild()
         {
@@ -183,7 +183,7 @@ namespace OpenVCO.UI
             if (_selected == null) { _detail.text = "Choose a port, or click one on the World Map."; return; }
             string info = Info(_selected, out bool reachable);
             _detail.text = "<color=#f0d060>" + _selected.Name + "</color>  (" + _selected.Region + ")\n"
-                + (reachable ? "Distance " + info.Replace("  ~", ", ETA ~") + "  - berth beside the Docker" : "No known route from here.");
+                + (reachable ? string.Format(Core.Loc.Tr("Distance {0} left  - berth beside the Docker"), info.Replace("  ~", ", ~")) : "No known route from here.");
         }
 
         void PickOnMap()

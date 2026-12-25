@@ -27,7 +27,7 @@ namespace OpenVCO.UI
         readonly List<RectTransform> _marks = new List<RectTransform>();
         readonly List<Vector2> _markUv = new List<Vector2>();
         readonly List<Text> _labels = new List<Text>();
-        readonly List<Rect> _placed = new List<Rect>();
+        float _labelKey;
         // Auto Navigate: in pick mode a click on a port mark chooses the destination (name, chart, mark x / z)
         Action<string, int, float, float> _pick;
         int _pickMap;
@@ -140,6 +140,7 @@ namespace OpenVCO.UI
             _marks.Clear();
             _markUv.Clear();
             _labels.Clear();
+            _labelKey = 0;
             var ini = UiText.IniOf("map/" + id + ".ini");
             var sprite = VcoUi.Sprites.Map(id);
             _map.texture = sprite != null ? sprite.texture : null;
@@ -222,24 +223,36 @@ namespace OpenVCO.UI
             _follow = false;
         }
 
-        /// <summary>Port names that would overprint an earlier one are hidden (the Mediterranean marks sit a few pixels
-        /// apart at the fitted zoom); their dots stay, with the name on hover, and zooming in brings them back.</summary>
-        void DeclutterLabels()
+        /// <summary>Every port name is shown, on the side of its dot with room for it (ChartLabels). They are placed again when the
+        /// chart's size or a name's width changes (zoom, language).</summary>
+        void PlaceLabels(float size)
         {
-            _placed.Clear();
             int n = Mathf.Min(_labels.Count, _marks.Count);
-            // every other port's dot is an obstacle too ("Oslo" under the Stockholm dot)
-            for (int i = 0; i < n; i++) { var p = _marks[i].anchoredPosition; _placed.Add(new Rect(p.x - 4, p.y - 4, 8, 8)); }
+            float key = size + n * 7919f;
+            for (int i = 0; i < n; i++) key += (i + 1) * _labels[i].preferredWidth;
+            if (key == _labelKey) return;
+            _labelKey = key;
+            var dots = new (float X, float Y)[n];
+            var widths = new float[n];
             for (int i = 0; i < n; i++)
             {
-                var t = _labels[i];
-                if (t == null) continue;
                 var p = _marks[i].anchoredPosition;
-                var r = new Rect(p.x + 5, p.y - 6, Mathf.Min(150, t.preferredWidth), 12);
-                bool free = true;
-                for (int k = 0; k < _placed.Count && free; k++) if (k != i && _placed[k].Overlaps(r)) free = false;
-                t.enabled = free;
-                if (free) _placed.Add(r);
+                dots[i] = (p.x, p.y);
+                widths[i] = _labels[i].preferredWidth;
+            }
+            var spots = OpenVCO.Formats.Ui.ChartLabels.Place(dots, widths, size, size);
+            for (int i = 0; i < n; i++)
+            {
+                // the mark's node is 14 high with its dot at the middle of the left edge; children hang from its top left corner
+                var (x, y) = spots[i];
+                _labels[i].rectTransform.anchoredPosition = new Vector2(x, y + 12 - 6);
+                BigMapArt.Tie(_labels[i], new Vector2(x, y), widths[i], OpenVCO.Formats.Ui.ChartLabels.Dot);
+                if (_marks[i].Find("hit") is RectTransform hit)
+                {
+                    float left = Mathf.Min(-6, x), right = Mathf.Max(6, x + widths[i]), low = Mathf.Min(-6, y), high = Mathf.Max(6, y + 12);
+                    hit.anchoredPosition = new Vector2(left, high - 7);
+                    hit.sizeDelta = new Vector2(right - left, high - low);
+                }
             }
         }
 
@@ -385,7 +398,7 @@ namespace OpenVCO.UI
             bool wanted = BountyMark.OnChart(want, out var at);
             var markUv = wanted ? Uv(at.x, at.y) : Vector2.zero;
             BountyMark.Place(_bounty, wanted, markUv * s);
-            DeclutterLabels();
+            PlaceLabels(s);
             if (_level == 0) _centreUv = new Vector2(0.5f, 0.5f);
             else
             {

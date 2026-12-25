@@ -139,6 +139,11 @@ namespace OpenVCO.World
         public static async Task<GameObject> BuildAsync(int sceneId, int colPhase = 0)
         {
             BuildProgress = 0f;
+            if (RoomFile.IsRoom(sceneId))
+            {
+                Interior = true;
+                return await Rooms.RoomView.BuildAsync(sceneId, p => BuildProgress = p);
+            }
             var assets = VcoAssets.Instance;
             var loc = assets.Locator;
             string iniPath = loc.FindScene(sceneId);
@@ -321,6 +326,8 @@ namespace OpenVCO.World
             }
             // grass tufts of the hidden grass models (MODELS/grass/*.grs)
             await GrassField.AttachAsync(root, scene, loc);
+            // tents, fires and what else of ours stands on this map
+            await Rooms.CampView.BuildAsync(root, sceneId);
             BuildProgress = 1f;
             Debug.Log($"[OpenVCO] scene {sceneId}: {loaded.Count} models, COL {colPhase}, sea={scene.IsSea} city={scene.IsCity}, missing textures so far {assets.MissingTextures}");
             return root;

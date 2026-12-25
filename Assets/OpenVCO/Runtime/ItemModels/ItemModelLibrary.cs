@@ -24,6 +24,7 @@ namespace OpenVCO.ItemModels
         static readonly Dictionary<string, Texture2D> Textures = new Dictionary<string, Texture2D>();
         static readonly Dictionary<int, int> LastUse = new Dictionary<int, int>();
         static readonly HashSet<string> Said = new HashSet<string>();
+        static readonly char[] IdEnds = { '/', '_', '.' };
         static int _scene;
 
         public static bool IsKey(string path) => path != null && path.StartsWith(ItemModelIds.Prefix, StringComparison.Ordinal);
@@ -78,6 +79,7 @@ namespace OpenVCO.ItemModels
             id = ItemModelIds.Model(id, out int colour);
             if (dye == 0) dye = colour;
             LastUse[id] = _scene;
+            Settings();
             if (DyedLoads.TryGetValue((id, dye), out var task)) return task;
             Scan();
             if (!Loads.TryGetValue(id, out var load))
@@ -162,6 +164,7 @@ namespace OpenVCO.ItemModels
         {
             var loc = VcoAssets.Instance.Locator;
             if (kind == ItemModelKind.Weapon) return WeaponFolder(id, -1) >= 0;
+            if (kind == ItemModelKind.Sail) return loc.Find($"TEXTURES/object/sails/{id}.tga.tx") != null;
             return loc.Find($"ini/objects/{(kind == ItemModelKind.Hat ? "hat/" : "")}{id}.ini") != null;
         }
 
@@ -183,11 +186,53 @@ namespace OpenVCO.ItemModels
                 case ItemModelKind.Body: return ItemModelIds.IsFemale(id) ? 3401002 : 3401001;   // starter clothes
                 case ItemModelKind.Ship: return 2011001;                                         // starter ship
                 case ItemModelKind.Prop: return 4000254;                                         // wooden training post
+                case ItemModelKind.Sail: return 2900000;                                         // plain cloth
                 default: return 0;
             }
         }
 
         // ---- pictures ---------------------------------------------------------------------------------------------
+
+        /// <summary>The longest side of our pictures with "HD textures: No"; larger than twice this they lose one level only
+        /// (PngImage.Most).</summary>
+        public const int SmallTexture = 512;
+        /// <summary>Full size whatever the setting (pictures for the handbook, ItemCapture).</summary>
+        public static bool AlwaysFull;
+        /// <summary>"-nobc7": as on a graphics card that cannot read BC7 (QA).</summary>
+        static readonly bool NoBc7 = Array.IndexOf(Environment.GetCommandLineArgs(), "-nobc7") >= 0;
+
+        static void Settings()
+        {
+            ItemModel.MaxTexture = AlwaysFull || Core.ClientConfig.Current.HdTextures ? int.MaxValue : SmallTexture;
+            ItemModel.UsePacks = true;
+            ItemModel.Unpack = NoBc7 || !SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
+        }
+
+        /// <summary>Bytes of our pictures on the graphics card (QA).</summary>
+        public static long TextureBytes => Textures.Values.Where(t => t != null).Sum(t =>
+        {
+            long n = 0;
+            for (int i = 0; i < t.mipmapCount; i++) { int w = Math.Max(1, t.width >> i), h = Math.Max(1, t.height >> i); n += t.format == TextureFormat.BC7 ? TexturePack.LevelBytes(w, h) : w * h * 4; }
+            return n;
+        });
+
+        /// <summary>After "HD textures" changed: the pictures whose size differs are read again; old and new go to swap, and
+        /// VcoAssets puts the new ones into the materials.</summary>
+        public static void ReloadTextures(Dictionary<Texture, Texture2D> swap)
+        {
+            Settings();
+            foreach (string key in Textures.Keys.ToList())
+            {
+                var old = Textures[key];
+                var m = Ready(IdOf(key));
+                PngImage img = null;
+                if (m != null) lock (m.Images) m.Images.TryGetValue(key, out img);
+                if (old == null || img == null || img.SizeWithin(ItemModel.MaxTexture) == Math.Max(old.width, old.height)) continue;
+                Textures.Remove(key);
+                var fresh = Texture(key);
+                if (fresh == null) Textures[key] = old; else swap[old] = fresh;
+            }
+        }
 
         /// <summary>The texture of a key ("itemmodel/&lt;id&gt;/&lt;image&gt;[@dye]"), uploaded on first use; VcoAssets asks here for
         /// them, so the materials are shared like the 0.70 ones.</summary>
@@ -198,8 +243,28 @@ namespace OpenVCO.ItemModels
             var m = Ready(id);
             PngImage img = null;
             if (m != null) lock (m.Images) m.Images.TryGetValue(key, out img);
-            if (img == null || img.Levels.Count == 0) return null;
-            t = new Texture2D(img.Width, img.Height, TextureFormat.RGBA32, img.Levels.Count, false) { name = key.Substring(ItemModelIds.Prefix.Length), wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+            if (img == null) return null;
+            // read under the other setting, or handed to the card already
+            if (img.SizeWithin(ItemModel.MaxTexture) != Math.Max(img.Width, img.Height) || (img.Blocks == null && img.Levels.Count == 0)) img = m.ReadAgain(key) ?? img;
+            t = Upload(img, key.Substring(ItemModelIds.Prefix.Length));
+            if (t != null) Textures[key] = t;
+            return t;
+        }
+
+        /// <summary>A picture on the graphics card; its bytes in memory are dropped.</summary>
+        internal static Texture2D Upload(PngImage img, string name)
+        {
+            Texture2D t;
+            if (img.Blocks != null)
+            {
+                t = new Texture2D(img.Width, img.Height, TextureFormat.BC7, img.BlockLevels, false) { name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+                t.LoadRawTextureData(img.Blocks);
+                t.Apply(false, true);
+                img.Blocks = null;
+                return t;
+            }
+            if (img.Levels.Count == 0) return null;
+            t = new Texture2D(img.Width, img.Height, TextureFormat.RGBA32, img.Levels.Count, false) { name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
             for (int level = 0; level < img.Levels.Count; level++)
             {
                 // image top at v = 1, as VcoAssets.Upload
@@ -211,7 +276,6 @@ namespace OpenVCO.ItemModels
             }
             t.Apply(false, true);
             img.Levels.Clear();
-            Textures[key] = t;
             return t;
         }
 
@@ -223,9 +287,16 @@ namespace OpenVCO.ItemModels
             lock (m.Images) return m.Images.TryGetValue(key, out var img) && !img.HasCutout;
         }
 
+        /// <summary>The .glb behind a part's model path ("itemmodel/&lt;id&gt;.glb", "itemmodel/&lt;id&gt;_handless.glb"), or null.</summary>
+        public static string SourceFile(string modelPath)
+        {
+            Scan();
+            return _infos.TryGetValue(IdOf(modelPath), out var info) && File.Exists(info.Glb) ? info.Glb : null;
+        }
+
         static int IdOf(string key)
         {
-            int at = ItemModelIds.Prefix.Length, end = key.IndexOf('/', at);
+            int at = ItemModelIds.Prefix.Length, end = key.IndexOfAny(IdEnds, at);
             return end > at && int.TryParse(key.Substring(at, end - at), out int id) ? id : 0;
         }
 

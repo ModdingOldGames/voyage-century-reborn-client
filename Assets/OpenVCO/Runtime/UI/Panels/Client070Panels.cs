@@ -246,7 +246,7 @@ namespace OpenVCO.UI
             foreach (var n in _byId.Values)
             {
                 string page = PageText(n.Id) ?? "";
-                if (n.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && page.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
+                if (!Core.Loc.Holds(n.Title, q) && page.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
                     && page.Replace(" ", "").IndexOf(q.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) < 0) continue;
                 var hit = n;
                 UiKit.Row(_tree, hit.Title, () => ShowPage(hit.Id, true), UiStyle.Text, 12);

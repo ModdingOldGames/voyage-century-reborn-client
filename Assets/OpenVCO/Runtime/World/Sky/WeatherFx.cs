@@ -18,6 +18,11 @@ namespace OpenVCO.World
     {
         ParticleSystem _rain;
         Material _rainMat;
+        ParticleSystem.Particle[] _drops;
+        Vector3 _box, _dropsAt;
+        float _nextDrops, _dropsYaw;
+        Color _dropColor;
+        bool _rainEnds;
         Image _flash;
         GameObject _flashRoot;
         AudioSource _rainLoop, _windLoop;
@@ -35,7 +40,7 @@ namespace OpenVCO.World
             _profile = p;
             _wind = windLevel;
             // the world map's high camera sees the camera-box drops as a few huge bars: WorldMapStorm draws its rain there
-            if (p.Rain && !MapView) StartRain(p); else if (_rain != null) _rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (p.Rain && !MapView) StartRain(p); else _rainEnds = true;
             _nextBolt = p.Storm ? Time.time + Random.Range(6f, 15f) : float.MaxValue;
             UpdateSounds();
         }
@@ -50,14 +55,13 @@ namespace OpenVCO.World
                 _rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 var main = _rain.main;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
-                main.startLifetime = 1.1f;
+                main.startLifetime = DropLife;
                 main.startSpeed = 0f;
                 main.startSize = 0.035f;
-                main.maxParticles = 6000;
+                main.maxParticles = MaxDrops;
                 main.playOnAwake = false;
-                var shape = _rain.shape;
-                shape.shapeType = ParticleSystemShapeType.Box;
-                shape.scale = new Vector3(36f, 1f, 36f);
+                var em = _rain.emission;
+                em.enabled = false; // Drops() keeps the number itself
                 var vel = _rain.velocityOverLifetime;
                 vel.enabled = true;
                 vel.space = ParticleSystemSimulationSpace.World;
@@ -67,24 +71,84 @@ namespace OpenVCO.World
                 var r = go.GetComponent<ParticleSystemRenderer>();
                 r.renderMode = ParticleSystemRenderMode.Stretch;
                 r.velocityScale = 0.02f;
-                r.lengthScale = 2f;
+                r.maxParticleSize = 0.003f; // a drop right before the lens stays a streak, not a bar across the picture
                 _rainMat = new Material(Shader.Find("OpenVCO/Particle")) { name = "rain" };
                 _rainMat.SetTexture("_BaseMap", Texture2D.whiteTexture);
                 r.sharedMaterial = _rainMat;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            var m = _rain.main;
             // RainColor is the D3D vertex colour of additive-ish streaks (0x3F3F3F): show it as a pale translucent grey
-            var c = Color.Lerp(p.RainColor, new Color(0.8f, 0.84f, 0.9f), 0.6f);
-            c.a = p.Storm ? 0.55f : 0.4f;
-            m.startColor = c;
-            var em = _rain.emission;
-            // NumDrops is the live drop count of the client's camera box: emit enough per second to keep that many alive
-            float particles = Mathf.Clamp(p.RainDrops * 2f, 500, 5000) * Mathf.Clamp01(Core.ClientConfig.Current.FxParticles / 100f + 0.25f);
-            em.rateOverTime = particles / m.startLifetime.constant;
-            var r2 = _rain.GetComponent<ParticleSystemRenderer>();
-            r2.lengthScale = 1.2f + p.RainLength * 2.5f;
+            _dropColor = Color.Lerp(p.RainColor, new Color(0.8f, 0.84f, 0.9f), 0.6f);
+            _dropColor.a = p.Storm ? 0.55f : 0.4f;
+            _rain.GetComponent<ParticleSystemRenderer>().lengthScale = 1.2f + p.RainLength * 2.5f;
+            _rainEnds = false;
             if (!_rain.isPlaying) _rain.Play();
+        }
+
+        const int MaxDrops = 5000;
+        const float DropLife = 1e5f;
+
+        /// <summary>
+        /// NumDrops is the live drop count of the client's camera box, so the same drops fall all the time in a box that
+        /// travels with the camera: one that leaves it comes in again on the other side. (Emitting them at a rate made waves
+        /// with gaps between them: the pool ran full, and a turning camera left the rain behind.) When the rain ends, each
+        /// drop falls out of the box once more and is gone.
+        /// </summary>
+        void Drops(Camera cam)
+        {
+            if (_rain == null || !_rain.isPlaying) return;
+            // from the sea camera's height the drops fall in a wide box well before the lens: close by they are a few thick bars
+            var t = cam.transform;
+            float high = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(11f, 17f, t.position.y - OceanWaves.SeaLevel));
+            var box = Vector3.Lerp(new Vector3(36f, 24f, 36f), new Vector3(110f, 44f, 70f), high);
+            var middle = t.position + t.forward * Mathf.Lerp(6f, 60f, high) + Vector3.up * Mathf.Lerp(2f, 0f, high);
+            float yaw = t.eulerAngles.y;
+
+            // ten times a second is enough while the camera holds still: the drops fall by themselves, and one that is
+            // a metre or two outside the box is not seen there
+            bool same = box == _box;
+            if (same && Time.time < _nextDrops && Mathf.Abs(Mathf.DeltaAngle(yaw, _dropsYaw)) < 4f && (middle - _dropsAt).sqrMagnitude < 4f) return;
+            _nextDrops = Time.time + 0.1f; _dropsYaw = yaw; _dropsAt = middle;
+
+            int want = Mathf.RoundToInt(Mathf.Clamp(_profile.RainDrops * 2f, 500, MaxDrops) * Mathf.Clamp01(Core.ClientConfig.Current.FxParticles / 100f + 0.25f));
+            if (_drops == null) _drops = new ParticleSystem.Particle[MaxDrops];
+            int had = _rain.particleCount;
+            if (!_rainEnds && had < want) _rain.Emit(want - had);
+            int n = _rain.GetParticles(_drops);
+            if (!_rainEnds) n = Mathf.Min(n, want);
+            // a box that grows or shrinks takes its drops along
+            var grow = _box.x > 0f ? new Vector3(box.x / _box.x, box.y / _box.y, box.z / _box.z) : Vector3.one;
+            _box = box;
+            float sin = Mathf.Sin(yaw * Mathf.Deg2Rad), cos = Mathf.Cos(yaw * Mathf.Deg2Rad);
+            float hx = 0.5f * box.x, hy = 0.5f * box.y, hz = 0.5f * box.z;
+            int kept = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float x, y, z;
+                if (i >= had) { x = Random.Range(-hx, hx); y = Random.Range(-hy, hy); z = Random.Range(-hz, hz); }
+                else
+                {
+                    var p = _drops[i].position;
+                    float dx = p.x - middle.x, dz = p.z - middle.z;
+                    x = (dx * cos - dz * sin) * grow.x;
+                    y = (p.y - middle.y) * grow.y;
+                    z = (dx * sin + dz * cos) * grow.z;
+                    bool inside = x >= -hx && x <= hx && y >= -hy && y <= hy && z >= -hz && z <= hz;
+                    if (inside && same) { if (kept != i) _drops[kept] = _drops[i]; kept++; continue; }
+                    if (_rainEnds && y < -hy) continue;
+                    if (y < -hy || y > hy) { x = Random.Range(-hx, hx); z = Random.Range(-hz, hz); }
+                    x = Mathf.Repeat(x + hx, box.x) - hx;
+                    y = Mathf.Repeat(y + hy, box.y) - hy;
+                    z = Mathf.Repeat(z + hz, box.z) - hz;
+                }
+                if (kept != i) _drops[kept] = _drops[i];
+                _drops[kept].position = new Vector3(middle.x + x * cos + z * sin, middle.y + y, middle.z - x * sin + z * cos);
+                _drops[kept].startColor = _dropColor;
+                _drops[kept].remainingLifetime = DropLife;
+                kept++;
+            }
+            _rain.SetParticles(_drops, kept);
+            if (_rainEnds && kept == 0) { _rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); _box = Vector3.zero; }
         }
 
         /// <summary>Storm rain.cpp: drops lean with the wind (power = wind speed / 18) along the wind direction.</summary>
@@ -99,6 +163,93 @@ namespace OpenVCO.World
             vel.x = new ParticleSystem.MinMaxCurve(d.x - 1.5f, d.x + 1.5f);
             vel.z = new ParticleSystem.MinMaxCurve(d.z - 1.5f, d.z + 1.5f);
         }
+
+        // ---- the rain before the ship ---------------------------------------------------------------------------------------
+
+        /// <summary>Drops between the sea camera and the ship at full particles; one in fifteen or so is in view.</summary>
+        const int DeckDrops = 8000, DeckSplashes = 700;
+        /// <summary>The box they fall in (DeckBox in Shaders/VcoRain.shader).</summary>
+        static readonly Vector3 DeckBox = new Vector3(40f, 32f, 40f);
+        /// <summary>QA (AgentBridge "weather deck 0|1"): the rain before the ship.</summary>
+        public static bool DeckRainOn = true;
+        /// <summary>QA ("weather deck 1 [strength] [number]"): both 1 in the game.</summary>
+        public static float DeckStrength = 1f, DeckNumber = 1f;
+        Mesh _deckDrops, _deckSplashes;
+        Material _deckMat, _deckSplashMat;
+        Vector3 _deckFallen;
+        float _deckShare;
+        public int DeckDrawn { get; private set; }
+
+        /// <summary>
+        /// From the sea camera's usual height the drops of <see cref="Drops"/> fall 25 m and more before the lens, behind the
+        /// ship: against deck and sails there was no rain. A second set falls between the camera and the ship and shows only
+        /// where the ship stands close behind it (the depth buffer tells), so the rain over the sea stays as it is. Deck
+        /// splashes with SET DISPLAY "Weather effects: detailed".
+        /// </summary>
+        void DeckRain(Camera cam)
+        {
+            DeckDrawn = 0;
+            bool falls = _rain != null && _rain.isPlaying && !_rainEnds && _profile != null && !MapView;
+            float full = Mathf.Clamp01(Core.ClientConfig.Current.FxParticles / 100f + 0.25f);
+            _deckShare = Mathf.MoveTowards(_deckShare, falls ? full * Mathf.Clamp01(_profile.RainDrops * 2f / MaxDrops) : 0f, Time.deltaTime * 0.6f);
+            var env = SceneEnvironment.Instance;
+            if (_deckShare <= 0f || !DeckRainOn || env == null || !env.SeaScene) return;
+            var t = cam.transform;
+            float high = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(11f, 17f, t.position.y - OceanWaves.SeaLevel));
+            if (high <= 0.01f) return; // from low down the drops of Drops fall round the camera and before the ship
+            if (_deckMat == null)
+            {
+                var shader = Shader.Find("OpenVCO/Rain");
+                if (shader == null) return;
+                _deckMat = new Material(shader) { name = "deck rain" };
+                _deckSplashMat = new Material(shader) { name = "deck splashes" };
+                _deckMat.SetFloat("_Deck", 1f);
+                _deckSplashMat.SetFloat("_Deck", 1f);
+                _deckSplashMat.SetFloat("_Splash", 1f);
+                _deckDrops = CityWeatherFx.Quads("deck rain", DeckDrops);
+                _deckSplashes = CityWeatherFx.Quads("deck splashes", DeckSplashes);
+            }
+            // as fast and as slanting as the other drops (StartRain, TiltRain)
+            float wind = Mathf.Clamp(_wind, 0f, 4f) * 3f;
+            if (_profile != null && _profile.Storm) wind = Mathf.Max(wind, 12f);
+            var speed = ParticleFx.WindDirection * (22f * wind / 18f) + Vector3.down * 22f;
+            _deckFallen += speed * Time.deltaTime;
+            for (int i = 0; i < 3; i++) _deckFallen[i] = Mathf.Repeat(_deckFallen[i], DeckBox[i]);
+            var colour = _dropColor.linear;
+            colour.a = _dropColor.a * high;
+            colour.a = Mathf.Clamp01(colour.a * DeckStrength);
+            var client = Net.NetSession.Instance != null ? Net.NetSession.Instance.Client : null;
+            var self = client != null && client.World.Self != null && OpenVCO.Game.WorldController.Instance != null ? OpenVCO.Game.WorldController.Instance.ViewOf(client.World.Self.Id) : null;
+            // the further the ship, the more of the other drops fall before it: together as much rain as over the sea
+            float away = self != null ? Vector3.Dot(self.transform.position - t.position, t.forward) : 48f;
+            float share = _deckShare * Mathf.Clamp01(Mathf.Lerp(1f, 0.28f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f, 55f, away))) * DeckNumber);
+            var way = speed.normalized;
+            var middle = t.position + t.forward * 16f;
+            _deckMat.SetVector("_DeckColor", colour);
+            _deckMat.SetVector("_DeckFall", new Vector4(_deckFallen.x, _deckFallen.y, _deckFallen.z, share));
+            _deckMat.SetVector("_DeckWay", new Vector4(way.x, way.y, way.z, OceanWaves.SeaLevel));
+            _deckMat.SetVector("_DeckMiddle", middle);
+            Graphics.DrawMesh(_deckDrops, Matrix4x4.identity, _deckMat, 0, cam, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+            DeckDrawn = Mathf.RoundToInt(share * DeckDrops);
+
+            if (Core.ClientConfig.Current.WeatherEffects < 2) return;
+            var ship = self != null && self.Ship != null && !self.Ship.Sinking ? self.Ship.Model : null;
+            if (ship == null) return;
+            float half = 0.5f * (ship.WaterStem - ship.WaterStern);
+            if (half < 1f) half = 0.5f * ship.Length;
+            _deckSplashMat.SetVector("_DeckColor", colour);
+            _deckSplashMat.SetVector("_DeckFall", new Vector4(0f, 0f, 0f, _deckShare));
+            _deckSplashMat.SetVector("_DeckWay", new Vector4(way.x, way.y, way.z, OceanWaves.SeaLevel));
+            // no deck is higher over the water than a third of the hull's length; the sails above it catch no splashes
+            _deckSplashMat.SetVector("_DeckHull", new Vector4(ship.Beam * 0.5f, half, Mathf.Clamp(half * 0.65f, 3f, 14f), Mathf.Repeat(Time.time, 600f)));
+            var place = ship.transform.localToWorldMatrix * Matrix4x4.Translate(new Vector3(0f, 0f, ship.WaterStern + half));
+            _deckSplashMat.SetVector("_DeckShipX", place.GetRow(0));
+            _deckSplashMat.SetVector("_DeckShipY", place.GetRow(1));
+            _deckSplashMat.SetVector("_DeckShipZ", place.GetRow(2));
+            Graphics.DrawMesh(_deckSplashes, Matrix4x4.identity, _deckSplashMat, 0, cam, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+        }
+
+        public string DescribeRain() => $"storm rain {(Raining ? _rain.particleCount : 0)} drops, before the ship {DeckDrawn} ({(DeckRainOn ? "on" : "off")})";
 
         void UpdateSounds()
         {
@@ -116,11 +267,11 @@ namespace OpenVCO.World
         void LateUpdate()
         {
             var cam = Camera.main;
-            if (_rain != null && cam != null)
-                _rain.transform.position = cam.transform.position + Vector3.up * 14f + cam.transform.forward * 6f;
+            if (cam != null) Drops(cam);
             if (Time.time >= _nextBolt) Bolt();
             DrawBolt();
             TiltRain();
+            if (cam != null) DeckRain(cam);
             if (_flash != null && _flash.color.a > 0f)
             {
                 var c = _flash.color;
@@ -269,6 +420,7 @@ namespace OpenVCO.World
 
         void OnDestroy()
         {
+            foreach (var o in new Object[] { _deckDrops, _deckSplashes, _deckMat, _deckSplashMat }) if (o != null) Destroy(o);
             if (VcoAudio.Instance != null) { VcoAudio.Instance.StopLoop(_rainLoop); VcoAudio.Instance.StopLoop(_windLoop); }
         }
     }

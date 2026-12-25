@@ -15,7 +15,7 @@ namespace OpenVCO.UI
     {
 #pragma warning disable 0649 // Filled by JsonUtility from the VoyageLog reply
         // Name: the 0.70 name; PersonalName, Title and Label ("Nico, Skill Tutor"): as players know him (docs/npc-names.md)
-        [Serializable] sealed class Contact { public int Id, Scene; public float X, Z; public string Name, PersonalName, Title, Label, Said; public bool Named; }
+        [Serializable] internal sealed class Contact { public int Id, Scene; public float X, Z; public string Name, PersonalName, Title, Label, Said; public bool Named; }
 
         /// <summary>How the server's quest texts name a contact (NpcNames.Personalize): "Nico the Skill Tutor", else his 0.70 name.</summary>
         static string Called(Contact n)
@@ -24,11 +24,24 @@ namespace OpenVCO.UI
             return string.IsNullOrEmpty(n.Title) || string.Equals(n.Title, n.PersonalName, StringComparison.OrdinalIgnoreCase) ? n.PersonalName : n.PersonalName + " the " + n.Title;
         }
         /// <summary>How the texts name him in the player's language ("Verne (Berufsmentor)"): the server says it.</summary>
-        static string Said(Contact n) => string.IsNullOrEmpty(n.Said) ? Called(n) : n.Said;
+        internal static string Said(Contact n) => string.IsNullOrEmpty(n.Said) ? Called(n) : n.Said;
+
+        /// <summary>"Come back in 34 minutes" (real time), in the player's language.</summary>
+        internal static string WaitText(int seconds)
+        {
+            if (seconds < 60) return Core.Loc.Tr("Come back in less than a minute");
+            int minutes = (seconds + 59) / 60;
+            if (minutes < 60) return minutes == 1 ? Core.Loc.Tr("Come back in 1 minute") : string.Format(Core.Loc.Tr("Come back in {0} minutes"), minutes);
+            return minutes % 60 == 0 ? string.Format(Core.Loc.Tr("Come back in {0} h"), minutes / 60)
+                : string.Format(Core.Loc.Tr("Come back in {0} h {1} min"), minutes / 60, minutes % 60);
+        }
+
+        /// <summary>State of a task in a word or two: ready, how long still, or how much is done.</summary>
+        static string State(Mission t, string open) => t.Ready ? Core.Loc.Tr("Ready to turn in") : t.WaitLeft > 0 ? WaitText(t.WaitLeft) : open;
 
         static bool Has(string text, string name) => !string.IsNullOrEmpty(name) && text.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        [Serializable] sealed class Hunt
+        [Serializable] internal sealed class Hunt
         {
             public string Name;
             public int Amount, Goal;
@@ -36,15 +49,31 @@ namespace OpenVCO.UI
             public bool Plant;
             public NpcFinderController.SpawnPoint[] Spots;
         }
-        [Serializable] sealed class Mission
+        [Serializable] internal sealed class Article { public string Name; public int Amount, Goal; }
+        [Serializable] internal sealed class Mission
         {
             public int Id, Tab, Amount, Goal, MinLevel;
             public string Title, Category, Description, Objective, Short, Reward, Date;
             public bool Ready, Abandon;
+            /// <summary>Real seconds until the step can be handed in, as the server sent them ("come back in two days"); 0 = no
+            /// wait. Counted down here from <see cref="Got"/>: the server does not repeat a task because time passes.</summary>
+            public int Wait;
+            [NonSerialized] public float Got = -1;
+            public int WaitLeft
+            {
+                get
+                {
+                    if (Wait <= 0 || Ready) return 0;
+                    if (Got < 0) Got = Time.realtimeSinceStartup;
+                    return Mathf.Max(1, Mathf.CeilToInt(Wait - (Time.realtimeSinceStartup - Got)));
+                }
+            }
             public Contact[] Contacts;
             public int ReturnTo;
             public Hunt[] Hunts;
             public string[] Steps;
+            /// <summary>The articles the task asks for, those already handed in included; null from an older server.</summary>
+            public Article[] Articles;
             /// <summary>The Codex guide of a low-level quest (server CodexQuestLinks), "" when none.</summary>
             public string Codex, CodexTitle;
         }
@@ -107,6 +136,8 @@ namespace OpenVCO.UI
                 {
                     var previous = _tasks;
                     _tasks = JsonUtility.FromJson<Page>(json).Tasks;
+                    foreach (var t in _tasks) t.Got = Time.realtimeSinceStartup;
+                    _waits = Waits();
                     foreach (var t in _tasks)
                         if (!previous.Any(p => p.Id == t.Id) && PlayerPrefs.GetInt(Key("track" + t.Id), _auto ? 1 : 0) == 1) _tracked.Add(t.Id);
                     _tracked.RemoveWhere(id => !_tasks.Any(t => t.Id == id));
@@ -172,6 +203,18 @@ namespace OpenVCO.UI
                 _poll = Time.unscaledTime + (_loaded ? 4f : 1.5f);
             }
             if (_loaded && IsOpen && _exploring && Time.unscaledTime >= _survey) RequestRegion();
+            // a wait shows whole minutes: draw again when one of them has changed
+            if (_loaded && Time.unscaledTime >= _waitsAt)
+            {
+                _waitsAt = Time.unscaledTime + 1f;
+                string waits = Waits();
+                if (waits != _waits)
+                {
+                    _waits = waits;
+                    _redraw = true;
+                    if (IsOpen && !_exploring && !_reading) Refresh();
+                }
+            }
             if (_tracker == null || _tracker.parent != hud)
             {
                 if (_tracker != null) UnityEngine.Object.Destroy(_tracker.gameObject);
@@ -207,7 +250,33 @@ namespace OpenVCO.UI
             _tracker.anchoredPosition = new Vector2(right - canvas.rect.xMax, -187);
             float height = Mathf.Floor(room);
             if (height != _trackerHeight) { _trackerHeight = height; _redraw = true; }
+            Covered = UnderWindow(canvas, right, top, room);
         }
+
+        bool _covered;
+
+        /// <summary>A window of the right column stands over the tracker: its words shone through the 0.70 windows, which are
+        /// half transparent (UI-08 "overlapped"). It comes back when the window closes.</summary>
+        bool Covered { set { if (_covered != value) { _covered = value; _redraw = true; } } }
+
+        bool UnderWindow(RectTransform canvas, float right, float top, float room)
+        {
+            foreach (var panel in Ui.Panels)
+            {
+                if (!panel.IsOpen || !panel.RightSlot) continue;
+                ((RectTransform)panel.Window.transform).GetWorldCorners(_historyCorners);
+                var low = canvas.InverseTransformPoint(_historyCorners[0]);
+                var high = canvas.InverseTransformPoint(_historyCorners[2]);
+                if (low.x < right && high.x > right - Width && low.y < top - 25 && high.y > top - Mathf.Min(room, 160)) return true;
+            }
+            return false;
+        }
+
+        string _waits = "";
+        float _waitsAt;
+
+        /// <summary>The waits as they are shown, to see when one changes.</summary>
+        string Waits() => string.Join("|", _tasks.Where(t => t.WaitLeft > 0).Select(t => t.Id + WaitText(t.WaitLeft)));
 
         void RequestRegion()
         {
@@ -320,14 +389,14 @@ namespace OpenVCO.UI
         float Paragraph(RectTransform p, float x, float y, float width, string text, Mission task, bool hud = false, int size = 14)
         {
             if (string.IsNullOrWhiteSpace(text)) return y;
-            var links = new Dictionary<string, (string Id, string Tip, Action Go, Color Colour)>(StringComparer.OrdinalIgnoreCase);
+            var links = new Dictionary<string, LinkedText.Link>(StringComparer.OrdinalIgnoreCase);
             foreach (var n in task.Contacts)
                 if (!string.IsNullOrEmpty(n.Name))
                 {
-                    var link = ("Contact" + n.Id, Core.Loc.Tr("Travel to ") + Said(n), (Action)(() =>
+                    var link = new LinkedText.Link { Id = "Contact" + n.Id, Tip = Core.Loc.Tr("Travel to ") + Said(n), Colour = hud ? Gold : Green, Go = () =>
                     {
                         if (NpcFinderController.Instance.TravelToContact(n.Id, n.Name, n.Scene, n.X, n.Z)) Hide();
-                    }), hud ? Gold : Green);
+                    } };
                     links[Said(n)] = link;
                     // a translated text has the name alone too: "Lehrer der Fertigkeiten (Andreas)"
                     if (!Core.Loc.IsEnglish && !string.IsNullOrEmpty(n.PersonalName)) links[n.PersonalName] = link;
@@ -339,77 +408,23 @@ namespace OpenVCO.UI
                     : h.Spots[0].Encounter ? "Search nearby waters for " + h.Name + " (random encounter)"
                     : h.Plant ? "Go to the nearest plant: " + h.Name
                     : "Go to the nearest " + h.Name + " spawn";
-                var link = ("Hunt" + task.Id + "_" + Array.IndexOf(task.Hunts, h), tip, (Action)(() =>
+                var link = new LinkedText.Link { Id = "Hunt" + task.Id + "_" + Array.IndexOf(task.Hunts, h), Tip = tip, Colour = hud ? Jade : (Color)new Color32(30, 71, 133, 255), Go = () =>
                 {
                     if (NpcFinderController.Instance.TravelToHunt(h.Name, h.Spots)) Hide();
-                }), hud ? Jade : (Color)new Color32(30, 71, 133, 255));
+                } };
                 links[h.Name] = link;
                 // The objective uses the singular while the offer may say e.g. "Bellwethers".
                 if (!h.Name.EndsWith("s", StringComparison.OrdinalIgnoreCase)) links[h.Name + "s"] = link;
             }
-            string names = string.Join("|", links.Keys.OrderByDescending(n => n.Length).Select(Regex.Escape));
-            // Chinese has no blanks between words: a line may break after any character, and a name stands right next to one
-            string pattern = Core.Loc.Cjk ? (names.Length == 0 ? "" : "(?:" + names + ")|") + @"[A-Za-z0-9'-]+|\S"
-                : names.Length == 0 ? @"\S+" : @"(?<!\w)(?:" + names + @")(?!\w)|[\w'-]+|[^\s\w]";
-            var probe = Label(p, 0, 0, width, 20, "", size, Ink);
-            float Measure(string s) { probe.text = s; return Mathf.Ceil(probe.preferredWidth); }
-            float cursor = 0, pitch = size + (hud ? 2 : 5);
-            string run = "";
-            void Flush()
-            {
-                if (run.Length == 0) return;
-                float length = Measure(run);
-                Label(p, x + cursor, y, length, pitch, run, size, hud ? Bone : Ink, TextAnchor.MiddleLeft, hud);
-                cursor += length;
-                run = "";
-            }
-            int last = 0;
-            foreach (Match m in Regex.Matches(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            {
-                string word = m.Value;
-                bool linked = links.TryGetValue(word, out var destination);
-                string space = (m.Index > last && (run.Length > 0 || cursor > 0)) ? " " : "";
-                last = m.Index + word.Length;
-                if (cursor + Measure(run + space + word) > width && (cursor > 0 || run.Length > 0))
+            float pitch = size + (hud ? 2 : 5);
+            return LinkedText.Lay(p, x, y, width, pitch, text, links, hud ? Bone : Ink, 4,
+                (parent, lx, ly, w, h, words, colour) => Label(parent, lx, ly, w, h, words, size, colour, TextAnchor.MiddleLeft, hud),
+                (label, link, length) =>
                 {
-                    Flush(); cursor = 0; y += pitch; space = "";
-                }
-                if (!linked)
-                {
-                    if (word.Length > 16 && Measure(word) > width)
-                    {
-                        foreach (var ch in word)
-                        {
-                            if (Measure(run + ch) > width) { Flush(); cursor = 0; y += pitch; }
-                            run += ch;
-                        }
-                    }
-                    else run += space + word;
-                    continue;
-                }
-                Flush();
-                if (space.Length > 0) cursor += 4;
-                while (word.Length > 0)
-                {
-                    int take = word.Length;
-                    while (take > 1 && Measure(word.Substring(0, take)) > width) take--;
-                    if (take < word.Length && word.LastIndexOf(' ', take) > 0) take = word.LastIndexOf(' ', take);
-                    string part = word.Substring(0, take);
-                    float len = Measure(part);
-                    var link = Label(p, x + cursor, y, len, pitch, part, size, destination.Colour, TextAnchor.MiddleLeft, hud);
-                    link.name = destination.Id;
-                    Fill(link.transform, "underline", 0, pitch - 1, len, 1, destination.Colour);
-                    Click(link, destination.Go);
-                    UiTooltip.Attach(link.rectTransform, destination.Tip);
-                    cursor += len;
-                    word = word.Substring(take).TrimStart();
-                    if (word.Length > 0) { cursor = 0; y += pitch; }
-                }
-            }
-            Flush();
-            UnityEngine.Object.Destroy(probe.gameObject);
-            probe.gameObject.SetActive(false);
-            return y + pitch;
+                    Fill(label.transform, "underline", 0, pitch - 1, length, 1, link.Colour);
+                    Click(label, link.Go);
+                    UiTooltip.Attach(label.rectTransform, link.Tip);
+                });
         }
 
         void Track(Mission t)
@@ -488,7 +503,7 @@ namespace OpenVCO.UI
                         var title = Label(row.transform, 11, 1, 230, 19, t.Title, 13, selected ? Gold : Bone);
                         Fit(title, 230);
                         if (title.text != t.Title) UiTooltip.Attach(row.rectTransform, t.Title);
-                        Label(row.transform, 11, 19, 229, 17, t.Ready ? "Ready to turn in" : Core.Loc.Tr("In progress") + "     " + t.Amount + " / " + t.Goal,
+                        Label(row.transform, 11, 19, 229, 17, State(t, Core.Loc.Tr("In progress") + "     " + t.Amount + " / " + t.Goal),
                             12, t.Ready ? Jade : Muted);
                         Click(row, () => { _picked = t.Id; _abandon = 0; Client?.WatchQuest(t.Id); Refresh(); });
                         ScriptUi.Check(row.transform, 248, 9, 24, "", () => _tracked.Contains(t.Id), _ => Track(t),
@@ -539,8 +554,8 @@ namespace OpenVCO.UI
                 y += 25;
             }
             y = Paragraph(p, 4, y, 377, t.Title, t, false, 17);
-            Label(p, 4, y, 377, 19, (t.MinLevel > 0 ? "Lv " + t.MinLevel + "     " : "") +
-                (t.Ready ? "Ready to turn in" : t.Amount + " / " + t.Goal) + "     Accepted " + t.Date, 12, Ink);
+            Label(p, 4, y, 377, 19, (t.MinLevel > 0 ? Core.Loc.Tr("Lv") + " " + t.MinLevel + "     " : "") +
+                State(t, t.Amount + " / " + t.Goal) + Core.Loc.Tr("     Accepted ") + t.Date, 12, Ink);
             y += 18;
             Heading("OBJECTIVE");
             y = Paragraph(p, 4, y, 377, t.Objective, t);
@@ -632,6 +647,8 @@ namespace OpenVCO.UI
             else if (t.Hunts != null && t.Hunts.Length > 0)
             {
                 foreach (var target in t.Hunts) Line($"{target.Amount}/{target.Goal}  {target.Name}");
+                // a hunt can ask for articles too: 745 wants 5 Fine Wool and 10 Wool beside its goats
+                foreach (var a in t.Articles ?? Array.Empty<Article>()) Line($"{a.Amount}/{a.Goal}  {a.Name}");
             }
             else if (t.Steps.Length > 0)
             {
@@ -642,6 +659,7 @@ namespace OpenVCO.UI
                 string objective = !string.IsNullOrEmpty(t.Short) ? t.Short.TrimEnd('.', '。') : Regex.Split(t.Objective, ", then (?:return to|speak with) ", RegexOptions.IgnoreCase)[0].TrimEnd('.');
                 Line(t.Goal > 1 && !t.Ready ? $"{t.Amount}/{t.Goal}  {objective}" : objective);
             }
+            if (t.WaitLeft > 0) Line(WaitText(t.WaitLeft));
             if (t.Hunts != null && t.Hunts.Length > 0) return y;
             foreach (var n in t.Contacts)
                 if ((n.Named || Has(t.Description, Called(n))) && !Has(t.Objective, Said(n)))
@@ -676,7 +694,7 @@ namespace OpenVCO.UI
         {
             UiKit.Clear(_tracker);
             var watched = _tasks.Where(t => _tracked.Contains(t.Id)).ToList();
-            bool show = _visible && watched.Count > 0 && !_giveWay;
+            bool show = _visible && watched.Count > 0 && !_giveWay && !_covered;
             _tracker.gameObject.SetActive(show);
             if (!show) return;
             float top = 0;
@@ -705,7 +723,7 @@ namespace OpenVCO.UI
                     string title = (t.MinLevel > 0 ? "[" + t.MinLevel + "] " : "") + t.Title;
                     var label = Label(card, 1, 0, Width - 29, 18, title, 14, t.Ready ? Gold : Blue, TextAnchor.MiddleLeft, true);
                     Fit(label, Width - 29);
-                    UiTooltip.Attach(label.rectTransform, title + (t.Ready ? "  (Ready to turn in)" : ""));
+                    UiTooltip.Attach(label.rectTransform, title + (t.Ready ? "  (" + Core.Loc.Tr("Ready to turn in") + ")" : ""));
                     Click(label, () => { _exploring = false; _picked = t.Id; _tab = t.Tab; _folded.Remove(t.Category); Show(); });
                     FoldArrow(card, 0, !folded, Fold, "Fold" + t.Id);
                     float h = folded ? 18 : TrackerLines(card, t);

@@ -35,6 +35,7 @@ namespace OpenVCO.UI
             ui.Panel<FleetPanel>();
             ui.Panel<DockPanel>();
             ui.Panel<RebuildPanel>();
+            ui.Panel<DyePanel>();
             ui.Panel<WorldMapPanel>();
             ui.Panel<ComposePanel>();
             ui.Panel<BoothPanel>();
@@ -144,7 +145,7 @@ namespace OpenVCO.UI
                     break;
                 }
                 case "Request":
-                    box.Ask(cmd.Word(0), () => c?.Command("Answer Y"), () => c?.Command("Answer N"));
+                    box.Ask(cmd.Word(0), () => c?.Command("Answer Y"), () => c?.Command("Answer N"), noFirst: cmd.Word(1) == "No");
                     break;
                 case "ShowRenameShip":
                 {
@@ -158,6 +159,7 @@ namespace OpenVCO.UI
                     string tok = cmd.Word(0);
                     int colon = tok.IndexOf(':');
                     int.TryParse(colon >= 0 ? tok.Substring(colon + 1) : tok, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fee);
+                    if (NpcDialogPanel.New && ui.Panel<NpcDialogPanel>().NpcId != 0) { ui.Panel<RepairPanel>().Offer(fee); break; }
                     box.Ask(fee > 0 ? "Repairing the hull and sails costs " + UiText.Money(fee) + " silver. Repair the ship?" : "Repair the hull and sails free of charge?",
                         () => c?.RepairShip());
                     break;
@@ -173,7 +175,7 @@ namespace OpenVCO.UI
                     (ui.Screen as HudScreen)?.ShowMail(cmd.Int(0));
                     break;
                 case "HaveRecvItem":
-                    (ui.Screen as HudScreen)?.AddLine("<color=#ffd66e>[Mail] A parcel is waiting for you: choose Mail in the command menu to take it.</color>");
+                    (ui.Screen as HudScreen)?.AddLine("<color=#ffd66e>[" + Core.Loc.Tr("Mail") + "] " + Core.Loc.Tr("A parcel is waiting for you: choose Mail in the command menu to take it.") + "</color>");
                     break;
                 case "mail":
                     ui.Panel<MailPanel>().Show();
@@ -183,10 +185,10 @@ namespace OpenVCO.UI
                     break;
                 case "MakingItemOK":
                     // formatstring.ini compose_ok "${0} Assembly succeed!" / compose_error "${0} Assembly failed!" (0.70 text)
-                    (ui.Screen as HudScreen)?.ShowPrompt(UiText.Get(cmd.Word(0)).Replace('\u0003', ' ').Trim() + " Assembly succeed!");
+                    (ui.Screen as HudScreen)?.ShowPrompt(string.Format(Core.Loc.Tr("{0} is made."), UiText.Get(cmd.Word(0)).Replace('\u0003', ' ').Trim()));
                     break;
                 case "MakingItemFailed":
-                    (ui.Screen as HudScreen)?.ShowPrompt(UiText.Get(cmd.Word(0)).Replace('\u0003', ' ').Trim() + " Assembly failed!");
+                    (ui.Screen as HudScreen)?.ShowPrompt(string.Format(Core.Loc.Tr("{0} could not be made."), UiText.Get(cmd.Word(0)).Replace('\u0003', ' ').Trim()));
                     break;
             }
         }

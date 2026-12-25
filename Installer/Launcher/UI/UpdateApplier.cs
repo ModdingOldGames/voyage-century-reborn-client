@@ -39,14 +39,7 @@ public static class UpdateApplier
     public static int Run(Dictionary<string, string> a)
     {
         string installer = a["--apply"], root = a["--dir"], version = a["--version"], sha = a.GetValueOrDefault("--sha256", "");
-        var form = new Form
-        {
-            Text = "Updating Voyage Century Reborn", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = true,
-            StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(480, 120), Font = new Font("Segoe UI", 9.5f), ControlBox = false,
-        };
-        var label = new Label { Bounds = new Rectangle(16, 14, 448, 54), Text = "Installing version " + version + ".\nYour characters, bots and settings are kept; a backup goes to the Backups folder." };
-        var bar = new ProgressBar { Bounds = new Rectangle(16, 76, 448, 22), Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30 };
-        form.Controls.AddRange([label, bar]);
+        var form = Window(version);
         int result = 1;
         form.Shown += async (_, _) =>
         {
@@ -65,6 +58,23 @@ public static class UpdateApplier
         };
         Application.Run(form);
         return result;
+    }
+
+    /// <summary>The window shown while the update installs.</summary>
+    internal static Form Window(string version)
+    {
+        var form = new Form
+        {
+            Text = "Updating Voyage Century Reborn", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = true,
+            StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(480, 120), ControlBox = false,
+        };
+        var scaling = new Scaling(form);
+        form.Font = scaling.Font("Segoe UI", 9.5f);
+        var label = new Label { Bounds = new Rectangle(16, 14, 448, 54), Text = "Installing version " + version + ".\nYour characters, bots and settings are kept; a backup goes to the Backups folder." };
+        var bar = new ProgressBar { Bounds = new Rectangle(16, 76, 448, 22), Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30 };
+        form.Controls.AddRange([label, bar]);
+        scaling.Apply(form);
+        return form;
     }
 
     internal static bool OpensLauncher(string root) => new Installation(root).HasLauncher;

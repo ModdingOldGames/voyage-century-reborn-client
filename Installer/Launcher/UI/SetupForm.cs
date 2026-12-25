@@ -13,7 +13,7 @@ public sealed class SetupForm : Form
     static readonly Color Back = Color.FromArgb(24, 30, 44), Gold = Color.FromArgb(231, 206, 168), Panel = Color.FromArgb(238, 226, 200), Ink = Color.FromArgb(52, 36, 20);
     readonly TextBox _location = new() { Width = 470 };
     readonly RadioButton _have = new() { Text = "I have Voyage Century Online 0.70 (English) installed:", AutoSize = true, Checked = true };
-    readonly TextBox _original = new() { Width = 470 };
+    readonly TextBox _original = new() { Width = 452 };    // indented by 18: ends where the first field ends
     readonly Label _originalState = new() { AutoSize = false, Size = new Size(600, 20) };
     readonly RadioButton _download = new() { Text = "Get the original 0.70 client from ModDB (vc_setup_0.70.exe, 1.55 GB)", AutoSize = true };
     readonly Label _downloadState = new() { AutoSize = false, Size = new Size(600, 36) };
@@ -35,17 +35,17 @@ public sealed class SetupForm : Form
     public SetupForm(string? location = null)
     {
         Text = "Install Voyage Century Reborn";
-        Font = new Font("Segoe UI", 9.5f);
-        AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Back; ForeColor = Gold;
         ClientSize = new Size(860, 560);
+        var scaling = new Scaling(this);
+        Font = scaling.Font("Segoe UI", 9.5f);
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch (Exception e) when (e is ArgumentException or IOException) { }
         _innoextract = Bootstrap.InnoExtract();
 
-        Controls.Add(new Label { Text = "Voyage Century Reborn", Font = new Font("Georgia", 20f, FontStyle.Bold), Bounds = new Rectangle(16, 10, 600, 40) });
+        Controls.Add(new Label { Text = "Voyage Century Reborn", Font = scaling.Font("Georgia", 20f, FontStyle.Bold), Bounds = new Rectangle(16, 10, 600, 40) });
         _steps = new[] { "1  Folder", "2  0.70 game files", "3  Download Reborn", "4  Install", "5  Play" }
             .Select((s, i) => new Label { Text = s, Bounds = new Rectangle(20, 70 + i * 30, 200, 26), ForeColor = Color.FromArgb(150, 140, 120) }).ToArray();
         Controls.AddRange(_steps);
@@ -107,6 +107,7 @@ public sealed class SetupForm : Form
         };
         Shown += (_, _) => { ExistingInstallations(); Watch(); _watch.Start(); };
         Refresh2();
+        scaling.Apply(this);
     }
 
     /// <summary>Set when the player chose to update an installation from before the launcher: Program opens the launcher window

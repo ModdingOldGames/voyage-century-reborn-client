@@ -264,6 +264,18 @@ namespace OpenVCO.Game
             else BackToLogin();
         }
 
+        /// <summary>The game is closing and waits for its local server to save (NetSession.SaveBeforeQuit).</summary>
+        public void ShowSaving()
+        {
+            if (State != FlowState.Busy) Previous = State;
+            BusyText = "Saving the world...";
+            RetryStep = null;
+            Saving = true;
+            State = FlowState.Busy;
+        }
+
+        public bool Saving { get; private set; }
+
         public void Quit()
         {
 #if UNITY_EDITOR

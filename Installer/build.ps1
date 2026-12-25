@@ -32,7 +32,13 @@ if (Test-Path -LiteralPath $Output) { throw 'Use a fresh output directory.' }
 if ($LASTEXITCODE) { throw 'Content generation failed.' }
 $site = Join-Path $Output 'site'
 $manifest = Join-Path $Output 'capture/manifest.tsv'
-dotnet run --project "$Client/Wiki/Export" -c Release "-p:ServerRoot=$Server" -- $Server $site $Version $sha $manifest
+# the handbook online (gh-pages), for the export's check that no section shrinks unnoticed (docs/releasing.md "Handbook check")
+$online = Join-Path $Output 'online-data.js'
+git -C $Client fetch -q origin gh-pages
+if ($LASTEXITCODE) { throw 'Could not fetch gh-pages for the handbook check.' }
+Start-Process git -ArgumentList '-C', $Client, 'show', 'FETCH_HEAD:data.js' -RedirectStandardOutput $online -NoNewWindow -Wait
+if (!(Test-Path -LiteralPath $online) -or (Get-Item -LiteralPath $online).Length -eq 0) { throw 'No data.js on gh-pages for the handbook check.' }
+dotnet run --project "$Client/Wiki/Export" -c Release "-p:ServerRoot=$Server" -- $Server $site $Version $sha $manifest --online $online
 if ($LASTEXITCODE) { throw 'Handbook export failed.' }
 Copy-Item "$Client/Wiki/site/*" $site
 Copy-Item "$Client/Assets/OpenVCO/Branding/Resources/reborn-logo.png" "$site/logo.png"
@@ -63,6 +69,9 @@ foreach ($lib in 'OpenVCO.Bots','OpenVCO.Formats') {
 foreach ($lib in 'OpenVCO.Bots','OpenVCO.Client','OpenVCO.Protocol','OpenVCO.Formats') {
     Copy-Item "$Output/shared/$lib.dll" "$Client/Assets/Plugins/OpenVCO/"
 }
+# The item models' texture packs, made from their PNGs and not in git (docs/item-models.md): the player build stops without them
+dotnet run --project "$Client/tools/ItemModelCheck" -c Release -- textures "$Client/Assets/StreamingAssets/ItemModels"
+if ($LASTEXITCODE) { throw 'Item model textures failed.' }
 foreach ($rid in 'win-x64','linux-x64','osx-x64','osx-arm64') {
     $reuse = @()
     if ($rid -eq 'osx-arm64') { $reuse = @('--reuse-player') }

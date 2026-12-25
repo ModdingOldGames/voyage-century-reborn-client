@@ -22,6 +22,7 @@ namespace OpenVCO.ClientChecks
             ("-bots 7", nameof(ClientConfig.BotCount), 7),
             ("-lang de", nameof(ClientConfig.Language), "de"),
             ("-itemmodels D:/models", nameof(ClientConfig.ItemModelsPath), "D:/models"),
+            ("-rooms D:/rooms", nameof(ClientConfig.RoomsPath), "D:/rooms"),
             ("-quickstart-file PRESETS -quickstart qa", nameof(ClientConfig.Account), "presetqa"),
             ("-quickstart-file PRESETS -quickstart qa", nameof(ClientConfig.BotCount), 9),
         };
@@ -49,8 +50,14 @@ namespace OpenVCO.ClientChecks
                 CapturesAreNotSaved();
                 LastSession();
                 EveryOptionIsListed();
+                HatUnderCloth();
                 TownChecks.Run(Check);
+                ArmChecks.Run(Check);
+                SkinChecks.Run(Check);
+                TextureSizeChecks.Run(Check, _root);
                 InputChecks.Run(Check, Runtime());
+                OptionTipChecks.Run(Check, Runtime());
+                ShipWindowChecks.Run(Check, Runtime());
                 ReportingChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..", "..")), _root);
             }
             finally { try { Directory.Delete(_root, true); } catch (IOException) { } }
@@ -106,6 +113,22 @@ namespace OpenVCO.ClientChecks
             c.ForRun("HdTextures", !c.HdTextures); c.ForRun("HdTextures", !c.HdTextures); c.ForRun("ClientPath", "D:/other");
             c.Save();
             Check(File.ReadAllText(_config) == before, "settings a capture or audit replaces (ForRun, twice too) are not saved");
+        }
+
+        /// <summary>An outfit with a turban, hood or veil shows no hat (Soldier96 ITEM-05); every other look stays as it is.</summary>
+        static void HatUnderCloth()
+        {
+            var look = new Dictionary<string, int> { ["BodyType"] = 3402005, ["Hat"] = 4000193, ["CapColor"] = 2, ["Hair"] = 0 };
+            var seen = World.HeadCloth.WithoutHiddenHat(look);
+            Check(seen["Hat"] == 0 && seen["CapColor"] == 0 && seen["BodyType"] == 3402005 && look["Hat"] == 4000193, "a turban hides the hat, the worn look keeps it");
+            foreach (int body in new[] { 3402007, 3402009, 3403111, 3401017 })
+            {
+                look["BodyType"] = body;
+                Check(ReferenceEquals(World.HeadCloth.WithoutHiddenHat(look), look), "clothes " + body + " show the hat");
+            }
+            look["BodyType"] = 3402012;
+            look["Hat"] = 0;
+            Check(ReferenceEquals(World.HeadCloth.WithoutHiddenHat(look), look), "nothing to hide without a hat");
         }
 
         static void LastSession()

@@ -20,7 +20,7 @@ namespace OpenVCO.World
     /// </summary>
     public sealed class SceneLights : MonoBehaviour
     {
-        sealed class Lamp { public Vector3 Local; public LampType Type; public LampFlicker Flicker; public float Fade; }
+        sealed class Lamp { public Vector3 Local; public LampType Type; public LampFlicker Flicker; public float Fade; public System.Func<bool> On; }
 
         static LightsIni _ini;
         static bool _loaded;
@@ -62,22 +62,42 @@ namespace OpenVCO.World
             return sl != null;
         }
 
+        /// <summary>The flames of a room of our own: they burn by day too, and each only while its state says so. The light they
+        /// give is in the room's colours, so the graphics card adds little.</summary>
+        internal static void Attach(GameObject go, IEnumerable<(Vector3 At, LampType Type, System.Func<bool> On)> flames, bool room = true)
+        {
+            string corona = Ini()?.Find("lamp")?.Corona;
+            SceneLights sl = null;
+            foreach (var (at, type, on) in flames)
+            {
+                if (sl == null) { sl = go.AddComponent<SceneLights>(); sl._room = room; sl._own = true; }
+                type.Corona = corona;
+                sl._lamps.Add(new Lamp { Local = at, Type = type, On = on, Flicker = new LampFlicker(type, sl._lamps.Count * 7919 + 1) });
+            }
+        }
+
+        bool _room;
+        /// <summary>A flame of our own rooms and camps: walls, gates and tents of ours hide its glow (the scene's ray test does not know them).</summary>
+        bool _own;
+
         void Start()
         {
             if (_lamps.Count == 0) { enabled = false; return; }
             var t = _lamps[0].Type;
             if (!t.HasCorona) return;
-            if (!Materials.TryGetValue(t.Corona, out _mat))
+            string key = _own ? t.Corona + " own" : t.Corona;
+            if (!Materials.TryGetValue(key, out _mat))
             {
                 string tex = VcoAssets.Instance.Locator.FindTexture(t.Corona, new[] { "particles", "effect", "weather" });
                 if (tex != null)
                 {
                     // additive, colour = texture x lamp colour x alpha (the lamp's 3 / 1.5 / 1 brightens the dim corona
                     // texture); depth is handled by the camera-ray fade, as Storm's coronas
-                    _mat = new Material(Shader.Find("OpenVCO/SunGlow")) { name = "corona " + t.Corona };
+                    _mat = new Material(Shader.Find(_own ? "OpenVCO/Particle" : "OpenVCO/SunGlow")) { name = "corona " + key };
+                    if (_own) { _mat.SetFloat("_SrcBlend", 1f); _mat.SetFloat("_DstBlend", 1f); }
                     _mat.SetTexture("_BaseMap", VcoAssets.Instance.Texture(tex));
                 }
-                Materials[t.Corona] = _mat;
+                Materials[key] = _mat;
             }
             int n = _lamps.Count;
             _mesh = new Mesh { name = "coronas" };
@@ -118,13 +138,14 @@ namespace OpenVCO.World
                 }
             }
             // lamps burn day and night; by day the sun drowns them, so they count for less
-            float gain = Mathf.Lerp(0.35f, 1f, night) * 1.6f;
+            float gain = _room ? 0.45f : Mathf.Lerp(0.35f, 1f, night) * 1.6f;
             for (int i = 0; i < _lights.Length; i++)
             {
                 var lt = _lights[i];
                 if (lt == null) continue;
-                lt.enabled = on;
-                if (!on) continue;
+                bool burns = on && (_lamps[i].On == null || _lamps[i].On());
+                lt.enabled = burns;
+                if (!burns) continue;
                 var c = _lamps[i].Flicker.Color;
                 float m = Mathf.Max(c.X, Mathf.Max(c.Y, c.Z));
                 lt.color = m > 0.001f ? new Color(c.X / m, c.Y / m, c.Z / m, 1f) : Color.black;
@@ -139,7 +160,7 @@ namespace OpenVCO.World
             UpdateLights(SceneEnvironment.Instance != null ? SceneEnvironment.Instance.Darkness : 1f);
             var cam = Camera.main;
             if (cam == null || _mesh == null || _mat == null || !DisplayOptions.Glows) return;
-            float night = SceneEnvironment.Instance != null ? SceneEnvironment.Instance.Darkness : 1f;
+            float night = SceneEnvironment.Instance != null && !_room ? SceneEnvironment.Instance.Darkness : 1f;
             Vector3 cp = cam.transform.position, right = cam.transform.right, up = cam.transform.up;
             var m = transform.localToWorldMatrix;
             Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue), max = -min;
@@ -149,12 +170,13 @@ namespace OpenVCO.World
                 Vector3 p = m.MultiplyPoint3x4(l.Local);
                 Vector3 to = p - cp;
                 float d = to.magnitude;
-                bool seen = d < l.Type.CoronaRange && Vector3.Dot(to, cam.transform.forward) > 0f
+                bool seen = (l.On == null || l.On()) && d < l.Type.CoronaRange && Vector3.Dot(to, cam.transform.forward) > 0f
                             && !CameraRig.CameraPatches.Blocks(cp, to / Mathf.Max(d, 1e-3f), Mathf.Max(0f, d - 1.0f)); // lamps sit in their fittings
                 l.Fade = Mathf.Clamp01(l.Fade + (seen ? 1f : -1f) * dtMs * LampType.CoronaFadePerMillisecond);
                 float a = l.Type.CoronaAlpha(d, l.Fade, l.Flicker.Offset) / 255f * night;
                 float h = l.Type.CoronaHalfSize(l.Flicker.Offset);
                 if (a > _dbgAlpha || i == 0) { _dbgAlpha = a; _dbgPos = p; }
+                if (_own) p -= to * Mathf.Min(.5f, .25f / Mathf.Max(d, .01f)); // in front of its own wick and logs
                 int b = i * 4;
                 _v[b] = p - right * h + up * h; _v[b + 1] = p - right * h - up * h; _v[b + 2] = p + right * h - up * h; _v[b + 3] = p + right * h + up * h;
                 var lc = l.Flicker.Color; // lamp colour x flicker brightness

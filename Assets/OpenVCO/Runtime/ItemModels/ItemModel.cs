@@ -27,12 +27,12 @@ namespace OpenVCO.ItemModels
 
         static readonly Regex FolderName = new Regex(@"^(\d{7})(_.*)?$");
 
-        /// <summary>The model folders of a delivery or of StreamingAssets/ItemModels: directly inside, in ships/ and in props/.</summary>
+        /// <summary>The model folders of a delivery or of StreamingAssets/ItemModels: directly inside, in ships/, props/ and sails/.</summary>
         public static List<ItemModelInfo> Scan(string root)
         {
             var list = new List<ItemModelInfo>();
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return list;
-            foreach (string parent in new[] { root, Path.Combine(root, "ships"), Path.Combine(root, "props") })
+            foreach (string parent in new[] { root, Path.Combine(root, "ships"), Path.Combine(root, "props"), Path.Combine(root, "sails") })
                 if (Directory.Exists(parent))
                     foreach (string dir in Directory.GetDirectories(parent).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
                         if (Read(dir) is ItemModelInfo info) list.Add(info);
@@ -63,6 +63,8 @@ namespace OpenVCO.ItemModels
         }
 
         public string Texture(int dye) => Path.Combine(Folder, "textures", Id + (dye > 0 ? "_c" + dye : "") + ".png");
+        /// <summary>The pictures ready for the graphics card, see <see cref="TexturePack"/>.</summary>
+        public string Pack => Path.Combine(Folder, Id + TexturePack.Extension);
         public string Side(string suffix) => Path.Combine(Folder, Id + suffix + ".glb");
         /// <summary>The leather swatch laid over the grafted hands ("hands": {"glove_texture"}), in textures/ or beside the
         /// .glb, its _c1.png ... for the dyes; null when the .json names none.</summary>
@@ -99,6 +101,9 @@ namespace OpenVCO.ItemModels
         /// <summary>A body without its own hands, when the wearer's 0.70 hands are to be drawn instead ("graft_070", see
         /// <see cref="HandGraft"/>); null when it keeps its own. <see cref="Main"/> always has them.</summary>
         public GmModel Handless;
+        /// <summary>With "forearm_070" the wearer's 0.70 arm is drawn from the finger tips up to this height (the upper end of our
+        /// own hands' material, inside the sleeve); 0: the hand alone.</summary>
+        public float ForearmTop;
         /// <summary>A weapon's separate additive glow mesh (node "effect"), or null.</summary>
         public GmModel Effect;
         public readonly List<ShipMast> Masts = new List<ShipMast>();
@@ -109,6 +114,11 @@ namespace OpenVCO.ItemModels
         public AniFile OarClips;
         /// <summary>Decoded pictures by texture name (<see cref="Key"/>).</summary>
         public readonly Dictionary<string, PngImage> Images = new Dictionary<string, PngImage>();
+        /// <summary>Pictures larger than this are read at half size ("HD textures: No"); <see cref="UsePacks"/>: read from
+        /// <see cref="TexturePack"/>s (the game; the check tool wants the PNGs). <see cref="Unpack"/>: the graphics card cannot
+        /// read BC7, so the processor decodes it. Set by the library on the main thread.</summary>
+        public static volatile int MaxTexture = int.MaxValue;
+        public static volatile bool UsePacks, Unpack;
         /// <summary>The texture the dye variants replace; the others (hands, railings) keep their own.</summary>
         public string DyedTexture;
 
@@ -131,8 +141,14 @@ namespace OpenVCO.ItemModels
         /// <summary>Reads the model; throws with a reason a modeller understands when it cannot be drawn as it should.</summary>
         public static ItemModel Load(ItemModelInfo info)
         {
-            if (!File.Exists(info.Glb)) throw new FormatException(Path.GetFileName(info.Glb) + " is missing");
             var m = new ItemModel { Info = info };
+            if (info.Kind == ItemModelKind.Sail)
+            {
+                var png = File.Exists(info.Texture(0)) ? File.ReadAllBytes(info.Texture(0)) : null;
+                m.Images[m.Key("", 0)] = m.Picture("0", png?.Length ?? -1, () => png);
+                return m;
+            }
+            if (!File.Exists(info.Glb)) throw new FormatException(Path.GetFileName(info.Glb) + " is missing");
             var glb = GlbFile.Read(File.ReadAllBytes(info.Glb));
             var joints = GlbModels.Joints(glb);
             var meshes = glb.Nodes.Where(n => n.InScene && n.Mesh >= 0).ToList();
@@ -151,6 +167,8 @@ namespace OpenVCO.ItemModels
             m.CheckSize();
             if (info.Kind == ItemModelKind.Hat && info.Json["tuck_hair"].Bool(true)) m.Tuck = new HairTuck(m.Main, info.Json["band"].IsNumber ? info.Json["band"].Float() : (float?)null);
             if (info.Kind == ItemModelKind.Body && info.Json["hands"]["graft_070"].Bool()) m.Handless = WithoutHands(m.Main, info.Json["hands"]["material"].Text(""));
+            if (m.Handless != null && info.Json["hands"]["forearm_070"].Bool() && info.Glove(0) == null)
+                m.ForearmTop = Math.Min(HandGraft.ArmTop(info.Id), m.Main.Objects.Except(m.Handless.Objects).Max(o => m.Main.ObjectTriangles(o).Max(t => { var p = m.Main.Buffers[o.BufferIndex].Positions; return Math.Max(p[t.Item1].Y, Math.Max(p[t.Item2].Y, p[t.Item3].Y)); })));
             m.ReadImages(glb, "");
             m.DyedTexture = MainTexture(m.Main);
             return m;
@@ -215,7 +233,8 @@ namespace OpenVCO.ItemModels
             if (size < lo || size > hi) throw new FormatException(FormattableString.Invariant($"it is {size:0.###} m long, which cannot be a {Info.Kind.ToString().ToLowerInvariant()}: check the export scale"));
         }
 
-        static string MainTexture(GmModel gm)
+        /// <summary>The texture with the most garment on it: the one a dye replaces. Skin counts for nothing.</summary>
+        public static string MainTexture(GmModel gm)
         {
             var tris = new Dictionary<string, int>();
             foreach (var o in gm.Objects)
@@ -229,7 +248,26 @@ namespace OpenVCO.ItemModels
             return tris.Count == 0 ? null : tris.OrderByDescending(p => p.Value).First().Key;
         }
 
-        /// <summary>A material that keeps its colour in every dye: the hands.</summary>
+        /// <summary>Bare skin of a body besides the hands (the chest in an open shirt) may be a material of its own at this size.</summary>
+        public const int SkinTexture = 512;
+
+        /// <summary>What is wrong with the materials of a body, or null: a garment, the hands, and with a third one bare skin that
+        /// is not the hands. <paramref name="hands"/> is hands.material of the .json: when it is empty, every skin counts as hands
+        /// (<see cref="WithoutHands"/>), and the chest would be left out with them.</summary>
+        public static string BodyMaterialFault(string hands, IReadOnlyList<(string Name, string Texture, int Size)> materials, string dyed)
+        {
+            if (materials.Count <= 2) return null;
+            if (materials.Count > 3) return materials.Count + " materials";
+            if (string.IsNullOrEmpty(hands)) return "hands.material is empty: with a third material it has to name the hands";
+            if (materials.Count(m => m.Name.StartsWith(hands, StringComparison.OrdinalIgnoreCase)) != 1) return $"hands.material \"{hands}\" is not exactly one of the three";
+            var rest = materials.Where(m => !m.Name.StartsWith(hands, StringComparison.OrdinalIgnoreCase)).ToList();
+            var skin = rest.Where(m => m.Name.IndexOf("skin", StringComparison.OrdinalIgnoreCase) >= 0 && m.Name.IndexOf("hand", StringComparison.OrdinalIgnoreCase) < 0).ToList();
+            if (skin.Count != 1 || rest.Count(m => IsSkin(m.Name)) != 1) return "besides the garment and the hands only one more is allowed, with \"skin\" in its name";
+            if (skin[0].Texture == dyed) return $"\"{skin[0].Name}\" shares the garment's texture, so a dye would colour it";
+            return skin[0].Size > SkinTexture ? $"the texture of \"{skin[0].Name}\" is {skin[0].Size} px, at most {SkinTexture}" : null;
+        }
+
+        /// <summary>A material that keeps its colour in every dye: the hands and other bare skin.</summary>
         public static bool IsSkin(string material) => material.IndexOf("skin", StringComparison.OrdinalIgnoreCase) >= 0 || material.IndexOf("hand", StringComparison.OrdinalIgnoreCase) >= 0;
 
         void ReadImages(GlbFile glb, string file)
@@ -246,10 +284,55 @@ namespace OpenVCO.ItemModels
                 {
                     if (Images.ContainsKey(t) || !t.StartsWith(Key(file, 0).TrimEnd('0'), StringComparison.Ordinal)) continue;
                     if (!int.TryParse(t.Substring(t.LastIndexOf('/') + 1 + file.Length), out int image)) continue;
-                    var bytes = glb.Image(image) ?? throw new FormatException("a texture is not embedded in the .glb");
-                    Images[t] = PngImage.Decode(bytes);
+                    var bytes = glb.Image(image);
+                    if (bytes == null && glb.Json["images"][image]["uri"].Text("").IndexOf(TexturePack.Extension + "#", StringComparison.Ordinal) < 0) throw new FormatException("a texture is not embedded in the .glb");
+                    Images[t] = Picture(file + image, bytes?.Length ?? -1, () => bytes);
                 }
             }
+        }
+
+        /// <summary>A picture from the pack when that was made from this PNG, else from the PNG. Throws a FormatException that
+        /// names the file when neither can be read (a finished build has no PNGs).</summary>
+        PngImage Picture(string name, int length, Func<byte[]> png)
+        {
+            string why = null;
+            if (UsePacks)
+            {
+                try
+                {
+                    if (TexturePack.Open(Info.Pack)?.Read(name, length, MaxTexture) is PngImage img) return Unpack ? img.Unpacked() : img;
+                    why = File.Exists(Info.Pack) ? "no picture " + name : "the file is missing";
+                }
+                catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException) { why = e.Message; }
+            }
+            var bytes = png();
+            if (bytes == null) throw new FormatException($"{Path.GetFileName(Info.Pack)}: {why ?? "the picture is only in this file"} (Repair in the launcher brings the file back)");
+            var full = PngImage.Decode(bytes);
+            return full.Fit(PngImage.Most(full.FullSize, MaxTexture));
+        }
+
+        /// <summary>Reads a picture of a loaded model once more, after <see cref="MaxTexture"/> changed. Null when it cannot be
+        /// read, and for a glove, which is put together from two pictures and never larger than 0.70's.</summary>
+        public PngImage ReadAgain(string key)
+        {
+            string name = key.Substring(key.LastIndexOf('/') + 1);
+            if (name.StartsWith("glove", StringComparison.Ordinal)) return null;
+            try
+            {
+                PngImage img;
+                int at = name.IndexOf('@');
+                if (at >= 0) img = Picture(name.Substring(at), -1, () => File.Exists(Info.Texture(int.Parse(name.Substring(at + 1)))) ? File.ReadAllBytes(Info.Texture(int.Parse(name.Substring(at + 1)))) : null);
+                else
+                {
+                    bool oars = name[0] == 'm';
+                    if (Info.Kind == ItemModelKind.Sail) img = Picture(name, -1, () => File.Exists(Info.Texture(0)) ? File.ReadAllBytes(Info.Texture(0)) : null);
+                    else
+                    img = Picture(name, -1, () => GlbFile.Read(File.ReadAllBytes(oars ? Info.Side("m") : Info.Glb)).Image(int.Parse(oars ? name.Substring(1) : name)));
+                }
+                lock (Images) Images[key] = img;
+                return img;
+            }
+            catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException) { return null; }
         }
 
         /// <summary>Decodes a dye variant (textures/&lt;id&gt;_c&lt;n&gt;.png) unless it is there already. False: the file does not
@@ -261,10 +344,11 @@ namespace OpenVCO.ItemModels
             string key = DyedTexture + "@" + dye;
             lock (Images) if (Images.ContainsKey(key)) return true;
             string path = Info.Texture(dye);
-            if (!File.Exists(path)) { error = Path.GetFileName(path) + " is missing"; return false; }
+            bool loose = File.Exists(path);
+            if (!loose && !File.Exists(Info.Pack)) { error = Path.GetFileName(path) + " is missing"; return false; }
             try
             {
-                var img = PngImage.Decode(File.ReadAllBytes(path));
+                var img = Picture("@" + dye, loose ? (int)new FileInfo(path).Length : -1, () => loose ? File.ReadAllBytes(path) : null);
                 lock (Images) Images[key] = img;
                 return true;
             }

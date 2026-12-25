@@ -88,10 +88,8 @@ namespace OpenVCO.UI
             ("STATUARY", 3, "Other_00000277_S/ArmStatuary", "Figurehead"),
             ("CANNON", 4, "Other_00000277_Other_00000457", "Port cannons"),
             ("CANNONR", 5, "Other_00000277_Other_00000457", "Starboard cannons"),
-            ("OTHER3", 6, "adminicleOnly", "Grappling hook or thrower (one only)"),
-            // rc12 player report "the other hook portrait isn't equipable": the server keeps one grappling hook or thrower
-            // (cell 6) and fills nothing here, so this cell is a plain, dimmed cell that says so instead of a hook picture
-            ("OTHER2", 7, null, UnusedHookTip),
+            ("OTHER3", 6, "adminicleOnly", "Grappling hook (one only)"),
+            ("OTHER2", 7, "Other_00000277_S/Hook", "Hook"),
             ("OTHER1", 8, "Other_00000277_S/Fishnet", "Fishnet"),
             // rc10 "the mine icon for the ship is still missing": the ini's own TORPEDO draw (Other_00000277_Other_00000458,
             // part2.tga 473,402-509,438) is an empty frame in 0.70 and BBO alike. rc12 player report "the mine faded out icon is
@@ -100,8 +98,7 @@ namespace OpenVCO.UI
             ("TORPEDO", 9, null, "Sea mines"),
         };
 
-        const string UnusedHookTip = "This cell is not used. A grappling hook or a thrower goes in the cell to its left, one at a time.";
-        const int UnusedHookSlot = 7, MineSlot = 9;
+        const int MineSlot = 9;
         /// <summary>Faint picture of a mine shown in the empty mine cell, hidden once mines are loaded.</summary>
         Image _mineFaint;
 
@@ -128,11 +125,15 @@ namespace OpenVCO.UI
             {
                 var b = goods.Find(TabNames[i]);
                 if (b == null) continue;
+                // the bar is free to the left of the tabs: the longer words of the other languages get wider ones
+                bool english = Core.Loc.IsEnglish;
+                b.anchoredPosition = new Vector2(english ? 105 + i * 44 : 15 + i * 62, b.anchoredPosition.y);
+                b.sizeDelta = new Vector2(english ? 44 : 62, b.sizeDelta.y);
                 foreach (var t in b.GetComponentsInChildren<Text>(true))
                 {
                     if (!_tabCaptions.TryGetValue(t, out string caption)) _tabCaptions[t] = caption = Core.Loc.English(t.text);
                     t.text = Core.Loc.IsEnglish ? caption : Core.Loc.Tr(TabWords[i]);
-                    FitText.Apply(t, Core.Loc.IsEnglish ? 40 : 36);
+                    FitText.Apply(t, english ? 40 : 46);
                 }
             }
         }
@@ -237,7 +238,6 @@ namespace OpenVCO.UI
                 // widened sheet: the right column moves with the frame, the bottom row spreads over the wider model box
                 x = x >= 290 ? x + _wide : Mathf.Round(50 + (x - 50) * (240 + _wide) / 240);
                 var cell = Cell(w.transform, x, y, "arm" + a.Slot, a.Draw != null ? VcoUi.Sprites.Draw(a.Draw) : null);
-                if (a.Slot == UnusedHookSlot) cell.Frame.color = new Color(0.45f, 0.45f, 0.45f, 0.8f);
                 if (a.Slot == MineSlot) { cell.Frame.color = new Color(0.45f, 0.45f, 0.45f, 0.8f); _mineFaint = MineFaint(cell); }
                 cell.View = 10;
                 cell.Index = a.Slot;
@@ -607,7 +607,7 @@ namespace OpenVCO.UI
             {
                 var b = UiKit.Button(w.transform, bx + i * (bw + 6), 187, bw, 16, labels[i], acts[i], names[i]);
                 var t = b.GetComponentInChildren<Text>();
-                if (t != null) { t.fontSize = 10; FitText.Apply(t, 46); }
+                if (t != null) { t.fontSize = 10; FitText.Apply(t, bw - 8); }
             }
         }
 
@@ -615,7 +615,7 @@ namespace OpenVCO.UI
 
         /// <summary>rc10 player report "you still cant get rid of the ship goods": the drag-out discard (SHIP-10) was not
         /// discoverable; the ship pages, goods and ammunition say how (the 0.70 way: drag it out of the window, confirm).</summary>
-        static readonly string DiscardHint = TipText.Hint("Drag it out of the window to throw it away");
+        static readonly string DiscardHint = TipText.Hint("Drag it out of the window to destroy it");
 
         /// <summary>In a shop's (or the shipyard's) Sell mode a click on a ship page, the goods or the ammunition sells it.</summary>
         bool SellFirst(ItemSlot cell)
@@ -625,22 +625,8 @@ namespace OpenVCO.UI
             return true;
         }
 
-        /// <summary>"Throw away ...?" for a stack dragged off a ship page, the goods or the magazine (the server's RemoveItem).</summary>
-        void AskThrowAway(ItemSlot cell)
-        {
-            if (!cell.HasItem || !(cell.Payload is IDictionary<string, object> item)) return;
-            int view = cell.View, index = cell.Index;
-            int amount = UiText.Int(item, "Amount", 1);
-            string label = (amount > 1 ? amount + " x " : "") + UiText.ItemName(item);
-            Ui.Panel<MessageBoxPanel>().Ask("Throw away " + label + "?", () =>
-            {
-                if (ReferenceEquals(UiData.Item(view, index), item) && UiText.Int(item, "Amount", 1) == amount)
-                {
-                    Audio.ItemSounds.Play(item);
-                    Client?.DiscardItem(view, index);
-                }
-            });
-        }
+        /// <summary>"Destroy ...?" for a stack dragged off a ship page, the goods or the magazine (the server's RemoveItem).</summary>
+        void AskThrowAway(ItemSlot cell) => PutAway.Ask(Ui, Client, cell);
 
         void SixClick(ItemSlot cell)
         {
@@ -840,8 +826,8 @@ namespace OpenVCO.UI
                 int index = pair.Key;
                 var s = pair.Value;
                 bool flagship = index == 1;
-                UiKit.Row(_ships, (flagship ? "<color=#ffd66e>[Flagship]</color> " : "<color=#b2ad8a>[Make flagship]</color> ") + UiText.Str(s, "S/Name", UiText.ItemName(s))
-                    + "   <color=#b2ad8a>" + UiText.Get(UiText.Str(s, "ShipType")) + "  hull " + UiText.Int(s, "S/HP") + "/" + UiText.Int(s, "S/MaxHP") + "</color>",
+                UiKit.Row(_ships, (flagship ? "<color=#ffd66e>" + Core.Loc.Tr("[Flagship]") + "</color> " : "<color=#b2ad8a>" + Core.Loc.Tr("[Make flagship]") + "</color> ") + UiText.Str(s, "S/Name", UiText.ItemName(s))
+                    + "   <color=#b2ad8a>" + UiText.Get(UiText.Str(s, "ShipType")) + "  " + Core.Loc.Tr("hull") + " " + UiText.Int(s, "S/HP") + "/" + UiText.Int(s, "S/MaxHP") + "</color>",
                     flagship ? (System.Action)null : () => Client?.ChangeShip(index), UiStyle.Text, 12, 18);
             }
         }
@@ -869,6 +855,8 @@ namespace OpenVCO.UI
         static readonly Vector3 Origin = new Vector3(3000, -2000, 0);
         /// <summary>Shows this hull model instead of the flagship (the rebuild window's preview); 0 = the flagship.</summary>
         public int ModelOverride;
+        /// <summary>Ship properties shown instead of the flagship's (the dye window's preview: S/SailTex, S/Color).</summary>
+        public readonly System.Collections.Generic.Dictionary<string, int> Overrides = new System.Collections.Generic.Dictionary<string, int>();
         const float Size = 4f;
         public RenderTexture Texture { get; private set; }
         Camera _cam;
@@ -913,7 +901,7 @@ namespace OpenVCO.UI
             var ship = ModelOverride != 0 ? null : UiData.Item(ViewId.Ship, 1);
             int model = ModelOverride != 0 ? ModelOverride : ship != null ? UiText.Int(ship, "ShipModel", UiText.Int(ship, "Model")) : 0;
             if (model == 0 && UiData.Self != null && ShipFactory.IsShipModel(EntityView.ModelOf(UiData.Self))) model = EntityView.ModelOf(UiData.Self);
-            System.Func<string, int?> prop = n => ship != null && ship.ContainsKey(n) ? UiText.Int(ship, n) : (int?)null;
+            System.Func<string, int?> prop = n => Overrides.TryGetValue(n, out int over) ? over : ship != null && ship.ContainsKey(n) ? UiText.Int(ship, n) : (int?)null;
             string key = model != 0 && ShipFactory.IsShipModel(model) ? ShipFactory.Key(model, prop) : "";
             if (key != _key && (key.Length == 0 || ShipFactory.Ready(model, prop))) Build(model, prop, key);
             if (_model != null)

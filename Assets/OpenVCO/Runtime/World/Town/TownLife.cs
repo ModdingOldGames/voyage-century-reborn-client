@@ -162,6 +162,7 @@ namespace OpenVCO.World.Town
         Task<NavGrid> _gridTask;
         NavGrid _grid;
         TownCultures.Pool _pool;
+        int _watch; // the watch's model: the city's own soldier (server "TownWatch"), 0 = the culture's
         readonly List<Folk> _folk = new List<Folk>();
         readonly List<Seat> _seats = new List<Seat>();
         readonly List<(string Kind, string Text)> _lines = new List<(string, string)>();
@@ -288,6 +289,7 @@ namespace OpenVCO.World.Town
             TickDevout(me, dt);
             TickBirds(me, dt);
             Overheard(me);
+            TickVoices(me);
             Pointer(c, me);
             SeatWalk(c, me);
             FolkWalk(c, me);
@@ -310,6 +312,7 @@ namespace OpenVCO.World.Town
             _wild.Clear();
             _culture = "";
             _pool = null;
+            _watch = 0;
             switch (scene % 1000)
             {
                 case 1: _place = "city"; break;
@@ -329,6 +332,7 @@ namespace OpenVCO.World.Town
             c.Command("TownLife Zones");
             c.Command("TownLife Seats");
             c.Command("TownLife Props");
+            AskVoices(c);
         }
 
         void Clear()
@@ -379,11 +383,17 @@ namespace OpenVCO.World.Town
             if (m == null || m.Text == null) return;
             try
             {
-                if (m.Command == "TownGossip") OnGossip(m.Text);
+                if (m.Command == "TownWatch")
+                {
+                    var w = m.Text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (int.Parse(w[1], CultureInfo.InvariantCulture) == _scene) _watch = int.Parse(w[2], CultureInfo.InvariantCulture);
+                }
+                else if (m.Command == "TownGossip") OnGossip(m.Text);
                 else if (m.Command == "TownSeats") OnSeats(m.Text);
                 else if (m.Command == "TownZones") OnZones(m.Text);
                 else if (m.Command == "TownProps") OnProps(m.Text);
                 else if (m.Command == "TownDevout") OnDevout(m.Text);
+                else if (m.Command == "TownVoices") OnVoices(m.Text);
             }
             catch (Exception e) { Debug.LogWarning("[OpenVCO] town life: " + m.Command + ": " + e.Message); }
         }
@@ -741,7 +751,7 @@ namespace OpenVCO.World.Town
             switch (role)
             {
                 case Role.Child: list = p.Children; break;
-                case Role.Guard: list = p.Guards; break;
+                case Role.Guard: if (_watch > 0) return _watch; list = p.Guards; break;
                 case Role.Angler: case Role.Porter: case Role.Shipwright: list = p.Workers; break;
                 case Role.Gentry: case Role.Merchant: list = Random.value < 0.7f ? p.Gentry : p.Men; break;
                 case Role.Drunk: list = DrunkModels(); break;
@@ -2111,6 +2121,7 @@ namespace OpenVCO.World.Town
             if (f.Departing || Time.time - f.TalkedAt < TalkCooldown) return;
             f.TalkedAt = Time.time;
             TownBubbles.Say(f.Root.transform, SayHeight(f, f.State == State.Sit ? f.Height * 0.75f : f.Height + 0.1f), LineFor(f, false), 5.5f);
+            AnswerVoice(f);
             if (f.Seat != null && f.State == State.Walk) { f.Seat.By = null; f.Seat = null; }
             if (f.State == State.Sit || f.Sitting != null || f.GateBound || OnDuty(f) || f.Gesture != null) return;
             _pause.Remove(f);
@@ -3070,6 +3081,7 @@ namespace OpenVCO.World.Town
                 }
                 case "enable": Enabled = w.Length < 2 || w[1] != "0"; return "enabled " + Enabled;
                 case "devout": return DevoutQa(w, me);
+                case "voices": return VoicesQa(w, me);
                 case "smoke": return SmokeQa(w);
                 case "strays": if (w.Length > 1) { StrayCount = int.Parse(w[1]); foreach (var s in _strays) Destroy(s.Root); ClearStrays(); return "strays " + w[1]; } return StrayReport(me);
                 case "strayrow": StrayRow(new Vector2(F(w[1]), F(w[2])), w.Length > 3 ? F(w[3]) : 90f, w.Length > 4 && w[4] == "cats"); return "row " + _strays.Count;

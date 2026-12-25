@@ -9,10 +9,22 @@ namespace OpenVCO.EditorTools
     /// <summary>
     /// Every player ships Assets/StreamingAssets/ItemModels as it is, so a build stops when that folder holds anything but our
     /// own finished models: a 0.70 or BBO file (or an export of one), a test model, a model without licence, provenance or
-    /// 0.70 fallback, or no LICENSE.txt (docs/item-models.md).
+    /// 0.70 fallback, or no LICENSE.txt (docs/item-models.md). The same for our own rooms in StreamingAssets/Rooms.
     /// </summary>
-    sealed class ItemModelsBuildGuard : IPreprocessBuildWithReport
+    sealed class ItemModelsBuildGuard : IPreprocessBuildWithReport, IPostprocessBuildWithReport
     {
+        /// <summary>The finished build carries the texture packs only: its copy of the models loses the PNGs.</summary>
+        public void OnPostprocessBuild(BuildReport report)
+        {
+            string exe = report.summary.outputPath;
+            string root = Path.Combine(Path.GetDirectoryName(exe) ?? "", Path.GetFileNameWithoutExtension(exe) + "_Data", "StreamingAssets", "ItemModels");
+            if (!Directory.Exists(root)) { Debug.LogWarning("[OpenVCO] item models: no " + root + ", its PNGs stay"); return; }
+            long saved = TexturePack.Slim(root);
+            var bad = ItemModelPackage.Problems(root);
+            if (bad.Count > 0) throw new BuildFailedException("the build's item models are damaged:\n" + string.Join("\n", bad));
+            Debug.Log($"[OpenVCO] item models: {saved / 1000000} MB of PNGs taken out of the build");
+        }
+
         public int callbackOrder => 0;
 
         public void OnPreprocessBuild(BuildReport report)
@@ -20,6 +32,8 @@ namespace OpenVCO.EditorTools
             string root = Path.Combine(Application.streamingAssetsPath, "ItemModels");
             var bad = ItemModelPackage.Problems(root);
             if (bad.Count > 0) throw new BuildFailedException("Assets/StreamingAssets/ItemModels cannot be released:\n" + string.Join("\n", bad));
+            var rooms = OpenVCO.Rooms.RoomPackage.Problems(Path.Combine(Application.streamingAssetsPath, "Rooms"));
+            if (rooms.Count > 0) throw new BuildFailedException("Assets/StreamingAssets/Rooms cannot be released:\n" + string.Join("\n", rooms));
             Debug.Log($"[OpenVCO] item models in this build: {ItemModelInfo.Scan(root).Count}");
         }
     }

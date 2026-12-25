@@ -85,7 +85,8 @@ namespace OpenVCO.UI
             trig.Text = text;
         }
 
-        public static void Attach(Component control, string text) => Attach(control, () => text);
+        // translated as a whole: the tip draws line by line, and the tables hold these explanations in one piece
+        public static void Attach(Component control, string text) => Attach(control, () => Core.Loc.Tr(text));
 
         /// <summary>Adds a tip only when the control has none yet (truncated captions show their full text).</summary>
         public static void AttachIfNone(Component control, Func<string> text)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -53,6 +54,7 @@ namespace OpenVCO.EditorTools
                 AssetDatabase.SaveAssets();
             }
             if (report.summary.result != BuildResult.Succeeded) throw new IOException("Build failed: " + report.summary.result);
+            if (target == BuildTarget.StandaloneWindows64) CheckUploadBuffers(path);
             Debug.Log("[OpenVCO] Release player built at " + path);
         }
 
@@ -64,6 +66,34 @@ namespace OpenVCO.EditorTools
             if (!File.Exists(Path.Combine(Application.dataPath, "..", launcher))) return;   // audit tooling not in this checkout
             File.Copy(Path.Combine(Application.dataPath, "..", launcher),
                       Path.Combine(Path.GetDirectoryName(player), launcher), true);
+        }
+
+        /// <summary>
+        /// Unity 6000.4.3f1 crashes under Direct3D 12 when it trims its upload buffers (4 MB each, 64 at most) while the card
+        /// still uses all of them: D3D12ScratchAllocator::ReleaseExcessScratch then releases buffer -1. Switching "HD textures"
+        /// uploads several hundred textures at once and hit it twice (2026-12-25). It trims only above this many bytes, so with
+        /// room for all 64 buffers it never does; up to 256 MB stay reserved after a large load. Check again after a Unity update.
+        /// </summary>
+        const string KeepUploadBuffers = "d3d12-min-scratch-memory=268435456";
+
+        [UnityEditor.Callbacks.PostProcessBuild]
+        static void KeepD3D12UploadBuffers(BuildTarget target, string player)
+        {
+            if (target != BuildTarget.StandaloneWindows64) return;
+            string file = Path.Combine(Path.GetDirectoryName(player), Path.GetFileNameWithoutExtension(player) + "_Data", "boot.config");
+            string key = KeepUploadBuffers.Substring(0, KeepUploadBuffers.IndexOf('=') + 1);
+            var lines = new List<string>(File.ReadAllLines(file));
+            lines.RemoveAll(l => l.StartsWith(key));
+            lines.Add(KeepUploadBuffers);
+            File.WriteAllText(file, string.Join("\n", lines) + "\n");
+        }
+
+        /// <summary>Stops a finished build whose boot.config lacks the line above (a later step may have written the file anew).</summary>
+        static void CheckUploadBuffers(string player)
+        {
+            string file = Path.Combine(Path.GetDirectoryName(player), Path.GetFileNameWithoutExtension(player) + "_Data", "boot.config");
+            if (File.Exists(file) && System.Array.IndexOf(File.ReadAllLines(file), KeepUploadBuffers) >= 0) { Debug.Log("[OpenVCO] boot.config holds " + KeepUploadBuffers); return; }
+            throw new BuildFailedException(file + " lacks " + KeepUploadBuffers + " (crash when HD textures are switched)");
         }
 
         [MenuItem("OpenVCO/Configure Player Build")]
@@ -141,6 +171,7 @@ namespace OpenVCO.EditorTools
                 options = BuildOptions.None,
             });
             Debug.Log("[OpenVCO] build " + report.summary.result + " " + report.summary.totalSize + " bytes -> " + output);
+            if (report.summary.result == BuildResult.Succeeded) CheckUploadBuffers(output);
         }
 
         public static void BuildWindows(bool withAuditModels)
@@ -178,6 +209,7 @@ namespace OpenVCO.EditorTools
             }
             Debug.Log("[OpenVCO] build " + report.summary.result + " " + report.summary.totalSize + " bytes -> " + Output + (moved ? " (audit models left out)" : ""));
             if (report.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);
+            if (report.summary.result == BuildResult.Succeeded) CheckUploadBuffers(Output);
         }
     }
 }

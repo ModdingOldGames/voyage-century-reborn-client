@@ -94,7 +94,7 @@ namespace OpenVCO.World
             if (Level > 1) Graphics.DrawMesh(_splashes, Matrix4x4.identity, _splashMaterial, 0, cam, 0, null, ShadowCastingMode.Off, false);
         }
 
-        static Mesh Quads(string name, int count)
+        internal static Mesh Quads(string name, int count)
         {
             var v = new Vector3[count * 4];
             var r = new Vector4[count * 4];

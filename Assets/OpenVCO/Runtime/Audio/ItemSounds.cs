@@ -25,6 +25,14 @@ namespace OpenVCO.Audio
             return string.IsNullOrEmpty(id) ? "SE3012" : id;
         }
 
+        /// <summary>Picking up a skill, function or gesture: 0.70 plays its ordinary button sound when a shortcut leaves the bar
+        /// (SE3018 [RE wn_3dwnd ToolsBar 1009db80]) and nothing when it is put down.</summary>
+        public static void PickUp(object payload)
+        {
+            if (payload is string name && name.Length > 0) VcoAudio.Click("SE3018");
+            else Play(payload);
+        }
+
         public static void Play(object payload)
         {
             if (payload is IDictionary<string, object> item) VcoAudio.Ui(For(item));

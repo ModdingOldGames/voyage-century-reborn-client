@@ -7,6 +7,7 @@ namespace Reborn.Launcher.UI;
 public sealed class ArtButton : Control
 {
     readonly Bitmap[] _states;
+    readonly Bitmap?[] _scaled = new Bitmap?[4];   // the pictures in this button's size, with larger Windows scaling
     bool _hover, _down;
 
     public ArtButton(Bitmap[] states, string text)
@@ -25,7 +26,9 @@ public sealed class ArtButton : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         int i = !Enabled ? 3 : _down && _hover ? 2 : _hover || Focused ? 1 : 0;
-        e.Graphics.DrawImageUnscaled(_states[i], 0, 0);
+        if (Size == _states[i].Size) { e.Graphics.DrawImageUnscaled(_states[i], 0, 0); return; }
+        if (_scaled[i]?.Size != Size) { _scaled[i]?.Dispose(); _scaled[i] = Scaling.Resize(_states[i], Size); }
+        e.Graphics.DrawImageUnscaled(_scaled[i]!, 0, 0);
     }
 
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -50,6 +53,7 @@ public sealed class ArtButton : Control
 public sealed class ArtProgress : Control
 {
     readonly Bitmap _empty, _full;
+    Bitmap? _scaledEmpty, _scaledFull;
     double _value;
 
     public ArtProgress(Bitmap empty, Bitmap full)
@@ -65,6 +69,19 @@ public sealed class ArtProgress : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        if (Height != _full.Height)     // larger Windows scaling
+        {
+            if (_scaledFull?.Size != Size)
+            {
+                _scaledFull?.Dispose(); _scaledEmpty?.Dispose();
+                _scaledFull = Scaling.Resize(_full, Size);
+                _scaledEmpty = Scaling.Resize(_empty, new Size((int)Math.Round(_empty.Width * (Width / (double)_full.Width)), Height));
+            }
+            e.Graphics.DrawImageUnscaled(_scaledEmpty!, 0, 0);
+            e.Graphics.SetClip(new Rectangle(0, 0, (int)Math.Round(Width * _value), Height));
+            e.Graphics.DrawImageUnscaled(_scaledFull, 0, 0);
+            return;
+        }
         e.Graphics.DrawImage(_empty, new Rectangle(0, 0, Width, Height), new Rectangle(0, 0, Width, Height), GraphicsUnit.Pixel);
         int w = (int)Math.Round(_full.Width * _value);
         if (w > 0) e.Graphics.DrawImage(_full, new Rectangle(0, 0, w, Height), new Rectangle(0, 0, w, Height), GraphicsUnit.Pixel);

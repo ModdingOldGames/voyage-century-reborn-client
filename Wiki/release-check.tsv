@@ -1,0 +1,5 @@
+# Losses the handbook check (Wiki/Export/Check.cs, docs/releasing.md "Handbook check") accepts: a section with fewer
+# entries than the handbook online, with its reason. One line per release and section, with both counts: a later loss
+# needs its own line. Columns (tab-separated): release, section, entries online, entries now, reason.
+0.1.0-rc12	table Items	4544	2890	The 1654 discovery records of the Logbook moved to their own section, Discoveries (1654); no article is lost and their #item/ pages stay.
+0.2.0	table Sea enemies	148	137	The 11 Smuggling Ships of the random encounters are gone: a random attacker is a single Raiding ship, and smugglers only show up as ships sighted for a task. The night smugglers of the sea traffic stay in the list.

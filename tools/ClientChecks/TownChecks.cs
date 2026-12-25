@@ -22,6 +22,7 @@ namespace OpenVCO.ClientChecks
             for (int i = 0; i < pools.Count; i++)
             {
                 var p = pools[i];
+                check(p.Guards.Length == 1 && TownCultures.Soldiers.Contains(p.Guards[0]), "pool " + i + ": the watch wears one uniform, a town soldier's");
                 check(p.Children.Length > 0 && p.Children.All(TownCultures.DressedChildren.Contains), "pool " + i + ": has children, all fully dressed");
                 var grown = new[] { p.Men, p.Women, p.Workers, p.Gentry, p.Guards, p.Dancers }.SelectMany(l => l).ToList();
                 check(!grown.Any(TownCultures.DressedChildren.Contains), "pool " + i + ": no child among the grown-ups");

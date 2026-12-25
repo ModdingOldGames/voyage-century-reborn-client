@@ -22,10 +22,35 @@ namespace OpenVCO.ItemModelCheck
       Copies what the game needs (.glb, .png, .json) of every model that passes, or of these kinds only, and writes
       fallbacks.json. LICENSE.txt is copied when the folder has none, CHANGELOG.md with a whole delivery.
       Previews, .blend files and logs are never copied.
+  ItemModelCheck textures <ItemModels> [--again] [--all]
+      Writes <id>.textures beside every packaged model whose pictures are new or changed: the same pictures in BC7, ready
+      for the graphics card. The Unity build stops without them. Prints the pictures that lost most (--all: every one);
+      --again writes all of them anew. ""package"" does this too.
+  ItemModelCheck slim <ItemModels of a finished build>
+      Takes the PNGs out, as the Unity build does by itself: the game reads the .textures files. Not for the project.
+  ItemModelCheck sail <sail_x.png> <id> <0.70 cloth> <out>
+      Puts a delivered sail cloth (with its .json) into <out>/sails/<id>_x and checks it. Cloths are 2990001-2990899.
+  ItemModelCheck room <folder> [--out <name.room>] [--items <ItemModels>] [--view <dir>]
+      A room of ours (places.json and its .glb files) against PLACES-FORMAT.md: fields, ground, gates, ways in and out.
+      A camp (camp.json) is put on its 0.70 map and checked on the ground there; that needs the install (--client).
+      --out writes what the server needs to know of it. --items: where our own props are, for the size of ""item"" pieces.
+      --view <dir> [--client <voyage>] draws it as the game would, without Unity: from its places, from above, by night,
+      in every state, and the plan for the map. With 0.70 furniture in them, so for looking at here, never for delivery.
+  ItemModelCheck roompackage <folder> <Rooms> [--items <ItemModels>]
+      Checks a room and copies what the game needs of it to <Rooms>/<name>, nothing else.
+  ItemModelCheck testroom <out>
+      Writes a plain grey hall and a plain grey dungeon, for tests only.
+  ItemModelCheck testcamps <out>
+      Writes a plain grey camp for each of three 0.70 maps, for tests only.
   ItemModelCheck hats <folder> [--client <voyage>] [--all]
       Every hat of a delivery (or one hat's folder) on every 0.70 head it can meet: the hair that sticks out of the crown
       before and after the client tucks it in, in cm2 and cm. Needs the 0.70 install. --all prints every head, not only
       the bad ones. Exit code 1 when hair still comes through somewhere.
+  ItemModelCheck wrist [--client <voyage>]
+      The open edge of the 0.70 hands: places, normals, weights and skin colours of its points. For looking at here.
+  ItemModelCheck worn <folder> <out.glb> [--face <id>] [--client <voyage>]
+      Clothes as the game puts them on, with the 0.70 head, hands and forearms: for looking at the wrist, the sleeve and the
+      neck. Faces 3101001 ... 3102005 (odd) are men, 3101002 ... 3102006 (even) women. The file holds 0.70 meshes: never deliver it.
   ItemModelCheck packaged <ItemModels>
       Fails when a folder made by ""package"" holds anything else: a preview, a .blend, a log, a test model. The Unity
       build stops on the same problems.
@@ -38,14 +63,20 @@ namespace OpenVCO.ItemModelCheck
         {
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
             var words = new List<string>();
-            string client = null, only = null;
-            bool quiet = false, all = false;
+            string client = null, only = null, output = null, items = null, view = null;
+            bool quiet = false, all = false, again = false;
+            int face = 0;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--client" && i + 1 < args.Length) client = args[++i];
+                else if (args[i] == "--out" && i + 1 < args.Length) output = args[++i];
+                else if (args[i] == "--items" && i + 1 < args.Length) items = args[++i];
+                else if (args[i] == "--view" && i + 1 < args.Length) view = args[++i];
                 else if (args[i] == "--only" && i + 1 < args.Length) only = args[++i];
+                else if (args[i] == "--face" && i + 1 < args.Length) face = int.Parse(args[++i]);
                 else if (args[i] == "--quiet") quiet = true;
                 else if (args[i] == "--all") all = true;
+                else if (args[i] == "--again") again = true;
                 else words.Add(args[i]);
             }
             if (client != null && !IsClient(client)) { Console.Error.WriteLine("no 0.70 install at " + client); return 2; }
@@ -54,12 +85,34 @@ namespace OpenVCO.ItemModelCheck
             {
                 case "check" when words.Count == 2: return Check(words[1], client, quiet);
                 case "package" when words.Count == 3: return Package(words[1], words[2], client, only);
+                case "textures" when words.Count == 2: return Packs.Run(words[1], again, all);
+                case "slim" when words.Count == 2: Console.WriteLine($"{TexturePack.Slim(Path.GetFullPath(words[1])) / 1e6:0.0} MB of PNGs taken out"); return Packaged(words[1]);
+                case "sail" when words.Count == 5: return Sail(words[1], words[2], words[3], words[4]);
+                case "room" when words.Count == 2: { int bad = RoomCheck.Run(words[1], output, items, client); return bad == 0 && view != null ? RoomView.Run(words[1], view, client, items) : bad; }
+                case "roompackage" when words.Count == 3: return RoomCheck.Package(words[1], words[2], items, client);
+                case "testcamps" when words.Count == 2: CampCheck.WriteTests(words[1]); return 0;
+                case "testroom" when words.Count == 2: RoomCheck.WriteTests(words[1]); return 0;
                 case "hats" when words.Count == 2: return Hats.Run(words[1], client, all);
+                case "wrist": return Wrist.Run(client);
+                case "worn" when words.Count == 3: return Worn.Run(words[1], words[2], client, face);
                 case "packaged" when words.Count == 2: return Packaged(words[1]);
                 case "testmodels" when words.Count == 2: TestModels.Write(words[1], client); return 0;
                 case "compare" when words.Count >= 3: return Compare(words[1], words[2]);
                 default: Console.WriteLine(Usage); return 2;
             }
+        }
+
+        /// <summary>A cloth as it is delivered (sail_x.png and sail_x.json) as a model folder: sails/&lt;id&gt;_x.</summary>
+        static int Sail(string png, string id, string cloth, string to)
+        {
+            string name = Path.GetFileNameWithoutExtension(png), slug = name.StartsWith("sail_") ? name.Substring(5) : name;
+            var j = JsonValue.Parse(File.ReadAllText(Path.ChangeExtension(png, ".json")));
+            string T(string v) => System.Text.Json.JsonSerializer.Serialize(v, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            string dir = Path.Combine(to, "sails", id + "_" + slug.ToLowerInvariant().Replace('_', '-'));
+            Directory.CreateDirectory(Path.Combine(dir, "textures"));
+            File.Copy(png, Path.Combine(dir, "textures", id + ".png"), true);
+            File.WriteAllText(Path.Combine(dir, id + ".json"), $"{{\n \"id\": {id},\n \"kind\": \"sail\",\n \"name\": {T(name)},\n \"title\": {T(j["title"].Text(""))},\n \"licence\": {T(j["licence"].Text(""))},\n \"author\": {T(j["author"].Text(""))},\n \"provenance\": [{T(j["provenance"].Text(""))}],\n \"variants\": 1,\n \"fallback_070_model\": {cloth}\n}}\n");
+            return Check(dir, null, false);
         }
 
         static bool IsClient(string p) => File.Exists(Path.Combine(p, "resource/animation/man.an"));
@@ -111,7 +164,7 @@ namespace OpenVCO.ItemModelCheck
                 var rules = new Rules(client) { Quiet = true };
                 rules.Check(info);
                 if (rules.Failed > 0 || ItemModelIds.IsTest(info.Id)) { refused++; Console.WriteLine("  not copied"); continue; }
-                string target = Path.Combine(to, info.Kind == ItemModelKind.Ship ? "ships" : info.Kind == ItemModelKind.Prop ? "props" : "", Path.GetFileName(info.Folder));
+                string target = Path.Combine(to, info.Kind == ItemModelKind.Ship ? "ships" : info.Kind == ItemModelKind.Prop ? "props" : info.Kind == ItemModelKind.Sail ? "sails" : "", Path.GetFileName(info.Folder));
                 Directory.CreateDirectory(Path.Combine(target, "textures"));
                 foreach (string f in ItemModelPackage.GameFiles(info)) File.Copy(f, Path.Combine(target, Path.GetRelativePath(info.Folder, f)), true);
                 if (info.Fallback > 0) fallbacks[info.Id] = info.Fallback;
@@ -120,6 +173,7 @@ namespace OpenVCO.ItemModelCheck
             if (File.Exists(Path.Combine(from, "LICENSE.txt")) && !File.Exists(Path.Combine(to, "LICENSE.txt"))) File.Copy(Path.Combine(from, "LICENSE.txt"), Path.Combine(to, "LICENSE.txt"));
             if (kinds.Count == 0 && File.Exists(Path.Combine(from, "CHANGELOG.md"))) File.Copy(Path.Combine(from, "CHANGELOG.md"), Path.Combine(to, "CHANGELOG.md"), true);
             File.WriteAllText(Path.Combine(to, ItemModelPackage.FallbackFile), ItemModelPackage.WriteFallbacks(fallbacks));
+            if (ItemModelInfo.Scan(to).Count > 0) Packs.Run(to, false, false);
             var bad = ItemModelPackage.Problems(to);
             foreach (string b in bad) Console.WriteLine("FAIL " + b);
             return refused > 0 || bad.Count > 0 ? 1 : 0;

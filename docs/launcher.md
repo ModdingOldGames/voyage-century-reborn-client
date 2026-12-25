@@ -24,6 +24,9 @@ says how to choose the folder.
 The original picture for the options button reads "Update Settings"; the launcher writes "Options" on it. The button
 "Official Website" opens the releases page on GitHub.
 
+The windows grow with the scaling set in Windows (125 %, 150 %, ...), text and layout together. On a small screen they
+stop growing when the screen is full, so every button stays in reach.
+
 The news panel shows the GitHub release notes of the newest release (when it is newer than yours) and of the installed
 version.
 
@@ -40,9 +43,10 @@ When **Check for updates** is on (default), the launcher asks GitHub once at sta
 cookies and nothing about you or your computer. The only header of its own is the User-Agent
 `VoyageCenturyRebornLauncher/<launcher version>`. GitHub sees your IP address, as for any download from the release page.
 
-- **Channel:** *Stable releases* (default) takes releases that GitHub does not mark as pre-release. Every release,
-  release candidates included, is published as *Latest* ([releasing](releasing.md#publish-on-github)), so stable
-  sees them all. *Pre-releases too* also takes releases marked as pre-release (test builds).
+- **Which updates:** *Released versions (recommended)*, the default, takes releases that GitHub does not mark as
+  pre-release. Every release, release candidates included, is published as *Latest*
+  ([releasing](releasing.md#publish-on-github)), so this choice sees them all. *Early test builds too* also takes
+  releases marked as pre-release.
 - **Installed version:** `Reborn Game_Data/StreamingAssets/version.txt` (`version=...`, written by the release
   build), else the version in the installation's uninstall entry.
 - **Turn it off:** **Options**, untick **Check for updates when the launcher starts**. The launcher then never contacts
@@ -110,7 +114,7 @@ Language and textures are greyed out while the game runs, because the game write
      `ad982241b15f6019929b61946ee93a20`) and unpacks its game folder with the built-in
      [innoextract](https://constexpr.org/innoextract/) 1.9 (zlib licence). The old IGG setup is never run and nothing
      is written to the registry. A cancelled or failed unpack leaves no partial folder; your downloaded file is kept.
-3. **Download Reborn**: the newest stable release's Windows setup, checked with the release signature and checksum as
+3. **Download Reborn**: the newest released version's Windows setup, checked with the release signature and checksum as
    for updates (resumable).
 4. **Install**: that setup runs silently as a new installation
    (`/VERYSILENT /DIR=<folder>\Reborn /VOYAGE=<0.70 voyage folder>`): the same setup and the same import as a

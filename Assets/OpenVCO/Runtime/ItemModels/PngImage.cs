@@ -16,6 +16,11 @@ namespace OpenVCO.ItemModels
         public int Width, Height;
         /// <summary>RGBA32 levels, full size first; dropped once the texture is on the graphics card.</summary>
         public List<byte[]> Levels = new List<byte[]>();
+        /// <summary>Instead of <see cref="Levels"/>: BC7 blocks of every level, rows bottom up (<see cref="TexturePack"/>).</summary>
+        public byte[] Blocks;
+        public int BlockLevels;
+        /// <summary>The longer side in the file; Width and Height are smaller when the top levels were left out.</summary>
+        public int FullSize;
         /// <summary>Some texel is below half alpha: it is cut out when drawn.</summary>
         public bool HasCutout;
 
@@ -26,6 +31,44 @@ namespace OpenVCO.ItemModels
             if (d == null || d.Length < 33) return false;
             for (int i = 0; i < 8; i++) if (d[i] != Signature[i]) return false;
             return true;
+        }
+
+        /// <summary>Width and height from the header.</summary>
+        public static (int Width, int Height) Size(byte[] d) => IsPng(d) ? (Be(d, 16), Be(d, 20)) : (0, 0);
+
+        /// <summary>The longest side drawn of a picture that is this large in full: maxSize, but never less than half of it, so a
+        /// player without HD textures sees 2048 at 1024 and 1024 at 512.</summary>
+        public static int Most(int full, int maxSize) => Math.Max(maxSize, full / 2);
+
+        /// <summary>The longer side once it is halved until it fits.</summary>
+        public int SizeWithin(int maxSize) { int s = FullSize, most = Most(FullSize, maxSize); while (s > most) s >>= 1; return s; }
+
+        /// <summary>Drops the levels above this size.</summary>
+        public PngImage Fit(int maxSize)
+        {
+            while (Math.Max(Width, Height) > maxSize && Levels.Count > 1)
+            {
+                Levels.RemoveAt(0);
+                Width = Math.Max(1, Width >> 1); Height = Math.Max(1, Height >> 1);
+            }
+            return this;
+        }
+
+        /// <summary><see cref="Blocks"/> decoded into <see cref="Levels"/>, rows top to bottom.</summary>
+        public PngImage Unpacked()
+        {
+            if (Blocks == null) return this;
+            for (int level = 0, at = 0; level < BlockLevels; level++)
+            {
+                int w = Math.Max(1, Width >> level), h = Math.Max(1, Height >> level);
+                var up = Bc7Decoder.Decode(Blocks, at, w, h);
+                var down = new byte[up.Length];
+                for (int y = 0; y < h; y++) Buffer.BlockCopy(up, y * w * 4, down, (h - 1 - y) * w * 4, w * 4);
+                Levels.Add(down);
+                at += TexturePack.LevelBytes(w, h);
+            }
+            Blocks = null;
+            return this;
         }
 
         static int Be(byte[] d, int at) => d[at] << 24 | d[at + 1] << 16 | d[at + 2] << 8 | d[at + 3];
@@ -80,7 +123,7 @@ namespace OpenVCO.ItemModels
             }
             var prev = new byte[stride];
             var row = new byte[stride];
-            var img = new PngImage { Width = w, Height = h };
+            var img = new PngImage { Width = w, Height = h, FullSize = Math.Max(w, h) };
             var rgba = new byte[w * h * 4];
             for (int y = 0; y < h; y++)
             {
@@ -128,7 +171,7 @@ namespace OpenVCO.ItemModels
 
         public static PngImage FromRgba(byte[] rgba, int width, int height)
         {
-            var img = new PngImage { Width = width, Height = height };
+            var img = new PngImage { Width = width, Height = height, FullSize = Math.Max(width, height) };
             img.Levels.Add(rgba);
             img.BuildMips();
             return img;

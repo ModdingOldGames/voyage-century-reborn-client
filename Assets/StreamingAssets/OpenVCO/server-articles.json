@@ -1,4 +1,11 @@
 {
+  "IDName00000255": "Sage (Affine Cudweed)",
+  "IDName00013050": "Low-level Healing Potion (instant)",
+  "IDName00013051": "Secondary Healing Potion (instant)",
+  "IDName00013052": "High-level Healing Potion (instant)",
+  "IDName_XDJ001017": "Vice Admiral Command Sword Drawing",
+  "IDName_XDJ001019": "Command Officer Falchion Drawing",
+  "IDName_XDJ001027": "Vice Admiral Command Falchion Drawing",
   "OVQ070001": "Golden Trophy",
   "OVR001": "Ming Officer's Jian",
   "OVR002": "Wokou Dao",
@@ -46,6 +53,8 @@
   "OVR311": "Small Ship Chest",
   "OVR312": "Medium Ship Chest",
   "OVR313": "Large Ship Chest",
+  "OVR321": "European Starter Clothes",
+  "OVR322": "Arabian Starter Clothes",
   "OVR501": "Unminted Silver",
   "OVR502": "Captains' Hats Pattern",
   "OVR511": "Mine-Guard's Morion",
@@ -72,5 +81,6 @@
   "OVR713": "Storm-Coast Pattern: Hats and Helmets",
   "OVS5220700": "Remond's Fine",
   "OVS5320200": "Pension of Lobo's Brother",
-  "OVS5350500": "De Silva's Purse"
+  "OVS5350500": "De Silva's Purse",
+  "US_ALCHEMY4": "Poison"
 }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenVCO.Client;
 using OpenVCO.Client.World;
+using OpenVCO.Core;
 using OpenVCO.Protocol;
 using OpenVCO.Rendering;
 using OpenVCO.World;
@@ -40,7 +41,9 @@ namespace OpenVCO.UI
         {
             Ui.Items += v => { if (IsOpen && v.Id == ViewId.Equipped) Refresh(); };
             Ui.Stats += _ => { if (IsOpen) Refresh(); };
-            Ui.Table += t => { if (IsOpen && (t.Name == "Skill" || t.Name == "SkillAdv" || t.Name == "CountryAmity")) Refresh(); };
+            Ui.Table += t => { if (IsOpen && (t.Name == "Skill" || t.Name == "SkillAdv" || t.Name == "UniqueSkill" || t.Name == "CountryAmity")) Refresh(); };
+            // the title list is made when it opens: one that is open shows the old titles
+            Ui.Table += t => { if (IsOpen && t.Name == "TitleList") ScriptUi.CloseDropDown(); };
         }
 
         static Sprite P1(int l, int t, int r, int b) => VcoUi.Sprites.Sub("part001", l, t, r, b);
@@ -457,6 +460,8 @@ namespace OpenVCO.UI
             cell.ShowDurability = true;
             cell.Index = i + 1;
             cell.RightClick = s => { if (s.HasItem) { Audio.ItemSounds.Play(s.Payload); Client?.Unequip(s.Index); } };
+            cell.ClickFirst = s => ShopPanel.RepairClick(Ui, s);
+            cell.LeftClick = s => ShopPanel.RepairClick(Ui, s);
             cell.DoubleClick = cell.RightClick;
             cell.Accepts = (target, source) => source.HasItem && source.View >= 1 && source.View <= 3 && UiText.Wearable(source.Payload as IDictionary<string, object>);
             cell.Dropped = (target, source) =>
@@ -527,6 +532,10 @@ namespace OpenVCO.UI
                 string full = UiText.Skill(key);
                 var name = Cap(back.transform, 4, 5, _skillName[c] + 1, full, UiStyle.Caption, "name");
                 name.raycastTarget = false;
+                var pick = back.gameObject.AddComponent<Button>();
+                pick.targetGraphic = back;
+                pick.navigation = new Navigation { mode = Navigation.Mode.None };
+                pick.onClick.AddListener(() => { OpenVCO.Audio.VcoAudio.Click("SE3018"); _skillPick = key; Refresh(); });
                 var lv = UiKit.Label(back.transform, 4 + _skillName[c] + 7, 4, 26, 14, "", 12, SkillLevelColor, TextAnchor.UpperLeft, "level");
                 lv.raycastTarget = false;
                 UiTooltip.Attach(back, () => SkillProgress(key, full));
@@ -537,7 +546,78 @@ namespace OpenVCO.UI
             var line = Art(p, "Vertical_Line", x0 + _skillColW[0] - 3, y0);
             if (line != null) line.rectTransform.sizeDelta = new Vector2(line.rectTransform.sizeDelta.x, bottom - y0);
             ArtWide(p, "Other_00000251_Other_00001265", 158, bottom + 1, _wide, null);
-            _specialPoints = UiKit.Label(p, 160, bottom + 6, W070 - 164, 14, RoleText(3, "Special Skill Point:0"), 12, UiStyle.Caption, TextAnchor.UpperCenter, "special");
+            // the picked skill's experience (0.70 control track_skill at 210, 262: part2.tga trough 109 x 17 and blue fill 104 x 14
+            // at 1, 2) and its special skills (four image_skill cells from y 284) [RE wn_3dwnd DlgRole builder 100b3516 / 100b3587]
+            var trough = D("track_skill");
+            float tw = trough != null ? trough.rect.width : 109, th = trough != null ? trough.rect.height : 17;
+            // the two-column grid is three rows longer than the original one: points and bar share a line, so that the cells stay
+            // above the bag
+            float middle = 160 + (W070 - 164) / 2f, barX = W070 - 6 - tw, pointsW = barX - 166;
+            _specialPoints = UiKit.Label(p, 162, bottom + 4, pointsW, 14, RoleText(3, "Special Skill Point:0"), 12, UiStyle.Caption, TextAnchor.UpperLeft, "special");
+            FitText.Apply(_specialPoints, pointsW);
+            var bar = UiKit.Image(p, "track_skill", barX, bottom + 2, tw, th, trough ?? UiStyle.Slot, Color.white, true);
+            var fill = VcoUi.Sprites.Sub("part2", 284, 378, 388, 392);
+            _skillExp = UiKit.Image(bar.transform, "fill", 1, 2, 104, 14, fill ?? UiStyle.White, fill != null ? Color.white : (Color)UiStyle.Exp);
+            _skillExp.type = Image.Type.Filled;
+            _skillExp.fillMethod = Image.FillMethod.Horizontal;
+            _skillExp.raycastTarget = false;
+            UiTooltip.Attach(bar, () => _skillPick != null ? SkillProgress(_skillPick, UiText.Skill(_skillPick)) : null);
+            for (int i = 0; i < StuntCells; i++)
+            {
+                var slot = UiKit.Slot(p, Mathf.Round(middle - StuntCells * 37 / 2f) + i * 37, bottom + 20, 36, true, "stunt" + i);
+                slot.Index = i;
+                slot.View = UiData.SkillKind;
+                slot.ClickUses = true;
+                _stunts070.Add(slot);
+            }
+        }
+
+        const int StuntCells = 4;
+        static readonly Color32 PickedColor = new Color32(255, 255, 0, 255);
+        string _skillPick;
+        Image _skillExp;
+        readonly List<ItemSlot> _stunts070 = new List<ItemSlot>();
+
+        /// <summary>The Skill page under the grid: the picked skill (the first one until a click, as in 0.70) drawn yellow, its
+        /// free special skill points (Skill table, Point), its experience bar and the special skills learned from it.</summary>
+        void RefreshSkillPick(UnityEngine.Color normal)
+        {
+            if (_skillPick == null && _skillKeys070.Count > 0) _skillPick = _skillKeys070[0];
+            for (int i = 0; i < _skills070.Count; i++) _skills070[i].Name.color = _skillKeys070[i] == _skillPick ? (Color)PickedColor : normal;
+            int points = 0;
+            float share = 0;
+            var t = UiData.Table("Skill");
+            if (t != null)
+                foreach (var row in t.Rows)
+                    if (UiData.Cell(row, t, "Name") == _skillPick)
+                    {
+                        points = UiData.CellInt(row, t, "Point");
+                        int max = UiData.CellInt(row, t, "ExpMax");
+                        share = max > 0 ? Mathf.Clamp01((float)UiData.CellInt(row, t, "Exp") / max) : 0;
+                    }
+            if (_specialPoints != null) _specialPoints.text = RoleText(3, "Special Skill Point:0").Replace(":0", ":" + points);
+            if (_skillExp != null) _skillExp.fillAmount = share;
+            int used = 0;
+            var stunts = UiData.Table("UniqueSkill");
+            if (stunts != null)
+                for (int r = 0; r < stunts.Rows.Count && used < _stunts070.Count; r++)
+                {
+                    if (UiData.Cell(stunts.Rows[r], stunts, "Skill") != _skillPick) continue;
+                    string key = UiData.Cell(stunts.Rows[r], stunts, "Name");
+                    int index = r, level = UiData.CellInt(stunts.Rows[r], stunts, "Level");
+                    bool passive = SkillPanel.IsPassive(key);
+                    var slot = _stunts070[used++];
+                    slot.Draggable = !passive;
+                    slot.Set(UiData.SkillIcon(key), 0, key, SuspendTips.Special(key, level) + "\n" + UiTooltip.Left + (passive
+                        ? "<color=#8fc8ff>Passive: it works by itself and cannot go on the shortcut bar.</color>"
+                        : "<color=" + UiTooltip.Green + ">Click: use it. Drag it onto the shortcut bar (F1-F12).</color>"));
+                    slot.LeftClick = slot.RightClick = passive ? (System.Action<ItemSlot>)null : s => Ui.CastSkill(index);
+                }
+            for (int i = used; i < _stunts070.Count; i++)
+            {
+                _stunts070[i].Clear();
+                _stunts070[i].LeftClick = _stunts070[i].RightClick = null;
+            }
         }
 
         void BuildSociety070(RectTransform p)
@@ -576,15 +656,50 @@ namespace OpenVCO.UI
             float tw = Mathf.Max(tb != null ? tb.rect.width : 150, W070 - 190 - 4);
             var titleArt = (tb != null && tw > tb.rect.width ? Sliced(tb) : tb) ?? UiStyle.Slot;
             var titleBack = UiKit.Image(p, "titleBox", 190, 169, tw, tb != null ? tb.rect.height : 33, titleArt, Color.white, true);
-            _titleValue = UiKit.Label(titleBack.transform, 6, 9, tw - 12, 14, Common(10, "Title"), 12, UiStyle.Value, TextAnchor.UpperLeft, "value");
-            FitText.Apply(_titleValue, tw - 12);
+            // a drop-down list as in 0.70: the value centred, the btn_combox arrow at the right
+            _titleValue = UiKit.Label(titleBack.transform, 20, 9, tw - 40, 14, Common(10, "Title"), 12, UiStyle.Value, TextAnchor.UpperCenter, "value");
+            _titleValue.raycastTarget = false;
+            FitText.Apply(_titleValue, tw - 40);
+            var arrow = D("btn_combox_normal");
+            if (arrow != null)
+                UiKit.Image(titleBack.transform, "arrow", tw - 10 - arrow.rect.width, (titleBack.rectTransform.rect.height - arrow.rect.height) / 2f, arrow.rect.width, arrow.rect.height, arrow, Color.white);
+            TitleList(titleBack);
             UiKit.Label(p, 160, 209, W070 - 164, 14, RoleText(0, "Amity with other countries"), 12, UiStyle.Caption, TextAnchor.UpperLeft, "amityCaption");
             UiKit.ScrollList(p, 160, 225, W070 - 164, 80, out var amityScroll, "textgridRoleCity", false);
             _amity = amityScroll.content;
         }
 
+        /// <summary>
+        /// A click on the title box drops down the titles the captain holds (table TitleList), "No title" first [RE wn_3dwnd
+        /// CDlgRole: entry 0 sends an empty SetTitle, entry n the n-th title]. The server is told the English name.
+        /// </summary>
+        void TitleList(Image box)
+        {
+            box.raycastTarget = true;
+            var button = box.gameObject.AddComponent<Button>();
+            button.targetGraphic = box;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() =>
+            {
+                OpenVCO.Audio.VcoAudio.Click("SE3018");
+                var titles = new List<string> { "" };
+                var t = UiData.Table("TitleList");
+                if (t != null)
+                    foreach (var row in t.Rows) titles.Add(UiData.Cell(row, t, "Name"));
+                var names = titles.ConvertAll(TitleText);
+                names[0] = Loc.Tr("No title");
+                string held = UiData.Self?.Text("Title") ?? "";
+                ScriptUi.DropDown((RectTransform)box.transform, names.ToArray(), Mathf.Max(0, titles.IndexOf(held)),
+                    i => Client?.Command(i == 0 ? "SetTitle" : "SetTitle " + titles[i]));
+            });
+        }
+
+        /// <summary>A title in the player's language.</summary>
+        static string TitleText(string title) => title.Length > 0 ? Loc.Tr(UiText.Get(title)) : "";
+
         void ShowTab070()
         {
+            ScriptUi.CloseDropDown();
             for (int i = 0; i < 3; i++)
             {
                 if (_pages[i] != null) _pages[i].gameObject.SetActive(i == (int)_tab);
@@ -611,10 +726,10 @@ namespace OpenVCO.UI
                 string key = _skillKeys070[i];
                 _skills070[i].Level.text = key != null && levels.TryGetValue(key, out int lv) ? lv.ToString() : "";
             }
-            if (_specialPoints != null) _specialPoints.text = RoleText(3, "Special Skill Point:0").Replace(":0", ":" + self.Int("SkillPoint"));
+            RefreshSkillPick(UiStyle.Caption);
             foreach (var a in _world) a.Value.text = a.Expr == "CountryName" ? self.Text("CountryName") : AttribValue(self, a.Expr);
             string title = self.Text("Title");
-            _titleValue.text = title.Length > 0 ? UiText.Get(title) : Common(10, "Title");
+            _titleValue.text = title.Length > 0 ? TitleText(title) : Common(10, "Title");
             FillAmity();
         }
 
@@ -735,6 +850,8 @@ namespace OpenVCO.UI
                 cell.View = ViewId.Equipped;
                 cell.Index = i + 1;
                 cell.RightClick = s => { if (s.HasItem) { Audio.ItemSounds.Play(s.Payload); Client?.Unequip(s.Index); } };
+            cell.ClickFirst = s => ShopPanel.RepairClick(Ui, s);
+            cell.LeftClick = s => ShopPanel.RepairClick(Ui, s);
                 cell.DoubleClick = cell.RightClick;
                 // a bag item (picked up or dragged) onto an equipment cell is worn (the server swaps what was there);
                 // only gear: a potion or a material dropped there used to be drunk or taken from the bag
@@ -760,6 +877,7 @@ namespace OpenVCO.UI
 
         protected override void OnHide()
         {
+            ScriptUi.CloseDropDown();
             if (_dollRig != null) _dollRig.Active = false;
             Undock070();
         }
@@ -876,6 +994,8 @@ namespace OpenVCO.UI
             _rank = Row("rank", 68, 0, 96, UiData.SkillIcon("US_CANNON"), null);
             _notoriety = Row("notoriety", 68, 98, 96, UiData.SkillIcon("US_HOOK"), "Notoriety");
             _title = Row("title", 102, 0, 194, UiData.SkillIcon("US_CHASE"), null);
+            _title.raycastTarget = false;
+            TitleList(_title.transform.parent.GetComponent<Image>());
             UiKit.Label(p, 2, 140, 190, 16, "Amity with other countries", 12, UiStyle.Text, TextAnchor.UpperLeft, "amityCaption");
             UiKit.ScrollList(p, 0, 158, 194, 88, out _, "amity", true);
         }
@@ -929,7 +1049,7 @@ namespace OpenVCO.UI
             _rank.text = self.Int("Rank").ToString();
             _notoriety.text = self.Int("Notoriety").ToString();
             string title = self.Text("Title");
-            _title.text = title.Length > 0 ? UiText.Get(title) : "Title";
+            _title.text = title.Length > 0 ? TitleText(title) : "Title";
         }
 
         /// <summary>Title and close button on the part7 big-window frame (title band at y 27-47) used by other sheets.</summary>

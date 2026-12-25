@@ -87,7 +87,7 @@ namespace OpenVCO.UI
             slot.Cooldown.fillClockwise = false;
             slot.Cooldown.fillAmount = 0;
             var hl = UiKit.Stretch(rt, "highlight", 1, 1, 1, 1);
-            slot.Highlight = UiKit.Paint(hl.gameObject, UiStyle.White, UiStyle.RowHover);
+            slot.Highlight = UiKit.Paint(hl.gameObject, UiStyle.CellHover, Color.white);
             slot.Highlight.enabled = false;
             var count = UiKit.Stretch(rt, "count", 2, 2, 3, 1);
             slot.Count = UiKit.Text(count.gameObject, "", 11, Color.white, TextAnchor.LowerRight);
@@ -206,6 +206,19 @@ namespace OpenVCO.UI
 
         static readonly Color Taken = new Color(0.45f, 0.45f, 0.45f, 0.55f);
 
+        Color _ownColor = Color.white;
+
+        /// <summary>The icon's own colour (red: can not be used now). A cell whose icon is on the cursor stays grey and takes the
+        /// colour when the icon comes back; putting it back made a red icon look usable (Cod 2026-12-24 UI-07).</summary>
+        public Color IconColor
+        {
+            set
+            {
+                _ownColor = value;
+                if (Icon != null && !IsHeldOrigin() && Icon.color != value) Icon.color = value;
+            }
+        }
+
         /// <summary>This cell shows the content the held item was picked from (same container, index and tag).</summary>
         bool IsHeldOrigin() => _held != null && _held.Origin == this && View == _held.View && Index == _held.Index && Tag == _held.Tag;
 
@@ -228,9 +241,10 @@ namespace OpenVCO.UI
             _held.Index = Index;
             _held.Tag = Tag;
             _held.Origin = this;
+            _ownColor = Icon.color;
             Icon.color = Taken;
             UiTooltip.Hide();
-            Audio.ItemSounds.Play(Payload);
+            Audio.ItemSounds.PickUp(Payload);
             if (!VcoCursor.CarriesIcon(Icon.sprite)) MakeGhost(Icon.sprite);
         }
 
@@ -243,7 +257,7 @@ namespace OpenVCO.UI
             var origin = _held.Origin;
             _held.Payload = null;
             _held.Origin = null;
-            if (origin != null && origin.Icon != null && origin.Icon.enabled && origin.Icon.sprite != UiStyle.Circle) origin.Icon.color = Color.white;
+            if (origin != null && origin.Icon != null && origin.Icon.enabled && origin.Icon.sprite != UiStyle.Circle) origin.Icon.color = origin._ownColor;
             DestroyGhost();
             return true;
         }
@@ -253,6 +267,16 @@ namespace OpenVCO.UI
             var source = _held;
             Audio.ItemSounds.Play(source.Payload);
             try { Dropped?.Invoke(this, source); }
+            finally { CancelHeld(); }
+        }
+
+        /// <summary>The held item goes into a window that takes it anywhere (ItemDropZone).</summary>
+        public static void PutHeld(ItemDropZone zone)
+        {
+            var source = Held;
+            if (source == null || !zone.Takes(source)) return;
+            Audio.ItemSounds.Play(source.Payload);
+            try { zone.Put(source); }
             finally { CancelHeld(); }
         }
 
@@ -399,7 +423,7 @@ namespace OpenVCO.UI
             if (!HasItem || !Draggable) return;
             _dragging = this;
             UiTooltip.Hide();
-            Audio.ItemSounds.Play(Payload);
+            Audio.ItemSounds.PickUp(Payload);
             // the original carries the item's icon as the cursor itself (top-left at the pointer, audit 101)
             if (VcoCursor.CarriesIcon(Icon.sprite)) return;
             MakeGhost(Icon.sprite);
@@ -419,8 +443,10 @@ namespace OpenVCO.UI
                 var held = Held;
                 if (held == null || held.Origin != this) return;
                 var under = e.pointerCurrentRaycast.gameObject;
+                var zone = under != null ? under.GetComponentInParent<ItemDropZone>() : null;
+                if (zone != null && zone.Takes(held)) { PutHeld(zone); return; }
                 var target = under != null ? under.GetComponentInParent<ItemSlot>() : null;
-                switch (ItemPickup.DragRelease(true, under != null, target == this, target != null && target.AcceptsDrop(held), ClickUses))
+                switch (ItemPickup.DragRelease(true, under != null, target == this, target != null && target.AcceptsDrop(held), ClickUses, Slipped(e)))
                 {
                     case PickupAction.Drop: target.DropHeldHere(); break;
                     case PickupAction.Outside: DropHeldOutside(); break;
@@ -433,12 +459,21 @@ namespace OpenVCO.UI
             DestroyGhost();
             bool overUi = e.pointerCurrentRaycast.gameObject != null;
             _dragging = null;
+            if (ClickUses && Slipped(e)) { LeftClick?.Invoke(this); return; }
             if (!overUi) DroppedOutside?.Invoke(this);
+        }
+
+        /// <summary>The pointer moved only a little between press and release: a click whose hand slipped, not a move.</summary>
+        static bool Slipped(PointerEventData e)
+        {
+            float scale = VcoUi.Canvas != null ? Mathf.Max(0.01f, VcoUi.Canvas.transform.lossyScale.x) : 1f;
+            return ItemPickup.IsSlip(e.position.x - e.pressPosition.x, e.position.y - e.pressPosition.y, scale);
         }
 
         public void OnDrop(PointerEventData e)
         {
             var source = _dragging;
+            if (source != null && source.ClickUses && Slipped(e)) return; // OnEndDrag uses it
             if (source != null && source != this) { Audio.ItemSounds.Play(source.Payload); Dropped?.Invoke(this, source); }
         }
 

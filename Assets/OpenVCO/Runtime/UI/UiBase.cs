@@ -38,7 +38,7 @@ namespace OpenVCO.UI
             {
                 Window = Build();
                 if (Window == null) return;
-                Window.CloseRequested += Hide;
+                Window.CloseRequested += Dismiss;
             }
             bool was = !fresh && Window.gameObject.activeSelf; // a just-built window starts active
             if (!was && RightSlot && Ui != null)
@@ -59,6 +59,35 @@ namespace OpenVCO.UI
 
         bool shownOnce;
 
+        /// <summary>The other look was chosen in the Control Panel: a window that has both is built anew when it opens next.</summary>
+        internal virtual void Restyle() { }
+
+        /// <summary>A key by name ("up", "down", "left", "right", "enter", "pageup", "pagedown") for a window of ship's timber;
+        /// true when it was used.</summary>
+        internal virtual bool KeyIn(string key) => false;
+        /// <summary>The window is worked with the arrow keys, so they do not move the camera.</summary>
+        internal virtual bool HasArrows => false;
+
+        internal bool TakeKeys(UnityEngine.InputSystem.Keyboard kb)
+        {
+            if (!IsOpen || !HasArrows) return false;
+            if (kb.downArrowKey.wasPressedThisFrame) return KeyIn("down");
+            if (kb.upArrowKey.wasPressedThisFrame) return KeyIn("up");
+            if (kb.leftArrowKey.wasPressedThisFrame) return KeyIn("left");
+            if (kb.rightArrowKey.wasPressedThisFrame) return KeyIn("right");
+            if (kb.pageDownKey.wasPressedThisFrame) return KeyIn("pagedown");
+            if (kb.pageUpKey.wasPressedThisFrame) return KeyIn("pageup");
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) return KeyIn("enter");
+            return false;
+        }
+
+        internal static bool AnyArrows()
+        {
+            if (GameUi.Instance == null) return false;
+            foreach (var p in GameUi.Instance.Panels) if (p.IsOpen && p.HasArrows) return true;
+            return false;
+        }
+
         public void Hide()
         {
             if (Window == null || !Window.gameObject.activeSelf) return;
@@ -68,6 +97,18 @@ namespace OpenVCO.UI
             OnHide();
             InvalidateLayout();
         }
+
+        /// <summary>The player closes the window (its X, Esc). In the new conversation window's style an NPC's shop, bank or
+        /// store leads back to his first page; closed by the server, or by walking away, it does not.</summary>
+        internal virtual void Dismiss()
+        {
+            int npc = IsOpen && NpcDialogPanel.New ? MenuNpc : 0;
+            Hide();
+            if (npc != 0 && Ui.Panel<NpcDialogPanel>() is var talk && talk.NpcId == npc && talk.InRange(npc)) Client?.ChooseOption(npc, (OpenVCO.Protocol.DialogueAction)NpcDialogPanel.MenuOption);
+        }
+
+        /// <summary>The NPC whose menu this window was opened from, for windows that lead back to it; 0 = none.</summary>
+        protected internal virtual int MenuNpc => 0;
 
         bool IsCharacter => this is CharacterPanel || this is InventoryPanel;
 
@@ -141,6 +182,29 @@ namespace OpenVCO.UI
             try { OnWalkedAway(); }
             finally { if (TiedTo == was) TiedTo = 0; }
             return true;
+        }
+
+        bool _broughtBag;
+
+        /// <summary>A window that works with the bag opens it beside itself; with <paramref name="sheet"/> as the one window
+        /// the bag is part of in 0.70 (character sheet above, bag below). A bag that is open already stays as it is.</summary>
+        protected void BringBag(bool sheet)
+        {
+            var bag = Ui.Panel<InventoryPanel>();
+            if (bag.IsOpen) return;
+            _broughtBag = true;
+            bag.Show();
+            if (sheet && Client070Dialogs.Available) Ui.Panel<CharacterPanel>().Show();
+        }
+
+        /// <summary>The window closes: what <see cref="BringBag"/> opened goes with it, a bag the player had open stays
+        /// (Cod 2026-12-24 UI-08: "after closing the warehouse menu the equipment half menu still remains open").</summary>
+        protected void TakeBagAway()
+        {
+            if (!_broughtBag) return;
+            _broughtBag = false;
+            Ui.Panel<CharacterPanel>().Hide();
+            Ui.Panel<InventoryPanel>().Hide();
         }
 
         public virtual void Refresh() { }

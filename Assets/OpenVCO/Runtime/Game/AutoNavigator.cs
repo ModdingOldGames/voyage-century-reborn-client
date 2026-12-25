@@ -284,7 +284,7 @@ namespace OpenVCO.Game
             var hud = GameUi.Instance != null ? GameUi.Instance.Screen as HudScreen : null;
             if (hud == null) return;
             hud.ShowPrompt(text, 5f);
-            hud.AddLine("<color=#ffff00>[Auto Navigate] " + text.Replace('<', '(').Replace('>', ')') + "</color>");
+            hud.AddLine("<color=#ffff00>[" + Core.Loc.Tr("Auto Navigate") + "] " + Core.Loc.Tr(text).Replace('<', '(').Replace('>', ')') + "</color>");
         }
 
         public string LastNote => _lastNote;

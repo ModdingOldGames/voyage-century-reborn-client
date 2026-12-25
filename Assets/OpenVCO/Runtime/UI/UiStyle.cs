@@ -45,6 +45,16 @@ namespace OpenVCO.UI
             }
         }
 
+        static Sprite _cellHover;
+        /// <summary>The cell under the pointer: a thin gold rim over a faint warm tint, so the picture and the empty well stay
+        /// visible. The old flat fill at 19 % drew an opaque-looking beige block in linear colour space, which a player took for
+        /// an article (Soldier96 ITEM-06).</summary>
+        public static Sprite CellHover => _cellHover != null ? _cellHover : (_cellHover = Make("vco-cell-hover", 34, 34, 4, (x, y, w, h) =>
+        {
+            int edge = Mathf.Min(Mathf.Min(x, w - 1 - x), Mathf.Min(y, h - 1 - y));
+            return edge == 0 ? new Color32(255, 214, 120, 190) : edge == 1 ? new Color32(255, 214, 120, 60) : new Color32(255, 214, 120, 5);
+        }));
+
         static Sprite _paper;
         public static Sprite JournalPaper => _paper != null ? _paper : (_paper = Make("journal-paper", 418, 385, 0,
             (x, y, w, h) =>

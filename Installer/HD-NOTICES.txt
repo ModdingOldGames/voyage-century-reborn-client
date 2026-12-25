@@ -1,9 +1,12 @@
 Voyage Century Reborn - HD generator third-party notices
 
-Bundled runtime and model from the Real-ESRGAN v0.2.5.0 release
+Model, and on Linux and macOS the program, from the Real-ESRGAN v0.2.5.0 release
 https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0
-Windows includes Microsoft Visual C++ OpenMP runtime vcomp140.dll
-(Copyright Microsoft Corporation) supplied in the upstream Windows package.
+On Windows the program is our own build of Real-ESRGAN NCNN Vulkan v0.2.0 (commit
+37026f49824c5cf84062e7c6a5dd71445dcf610f, changed: Installer/Upscaler/ncnn-2026.patch in our
+source repository) with ncnn 20261020 and the glslang in it. It also contains the dirent
+interface for Windows, Copyright (C) 1998-2019 Toni Ronkko, MIT license (text below).
+The licences of these exact versions are in Tools/Upscale/LICENSE-*.txt.
 
 StbImageWriteSharp 1.16.7 (public domain)
 https://github.com/StbSharp/StbImageWriteSharp

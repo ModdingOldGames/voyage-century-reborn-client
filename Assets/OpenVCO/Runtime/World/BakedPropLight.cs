@@ -33,11 +33,18 @@ namespace OpenVCO.World
         Vector3 _at;
 
         /// <summary>Gives everything drawn under this object the light of its place. For things that do not move.</summary>
-        public static BakedPropLight Apply(GameObject root)
+        /// <param name="grey">0..1: how much of the light's colour is taken out. The painters tinted shade and night strongly to suit green
+        /// and yellow ground; white canvas would come out bright blue.</param>
+        public static BakedPropLight Apply(GameObject root, float grey = 0f)
         {
             if (root == null) return null;
-            return root.TryGetComponent<BakedPropLight>(out var had) ? had : root.AddComponent<BakedPropLight>();
+            if (root.TryGetComponent<BakedPropLight>(out var had)) return had;
+            had = root.AddComponent<BakedPropLight>();
+            had._grey = grey;
+            return had;
         }
+
+        float _grey;
 
         /// <summary>A scene was built: the props standing in it are lit from it.</summary>
         internal static void SceneBuilt(GameObject root) { _scene = root; _version++; LitMaterials.Clear(); }
@@ -166,6 +173,7 @@ namespace OpenVCO.World
                     var n = v < nrm.Length ? place.MultiplyVector(nrm[v]).normalized : Vector3.up;
                     Vector3 sum = Vector3.zero;
                     for (int i = 0; i < 3; i++) { int axis = 2 * i + (n[i] < 0f ? 1 : 0); sum += Vector3.Lerp(low[axis], high[axis], h) * (n[i] * n[i]); }
+                    if (_grey > 0f) sum = Vector3.Lerp(sum, Vector3.one * (sum.x * .3f + sum.y * .59f + sum.z * .11f), _grey);
                     float top = Mathf.Max(sum.x, Mathf.Max(sum.y, sum.z));
                     if (top < Darkest) sum = top > 0.001f ? sum * (Darkest / top) : Vector3.one * Darkest;
                     col[v] = new Color(sum.x, sum.y, sum.z, 1f);

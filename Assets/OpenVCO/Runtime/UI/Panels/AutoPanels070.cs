@@ -291,7 +291,7 @@ namespace OpenVCO.UI
             float bd = 260f * 260f;
             foreach (var e in c.World.Entities.Values)
             {
-                if ((e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) || !e.Visible || e.Int("Dead") != 0 || e.Int("RatioHP", 100) <= 0) continue;
+                if ((e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) || OpenVCO.World.StormCloud.Is(e) || !e.Visible || e.Int("Dead") != 0 || e.Int("RatioHP", 100) <= 0) continue;
                 var q = e.PositionAt(GameClient.Now);
                 float d = (q.X - p.X) * (q.X - p.X) + (q.Z - p.Z) * (q.Z - p.Z);
                 if (d < bd) { bd = d; best = e; }

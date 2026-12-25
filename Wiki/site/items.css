@@ -23,3 +23,5 @@ img.model{border-radius:6px;background:#262832;max-width:100%;height:auto}
 .scroll-inline th{color:#fff;padding:10px 14px;text-align:left;font-weight:600}
 .scroll-inline td{padding:8px 14px}
 @media(max-width:700px){img.worn{width:160px}img.bag.big{width:93px;height:93px}img.model{width:100%}}
+.codex .codex-list{margin:4px 0 10px;padding-left:22px}
+.codex .codex-facts{margin-bottom:10px}

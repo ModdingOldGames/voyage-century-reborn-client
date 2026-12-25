@@ -44,6 +44,9 @@ written), `BugReport.*`, `webapp.she`, `program/`, `ActEditor/`, logs and dumps.
 | --- | --- | --- |
 | `MODELS/**/*.GM`, `*.COL`, `walk_patch.GM` (1.9 GB) | Scenes, actors, ships, effects, seagulls, the login ship `object/ship/login/2011000.GM`, the move marker `goto.GM`; light/colour `.COL`; walk patches for ground height and for navigation (bots, Auto Navigate, Find NPC) | required |
 | `MODELS/**/*.tx`, `TEXTURES/**/*.tx` (2.4 GB) | Every texture: scene, actor, ship (sails, flags, rigging `vant.tga`/`sail_rope.tga`), sea (`WEATHER/SEA/BUMP_G2MX`, `PENA`), sky (`WEATHER/SKIES`), weather, particles, grass, UI sheets (`TEXTURES/interface/**`: icons, skill items, map, cursors, buff icons `interface/state`) | required |
+| `TEXTURES/scene/603/001/qingbfao8.bmp.tx` | The notice board of Seward. Its papers are covered in memory by our own `StreamingAssets/OpenVCO/board-papers.png` (docs/item-models.md, "Pictures we cover") | optional |
+| `TEXTURES/scene/701`, `702`, `703/000045.bmp.tx`, `TEXTURES/object/ztgao.tga.tx` | Plank walls of the guild colonies and a notice board. Their papers are covered in memory by our own `StreamingAssets/OpenVCO/wall-papers.png` and `notice-papers.png` (same section) | optional |
+| `TEXTURES/prop/200213.tga.tx` | A flag icon no article uses. Never shown: our own `StreamingAssets/OpenVCO/icon-200213.png` takes its place (same section) | optional |
 | `animation/*.an`, `*.ani`, `*.BON` (56 MB) | Skeletons and actions of every actor | required |
 | `animation_new/` (6 MB, 0.70 only) | Second action set for the main characters, when `OldAction = 0` | optional |
 | `motive/*.tsx` (1.3 MB) | Animated texture/UV tracks (sea map, effects, the move marker) | required |

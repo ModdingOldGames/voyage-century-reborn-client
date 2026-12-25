@@ -69,11 +69,19 @@ namespace OpenVCO.UI
         /// next click decides, as before. A cell whose left click acts (the shortcut bars, <paramref name="clickUses"/>) never
         /// keeps it held: released over itself it is a click (used), over other UI it goes back. Soldier96 2026-12-18 SKILL-07:
         /// a click that moved a few pixels picked the shortcut up, it stayed on the cursor over its own cell, and the next left
-        /// click on the world removed it from the bar.
+        /// click on the world removed it from the bar. Cod 2026-12-24 UI-07: a click near the cell's edge whose hand slips
+        /// (<see cref="IsSlip"/>) ended on the neighbour cell and moved the shortcut there: it is a click as well.
         /// </summary>
-        public static PickupAction DragRelease(bool holding, bool overUi, bool overOrigin, bool accepts, bool clickUses = false) =>
-            !holding ? PickupAction.None : !overUi ? PickupAction.Outside : !overOrigin && accepts ? PickupAction.Drop
+        public static PickupAction DragRelease(bool holding, bool overUi, bool overOrigin, bool accepts, bool clickUses = false, bool slip = false) =>
+            !holding ? PickupAction.None : clickUses && slip ? PickupAction.LeftClick : !overUi ? PickupAction.Outside : !overOrigin && accepts ? PickupAction.Drop
                 : clickUses ? (overOrigin ? PickupAction.LeftClick : PickupAction.Cancel) : PickupAction.Keep;
+
+        /// <summary>How far (in 1024 x 768 window units) a press may slip and still be a click: under half a cell of the bar
+        /// (39 apart), over the drag threshold of 10 screen pixels [OpenVCO].</summary>
+        public const float SlipDistance = 14f;
+
+        /// <summary>The way from press to release (screen pixels, <paramref name="scale"/> pixels per window unit) is a slip.</summary>
+        public static bool IsSlip(float dx, float dy, float scale) => dx * dx + dy * dy < SlipDistance * SlipDistance * scale * scale;
 
         /// <summary>A mouse press on the 3D world (no window under the pointer).</summary>
         public static PickupAction WorldPress(bool holding, bool left, bool right) =>

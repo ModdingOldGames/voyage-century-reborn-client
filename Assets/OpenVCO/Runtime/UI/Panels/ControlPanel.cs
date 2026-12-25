@@ -65,7 +65,9 @@ namespace OpenVCO.UI
                 "\n\n\n\nAbout <color=#f0d060>Massive Multiplayer 3D Online Game <Voyage Century> v1.0</color>\n\n" +
                 "Short Name <Voyage Century>\n\nClient-side Version <color=#f0d060>The Expedition of Lord 0.21</color>\n\n" +
                 "Copyright(C) 2004 SnailGame Entertainment Co.,Ltd.\n\n" + Core.Branding.ProductTitle + " <color=#f0d060>" + Core.BuildInfo.Version + "</color>" +
-                (Core.BuildInfo.Commits.Length > 0 ? "\n" + Core.BuildInfo.Commits : ""));
+                (Core.BuildInfo.Commits.Length > 0 ? "\n" + Core.BuildInfo.Commits : "") +
+                (Audio.PeopleVoices.Authors.Length > 0 ? "\n\n" + Loc.Tr("Voices of the townsfolk (OpenGameArt.org, CC0):") + "\n" + Audio.PeopleVoices.Authors : "") +
+                (Audio.PeopleVoices.Generated ? "\n\n" + Loc.Tr("Phrases of the townsfolk: voices made by AI (VoxCPM2)") : ""));
             return _w;
         }
 
@@ -300,18 +302,21 @@ namespace OpenVCO.UI
             public RectTransform Thumb;
             public int Max = 100;
             public int Value;
-            public void Set(int v)
+            /// <summary>Told after every move: true = by the player's hand.</summary>
+            public Action<bool> Changed;
+            public void Set(int v, bool byHand = false)
             {
                 Value = Mathf.Clamp(v, 0, Max);
                 float w = ((RectTransform)transform).rect.width;
                 Thumb.anchoredPosition = new Vector2(Value / (float)Mathf.Max(1, Max) * w, 0);
+                Changed?.Invoke(byHand);
             }
             void Pick(PointerEventData e)
             {
                 var rt = (RectTransform)transform;
                 if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, e.position, e.pressEventCamera, out var local)) return;
                 float k = Mathf.Clamp01((local.x + rt.rect.width * rt.pivot.x) / Mathf.Max(1f, rt.rect.width));
-                Set(Mathf.RoundToInt(k * Max));
+                Set(Mathf.RoundToInt(k * Max), true);
             }
             public void OnPointerDown(PointerEventData e) => Pick(e);
             public void OnDrag(PointerEventData e) => Pick(e);
@@ -493,8 +498,34 @@ namespace OpenVCO.UI
         void BuildSound(Transform r)
         {
             var c = ClientConfig.Current;
+            VoicesRow(r.Find("wnd_soundset"), c);
             Slider(r, "wnd_soundset/sbSound", 100, () => c.SoundVolume, v => c.SoundVolume = v);
             Slider(r, "wnd_soundset/sbMusic", 100, () => c.MusicVolume, v => c.MusicVolume = v);
+        }
+
+        /// <summary>"Voices" (OpenVCO): a third row like the two of 0.70, a copy of the music row one pitch (29) lower with its own caption;
+        /// under it the volume as a number, "Off" at the left end.</summary>
+        void VoicesRow(Transform page, ClientConfig c)
+        {
+            if (page == null || !(page.Find("sbMusic") is RectTransform music)) return;
+            const float pitch = 29f;
+            float top = music.anchoredPosition.y;
+            var row = new List<RectTransform>();
+            foreach (Transform t in page)
+                if (t is RectTransform rt && Mathf.Abs(rt.anchoredPosition.y - top) < 3f) row.Add(rt);
+            foreach (var from in row)
+            {
+                var copy = (RectTransform)UnityEngine.Object.Instantiate(from.gameObject, page, false).transform;
+                copy.name = from == music ? "sbVoices" : from.name + "Voices";
+                copy.anchoredPosition = from.anchoredPosition - new Vector2(0f, pitch);
+                if (from != music && copy.GetComponentInChildren<Text>(true) is Text caption) caption.text = "Voices";
+            }
+            var value = UiKit.Label(page, 143, -top + pitch + 20f, 150, 16, "", 12, UiStyle.Text, TextAnchor.MiddleCenter, "lblVoices");
+            bool touched = false;
+            Slider(page, "sbVoices", 100, () => { touched = false; return c.VoicePercent; }, v => { if (touched || c.VoiceVolume >= 0) c.VoiceVolume = v; });
+            var drag = page.Find("sbVoices").GetComponent<SliderDrag>();
+            if (drag == null) return;
+            drag.Changed = byHand => { touched |= byHand; value.text = drag.Value == 0 ? "Off" : drag.Value + " %"; };
         }
 
         void BuildChat(Transform r)
@@ -612,9 +643,23 @@ namespace OpenVCO.UI
             Row("cbxCamFade", "Fade objects in the way", 222, () => c.CameraFade, v => c.CameraFade = v,
                 "Posts, lamps, trees and people between the camera and you are dithered away.");
             Row("cbxFreeCamera", "Free camera", 250, () => c.FreeCamera, v => c.FreeCamera = v,
-                "Look up from just below the horizon to straight down, zoom from over the shoulder to far away\n(Shift + wheel tilts). No: the original camera limits.");
+                "Look up from just below the horizon to straight down, zoom from over the shoulder to far away\n(Shift + wheel tilts). On the world map the usual view stays until you tilt it; Home brings it back.\nNo: the original camera limits.");
             Row("cbxCamFollow", "Camera follows behind", 278, () => c.CameraFollowBehind, v => c.CameraFollowBehind = v,
                 "While you walk or sail, the view turns behind you.");
+            var talk = UiKit.Label(page, 20, 312, 200, 16, "Conversations (OpenVCO)", 12, new Color32(201, 183, 95, 255), TextAnchor.MiddleLeft, "lblTalkHead");
+            talk.raycastTarget = false;
+            Row("cbxTalkClassic", "Classic talk and shop windows", 334, () => c.ConversationWindow == 1, v =>
+            {
+                if (v == (c.ConversationWindow == 1)) return;
+                c.ConversationWindow = v ? 1 : 0;
+                Ui.Panel<NpcDialogPanel>().Switch();
+            }, "Yes: talk to people in the small window of the original game.\nNo: the large window with pictures, keys and links. Switches at once.");
+            Row("cbxTalkLarge", "Large letters in conversations", 362, () => c.ConversationTextSize > 0, v =>
+            {
+                if (v == (c.ConversationTextSize > 0)) return;
+                c.ConversationTextSize = v ? 1 : 0;
+                if (Ui.Panel<NpcDialogPanel>().IsOpen) Ui.Panel<NpcDialogPanel>().Refresh();
+            }, "Larger letters in the new conversation window.");
         }
 
         /// <summary>OpenVCO option on GAME FUNCTIONS under "Find NPC": "Drag and drop items  Yes / No" (openvco.json

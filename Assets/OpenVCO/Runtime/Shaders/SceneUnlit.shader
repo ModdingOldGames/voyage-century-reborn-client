@@ -395,13 +395,20 @@ Shader "OpenVCO/SceneUnlit"
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; float3 normal : NORMAL; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 n : TEXCOORD1; float3 world : TEXCOORD2; };
             V vert(A i) { V o; o.pos = TransformObjectToHClip(i.pos.xyz); o.uv = TRANSFORM_TEX(i.uv, _BaseMap); o.n = TransformObjectToWorldNormal(i.normal); o.world = TransformObjectToWorld(i.pos.xyz); return o; }
-            half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
+            half4 frag(V i) : SV_Target
             {
+                // The side one sees, from the surface itself and not from the winding: 0.70 winds its skinned models against
+                // their normals and its rigid ones with them. Judged by the winding, the normals of every skinned body pointed
+                // into it, and the ambient occlusion darkened the whole body (and drew a hard patch on a cheek that is partly
+                // body, partly head).
+                float3 side = cross(ddy(i.world), ddx(i.world));
+                side *= dot(side, GetCameraPositionWS() - i.world) < 0.0 ? -1.0 : 1.0;
                 clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).a - _Cutoff);
                 if (_SkinGain.w > 1.5) clip(0.5 - SAMPLE_TEXTURE2D(_SkinMask, sampler_SkinMask, i.uv).a);
                 VcoFadeClip(i.world, i.pos.xy, _VcoModelFade);
                 VcoDissolveClip(i.pos.xy, _VcoDissolve);
-                float3 n = normalize(i.n + 1e-5) * (front ? 1.0 : -1.0);
+                float3 n = normalize(i.n + 1e-5);
+                n *= dot(n, side) < 0.0 ? -1.0 : 1.0;
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(n);
                     return half4(PackFloat2To888(saturate(oct * 0.5 + 0.5)), 0.0);

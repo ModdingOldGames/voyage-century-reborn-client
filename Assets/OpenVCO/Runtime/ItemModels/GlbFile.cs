@@ -195,6 +195,81 @@ namespace OpenVCO.ItemModels
             return (_bin + offset, length, v["byteStride"].Int());
         }
 
+        /// <summary>sha256 of the shape alone (every mesh's points, normals, texture places, bones, weights and faces as floats).
+        /// The build takes the pictures out of the file, so the file's own hash says nothing about the shape.</summary>
+        public byte[] ShapeHash()
+        {
+            using var shape = new System.IO.MemoryStream();
+            void Add(JsonValue accessor)
+            {
+                if (!accessor.Exists) return;
+                int index = accessor.Int(-1);
+                var values = Floats(index, Components(Json["accessors"][index]["type"].Text("")));
+                var bytes = new byte[values.Length * 4];
+                Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
+                shape.Write(bytes, 0, bytes.Length);
+            }
+            foreach (var mesh in Json["meshes"].Items())
+                foreach (var part in mesh["primitives"].Items())
+                {
+                    foreach (string name in new[] { "POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0" }) Add(part["attributes"][name]);
+                    Add(part["indices"]);
+                }
+            shape.Position = 0;
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            return sha.ComputeHash(shape);
+        }
+
+        /// <summary>The same file without its pictures: each image names its picture in the texture pack instead
+        /// (&lt;pack&gt;#&lt;name&gt;). Everything else keeps its bytes.</summary>
+        public byte[] WithoutImages(string pack, string side) => WithoutImages(image => pack + "#" + side + image);
+
+        /// <summary>The same, with a name for each picture.</summary>
+        public byte[] WithoutImages(Func<int, string> name)
+        {
+            var gone = new HashSet<int>();
+            foreach (var i in Json["images"].Items()) if (i["bufferView"].Exists) gone.Add(i["bufferView"].Int(-1));
+            foreach (var a in Json["accessors"].Items()) if (gone.Contains(a["bufferView"].Int(-1))) throw new FormatException("a picture shares its bytes with a mesh");
+            using var bin = new System.IO.MemoryStream();
+            var views = new List<string>();
+            var moved = new Dictionary<int, int>();
+            for (int v = 0; v < Json["bufferViews"].Count; v++)
+            {
+                if (gone.Contains(v)) continue;
+                var (start, length, _) = View(v);
+                while (bin.Length % 4 != 0) bin.WriteByte(0);
+                int at = (int)bin.Length;
+                bin.Write(_data, start, length);
+                moved[v] = views.Count;
+                string view = Json["bufferViews"][v].Write(p => p == "/byteOffset" ? "" : null);
+                views.Add("{\"byteOffset\":" + at + "," + view.Substring(1));
+            }
+            while (bin.Length % 4 != 0) bin.WriteByte(0);
+            string json = Json.Write(p =>
+            {
+                if (p == "/bufferViews") return "[" + string.Join(",", views) + "]";
+                if (p == "/buffers") return "[{\"byteLength\":" + bin.Length + "}]";
+                var s = p.Split('/');
+                if (s.Length == 3 && s[1] == "images") return "{\"uri\":\"" + name(int.Parse(s[2])) + "\"}";
+                if (s[s.Length - 1] == "bufferView")
+                {
+                    var v = Json;
+                    for (int i = 1; i < s.Length; i++) v = int.TryParse(s[i], out int n) && v.IsArray ? v[n] : v[s[i]];
+                    return moved[v.Int(-1)].ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+                return null;
+            });
+            var text = new List<byte>(Encoding.UTF8.GetBytes(json));
+            while (text.Count % 4 != 0) text.Add((byte)' ');
+            using var o = new System.IO.MemoryStream();
+            using var w = new System.IO.BinaryWriter(o);
+            w.Write(0x46546C67u); w.Write(2u); w.Write((uint)(12 + 8 + text.Count + 8 + bin.Length));
+            w.Write((uint)text.Count); w.Write(0x4E4F534Au); w.Write(text.ToArray());
+            w.Write((uint)bin.Length); w.Write(0x004E4942u); w.Write(bin.ToArray());
+            w.Flush();
+            return o.ToArray();
+        }
+
         /// <summary>The bytes of an embedded image, or null when it only names an outside file.</summary>
         public byte[] Image(int index)
         {

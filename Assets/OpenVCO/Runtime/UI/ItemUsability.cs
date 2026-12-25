@@ -26,6 +26,8 @@ namespace OpenVCO.UI
             /// <summary>Null while unknown (no Face / BodyType yet): the sex rule is skipped.</summary>
             public bool? Female;
             public int Rank;
+            /// <summary>Profession (WorkType 1-5, 0 none) and its level (WorkLevel).</summary>
+            public int Work, WorkLevel;
             /// <summary>Level (tier) of the active ship, -1 while unknown: the ship-level rule is skipped.</summary>
             public int ShipLevel = -1;
 
@@ -41,7 +43,7 @@ namespace OpenVCO.UI
 
         /// <summary>
         /// True when the item has a requirement that <paramref name="s"/> does not meet. Requirement properties (sent by the
-        /// server from its item catalogue): NeedSkill + NeedSkillLevel (at least level 1), NeedAnySkill (comma list) +
+        /// server from its item catalogue): NeedWork + NeedWorkLevel (profession), NeedSkill + NeedSkillLevel (at least level 1), NeedAnySkill (comma list) +
         /// NeedAnySkillLevel, NeedSex (0 male, 1 female), NeedRank (noble title), NeedShipLevel (level of the active ship; for
         /// a cannon its grade, which also needs the Cannon Fight stunt).
         /// </summary>
@@ -68,6 +70,9 @@ namespace OpenVCO.UI
             }
             int rank = UiText.Int(item, "NeedRank");
             if (rank > 0 && s.Rank < rank) return true;
+            // a Medicine Cabinet: "Requires Level N Armed Businessman" (server ClientSession.MeetsProfession)
+            int work = UiText.Int(item, "NeedWork");
+            if (work > 0 && (s.Work != work || s.WorkLevel < UiText.Int(item, "NeedWorkLevel"))) return true;
             int shipLevel = UiText.Int(item, "NeedShipLevel");
             if (shipLevel > 0 && IsCannon(item))
             {
@@ -81,6 +86,32 @@ namespace OpenVCO.UI
         }
 
         public static bool Unusable(IDictionary<string, object> item) => Unusable(item, _state);
+
+        /// <summary>The requirement that <see cref="Unusable(IDictionary{string, object})"/> found missing, in a few words; "" when
+        /// the item can be used.</summary>
+        public static string Reason(IDictionary<string, object> item)
+        {
+            var s = _state;
+            if (!Unusable(item, s)) return "";
+            string Needs(string what, int level) => string.Format(Core.Loc.Tr("needs {0} {1}"), Core.Loc.Tr(what), level);
+            string skill = UiText.Str(item, "NeedSkill");
+            int level = Math.Max(1, UiText.Int(item, "NeedSkillLevel"));
+            if (skill.Length > 0 && s.SkillLevel(skill) < level) return Needs(UiText.Skill(skill), level);
+            string any = UiText.Str(item, "NeedAnySkill");
+            level = Math.Max(1, UiText.Int(item, "NeedAnySkillLevel"));
+            if (any.Length > 0 && Array.TrueForAll(any.Split(','), key => s.SkillLevel(key.Trim()) < level)) return string.Format(Core.Loc.Tr("needs {0} {1}"), UiText.AnySkill(any), level);
+            if (s.Female.HasValue && item.TryGetValue("NeedSex", out object sex) && sex != null && !(sex is string))
+            {
+                int need = Convert.ToInt32(sex, CultureInfo.InvariantCulture);
+                if (need != (s.Female.Value ? 1 : 0)) return Core.Loc.Tr(need == 1 ? "for women only" : "for men only");
+            }
+            int rank = UiText.Int(item, "NeedRank");
+            if (rank > 0 && s.Rank < rank) return Core.Loc.Tr("needs a higher title");
+            int ship = UiText.Int(item, "NeedShipLevel");
+            if (ship > 0 && IsCannon(item) && !(s.ShipLevel >= 0 && Math.Max(1, s.ShipLevel) < ship)) return Needs(UiText.Skill("US_CANNON"), ship);
+            if (ship > 0) return string.Format(Core.Loc.Tr("needs ship level {0}"), ship);
+            return Core.Loc.Tr("cannot be used now");
+        }
 
         /// <summary>Trade goods (ItemType 14) of a level the player may not buy yet: the server sells goods up to the level of
         /// the Trade stunt (US_TRADE, at least 1; ClientSession.MayTrade, "Purchasing Skill Level insufficient, cannot Purchase
@@ -132,6 +163,8 @@ namespace OpenVCO.UI
                 if (face != 0) s.Female = face % 2 == 0;
                 else if (body != 0) s.Female = body % 2 == 0;
                 s.Rank = self.Int("Rank");
+                s.Work = self.Int("WorkType");
+                s.WorkLevel = self.Int("WorkLevel");
             }
             var ship = UiData.Item(ViewId.Ship, 1);
             if (ship != null && ship.ContainsKey("S/Level")) s.ShipLevel = UiText.Int(ship, "S/Level");
@@ -141,7 +174,7 @@ namespace OpenVCO.UI
         static string Signature(State s)
         {
             var sb = new StringBuilder();
-            sb.Append(s.Female.HasValue ? (s.Female.Value ? "F" : "M") : "?").Append('|').Append(s.Rank).Append('|').Append(s.ShipLevel);
+            sb.Append(s.Female.HasValue ? (s.Female.Value ? "F" : "M") : "?").Append('|').Append(s.Rank).Append('|').Append(s.ShipLevel).Append('|').Append(s.Work).Append('|').Append(s.WorkLevel);
             var keys = new List<string>(s.Skills.Keys);
             keys.Sort(StringComparer.Ordinal);
             foreach (string k in keys) sb.Append('|').Append(k).Append('=').Append(s.Skills[k]);

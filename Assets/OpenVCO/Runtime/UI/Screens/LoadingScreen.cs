@@ -30,13 +30,13 @@ namespace OpenVCO.UI
             if (_switch != null) return;
             _switch = VcoIni.Load("ini/window/switchscene.ini") ?? IniFile.Parse("");
             var info = _switch.GetSection("infolib");
-            if (info != null) foreach (var e in info.Entries) if (!string.IsNullOrWhiteSpace(e.Value)) Tips.Add(Clean(e.Value));
+            if (info != null) foreach (var e in info.Entries) if (!string.IsNullOrWhiteSpace(e.Value) && e.Value.IndexOf("Mall", System.StringComparison.Ordinal) < 0) Tips.Add(Clean(e.Value)); // there is no Item Mall here
             var pics = _switch.GetSection("piclib");
             if (pics != null) foreach (var e in pics.Entries) if (!string.IsNullOrWhiteSpace(e.Value)) Pictures.Add(e.Value.Trim());
         }
 
         /// <summary>The localised INI text keeps spaces as 0x03 and a bracketed category before the tip.</summary>
-        public static string Clean(string s) => s.Replace('\u0003', ' ').Replace("\t", " ").Trim();
+        public static string Clean(string s) => s.Replace('\u0003', ' ').Replace("\t", " ").Replace("  ", " ").Trim();
 
         public static string RandomTip()
         {

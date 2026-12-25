@@ -8,6 +8,48 @@ using UnityEngine;
 namespace OpenVCO.UI
 {
     /// <summary>
+    /// Where the 0.70 hover texts say something this server does not do (owner 2026-12-25): the effect of the Poisoning Potion
+    /// and of the High-level Carronade order (their article texts name the lower number we use), the effect Gingerbread
+    /// borrows ("DJ002071"), and the Christmas Pudding, whose promise to lose nothing on death we do not keep.
+    /// </summary>
+    public static class RebornTips
+    {
+        const string Gingerbread = "DJ007038", GingerbreadEffect = "BF0751", Pudding = "DJ007039";
+
+        /// <summary>Articles a right-click does nothing with: the Christmas Pudding, and the Medicine Cabinets, which the healing
+        /// skills use up. Their tips do not offer it.</summary>
+        public static bool NotUsed(string article) => article == Pudding || article == "DJ007091" || article == "DJ007092" || article == "DJ007093";
+
+        static string Paint(string color, string english) => "<color=" + color + ">" + Core.Loc.Tr(english) + "</color>";
+
+        /// <summary>The first line of an effect's tip when it is not the 0.70 one, else null.</summary>
+        public static string Title(string effect)
+            => effect == GingerbreadEffect ? "<color=" + UiTooltip.Yellow + ">" + UiText.Get(Gingerbread) + "</color>" : null;
+
+        /// <summary>A raw line of an effect's tip with this server's number in it.</summary>
+        public static string Effect(string effect, string line)
+        {
+            switch (effect)
+            {
+                case "BF0513": return System.Text.RegularExpressions.Regex.Replace(line, @"150(?=\W*points)", "30");
+                case "BF0842": return line.Replace("40%", "30%");
+                default: return line;
+            }
+        }
+
+        public static string EffectNote(string effect) => effect == GingerbreadEffect ? PlayersNote : null;
+
+        static string PlayersNote => Paint(UiTooltip.Bright, "Does not help against other players.");
+
+        /// <summary>An article's own description instead of the 0.70 lines, else null.</summary>
+        public static string Description(string article)
+            => article == Pudding ? Paint(UiTooltip.Bright, "A festive treat without an effect.") : null;
+
+        /// <summary>A line under an article's 0.70 description, else null.</summary>
+        public static string Note(string article) => article == Gingerbread ? PlayersNote : null;
+    }
+
+    /// <summary>
     /// The original hover tooltips ("suspend" boxes): ini/window/suspend/data/Suspend.ini (912 sections in 0.70, 420 in 1.21)
     /// and Buffs_suspend.ini (856 / 102). A section is named after the control, skill, item key or buff it describes; its
     /// lines are "n.item = text" (n = 0, 1, ...; "n.Center" centres one). Text segments start with "\1c&lt;ARGB decimal&gt;#"
@@ -61,13 +103,16 @@ namespace OpenVCO.UI
             {
                 string item = s.Get(i.ToString(CultureInfo.InvariantCulture) + ".item");
                 if (item == null) { if (i > 2) break; continue; }
-                string line = Line(item.Trim(), prop);
+                string line = i == 0 ? RebornTips.Title(section) : null;
+                line = line ?? Line(RebornTips.Effect(section, item.Trim()), prop);
                 if (string.IsNullOrEmpty(line)) continue;
                 if (sb.Length > 0) sb.Append('\n');
                 // lines are left-aligned unless the section flags "n.Center" (the Buy button tip: centred title, body left)
                 sb.Append(s.HasFlag(i.ToString(CultureInfo.InvariantCulture) + ".Center") ? UiTooltip.Center : UiTooltip.Left);
                 sb.Append(line);
             }
+            string note = RebornTips.EffectNote(section);
+            if (note != null && sb.Length > 0) sb.Append('\n').Append(UiTooltip.Left).Append(note);
             return sb.Length > 0 ? sb.ToString() : null;
         }
 

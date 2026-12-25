@@ -263,6 +263,7 @@ namespace OpenVCO.UI
             if (frame == null && !hide)
             {
                 if (Mode != null && (ModeApplies == null || (hoveredSlot != null && ModeApplies(hoveredSlot)))) state = Mode.Value;
+                else if (inWorld && !overUi && WorldController.RoomUse != null) state = Mathf.Max(0, StateForSelect(Rooms.RoomClick.Select(WorldController.RoomUse)));
                 else if (inWorld && !overUi && WorldController.Hovered != null)
                 {
                     int shape = ShapeFor(WorldController.Hovered);

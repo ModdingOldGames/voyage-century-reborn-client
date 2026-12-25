@@ -79,7 +79,7 @@ Shader "OpenVCO/SeaMap"
                     * (1.0 - smoothstep(-350.0, 10.0, xz.y));
                 float3 colour = lerp(float3(3.0, 49.0, 101.0), float3(1.0, 29.0, 72.0), max(pacific, northAsia)) / 255.0;
                 colour = lerp(colour, float3(10.0, 62.0, 114.0) / 255.0, _WesternChart);
-                float light = _VcoBakedSet > 0.5 ? _VcoBakedTint.r : 1.0;
+                float light = _VcoBakedSet > 0.5 ? _VcoBakedTint.a : 1.0;
                 return colour * light * lerp(1.0, 0.42, saturate(_VcoDarkness));
             }
 

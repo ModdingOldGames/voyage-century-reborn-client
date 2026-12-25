@@ -13,6 +13,9 @@
 
   <ItemGroup>
     <Compile Include="../../Assets/OpenVCO/Runtime/ItemModels/*.cs" Exclude="../../Assets/OpenVCO/Runtime/ItemModels/ItemModelLibrary.cs;../../Assets/OpenVCO/Runtime/ItemModels/OwnItemIcons.cs" LinkBase="Loader" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Rooms/PlacesFile.cs;../../Assets/OpenVCO/Runtime/Rooms/GamePieces.cs;../../Assets/OpenVCO/Runtime/Rooms/RoomModel.cs;../../Assets/OpenVCO/Runtime/Rooms/RoomLighting.cs;../../Assets/OpenVCO/Runtime/Rooms/RoomPackage.cs" LinkBase="Rooms" />
+    <!-- BC7 for the "textures" command; MIT or Unlicense, used by this tool only, nothing of it ships with the game -->
+    <PackageReference Include="BCnEncoder.Net" Version="2.3.0" />
     <Reference Include="OpenVCO.Formats">
       <HintPath>../../Assets/Plugins/OpenVCO/OpenVCO.Formats.dll</HintPath>
     </Reference>

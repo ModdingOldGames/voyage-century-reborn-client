@@ -171,7 +171,8 @@ namespace OpenVCO.World
             p.Region = Path.GetFileName(dir.Replace('\\', '/').TrimEnd('/'));
             // WeatherType 3/4/5 = sunny/cloudy/hcloudy (traced in Login.dll's scene weather loader); anything else -> sunny.
             int kind = weatherType >= 3 && weatherType <= 5 ? weatherType - 3 : 0;
-            p.WeatherFile = WeatherFiles[kind];
+            // the world map's storm is laid over the fair sky (MapSky)
+            p.WeatherFile = WeatherFiles[ocean && stormCell ? 0 : kind];
             string root = dir.TrimEnd('\\', '/');
             var file = VcoIni.Load(root + "/0/" + p.WeatherFile + ".ini") ?? VcoIni.Load(root + "/" + p.WeatherFile + ".ini"); // weather/login has no 0/ folder
             // some regions ship only one sky set (waihai/0 has cloudy.ini alone): use whichever exists
@@ -239,13 +240,22 @@ namespace OpenVCO.World
                     p.Hour.WaterReflection *= PortReflection;
                 }
             }
+            var hourly = p.Hour;
             if (p.FixedWeather)
             {
+                p.Hour = WeatherHour.Lerp(p.Hour, p.Hour, 0f);
                 string skyDir = (ss.Get("SkyDir") ?? "").Replace('\\', '/').TrimEnd('/');
                 if (int.TryParse(Path.GetFileName(skyDir), out int skyNumber)) p.Hour.SkyNumber = skyNumber;
                 if (ss.Get("FogColor") != null) p.Hour.FogColor = VcoIni.Packed(ss, "FogColor", p.Hour.FogColor);
                 if (ss.Get("SeaGF3WaterColor") != null) p.Hour.WaterColor = VcoIni.Packed(ss, "SeaGF3WaterColor", p.Hour.WaterColor);
                 if ((ss.Get("SunColor") ?? "").IndexOf(',') < 0 && ss.Get("SunColor") != null) p.Hour.SunColor = VcoIni.Packed(ss, "SunColor", p.Hour.SunColor);
+            }
+            if (ocean)
+            {
+                // the map's scene ini names weather/city, where the day sky lasts to 18:00 and the sunset runs into the night (19-21);
+                // the open sea's own set has it at 17-19, as the ports
+                var evening = hh >= 17 && hh <= 21 ? VcoIni.Load("ini/weather/ocean/0/" + p.WeatherFile + ".ini")?.GetSection($"{hh:00}:00") : null;
+                MapSky(p.Hour, evening != null ? WeatherHour.Read(evening) : hourly, hh, kind, stormCell);
             }
 
             // Rain of a sea storm. The generic sea file has no rain keys, but WeatherSound.ini only defines [sea] rain levels and
@@ -266,6 +276,24 @@ namespace OpenVCO.World
             }
             p.ColIndex = ColIndexForHour(hh);
             return p;
+        }
+
+        /// <summary>
+        /// World map (OpenVCO): weather/1000001.ini holds one noon sky and fog for 06:00-20:00 and for every weather. The 2007
+        /// camera looks straight down, so nobody saw that sky; the player's own angle shows it to the horizon. At dawn and
+        /// dusk, and under clouds, the map therefore takes sky, horizon and sun from the hourly sets (the evening from weather/ocean,
+        /// as the ports take theirs from weather/sea). The water goes over from the map's own blue to the hourly colour by degrees [estimate].
+        /// A storm cell keeps the fair sky here: SceneEnvironment draws the storm over it as it rises (WorldMapStorm.Level).
+        /// </summary>
+        static void MapSky(WeatherHour map, WeatherHour hourly, int hour, int kind, bool stormCell)
+        {
+            float low = hour == 6 ? 0.5f : hour == 17 ? 0.3f : hour == 18 ? 0.6f : hour == 19 ? 0.85f : 0f;
+            map.WaterColor = Color.Lerp(map.WaterColor, hourly.WaterColor, low);
+            if (hour >= 7 && hour <= 16 && (kind == 0 || stormCell)) return;
+            map.SkyNumber = hourly.SkyNumber;
+            map.FogColor = hourly.FogColor;
+            map.SunColor = hourly.SunColor;
+            map.SunHeight = hourly.SunHeight;
         }
 
         /// <summary>

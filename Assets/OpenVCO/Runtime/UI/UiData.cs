@@ -79,6 +79,7 @@ namespace OpenVCO.UI
         {
             var own = ItemModels.OwnItemIcons.Get(UiText.Str(item, "Name"), IsFemale);
             if (own != null) return own;
+            if (StarterClothes.Icon(UiText.Str(item, "Name")) is Sprite cutForHer) return cutForHer;
             int photo = UiText.Int(item, "Photo", UiText.Int(item, "S/Photo"));
             int cut = ApparelIcons.Cut(item, photo);
             return (cut == 0 ? null : ApparelIcons.Get(cut)) ?? VcoUi.Sprites.Icon(photo);
@@ -130,6 +131,7 @@ namespace OpenVCO.UI
         /// <summary>Scene name: the scene map's name (map ini "name"), else derived from the city and the scene kind.</summary>
         public static string SceneName(int sceneId)
         {
+            if (OpenVCO.Formats.Scenes.RoomFile.IsRoom(sceneId)) return Rooms.RoomLibrary.Title(sceneId) is var title && title.Length > 0 ? title : Core.Loc.Tr("Inside");
             // 0.70's map file of Tortue City names Athens City (IDName00003353); trd001 is Tortue's own name
             string mapName = sceneId == 1521001 ? "trd001" : UiText.IniOf("map/" + sceneId + ".ini")?.Global.Get("name")?.Trim();
             if (!string.IsNullOrEmpty(mapName)) return UiText.Spaced(UiText.Get(mapName));

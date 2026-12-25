@@ -1,0 +1,527 @@
+--- a/main.cpp
++++ b/main.cpp
+@@ -25,7 +25,6 @@
+ #define STB_IMAGE_WRITE_IMPLEMENTATION
+ #include "stb_image_write.h"
+ #endif // _WIN32
+-#include "webp_image.h"
+ 
+ #if _WIN32
+ #include <wchar.h>
+@@ -105,25 +104,32 @@
+ {
+     fprintf(stderr, "Usage: realesrgan-ncnn-vulkan -i infile -o outfile [options]...\n\n");
+     fprintf(stderr, "  -h                   show this help\n");
+-    fprintf(stderr, "  -i input-path        input image path (jpg/png/webp) or directory\n");
+-    fprintf(stderr, "  -o output-path       output image path (jpg/png/webp) or directory\n");
++    fprintf(stderr, "  -i input-path        input image path (jpg/png) or directory\n");
++    fprintf(stderr, "  -o output-path       output image path (jpg/png) or directory\n");
+     fprintf(stderr, "  -s scale             upscale ratio (can be 2, 3, 4. default=4)\n");
+     fprintf(stderr, "  -t tile-size         tile size (>=32/0=auto, default=0) can be 0,0,0 for multi-gpu\n");
+     fprintf(stderr, "  -m model-path        folder path to the pre-trained models. default=models\n");
+     fprintf(stderr, "  -n model-name        model name (default=realesr-animevideov3, can be realesr-animevideov3 | realesrgan-x4plus | realesrgan-x4plus-anime | realesrnet-x4plus)\n");
+-    fprintf(stderr, "  -g gpu-id            gpu device to use (default=auto) can be 0,1,2 for multi-gpu\n");
++    fprintf(stderr, "  -g gpu-id            gpu device to use (default=auto) can be 0,1,2 for multi-gpu, -1 = the processor\n");
+     fprintf(stderr, "  -j load:proc:save    thread count for load/proc/save (default=1:2:2) can be 1:2,2,2:2 for multi-gpu\n");
+     fprintf(stderr, "  -x                   enable tta mode\n");
+-    fprintf(stderr, "  -f format            output image format (jpg/png/webp, default=ext/png)\n");
++    fprintf(stderr, "  -f format            output image format (jpg/png, default=ext/png)\n");
+     fprintf(stderr, "  -v                   verbose output\n");
+ }
+ 
++// The caller needs every picture of a batch, so the first failure ends the program. No tidying up: after a lost
++// graphics card that can hang.
++static void fail(const char* what)
++{
++    fprintf(stderr, "%s failed\n", what);
++    fflush(stderr);
++    _Exit(1);
++}
++
+ class Task
+ {
+ public:
+     int id;
+-    int webp;
+-
+     path_t inpath;
+     path_t outpath;
+ 
+@@ -202,8 +208,6 @@
+     {
+         const path_t& imagepath = ltp->input_files[i];
+ 
+-        int webp = 0;
+-
+         unsigned char* pixeldata = 0;
+         int w;
+         int h;
+@@ -233,14 +237,7 @@
+ 
+             if (filedata)
+             {
+-                pixeldata = webp_load(filedata, length, &w, &h, &c);
+-                if (pixeldata)
+                 {
+-                    webp = 1;
+-                }
+-                else
+-                {
+-                    // not webp, try jpg png etc.
+ #if _WIN32
+                     pixeldata = wic_decode_image(imagepath.c_str(), &w, &h, &c);
+ #else // _WIN32
+@@ -300,6 +297,7 @@
+ #else // _WIN32
+             fprintf(stderr, "decode image %s failed\n", imagepath.c_str());
+ #endif // _WIN32
++            fail("decoding");
+         }
+     }
+ 
+@@ -326,7 +324,8 @@
+         if (v.id == -233)
+             break;
+ 
+-        realesrgan->process(v.inimage, v.outimage);
++        if (realesrgan->process(v.inimage, v.outimage) != 0)
++            fail("upscaling");
+ 
+         tosave.put(v);
+     }
+@@ -357,11 +356,6 @@
+         // free input pixel data
+         {
+             unsigned char* pixeldata = (unsigned char*)v.inimage.data;
+-            if (v.webp == 1)
+-            {
+-                free(pixeldata);
+-            }
+-            else
+             {
+ #if _WIN32
+                 free(pixeldata);
+@@ -383,11 +377,7 @@
+             fs::create_directories(parent_path);
+         }
+ 
+-        if (ext == PATHSTR("webp") || ext == PATHSTR("WEBP"))
+-        {
+-            success = webp_save(v.outpath.c_str(), v.outimage.w, v.outimage.h, v.outimage.elempack, (const unsigned char*)v.outimage.data);
+-        }
+-        else if (ext == PATHSTR("png") || ext == PATHSTR("PNG"))
++        if (ext == PATHSTR("png") || ext == PATHSTR("PNG"))
+         {
+ #if _WIN32
+             success = wic_encode_image(v.outpath.c_str(), v.outimage.w, v.outimage.h, v.outimage.elempack, v.outimage.data);
+@@ -421,6 +411,7 @@
+ #else
+             fprintf(stderr, "encode image %s failed\n", v.outpath.c_str());
+ #endif
++            fail("encoding");
+         }
+     }
+ 
+@@ -594,10 +585,6 @@
+         {
+             format = PATHSTR("png");
+         }
+-        else if (ext == PATHSTR("webp") || ext == PATHSTR("WEBP"))
+-        {
+-            format = PATHSTR("webp");
+-        }
+         else if (ext == PATHSTR("jpg") || ext == PATHSTR("JPG") || ext == PATHSTR("jpeg") || ext == PATHSTR("JPEG"))
+         {
+             format = PATHSTR("jpg");
+@@ -609,7 +596,7 @@
+         }
+     }
+ 
+-    if (format != PATHSTR("png") && format != PATHSTR("webp") && format != PATHSTR("jpg"))
++    if (format != PATHSTR("png") && format != PATHSTR("jpg"))
+     {
+         fprintf(stderr, "invalid format argument\n");
+         return -1;
+@@ -700,12 +687,12 @@
+ 
+     if (modelname == PATHSTR("realesr-animevideov3"))
+     {
+-        swprintf(parampath, 256, L"%s/%s-x%s.param", model.c_str(), modelname.c_str(), std::to_string(scale));
+-        swprintf(modelpath, 256, L"%s/%s-x%s.bin", model.c_str(), modelname.c_str(), std::to_string(scale));
++        swprintf(parampath, 256, L"%ls/%ls-x%d.param", model.c_str(), modelname.c_str(), scale);
++        swprintf(modelpath, 256, L"%ls/%ls-x%d.bin", model.c_str(), modelname.c_str(), scale);
+     }
+     else{
+-        swprintf(parampath, 256, L"%s/%s.param", model.c_str(), modelname.c_str());
+-        swprintf(modelpath, 256, L"%s/%s.bin", model.c_str(), modelname.c_str());
++        swprintf(parampath, 256, L"%ls/%ls.param", model.c_str(), modelname.c_str());
++        swprintf(modelpath, 256, L"%ls/%ls.bin", model.c_str(), modelname.c_str());
+     }
+ 
+ #else
+@@ -730,7 +717,9 @@
+     CoInitializeEx(NULL, COINIT_MULTITHREADED);
+ #endif
+ 
+-    ncnn::create_gpu_instance();
++    const bool cpu = gpuid.size() == 1 && gpuid[0] == -1;
++    if (!cpu && ncnn::create_gpu_instance() != 0)
++        fail("starting Vulkan");
+ 
+     if (gpuid.empty())
+     {
+@@ -753,8 +742,8 @@
+     jobs_load = std::min(jobs_load, cpu_count);
+     jobs_save = std::min(jobs_save, cpu_count);
+ 
+-    int gpu_count = ncnn::get_gpu_count();
+-    for (int i=0; i<use_gpu_count; i++)
++    int gpu_count = cpu ? 0 : ncnn::get_gpu_count();
++    for (int i=0; i<use_gpu_count && !cpu; i++)
+     {
+         if (gpuid[i] < 0 || gpuid[i] >= gpu_count)
+         {
+@@ -768,7 +757,7 @@
+     int total_jobs_proc = 0;
+     for (int i=0; i<use_gpu_count; i++)
+     {
+-        int gpu_queue_count = ncnn::get_gpu_info(gpuid[i]).compute_queue_count();
++        int gpu_queue_count = cpu ? 1 : ncnn::get_gpu_info(gpuid[i]).compute_queue_count();
+         jobs_proc[i] = std::min(jobs_proc[i], gpu_queue_count);
+         total_jobs_proc += jobs_proc[i];
+     }
+@@ -778,7 +767,10 @@
+         if (tilesize[i] != 0)
+             continue;
+ 
+-        uint32_t heap_budget = ncnn::get_gpu_device(gpuid[i])->get_heap_budget();
++        ncnn::VulkanDevice* device = cpu ? 0 : ncnn::get_gpu_device(gpuid[i]);
++        if (!cpu && !device)
++            fail("opening the graphics card");
++        uint32_t heap_budget = cpu ? 4000 : device->get_heap_budget();
+ 
+         // more fine-grained tilesize policy here
+         if (model.find(PATHSTR("models")) != path_t::npos)
+@@ -801,7 +793,8 @@
+         {
+             realesrgan[i] = new RealESRGAN(gpuid[i], tta_mode);
+ 
+-            realesrgan[i]->load(paramfullpath, modelfullpath);
++            if (realesrgan[i]->load(paramfullpath, modelfullpath) != 0)
++                fail("loading the model");
+ 
+             realesrgan[i]->scale = scale;
+             realesrgan[i]->tilesize = tilesize[i];
+--- a/realesrgan.cpp
++++ b/realesrgan.cpp
+@@ -5,43 +5,19 @@
+ #include <algorithm>
+ #include <vector>
+ 
+-static const uint32_t realesrgan_preproc_spv_data[] = {
+-    #include "realesrgan_preproc.spv.hex.h"
+-};
+-static const uint32_t realesrgan_preproc_fp16s_spv_data[] = {
+-    #include "realesrgan_preproc_fp16s.spv.hex.h"
+-};
+-static const uint32_t realesrgan_preproc_int8s_spv_data[] = {
+-    #include "realesrgan_preproc_int8s.spv.hex.h"
+-};
+-static const uint32_t realesrgan_postproc_spv_data[] = {
+-    #include "realesrgan_postproc.spv.hex.h"
+-};
+-static const uint32_t realesrgan_postproc_fp16s_spv_data[] = {
+-    #include "realesrgan_postproc_fp16s.spv.hex.h"
+-};
+-static const uint32_t realesrgan_postproc_int8s_spv_data[] = {
+-    #include "realesrgan_postproc_int8s.spv.hex.h"
+-};
+-
+-static const uint32_t realesrgan_preproc_tta_spv_data[] = {
+-    #include "realesrgan_preproc_tta.spv.hex.h"
+-};
+-static const uint32_t realesrgan_preproc_tta_fp16s_spv_data[] = {
+-    #include "realesrgan_preproc_tta_fp16s.spv.hex.h"
+-};
+-static const uint32_t realesrgan_preproc_tta_int8s_spv_data[] = {
+-    #include "realesrgan_preproc_tta_int8s.spv.hex.h"
+-};
+-static const uint32_t realesrgan_postproc_tta_spv_data[] = {
+-    #include "realesrgan_postproc_tta.spv.hex.h"
+-};
+-static const uint32_t realesrgan_postproc_tta_fp16s_spv_data[] = {
+-    #include "realesrgan_postproc_tta_fp16s.spv.hex.h"
+-};
+-static const uint32_t realesrgan_postproc_tta_int8s_spv_data[] = {
+-    #include "realesrgan_postproc_tta_int8s.spv.hex.h"
+-};
++// The shaders as text (written by CMake); ncnn compiles them for the card at hand.
++#include "realesrgan_preproc.comp.h"
++#include "realesrgan_postproc.comp.h"
++#include "realesrgan_preproc_tta.comp.h"
++#include "realesrgan_postproc_tta.comp.h"
++
++static int create_shader(ncnn::Pipeline* pipeline, const char* text, int size, const ncnn::Option& opt, const std::vector<ncnn::vk_specialization_type>& specializations)
++{
++    std::vector<uint32_t> spirv;
++    if (ncnn::compile_spirv_module(text, size, opt, spirv) != 0)
++        return -1;
++    return pipeline->create(spirv.data(), spirv.size() * 4, specializations);
++}
+ 
+ RealESRGAN::RealESRGAN(int gpuid, bool _tta_mode)
+ {
+@@ -52,7 +28,16 @@
+     net.opt.use_int8_storage = true;
+     net.opt.use_int8_arithmetic = false;
+ 
+-    net.set_vulkan_device(gpuid);
++    if (gpuid == -1)
++    {
++        // The processor, in full precision: slow, for comparing a card's picture with.
++        net.opt.use_vulkan_compute = false;
++        net.opt.use_fp16_packed = false;
++        net.opt.use_fp16_storage = false;
++        net.opt.use_int8_storage = false;
++    }
++    else
++        net.set_vulkan_device(gpuid);
+ 
+     realesrgan_preproc = 0;
+     realesrgan_postproc = 0;
+@@ -70,6 +55,9 @@
+         delete realesrgan_postproc;
+     }
+ 
++    if (!bicubic_4x)
++        return;
++
+     bicubic_2x->destroy_pipeline(net.opt);
+     delete bicubic_2x;
+ 
+@@ -92,28 +80,39 @@
+         if (!fp)
+         {
+             fwprintf(stderr, L"_wfopen %ls failed\n", parampath.c_str());
++            return -1;
+         }
+ 
+-        net.load_param(fp);
++        int ret = net.load_param(fp);
+ 
+         fclose(fp);
++        if (ret != 0)
++            return -1;
+     }
+     {
+         FILE* fp = _wfopen(modelpath.c_str(), L"rb");
+         if (!fp)
+         {
+             fwprintf(stderr, L"_wfopen %ls failed\n", modelpath.c_str());
++            return -1;
+         }
+ 
+-        net.load_model(fp);
++        int ret = net.load_model(fp);
+ 
+         fclose(fp);
++        if (ret != 0)
++            return -1;
+     }
+ #else
+-    net.load_param(parampath.c_str());
+-    net.load_model(modelpath.c_str());
++    if (net.load_param(parampath.c_str()) != 0 || net.load_model(modelpath.c_str()) != 0)
++        return -1;
+ #endif
+ 
++    if (!net.opt.use_vulkan_compute)
++        return 0;
++    if (!net.vulkan_device())
++        return -1;
++
+     // initialize preprocess and postprocess pipeline
+     {
+         std::vector<ncnn::vk_specialization_type> specializations(1);
+@@ -129,38 +128,15 @@
+         realesrgan_postproc = new ncnn::Pipeline(net.vulkan_device());
+         realesrgan_postproc->set_optimal_local_size_xyz(32, 32, 3);
+ 
++        int ret;
+         if (tta_mode)
+-        {
+-            if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
+-                realesrgan_preproc->create(realesrgan_preproc_tta_int8s_spv_data, sizeof(realesrgan_preproc_tta_int8s_spv_data), specializations);
+-            else if (net.opt.use_fp16_storage)
+-                realesrgan_preproc->create(realesrgan_preproc_tta_fp16s_spv_data, sizeof(realesrgan_preproc_tta_fp16s_spv_data), specializations);
+-            else
+-                realesrgan_preproc->create(realesrgan_preproc_tta_spv_data, sizeof(realesrgan_preproc_tta_spv_data), specializations);
+-
+-            if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
+-                realesrgan_postproc->create(realesrgan_postproc_tta_int8s_spv_data, sizeof(realesrgan_postproc_tta_int8s_spv_data), specializations);
+-            else if (net.opt.use_fp16_storage)
+-                realesrgan_postproc->create(realesrgan_postproc_tta_fp16s_spv_data, sizeof(realesrgan_postproc_tta_fp16s_spv_data), specializations);
+-            else
+-                realesrgan_postproc->create(realesrgan_postproc_tta_spv_data, sizeof(realesrgan_postproc_tta_spv_data), specializations);
+-        }
++            ret = create_shader(realesrgan_preproc, realesrgan_preproc_tta_comp, sizeof(realesrgan_preproc_tta_comp), net.opt, specializations)
++                || create_shader(realesrgan_postproc, realesrgan_postproc_tta_comp, sizeof(realesrgan_postproc_tta_comp), net.opt, specializations);
+         else
+-        {
+-            if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
+-                realesrgan_preproc->create(realesrgan_preproc_int8s_spv_data, sizeof(realesrgan_preproc_int8s_spv_data), specializations);
+-            else if (net.opt.use_fp16_storage)
+-                realesrgan_preproc->create(realesrgan_preproc_fp16s_spv_data, sizeof(realesrgan_preproc_fp16s_spv_data), specializations);
+-            else
+-                realesrgan_preproc->create(realesrgan_preproc_spv_data, sizeof(realesrgan_preproc_spv_data), specializations);
+-
+-            if (net.opt.use_fp16_storage && net.opt.use_int8_storage)
+-                realesrgan_postproc->create(realesrgan_postproc_int8s_spv_data, sizeof(realesrgan_postproc_int8s_spv_data), specializations);
+-            else if (net.opt.use_fp16_storage)
+-                realesrgan_postproc->create(realesrgan_postproc_fp16s_spv_data, sizeof(realesrgan_postproc_fp16s_spv_data), specializations);
+-            else
+-                realesrgan_postproc->create(realesrgan_postproc_spv_data, sizeof(realesrgan_postproc_spv_data), specializations);
+-        }
++            ret = create_shader(realesrgan_preproc, realesrgan_preproc_comp, sizeof(realesrgan_preproc_comp), net.opt, specializations)
++                || create_shader(realesrgan_postproc, realesrgan_postproc_comp, sizeof(realesrgan_postproc_comp), net.opt, specializations);
++        if (ret != 0)
++            return -1;
+     }
+ 
+     // bicubic 2x/3x/4x for alpha channel
+@@ -206,6 +182,9 @@
+ 
+ int RealESRGAN::process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
+ {
++    if (!net.opt.use_vulkan_compute)
++        return process_cpu(inimage, outimage);
++
+     const unsigned char* pixeldata = (const unsigned char*)inimage.data;
+     const int w = inimage.w;
+     const int h = inimage.h;
+@@ -270,7 +249,8 @@
+ 
+             if (xtiles > 1)
+             {
+-                cmd.submit_and_wait();
++                if (cmd.submit_and_wait() != 0)
++                    return -1;
+                 cmd.reset();
+             }
+         }
+@@ -365,10 +345,12 @@
+ 
+                     ex.input("data", in_tile_gpu[ti]);
+ 
+-                    ex.extract("output", out_tile_gpu[ti], cmd);
++                    if (ex.extract("output", out_tile_gpu[ti], cmd) != 0)
++                        return -1;
+ 
+                     {
+-                        cmd.submit_and_wait();
++                        if (cmd.submit_and_wait() != 0)
++                            return -1;
+                         cmd.reset();
+                     }
+                 }
+@@ -489,7 +471,8 @@
+ 
+                     ex.input("data", in_tile_gpu);
+ 
+-                    ex.extract("output", out_tile_gpu, cmd);
++                    if (ex.extract("output", out_tile_gpu, cmd) != 0)
++                        return -1;
+                 }
+ 
+                 ncnn::VkMat out_alpha_tile_gpu;
+@@ -546,7 +529,8 @@
+ 
+             if (xtiles > 1)
+             {
+-                cmd.submit_and_wait();
++                if (cmd.submit_and_wait() != 0)
++                    return -1;
+                 cmd.reset();
+             }
+ 
+@@ -564,7 +548,8 @@
+ 
+             cmd.record_clone(out_gpu, out, opt);
+ 
+-            cmd.submit_and_wait();
++            if (cmd.submit_and_wait() != 0)
++                return -1;
+ 
+             if (!(opt.use_fp16_storage && opt.use_int8_storage))
+             {
+@@ -593,3 +578,58 @@
+ 
+     return 0;
+ }
++
++int RealESRGAN::process_cpu(const ncnn::Mat& inimage, ncnn::Mat& outimage) const
++{
++    const unsigned char* src = (const unsigned char*)inimage.data;
++    unsigned char* dst = (unsigned char*)outimage.data;
++    const int w = inimage.w;
++    const int h = inimage.h;
++    if (inimage.elempack != 3)
++        return -1;
++#if _WIN32
++    const int bgr = 1;
++#else
++    const int bgr = 0;
++#endif
++
++    for (int y0 = 0; y0 < h; y0 += tilesize)
++    for (int x0 = 0; x0 < w; x0 += tilesize)
++    {
++        const int tw = std::min(tilesize, w - x0);
++        const int th = std::min(tilesize, h - y0);
++
++        // the same mirrored border as the shader's
++        ncnn::Mat in(tw + prepadding * 2, th + prepadding * 2, 3);
++        for (int c = 0; c < 3; c++)
++        for (int y = 0; y < in.h; y++)
++        {
++            float* row = in.channel(c).row(y);
++            int sy = (h - 1) - std::abs(std::abs(y + y0 - prepadding) - (h - 1));
++            for (int x = 0; x < in.w; x++)
++            {
++                int sx = (w - 1) - std::abs(std::abs(x + x0 - prepadding) - (w - 1));
++                row[x] = src[(sy * w + sx) * 3 + (bgr ? 2 - c : c)] * (1 / 255.f);
++            }
++        }
++
++        ncnn::Mat out;
++        ncnn::Extractor ex = net.create_extractor();
++        ex.input("data", in);
++        if (ex.extract("output", out) != 0)
++            return -1;
++
++        for (int c = 0; c < 3; c++)
++        for (int y = 0; y < th * scale; y++)
++        {
++            const float* row = out.channel(c).row(y + prepadding * scale) + prepadding * scale;
++            unsigned char* to = dst + ((size_t)(y0 * scale + y) * w * scale + x0 * scale) * 3 + (bgr ? 2 - c : c);
++            for (int x = 0; x < tw * scale; x++)
++                to[x * 3] = (unsigned char)std::min(std::max((int)(row[x] * 255.f + 0.5f), 0), 255);
++        }
++
++        fprintf(stderr, "%.2f%%\n", (float)(y0 * w + x0) / (w * h) * 100);
++    }
++
++    return 0;
++}
+--- a/realesrgan.h
++++ b/realesrgan.h
+@@ -24,6 +24,9 @@
+ 
+     int process(const ncnn::Mat& inimage, ncnn::Mat& outimage) const;
+ 
++private:
++    int process_cpu(const ncnn::Mat& inimage, ncnn::Mat& outimage) const;
++
+ public:
+     // realesrgan parameters
+     int scale;

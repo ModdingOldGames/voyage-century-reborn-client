@@ -1,0 +1,40 @@
+{
+  "id": 3490061,
+  "kind": "body",
+  "name": "Sounder's Vest",
+  "slot": "BodyType",
+  "pair": 3490062,
+  "sex": "male",
+  "stance": null,
+  "longGun": null,
+  "edge": "none",
+  "hand": null,
+  "wraps": false,
+  "item_keys": [],
+  "fallback_070_model": 3403093,
+  "hands": {
+    "kind": "bare",
+    "material": "hand_skin",
+    "graft_070": true,
+    "glove_texture": null,
+    "forearm_070": true
+  },
+  "tris": 10852,
+  "texture": [
+    2048,
+    2048
+  ],
+  "variants": 1,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry: built by our own scripts (kit/basis.py, kit/garb_astro.py) as offset layers over our own dressed-body basis; shirt, vest, trousers, boots, scarf, rope, belt, lamp, tool roll and knee pads are our own meshes",
+    "body shape under the clothes based on the realistic male body of Blender Studio's Human Base Meshes bundle (CC0), refitted and rebuilt with our own topology and our own skin weights",
+    "original texture: painted by our own script (kit/garb_paint_t15.py) over an ambient-occlusion bake of our own mesh; our own noise, weave, grain, folds, patches and painted light; no photo, scan or game image",
+    "tool: OpenVCO original model kit (Python, NumPy)",
+    "tool: Blender (UV unwrap and occlusion bake)",
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
+    "hands and bare forearms are not part of this garment mesh: the client grafts them at run time (hands.graft_070, hands.forearm_070)",
+    "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/astrolabe-03-man.png (AI image generator, used for shape and colour only; nothing projected, cut out or traced)"
+  ]
+}

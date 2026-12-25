@@ -377,6 +377,24 @@ namespace OpenVCO.Game
                     foreach (var e in d.Entries) sb.Append(e.Type == OpenVCO.Protocol.DialogueEntry.Text ? "  " : "[" + e.Number + "] ").Append(e.Text).Append('\n');
                     return sb.ToString();
                 }
+                case "setting":
+                {
+                    // setting <field> <value>: a client setting for this run only (never saved), then the open conversation again
+                    var words = rest.Split(' ');
+                    var field = typeof(OpenVCO.Core.ClientConfig).GetField(words[0]);
+                    if (field == null || words.Length < 2) return "no setting " + words[0];
+                    OpenVCO.Core.ClientConfig.Current.ForRun(words[0], Convert.ChangeType(words[1], field.FieldType, CultureInfo.InvariantCulture));
+                    GameUi.Instance?.Panel<NpcDialogPanel>().Switch();
+                    return words[0] + " " + field.GetValue(OpenVCO.Core.ClientConfig.Current);
+                }
+                case "talkkey": return GameUi.Instance != null ? GameUi.Instance.Panel<NpcDialogPanel>().Press(rest) : "no ui"; // talkkey <1..9|up|down|enter|back|pageup|pagedown|rows>
+                case "uikey":
+                {
+                    // uikey <up|down|left|right|enter|pageup|pagedown>: a key for the open window of ship's timber
+                    if (GameUi.Instance != null)
+                        foreach (var p in GameUi.Instance.Panels) if (p.IsOpen && p.HasArrows && p.KeyIn(rest)) return p.GetType().Name;
+                    return "not used";
+                }
                 case "anim":
                 {
                     var v = WorldController.Instance != null ? WorldController.Instance.ViewOf(int.Parse(rest, CultureInfo.InvariantCulture)) : null;
@@ -441,6 +459,25 @@ namespace OpenVCO.Game
                     if (p[3] == "down") state = state.WithButton(p[2] == "right" ? UnityEngine.InputSystem.LowLevel.MouseButton.Right : UnityEngine.InputSystem.LowLevel.MouseButton.Left, true);
                     UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, state);
                     return "mouse " + p[2] + " " + p[3] + " at " + state.position;
+                }
+                case "mousedrag":
+                {
+                    // mousedrag x0 y0 x1 y1 left|right [frames]: a real drag through the Input System, with the movement of every
+                    // frame (the camera turns by the mouse's delta, which mousebtn does not carry)
+                    var p = rest.Split(' ');
+                    if (UnityEngine.InputSystem.Mouse.current == null || p.Length < 5) return "usage: mousedrag x0 y0 x1 y1 left|right [frames]";
+                    float V(int i) => float.Parse(p[i], CultureInfo.InvariantCulture);
+                    StartCoroutine(MouseDrag(new Vector2(V(0), UnityEngine.Screen.height - V(1)), new Vector2(V(2), UnityEngine.Screen.height - V(3)), p[4] == "right", p.Length > 5 ? int.Parse(p[5], CultureInfo.InvariantCulture) : 20));
+                    return "dragging";
+                }
+                case "wheel":
+                {
+                    // wheel x y <notches>: real wheel notches through the Input System with the pointer there, one a frame (with
+                    // "inputkey LeftShift down" before it: the tilt)
+                    var p = rest.Split(' ');
+                    if (UnityEngine.InputSystem.Mouse.current == null || p.Length < 3) return "usage: wheel x y notches";
+                    StartCoroutine(MouseWheel(new Vector2(float.Parse(p[0], CultureInfo.InvariantCulture), UnityEngine.Screen.height - float.Parse(p[1], CultureInfo.InvariantCulture)), int.Parse(p[2], CultureInfo.InvariantCulture)));
+                    return "turning";
                 }
                 case "inputkey":
                 {
@@ -718,6 +755,20 @@ namespace OpenVCO.Game
                     if (p.Length > 0 && p[0].Length > 0) OpenVCO.World.PlanarReflection.Allowed = p[0] != "0";
                     if (p.Length > 1) OpenVCO.World.PlanarReflection.FlipProjection = p[1] != "0";
                     return "reflection " + OpenVCO.World.PlanarReflection.Allowed + " flip " + OpenVCO.World.PlanarReflection.FlipProjection;
+                }
+                case "crowd":
+                {
+                    // crowd <n> [body,body...] [colours]: n dressed figures in rows before the player, on the ground, with real
+                    // shadows and the scene's light, to measure with "fps"; crowd 0 removes them; crowd alone: how it went
+                    var p = rest.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (p.Length == 0) return _crowdNote + " | ours: " + ItemModels.ItemModelLibrary.Held + " models, " + ItemModels.ItemModelLibrary.HeldTextures + " textures, " + F(ItemModels.ItemModelLibrary.TextureBytes / 1e6f) + " MB";
+                    if (_crowd != null) Destroy(_crowd);
+                    _crowd = null;
+                    int n = int.Parse(p[0], CultureInfo.InvariantCulture);
+                    if (n == 0) return _crowdNote = "no crowd";
+                    if (Camera.main == null) return "no camera";
+                    StartCoroutine(Crowd(n, p.Length > 1 ? Array.ConvertAll(p[1].Split(','), x => int.Parse(x, CultureInfo.InvariantCulture)) : new[] { 3401001, 3401002 }, p.Length > 2 ? int.Parse(p[2], CultureInfo.InvariantCulture) : 1, Camera.main.transform));
+                    return _crowdNote = "loading";
                 }
                 case "fps":
                 {
@@ -998,6 +1049,27 @@ namespace OpenVCO.Game
                     WorldController.Instance?.ApplyCameraOptions();
                     return "collision " + cfg.CameraCollision + " fade " + cfg.CameraFade + " free " + cfg.FreeCamera + " follow " + cfg.CameraFollowBehind;
                 }
+                case "camtilt":
+                {
+                    // camtilt <degrees> [yaw] | reset: the player's own tilt (as Shift + wheel) and a turn; reports the view
+                    var tc = UnityEngine.Object.FindAnyObjectByType<OpenVCO.CameraRig.OrbitCamera>();
+                    if (tc == null) return "no camera";
+                    var p = rest.Split(' ');
+                    if (p[0] == "reset") tc.ResetView();
+                    else if (p[0].Length > 0) tc.Tilt(float.Parse(p[0], CultureInfo.InvariantCulture));
+                    if (p.Length > 1) tc.Yaw = float.Parse(p[1], CultureInfo.InvariantCulture);
+                    var tm = Camera.main;
+                    return "own " + tc.OwnAngle + " yaw " + F(tc.Yaw) + " pitch " + F(tc.Pitch) + " (" + F(tc.MinPitch) + ".." + F(tc.MaxPitch) + ") distance " + F(tc.Distance) + " lift " + F(tc.LandLift) + " camera " + (tm != null ? tm.transform.position + " fov " + F(tm.fieldOfView) + " far " + F(tm.farClipPlane) : "-")
+                        + " fog " + F(RenderSettings.fogStartDistance) + ".." + F(RenderSettings.fogEndDistance);
+                }
+                case "cammotion":
+                {
+                    // cammotion <seconds>: measures every frame how the follow camera moves against its target; cammotion alone:
+                    // the result (largest step in one frame, fastest and most sudden tilt, turns up/down)
+                    if (rest.Length == 0) return _camMotion;
+                    StartCoroutine(CamMotion(float.Parse(rest, CultureInfo.InvariantCulture)));
+                    return "measuring";
+                }
                 case "cine": return OpenVCO.CameraRig.CinematicCamera.Command(rest);
                 case "cam":
                 {
@@ -1065,7 +1137,14 @@ namespace OpenVCO.Game
                     }
                     else if (p[0] == "effects" && p.Length > 1) OpenVCO.Core.ClientConfig.Current.WeatherEffects = int.Parse(p[1], CultureInfo.InvariantCulture);
                     else if (p[0] == "flashes" && p.Length > 1) OpenVCO.Core.ClientConfig.Current.LightningFlashes = p[1] != "0";
-                    return OpenVCO.World.CityWeather.Describe() + "\n" + (fx != null ? fx.Describe() : "no effects") + "\n" + OpenVCO.Audio.CityWeatherSound.Ensure().Describe();
+                    else if (p[0] == "deck" && p.Length > 1) // weather deck <0|1> [strength] [number]: the storm rain before the ship
+                    {
+                        OpenVCO.World.WeatherFx.DeckRainOn = p[1] != "0";
+                        OpenVCO.World.WeatherFx.DeckStrength = p.Length > 2 ? float.Parse(p[2], CultureInfo.InvariantCulture) : 1f;
+                        OpenVCO.World.WeatherFx.DeckNumber = p.Length > 3 ? float.Parse(p[3], CultureInfo.InvariantCulture) : 1f;
+                    }
+                    var storm = UnityEngine.Object.FindAnyObjectByType<OpenVCO.World.WeatherFx>();
+                    return (storm != null ? storm.DescribeRain() + "\n" : "") + OpenVCO.World.CityWeather.Describe() + "\n" + (fx != null ? fx.Describe() : "no effects") + "\n" + OpenVCO.Audio.CityWeatherSound.Ensure().Describe();
                 }
                 case "bolt":
                 {
@@ -1094,6 +1173,76 @@ namespace OpenVCO.Game
                     return played == null ? "no clip " + p[1] : v.Animator.Describe();
                 }
                 default: return "unknown " + verb;
+            }
+        }
+
+        GameObject _crowd;
+        string _crowdNote = "no crowd";
+
+        System.Collections.IEnumerator Crowd(int count, int[] bodies, int colours, Transform camera)
+        {
+            const int perRow = 10;
+            var fwd = camera.forward; fwd.y = 0; fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
+            var right = Vector3.Cross(Vector3.up, fwd);
+            var from = camera.position;
+            var root = _crowd = new GameObject("qa crowd");
+            var tasks = new System.Collections.Generic.List<System.Threading.Tasks.Task<OpenVCO.Rendering.ActorFactory.ActorData>>();
+            float began = Time.realtimeSinceStartup, worst = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                int body = bodies[i % bodies.Length];
+                bool woman = body % 2 == 0;
+                tasks.Add(OpenVCO.Rendering.ActorFactory.Instance.GetAsync(woman ? 3001002 : 3001001, new System.Collections.Generic.Dictionary<string, int> { ["Face"] = woman ? 3101002 : 3101001, ["Hair"] = 0, ["BodyType"] = body, ["TexColor"] = i / bodies.Length % Math.Max(1, colours) }));
+            }
+            var made = new bool[count];
+            int failed = 0;
+            for (int left = count; left > 0;)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (made[i] || !tasks[i].IsCompleted) continue;
+                    made[i] = true; left--;
+                    if (root == null) yield break;
+                    if (tasks[i].Exception != null || tasks[i].Result == null || !tasks[i].Result.Drawable) { failed++; continue; }
+                    var at = from + fwd * (7f + i / perRow * 1.6f) + right * ((i % perRow - (perRow - 1) / 2f) * 1.1f);
+                    float ground = float.MinValue;
+                    foreach (var hit in Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 60f))
+                        if (hit.point.y > ground && hit.collider.GetComponentInParent<OpenVCO.World.EntityView>() == null) ground = hit.point.y;
+                    at.y = ground > float.MinValue ? ground : from.y - 2f;
+                    var go = OpenVCO.Rendering.ActorFactory.Instance.Instantiate(tasks[i].Result, root.transform);
+                    go.transform.position = at;
+                    go.transform.rotation = Quaternion.LookRotation(-fwd);
+                    if (go.TryGetComponent(out OpenVCO.World.ActorAnimator anim)) OpenVCO.World.EntityView.PlayStanding(anim, 0);
+                }
+                yield return null;
+                worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+            }
+            if (root != null) _crowdNote = count + " figures, " + failed + " failed, " + F((Time.realtimeSinceStartup - began) * 1000f) + " ms to load, longest frame " + F(worst * 1000f) + " ms";
+        }
+
+        static System.Collections.IEnumerator MouseDrag(Vector2 from, Vector2 to, bool right, int frames)
+        {
+            var button = right ? UnityEngine.InputSystem.LowLevel.MouseButton.Right : UnityEngine.InputSystem.LowLevel.MouseButton.Left;
+            var step = (to - from) / Mathf.Max(1, frames);
+            for (int i = 0; i <= frames + 1; i++)
+            {
+                var m = UnityEngine.InputSystem.Mouse.current;
+                if (m == null) yield break;
+                var s = new UnityEngine.InputSystem.LowLevel.MouseState { position = from + step * Mathf.Min(i, frames), delta = i > 0 && i <= frames ? step : Vector2.zero };
+                if (i <= frames) s = s.WithButton(button, true);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, s);
+                yield return null;
+            }
+        }
+
+        static System.Collections.IEnumerator MouseWheel(Vector2 at, int notches)
+        {
+            for (int i = 0; i < Mathf.Abs(notches) * 2; i++)
+            {
+                var m = UnityEngine.InputSystem.Mouse.current;
+                if (m == null) yield break;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = at, scroll = i % 2 == 0 ? new Vector2(0f, Mathf.Sign(notches) * 120f) : Vector2.zero });
+                yield return null;
             }
         }
 
@@ -1200,6 +1349,40 @@ namespace OpenVCO.Game
                 sb.Append('\n');
             }
             return sb.ToString();
+        }
+
+        string _camMotion = "not measured";
+        System.Collections.IEnumerator CamMotion(float seconds)
+        {
+            var oc = UnityEngine.Object.FindAnyObjectByType<OpenVCO.CameraRig.OrbitCamera>();
+            var cam = Camera.main;
+            if (oc == null || cam == null || oc.Target == null) { _camMotion = "no camera"; yield break; }
+            float until = Time.unscaledTime + seconds, step = 0f, speed = 0f, jerk = 0f, last = 0f, low = 90f, high = -90f, slowest = 0f;
+            int frames = 0, turns = 0, sign = 0;
+            Vector3 off = default; float pitch = 0f;
+            while (Time.unscaledTime < until && cam != null && oc != null && oc.Target != null)
+            {
+                yield return new WaitForEndOfFrame();
+                float dt = Mathf.Max(1e-4f, Time.unscaledDeltaTime);
+                var now = cam.transform.position - oc.Target.position;
+                float p = Mathf.DeltaAngle(0f, cam.transform.eulerAngles.x);
+                if (frames++ > 0)
+                {
+                    float v = (p - pitch) / dt;
+                    step = Mathf.Max(step, (now - off).magnitude);
+                    speed = Mathf.Max(speed, Mathf.Abs(v));
+                    jerk = Mathf.Max(jerk, Mathf.Abs(p - pitch - last));
+                    slowest = Mathf.Max(slowest, dt);
+                    int s = v > 0.5f ? 1 : v < -0.5f ? -1 : 0;
+                    if (s != 0 && sign != 0 && s != sign) turns++;
+                    if (s != 0) sign = s;
+                    last = p - pitch;
+                }
+                low = Mathf.Min(low, p); high = Mathf.Max(high, p);
+                off = now; pitch = p;
+            }
+            _camMotion = "frames " + frames + " slowest " + F(slowest * 1000f) + " ms, largest step " + step.ToString("0.000", CultureInfo.InvariantCulture) + " units, tilt " + F(low) + ".." + F(high)
+                + ", fastest " + F(speed) + " deg/s, most sudden change " + jerk.ToString("0.000", CultureInfo.InvariantCulture) + " deg a frame, up/down turns " + turns;
         }
 
         static string Entities(GameClient c, float radius)

@@ -31,6 +31,13 @@ namespace OpenVCO.UI
             ["ZhongDu1"] = "Other_00000925",  // ToxicCondition
             ["HuiChunShu1"] = "Other_00000997HP",  // HP recovery
             ["Dodge1"] = "TmDodge",
+            ["AT1"] = "Other_00000998",  // ExciteCondition
+            ["DF1"] = "TmCharge",  // the picture of the 0.70 defence potions (BF0834-836)
+            ["MaxHP1"] = "Other_00000997HP",
+            ["BF0513"] = "Other_00000998",  // Poisoning potion: attack
+            ["BF0514"] = "TmCharge",  // Incitants Potion: attack and defence, as BF0511
+            ["BF0515"] = "TmDodge",  // Windspeed Medicine: accuracy and dodge, as BF0512
+            ["BF3051"] = "Other_00000998",  // Union Spirit: Tornado Slash one level higher
         };
 
         public static Sprite Icon(string key)
@@ -82,9 +89,9 @@ namespace OpenVCO.UI
             int s = (int)Math.Ceiling(Math.Max(0, seconds));
             if (longForm)
             {
-                if (s >= 3600) return (s / 3600) + " h " + (s / 60 % 60) + " m left";
-                if (s >= 60) return (s / 60) + " m " + (s % 60) + " s left";
-                return s + " s left";
+                if (s >= 3600) return string.Format(Core.Loc.Tr("{0} h {1} m left"), s / 3600, s / 60 % 60);
+                if (s >= 60) return string.Format(Core.Loc.Tr("{0} m {1} s left"), s / 60, s % 60);
+                return string.Format(Core.Loc.Tr("{0} s left"), s);
             }
             if (s >= 3600) return (s / 3600).ToString(CultureInfo.InvariantCulture) + "h";
             if (s >= 60) return (s / 60).ToString(CultureInfo.InvariantCulture) + "m";
@@ -233,6 +240,7 @@ namespace OpenVCO.UI
     public static class BuffFx
     {
         static readonly HashSet<string> Seen = new HashSet<string>();
+        static readonly ConditionCues Cues = new ConditionCues();
         static float _nextLoop;
 
         /// <summary>The seasonal weather buffs (server EventBuffs) and the value of the 0.70 player state SnowflakeID they
@@ -310,6 +318,8 @@ namespace OpenVCO.UI
             bool loop = Time.unscaledTime >= _nextLoop;
             if (loop) _nextLoop = Time.unscaledTime + 1.5f;
             var alive = new HashSet<string>();
+            double now = Time.unscaledTimeAsDouble;
+            foreach (var kv in wc.Views) if (kv.Value != null) Cues.See(kv.Value.GetInstanceID(), now);
             // no snow, petals or blossom under a roof (taverns, churches, the prison, caves, dungeons): the systems stop on
             // entering and start again outside while the buff lasts
             bool indoors = OpenVCO.World.SceneEnvironment.Instance != null && OpenVCO.World.SceneEnvironment.Instance.Indoors;
@@ -330,19 +340,19 @@ namespace OpenVCO.UI
                         StopWeather(id);
                         StartWeather(id, model, view);
                     }
+                    // heard once, as the player's own buff begins; not at a login or a scene change (the rows are sent again), and
+                    // not for others, whose rows come only when they are selected
+                    bool heard = kind != Kind.None && view.Entity == c.World.Self
+                        && Cues.Step(view.GetInstanceID(), true, row.Key, kind.ToString(), 1, now).Sound;
+                    if (heard) Audio.VcoAudio.Effect(kind == Kind.Toxic ? 139 : 132, chest);
                     switch (kind)
                     {
                         case Kind.Toxic:
-                            if (fresh) Audio.VcoAudio.Effect(139, chest);
                             if (fresh || loop) OpenVCO.World.ParticleFx.Spawn("zhongdu", chest, Quaternion.identity, 0.5f, view.transform);
                             break;
                         case Kind.Heal:
                         case Kind.Excite:
-                            if (fresh)
-                            {
-                                Audio.VcoAudio.Effect(132, chest);
-                                OpenVCO.World.ParticleFx.Spawn("buxue3", view.transform.position + Vector3.up * 0.2f, Quaternion.identity, 0.5f, view.transform);
-                            }
+                            if (fresh) OpenVCO.World.ParticleFx.Spawn("buxue3", view.transform.position + Vector3.up * 0.2f, Quaternion.identity, 0.5f, view.transform);
                             break;
                     }
                 }
@@ -359,6 +369,7 @@ namespace OpenVCO.UI
                     StartWeather(SceneSnowId, "wySnow", me);
                 }
             }
+            Cues.EndFrame();
             Seen.IntersectWith(alive);
             foreach (string gone in new List<string>(WeatherLive.Keys)) if (!alive.Contains(gone)) StopWeather(gone);
         }

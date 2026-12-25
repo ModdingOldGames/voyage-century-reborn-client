@@ -135,7 +135,9 @@ namespace OpenVCO.UI
             cfg.WeatherEffects = !_weather.isOn ? 0 : cfg.WeatherEffects > 0 ? cfg.WeatherEffects : 2;
             cfg.LightningFlashes = _flashes.isOn;
             cfg.DraggableWindows = _drag.isOn;
+            bool hdChanged = cfg.HdTextures != _hd.isOn;
             cfg.HdTextures = _hd.isOn;
+            if (hdChanged) Rendering.VcoAssets.Instance.ReloadTextures();
             cfg.DynamicLight = _light.isOn;
             if (int.TryParse(_click.text, out int click)) cfg.UiClickVolume = Mathf.Clamp(click, 0, 100);
             Loc.Set(OpenVCO.Formats.I18n.Languages.All[_languageIndex].Code);

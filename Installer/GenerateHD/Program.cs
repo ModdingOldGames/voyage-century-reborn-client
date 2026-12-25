@@ -114,6 +114,16 @@ internal static class Program
         var manifest=Path.Combine(HD,"hd-manifest.tsv");
         var known=File.Exists(manifest) ? File.ReadLines(manifest).Select(s=>s.Split('\t')[0]).ToHashSet() : new HashSet<string>();
         var drive=new DriveInfo(Path.GetPathRoot(Data)!);
+        var gpu=new Upscaler(Path.Combine(Tools,"Upscale",OperatingSystem.IsWindows()?"realesrgan-ncnn-vulkan.exe":"realesrgan-ncnn-vulkan"),Continue);
+        if(!cpu && Continue())
+        {
+            Status("Running - checking the graphics card...");
+            var trial=Directory.CreateTempSubdirectory("reborn-hd-");
+            try {gpu.Check(trial.FullName);}
+            catch(Exception e) {if(!stop) UseCpu(e);}
+            finally {Discard(trial);}
+            watch.Restart();
+        }
         // Keep batches small so closing the generator loses at most one batch.
         int next=0;
         while(next<queue.Count && Continue())
@@ -140,13 +150,11 @@ internal static class Program
                 if(!cpu)
                 {
                     foreach(var item in batch) item.t.Prepare(Path.Combine(input,item.name),item.pixels);
-                    try { Infer(input,output,batch.Select(x=>x.name)); }
+                    try { gpu.Batch(input,output,batch.Select(x=>x.name)); }
                     catch(Exception e)
                     {
                         if(stop) break;
-                        cpu=true;
-                        File.AppendAllText(Log,"GPU unavailable, using Lanczos. "+e.Message+"\n");
-                        Status("Running - GPU unavailable. Continuing with Lanczos on CPU.");
+                        UseCpu(e);
                     }
                 }
                 foreach(var (t,pixels,name) in batch)
@@ -178,7 +186,7 @@ internal static class Program
                     catch(Exception e){Failure(t,e);}
                 }
             }
-            finally {scratch.Delete(true);}
+            finally {Discard(scratch);}
         }
         string message=$"{(stop?"Stopped":"Finished")} - {Engine}. {done} written, {fails} failed. "+
             (fails>0?"See GameData/HD-job/generator.log and retry.":stop?"Start again to continue.":"Restart the game to see the results.");
@@ -193,33 +201,16 @@ internal static class Program
         if(++fails>=6) throw new IOException("Multiple conversion errors. See GameData/HD-job/generator.log.",e);
     }
 
-    static void Infer(string input,string output,IEnumerable<string> names)
+    static void UseCpu(Exception e)
     {
-        string folder=Path.Combine(Tools,"Upscale");
-        var info=new ProcessStartInfo(Path.Combine(folder,OperatingSystem.IsWindows()?"realesrgan-ncnn-vulkan.exe":"realesrgan-ncnn-vulkan"))
-        {
-            WorkingDirectory=folder, UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true, RedirectStandardOutput=true
-        };
-        foreach(string arg in new[]{"-i",input,"-o",output,"-n","realesrgan-x4plus","-s","4","-t","0","-f","png","-j","1:1:1"})
-            info.ArgumentList.Add(arg);
-        using var p=Process.Start(info) ?? throw new IOException("Cannot start upscaler.");
-        var errors=p.StandardError.ReadToEndAsync();
-        var stdout=p.StandardOutput.ReadToEndAsync();
-        var timer=Stopwatch.StartNew();
-        while(!p.WaitForExit(250))
-        {
-            timer.Stop();
-            bool cancelled=!Continue();
-            timer.Start();
-            if(cancelled || timer.Elapsed.TotalMinutes>12)
-            {
-                if(!p.HasExited) {p.Kill();p.WaitForExit();}
-                throw new IOException("GPU job cancelled or timed out.");
-            }
-        }
-        string report=errors.GetAwaiter().GetResult();
-        stdout.GetAwaiter().GetResult();
-        if(p.ExitCode!=0 || !names.All(n=>File.Exists(Path.Combine(output,n))))
-            throw new IOException($"GPU exit {p.ExitCode}: {report[..Math.Min(420,report.Length)]}");
+        cpu=true;
+        File.AppendAllText(Log,"GPU unavailable, using Lanczos. "+e.Message+"\n");
+        Status("Running - GPU unavailable. Continuing with Lanczos on CPU.");
+    }
+
+    static void Discard(DirectoryInfo folder)
+    {
+        // An upscaler that hangs in the driver can keep its files open. Leave them to Windows' temp cleanup then.
+        try {folder.Delete(true);} catch(Exception e) when(e is IOException or UnauthorizedAccessException) {File.AppendAllText(Log,"Left behind: "+folder.FullName+"\n");}
     }
 }

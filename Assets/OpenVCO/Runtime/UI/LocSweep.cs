@@ -33,7 +33,7 @@ namespace OpenVCO.UI
         /// <summary>Starts watching a text (and translates what it shows now).</summary>
         public static void Watch(Text t)
         {
-            if (t == null || !Watched.Add(t.GetInstanceID())) return;
+            if (t == null || !Watched.Add(t.GetInstanceID()) || t.GetComponent<LocDone>() != null) return;
             t.RegisterDirtyVerticesCallback(() => OnDirty(t));
             OnDirty(t);
         }
@@ -104,6 +104,7 @@ namespace OpenVCO.UI
                     try { t.text = english; }
                     finally { _busy = false; }
                 }
+                if (t.GetComponent<LocDone>() != null) continue;
                 if (Watched.Contains(t.GetInstanceID())) OnDirty(t);
                 else Watch(t);
             }

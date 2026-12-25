@@ -15,6 +15,7 @@ namespace OpenVCO.ItemModels
         public const string FallbackFile = "fallbacks.json";
         /// <summary>The bag pictures of our articles (tools/item-icons), and the list of which article shows which.</summary>
         public const string IconFolder = "icons", IconFile = "icons.json";
+        public const string DrawnIcon = "drawn_";
         public const int IconSize = 32;
         /// <summary>The generator OpenVCO.Dump writes into its exports of 0.70 models.</summary>
         public const string DumpGenerator = "OpenVCO.Dump";
@@ -30,6 +31,7 @@ namespace OpenVCO.ItemModels
             for (int d = 0; File.Exists(info.Texture(d)); d++) files.Add(info.Texture(d));
             if (info.Glove(0) != null)
                 for (int d = 0; File.Exists(info.Glove(d)); d++) files.Add(info.Glove(d));
+            if (File.Exists(info.Pack)) files.Add(info.Pack);
             return files;
         }
 
@@ -65,6 +67,11 @@ namespace OpenVCO.ItemModels
             {
                 string name = Path.GetFileName(i.Folder);
                 if (ItemModelIds.IsTest(i.Id)) bad.Add(name + ": a test model");
+                if (File.Exists(i.Glb) || i.Kind == ItemModelKind.Sail)
+                {
+                    try { if (TexturePack.Problem(i) is string pack) bad.Add($"{name}: {Path.GetFileName(i.Pack)} {pack}; run \"ItemModelCheck textures\" on this folder"); }
+                    catch (Exception e) when (e is FormatException || e is IOException) { bad.Add(name + ": " + e.Message); }
+                }
                 if (i.JsonError != null) bad.Add(name + ": " + i.JsonError);
                 else
                 {
@@ -91,7 +98,8 @@ namespace OpenVCO.ItemModels
             foreach (string name in articles.Values.SelectMany(f => f).Distinct())
             {
                 string rel = IconFolder + "/" + name + ".png", file = Path.Combine(folder, name + ".png");
-                if (name.Length < 7 || !int.TryParse(name.Substring(0, 7), NumberStyles.None, CultureInfo.InvariantCulture, out int id) || !ids.Contains(id)) { bad.Add(rel + ": not the icon of a model in this folder"); continue; }
+                bool drawn = name.StartsWith(DrawnIcon, StringComparison.Ordinal); // of an article without a model (tools/item-icons/draw_icons.py)
+                if (!drawn && (name.Length < 7 || !int.TryParse(name.Substring(0, 7), NumberStyles.None, CultureInfo.InvariantCulture, out int id) || !ids.Contains(id))) { bad.Add(rel + ": not the icon of a model in this folder"); continue; }
                 if (!File.Exists(file)) { bad.Add(rel + ": missing"); continue; }
                 byte[] head = Head(file);
                 if (!PngImage.IsPng(head) || head.Length < 24 || head[18] != 0 || head[19] != IconSize || head[22] != 0 || head[23] != IconSize) { bad.Add(rel + ": not a 32 x 32 PNG"); continue; }

@@ -18,8 +18,9 @@ namespace OpenVCO.UI
     {
         /// <summary>How the painted words are removed: Light words on a darker ground (each pixel row takes its own dark
         /// tone), Dark words on parchment, Soft = light words on a mid-tone ground, Clear = the words stand on nothing,
-        /// Plate = the picture is only a backing for the word (the letter buttons) and becomes a plain plate.</summary>
-        enum M { Light, Dark, Soft, Clear, Plate }
+        /// Plate = the picture is only a backing for the word (the letter buttons) and becomes a plain plate, Picture = the words
+        /// lie over a picture: what is above them is mirrored down and darkened.</summary>
+        enum M { Light, Dark, Soft, Clear, Plate, Picture }
 
         readonly struct C
         {
@@ -243,6 +244,10 @@ namespace OpenVCO.UI
                 new C("He is good at defense. In addition, his main strength lies in repairing and enhancing ships, and healing sailors. On the ground, he is good at healing, assisting, and shooting.", 553, 230, 111, 164, wrap: true),
                 new C("Sea Battle Strengths: Repair, sailor healing, ship enhancement.\nLand Battle Strengths: Gun, HP recovery, and Battle Reinforcements.", 553, 410, 111, 70, wrap: true));
             Add("part7 0,454,59,469")(new C("Warehouse"));
+            // the round trip buttons beside the minimap (HudScreen btnLeaveGroup, btnTeleportBack)
+            Add("part12 116,53,163,99", "part12 173,53,220,99")(new C("Leave", 4, 24, 40, 19, M.Picture, true));
+            Add("part14 455,18,502,64")(new C("Leave", 4, 19, 40, 24, M.Picture, true));
+            Add("part12 116,105,163,150", "part12 173,105,220,150")(new C("Teleport Back", 3, 14, 41, 28, M.Picture, true));
         }
 
         static string Key(string texture, int left, int top, int right, int bottom)
@@ -372,6 +377,28 @@ namespace OpenVCO.UI
                 ground[y - y0] = row[(int)(at * (bw - 1))];
             }
 
+            if (c.Mode == M.Picture)
+            {
+                // the brightest eighth of the box is the painted word
+                var box = new List<Color32>();
+                for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) box.Add(cut[y * w + x]);
+                box.Sort((a, b) => Luminance(b).CompareTo(Luminance(a)));
+                int n = Mathf.Max(1, box.Count / 8), r = 0, g = 0, b2 = 0;
+                for (int i = 0; i < n; i++) { r += box[i].r; g += box[i].g; b2 += box[i].b; }
+                const int Frame = 3;
+                int above = Mathf.Max(1, y0 - Frame);
+                for (int y = y0; y < y1; y++)
+                {
+                    int k = (y - y0) % (2 * above), from = k < above ? y0 - 1 - k : y0 - 2 * above + k;
+                    for (int x = 2; x < w; x++)   // the letters run a little over the frame
+                    {
+                        var p = cut[from * w + x];
+                        cut[y * w + x] = x == 2 || x == w - 1 ? p : new Color32((byte)(p.r * 0.6f), (byte)(p.g * 0.6f), (byte)(p.b * 0.6f), p.a);
+                    }
+                }
+                return new Ink { Color = new Color32((byte)(r / n), (byte)(g / n), (byte)(b2 / n), 255), Height = y1 - y0, CenterX = (x0 + x1) / 2f, CenterY = (y0 + y1) / 2f };
+            }
+
             // the ink: the pixels that stand out most from their row's ground
             var stand = new List<(float D, int X, int Y, Color32 C)>();
             for (int y = y0; y < y1; y++)
@@ -488,7 +515,8 @@ namespace OpenVCO.UI
 
             var ink2 = Coverage(font, lines, size, squeeze, out int mw, out int mh);
             float x0 = c.W == 0 ? 0 : c.X, y0 = c.W == 0 ? 0 : c.Y;
-            float left = c.Wrap ? x0 * Scale : ink.CenterX * Scale - mw / 2f, top = c.Wrap ? y0 * Scale : ink.CenterY * Scale - mh / 2f;
+            bool corner = c.Wrap && c.Mode != M.Picture;
+            float left = corner ? x0 * Scale : ink.CenterX * Scale - mw / 2f, top = corner ? y0 * Scale : ink.CenterY * Scale - mh / 2f;
             left = Mathf.Clamp(left, x0 * Scale, Mathf.Max(x0 * Scale, x0 * Scale + boxW + 2 - mw));
             top = Mathf.Clamp(top, 0, Mathf.Max(0, H - mh));
             int ox = Mathf.RoundToInt(left), oy = Mathf.RoundToInt(top);

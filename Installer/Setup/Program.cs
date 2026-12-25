@@ -12,6 +12,14 @@ string generated = Path.Combine(server, "data", "game", "generated");
 string logPath = Path.Combine(root, "import.log");
 string stage = Path.Combine(root, ".import-" + Guid.NewGuid().ToString("N"));
 string? Arg(string key) => Array.IndexOf(args, key) is int i && i >= 0 && i+1 < args.Length ? args[i+1] : null;
+// Used by Installer/release.py: the updater's own rule against a finished package, for any platform on any computer
+if (Arg("--check-package") is string package)
+{
+    var problems = InstallUpdate.Problems(Path.GetFullPath(package), Arg("--platform") ?? "win");
+    foreach (string problem in problems) Console.WriteLine(problem);
+    Console.WriteLine(problems.Count == 0 ? "The updater accepts every file of this package." : problems.Count + " problem(s)");
+    return problems.Count == 0 ? 0 : 1;
+}
 string Ask(string name, string question)
 {
     if (Arg(name) is string s) return s;

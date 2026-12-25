@@ -16,7 +16,7 @@ namespace OpenVCO.ItemModelCheck
     static class TestModels
     {
         public const int Sabre = 4949901, Hat = 4989901, CoatMale = 3499901, CoatFemale = 3499902, Ship = 2019901, Board = 4994901, Parasol = 4995901;
-        public const int BrokenSabre = 4949902, BrokenHat = 4989902, BrokenCoat = 3499903, BrokenShip = 2019902;
+        public const int BrokenSabre = 4949902, BrokenHat = 4989902, BrokenCoat = 3499903, FiveBoneCoat = 3499904, BrokenShip = 2019902;
 
         static string _root;
 
@@ -32,6 +32,7 @@ namespace OpenVCO.ItemModelCheck
             {
                 WriteCoat(CoatMale, client, "man");
                 WriteCoat(CoatFemale, client, "woman");
+                WriteCoat(FiveBoneCoat, client, "woman");
             }
             else Console.WriteLine("no 0.70 install found (--client): the coat pair needs its rig and was not written");
             WriteShip();
@@ -212,7 +213,7 @@ namespace OpenVCO.ItemModelCheck
                 return Shade(front || cuff ? trim : c, k);
             };
             var paints = new[] { Paint((0.1f, 0.15f, 0.38f), (0.85f, 0.68f, 0.25f)), Paint((0.5f, 0.08f, 0.08f), (0.9f, 0.88f, 0.8f)) };
-            var g = new GlbWriter();
+            var g = new GlbWriter { FiveBones = id == FiveBoneCoat };
             // joints as Blender leaves them: not in index order (the loader goes by name)
             int armature = g.Node("Armature");
             var nodes = new int[26];
@@ -235,7 +236,7 @@ namespace OpenVCO.ItemModelCheck
                 Matrix4x4.Invert(rig.BindWorld[b], out var inv);
                 g.Node(b == 20 ? "Bip01 R Finger0Nub" : "Bip01 L Finger0Nub", nodes[b], Vector3.Transform(Fist(client, rigName, b), inv));
             }
-            Save(id, "test-coat-" + (female ? "f" : "m"), "", g, $"\"kind\": \"body\", \"slot\": \"BodyType\", \"pair\": {(female ? id - 1 : id + 1)}, \"sex\": \"{(female ? "female" : "male")}\", \"tris\": @TRIS, \"item_keys\": [], \"fallback_070_model\": {(female ? 3401002 : 3401001)}", 512, paints);
+            Save(id, (id == FiveBoneCoat ? "test-five-bones-" : "test-coat-") + (female ? "f" : "m"), "", g, $"\"kind\": \"body\", \"slot\": \"BodyType\", \"pair\": {(female ? id - 1 : id + 1)}, \"sex\": \"{(female ? "female" : "male")}\", \"tris\": @TRIS, \"item_keys\": [], \"fallback_070_model\": {(female ? 3401002 : 3401001)}", 512, paints);
         }
 
         static Vector3 Fist(string client, string rig, int bone)

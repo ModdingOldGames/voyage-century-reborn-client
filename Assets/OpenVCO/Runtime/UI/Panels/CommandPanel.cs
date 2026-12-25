@@ -131,7 +131,8 @@ namespace OpenVCO.UI
                     var e = list[i];
                     slot.View = UiData.EmoteKind; // draggable onto the shortcut bar
                     slot.Set(e.Icon, 0, e.Name, e.Caption);
-                    slot.RightClick = s => PlayEmote(e.Name);
+                    slot.ClickUses = true; // as the skills above: a click plays it, a drag puts it on the bar
+                    slot.LeftClick = slot.RightClick = s => PlayEmote(e.Name);
                 }
             }
             // the server's 3DCO function list (Force Attack) and a new pick change which icons are enabled
@@ -209,18 +210,22 @@ namespace OpenVCO.UI
             var actions = new List<(Sprite, string, Action, string, bool)>();
             var disabled = new HashSet<int>();
             // the rows, icons, tooltips and enabled states of the original (fun.ini + UILogic_Main FunctionState RE, live 0.70
-            // 2026-12-06, see CommandFunctions); a disabled icon is drawn red and does nothing
+            // 2026-12-06, see CommandFunctions); a disabled icon is drawn red and says why (its tip, and when it is clicked)
             foreach (var f in CommandFunctions.All)
             {
-                if (f.Row != tab) continue;
+                if (f.Row != tab || !CommandFunctions.Built(f)) continue;
                 if (f.Compose && !CommandFunctions.ComposeLearned(f)) continue;
                 bool on = CommandFunctions.Enabled(f);
                 bool toggled = FunctionToggled(f.Name) || (f.Name == "AutoAim" && _autoAim);
                 var icon = toggled && f.Photo2 != null ? CommandFunctions.Icon(f.Photo2, f.Rect2) : CommandFunctions.Icon(f.Photo, f.Rect);
                 string tip = CommandFunctions.Tooltip(toggled && f.Suspend2 != null ? f.Suspend2 : f.Suspend, UiText.Get(f.Name));
-                if (!on) disabled.Add(actions.Count);
+                if (!on)
+                {
+                    disabled.Add(actions.Count);
+                    tip += "\n<color=#ff8060>" + OpenVCO.Core.Loc.Tr(CommandFunctions.WhyNot(f)) + "</color>";
+                }
                 // every function can go onto the shortcut bar (Soldier96 rc6 UI-01); Discovery's left click used it already
-                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => { }, f.Name, f.Name == CommandFunctions.Discovery));
+                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => (Ui.Screen as HudScreen)?.ShowPrompt(CommandFunctions.WhyNot(f)), f.Name, f.Name == CommandFunctions.Discovery));
             }
             if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow", true));
             // Lay mine (BBO-derived, server ClientSession.LayMineFunction): draggable onto the sea bar like the functions
@@ -228,6 +233,9 @@ namespace OpenVCO.UI
             {
                 if (World.MineAim.Unusable() != null) disabled.Add(actions.Count);
                 actions.Add((World.MineAim.Icon(), World.MineAim.Tooltip(), World.MineAim.Toggle, World.MineAim.Function, false));
+                // Throw (SHIP-14, server ClientSession.ThrowerFunction): the thrower of the second grappling cell
+                if (World.ShipThrowerAction.Unusable() != null) disabled.Add(actions.Count);
+                actions.Add((World.ShipThrowerAction.Icon(), World.ShipThrowerAction.Tooltip(), World.ShipThrowerAction.Use, World.ShipThrowerAction.Function, false));
             }
             for (int i = 0; i < _actions.Count; i++)
             {
@@ -239,8 +247,7 @@ namespace OpenVCO.UI
                 slot.Draggable = true;
                 slot.ClickUses = true;
                 slot.Set(icon, 0, shortcut, caption + DragHint);
-                if (disabled.Contains(i) && slot.Icon != null) slot.Icon.color = DisabledTint;
-                else if (slot.Icon != null) slot.Icon.color = ToggleTint(shortcut);
+                slot.IconColor = disabled.Contains(i) ? DisabledTint : ToggleTint(shortcut);
                 slot.LeftClick = leftUses ? _ => act() : null;
                 slot.RightClick = s => act();
             }
@@ -251,7 +258,7 @@ namespace OpenVCO.UI
         bool _autoAim;
 
         /// <summary>The hover line under a function / skill / emote: how it gets onto the shortcut bar.</summary>
-        static string DragHint => "\n<color=" + UiTooltip.Green + ">Drag it onto the shortcut bar (F1-F12).</color>";
+        static string DragHint => string.Format(OpenVCO.Core.Loc.Tr("\n<color={0}>Drag it onto the shortcut bar (F1-F12).</color>"), UiTooltip.Green);
 
         /// <summary>The function of that fun.ini name (the first row that has it), null when the install has none.</summary>
         public static CommandFunctions.Function FunctionNamed(string name)
@@ -294,6 +301,15 @@ namespace OpenVCO.UI
         public static Color ToggleTint(string name)
             => name == "Other_00000957" && FunctionToggled(name) ? new Color(0.55f, 1f, 0.45f) : Color.white;
 
+        /// <summary>Colour of a function's icon, the same in the Command window and on the shortcut bar: red while it can not be
+        /// used (its production skill not learned included), else the toggle's own colour.</summary>
+        public static Color FunctionTint(string name)
+        {
+            if (name == World.MineAim.Function) return World.MineAim.Unusable() == null ? Color.white : DisabledTint;
+            var f = FunctionNamed(name);
+            return f != null && (!CommandFunctions.Enabled(f) || f.Compose && !CommandFunctions.ComposeLearned(f)) ? DisabledTint : ToggleTint(name);
+        }
+
         /// <summary>A function used from the shortcut bar (F key or click): the Command window's action, with its enabled
         /// state and the compose icons' production skill checked first.</summary>
         public static void UseFunction(GameUi ui, string name)
@@ -302,8 +318,20 @@ namespace OpenVCO.UI
             var hud = ui.Screen as HudScreen;
             if (f == null) { hud?.ShowPrompt(UiText.Get(name) + ": not available."); return; }
             if (f.Compose && !CommandFunctions.ComposeLearned(f)) { hud?.ShowPrompt("You have not learned " + UiText.Skill(f.Command) + "."); return; }
-            if (!CommandFunctions.Enabled(f)) { hud?.ShowPrompt(UiText.Get(f.Name) + " cannot be used now."); return; }
+            if (!CommandFunctions.Enabled(f)) { hud?.ShowPrompt(CommandFunctions.WhyNot(f)); return; }
             ui.Panel<CommandPanel>().ActionOf(f, CommandFunctions.Icon(f.Photo, f.Rect))();
+        }
+
+        static Func<Entity, bool> _repair;
+
+        /// <summary>The Repair function is on the cursor: the next own article clicked, in the bag or worn, is mended.</summary>
+        public static bool Repairing => _repair != null && Game.WorldController.ClickSwitch == _repair;
+
+        /// <summary>"Repair view view index": the article's own view first means no shop and no stall [RE wn_3dwnd 1017d9b0].</summary>
+        public static void RepairOwn(ItemSlot cell)
+        {
+            Game.WorldController.EndClickSwitch();
+            UiData.Client?.RepairItem(cell.View, cell.View, cell.Index);
         }
 
         /// <summary>What a function icon does (funN.command; the client-side ones as the original handles them).</summary>
@@ -328,13 +356,29 @@ namespace OpenVCO.UI
                     };
                 case "IDName00006819": return () => c?.LeaveTeam();
                 case "IDName00006823": return () => Ui.Panel<BoothPanel>().Show();
+                case "IDName00006822":
+                    // the icon becomes the cursor, the next click on an own article mends it, a right click on the world cancels
+                    return () =>
+                    {
+                        if (Repairing) { Game.WorldController.EndClickSwitch(); return; }
+                        _repair = e => false;
+                        Game.WorldController.BeginClickSwitch(icon, _repair);
+                        GameUi.ShowCharacter(Ui);
+                        Prompt("Click an article you can make yourself, in your bag or on your character. Right-click the ground to cancel.");
+                    };
                 case "IDName00006817":
                     // fun.ini SetClickSwitch: the icon becomes the cursor, the next click on a target acts, a right click cancels
                     return () => Game.WorldController.BeginClickSwitch(icon, e => { if (e == null) return false; wc?.ForceAttack(e.Id); return true; });
                 case "IDName00006825":
                     return () => { var t = Target(); if (t == null) Prompt("Please select an object first."); else wc?.ForceAttack(t.Id); };
                 case CommandFunctions.Discovery: return () => AskExplore(Ui);
-                case "scan": return () => Game.WorldController.BeginClickSwitch(icon, e => { c?.SearchHere(); return true; });
+                case "scan":
+                    // 0.70: the icon becomes the cursor and the next left click searches (Suspend.ini "Left-click to search")
+                    return () =>
+                    {
+                        Game.WorldController.BeginClickSwitch(icon, e => { c?.SearchHere(); return true; });
+                        Prompt("Now left-click the ground: you search the place where you stand. Right-click cancels.");
+                    };
                 case "AutoCannon":
                     // the auto-fire toggle (shortcut bar / Command window): the server fires each loaded battery at an enemy in
                     // its arc, no selection needed (server ClientSession.SeaToggles; it says "Open / Close automatically fire").
@@ -375,13 +419,14 @@ namespace OpenVCO.UI
                     var slot = _skills[used++];
                     slot.View = UiData.SkillKind;
                     slot.Set(UiData.SkillIcon(name), 0, name, SuspendTips.Special(name, UiData.CellInt(t.Rows[i], t, "Level")) + DragHint);
-                    slot.RightClick = s => GameUi.Instance?.CastSkill(row);
+                    slot.ClickUses = true; // a plain click picked it up onto the cursor (Cod 2026-12-24); a drag still does
+                    slot.LeftClick = slot.RightClick = s => GameUi.Instance?.CastSkill(row);
                 }
             }
             for (int i = used; i < _skills.Count; i++)
             {
                 _skills[i].Clear();
-                _skills[i].RightClick = null;
+                _skills[i].LeftClick = _skills[i].RightClick = null;
             }
         }
 
@@ -434,6 +479,7 @@ namespace OpenVCO.UI
         {
             var sb = new System.Text.StringBuilder();
             sb.Append(_tab).Append(Game.WorldController.AutoFire ? 'F' : 'f').Append(_autoAim ? 'A' : 'a');
+            if (_tab == 2) sb.Append(World.MineAim.Unusable() ?? "+").Append(World.MineAim.MineCount);
             foreach (var f in CommandFunctions.All)
             {
                 if (f.Row != _tab) continue;

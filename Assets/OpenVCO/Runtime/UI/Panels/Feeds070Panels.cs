@@ -227,7 +227,7 @@ namespace OpenVCO.UI
                 int n = i + 1;
                 w.On("btnSelect" + i, () => { Feeds.Send("SelectWork " + n); Hide(); });
                 var b = w.Find("btnSelect" + i);
-                if (b != null) UiTooltip.Attach(b, "<color=" + UiTooltip.Yellow + ">" + Names[i] + "</color>\nChoose this development route");
+                if (b != null) UiTooltip.Attach(b, "<color=" + UiTooltip.Yellow + ">" + Names[i] + "</color>\n" + Core.Loc.Tr("Choose this development route"));
             }
             return w;
         }
@@ -816,8 +816,8 @@ namespace OpenVCO.UI
             foreach (var r in Feeds.Rows(12))
             {
                 string name = r.Cell(7);
-                UiKit.Row(_applicants, Feeds.Text(name) + "  [admit]", () => Feeds.Send("AskFleetJoin " + Fleet + " " + name + " 1"), UiStyle.Text, 11);
-                UiKit.Row(_applicants, "      [refuse]", () => Feeds.Send("AskFleetJoin " + Fleet + " " + name + " 0"), UiStyle.TextDim, 11);
+                UiKit.Row(_applicants, Feeds.Text(name) + "  " + Core.Loc.Tr("[admit]"), () => Feeds.Send("AskFleetJoin " + Fleet + " " + name + " 1"), UiStyle.Text, 11);
+                UiKit.Row(_applicants, "      " + Core.Loc.Tr("[refuse]"), () => Feeds.Send("AskFleetJoin " + Fleet + " " + name + " 0"), UiStyle.TextDim, 11);
             }
         }
     }
@@ -831,7 +831,7 @@ namespace OpenVCO.UI
     /// AskPostSellModify Index, AskPostSellUnSell Index, AskPostSellBuy Index n, AskPostSellSearch 0 name /
     /// 1 quality from to name, AskPostSellPrev / Next with the same criteria.
     /// </summary>
-    public sealed class AuctionPanel : UiPanel, IFeedPanel
+    public sealed partial class AuctionPanel : UiPanel, IFeedPanel
     {
         int _payType = 3, _hours = 24, _quality;
         bool _sell = true;
@@ -843,9 +843,10 @@ namespace OpenVCO.UI
 
         protected override VcoWindow Build()
         {
+            _wood = NpcDialogPanel.New;
+            if (_wood) return BuildTimber();
             var w = Feeds.Open("dlgLeaveExchange");
             if (w == null) return null;
-            w.CloseRequested += () => Feeds.Send("AskPostSellClose");
             w.On("radioSell", () => { _sell = true; Feeds.Send("AskPostSellPageSell"); Refresh(); });
             w.On("radioBuy", () => { _sell = false; Feeds.Send("AskPostSellPageSearch"); Refresh(); });
             w.On("radioOneDay", () => _hours = 24);
@@ -900,8 +901,18 @@ namespace OpenVCO.UI
                 foreach (string n in new[] { "imgBKBuyTGName" + i, "imgBKBuyTGPrice" + i, "imgBKBuyTGAmountLeft" + i, "imgBKBuyTGConsigner" + i, "imgBKBuyTGEncrpt" + i })
                     Interact.Hit(w.Find(n), () => SelectBuy(k + 1), () => { SelectBuy(k + 1); Buy(); });
             }
-            w.On("btnLeaveSell", () =>
-            {
+            w.On("btnLeaveSell", Offer);
+            w.On("btnChangePrice", ChangePrice);
+            w.On("btnLeaveBuy", Buy);
+            w.On("btnBuySearch", () => { _selBuy = 0; Feeds.Send("AskPostSellSearch " + Criteria()); });
+            w.On("btnPrePage", () => { _selBuy = 0; Feeds.Send("AskPostSellPrev " + Criteria()); });
+            w.On("btnNextPage", () => { _selBuy = 0; Feeds.Send("AskPostSellNext " + Criteria()); });
+            return w;
+        }
+
+        void Offer()
+        {
+                var w = Window;
                 if (_consign != null && !_consign.HasItem)
                 {
                     Ui.Panel<MessageBoxPanel>().Info("Put an article into the sale slot first: pick it up in your bag and click the slot.");
@@ -917,17 +928,12 @@ namespace OpenVCO.UI
                 }
                 if (pwd.IndexOf(' ') >= 0) { Ui.Panel<MessageBoxPanel>().Info("The password cannot contain spaces."); return; }
                 Feeds.Send("AskPostSellSell " + _payType + " " + silver.ToString(CultureInfo.InvariantCulture) + " " + _hours + (pwd.Length > 0 ? " " + pwd : ""));
-            });
-            w.On("btnChangePrice", () =>
-            {
+        }
+
+        void ChangePrice()
+        {
                 if (_selSell <= 0 || Find(41, _selSell) == null) { Ui.Panel<MessageBoxPanel>().Info("Choose one of your lots in the list first."); return; }
                 Feeds.Send("AskPostSellModify " + _selSell);
-            });
-            w.On("btnLeaveBuy", Buy);
-            w.On("btnBuySearch", () => { _selBuy = 0; Feeds.Send("AskPostSellSearch " + Criteria()); });
-            w.On("btnPrePage", () => { _selBuy = 0; Feeds.Send("AskPostSellPrev " + Criteria()); });
-            w.On("btnNextPage", () => { _selBuy = 0; Feeds.Send("AskPostSellNext " + Criteria()); });
-            return w;
         }
 
         void SelectSell(int index)
@@ -968,10 +974,16 @@ namespace OpenVCO.UI
             return "1 " + _quality + " " + (from.Length > 0 ? from : "0") + " " + (to.Length > 0 ? to : "0") + " " + name;
         }
 
+        /// <summary>However the window closes (its X, Esc, another window in its place): the server lets go of the article in
+        /// the sale slot, which else could not be moved in the bag any more (UI-06).</summary>
+        protected override void OnHide() => Feeds.Send("AskPostSellClose");
+
         void Unsell(int index) => Ui.Panel<MessageBoxPanel>().Ask("Take this item back from the auction house?", () => Feeds.Send("AskPostSellUnSell " + index));
 
         protected override void OnShow()
         {
+            if (_wood) TieToDialogueNpc();
+            ShowBag();
             Feeds.Send("AskPostSellOpen");
             Feeds.Send("AskPostSellPageSell");
             if (Window != null && Window.Find("ckAdvanceSearch") != null) Window.On("ckAdvanceSearch", () => _advanced = !_advanced);
@@ -992,6 +1004,7 @@ namespace OpenVCO.UI
         public override void Refresh()
         {
             if (Window == null) return;
+            if (_wood) { RefreshTimber(); return; }
             Window.SetVisible("wndLeaveSell", _sell);
             Window.SetVisible("wndLeaveBuy", !_sell);
             Window.SetInteractable("inputMoney", _payType != 4);

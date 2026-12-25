@@ -1,0 +1,901 @@
+{
+ "format": 1,
+ "name": "astrolabe-lisbon",
+ "title": "Astrolabe Society House",
+ "room": 1990002,
+ "kind": "hall",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.21,
+   0.18,
+   0.15
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "window_glass": {
+   "glow": 1,
+   "daylight": true
+  },
+  "oculus_glass": {
+   "glow": 1,
+   "daylight": true
+  }
+ },
+ "pieces": [
+  {
+   "id": "globe",
+   "glb": "pieces/globe.glb",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 15.24,
+   "turn": 180.0,
+   "blocks": "box"
+  },
+  {
+   "id": "chart_table",
+   "glb": "pieces/chart-table.glb",
+   "x": -3.6,
+   "y": 0.0,
+   "z": 14.04,
+   "turn": 315.0,
+   "blocks": "box"
+  },
+  {
+   "id": "chart_dividers",
+   "game": "dividers",
+   "x": -3.39,
+   "y": 0.93,
+   "z": 14.61,
+   "turn": 345.0,
+   "scale": 0.7,
+   "blocks": "none"
+  },
+  {
+   "id": "chart_hourglass",
+   "game": "hourglass",
+   "x": -3.71,
+   "y": 0.93,
+   "z": 13.3,
+   "turn": 315.0,
+   "blocks": "none"
+  },
+  {
+   "id": "chart_candles",
+   "game": "candlestick",
+   "x": -2.54,
+   "y": 0.93,
+   "z": 14.46,
+   "turn": 315.0,
+   "scale": 0.5,
+   "blocks": "none"
+  },
+  {
+   "id": "chart_book",
+   "game": "book",
+   "x": -3.11,
+   "y": 0.93,
+   "z": 13.83,
+   "turn": 335.0,
+   "blocks": "none"
+  },
+  {
+   "id": "keeper_desk",
+   "game": "desk-panelled",
+   "x": 5.92,
+   "y": 0.0,
+   "z": 8.3,
+   "turn": 315.0,
+   "scale": 0.5,
+   "blocks": "box"
+  },
+  {
+   "id": "keeper_book",
+   "game": "book",
+   "x": 5.64,
+   "y": 0.9,
+   "z": 8.02,
+   "turn": 330.0,
+   "blocks": "none"
+  },
+  {
+   "id": "keeper_candles",
+   "game": "candlestick-b",
+   "x": 6.34,
+   "y": 0.9,
+   "z": 8.58,
+   "turn": 315.0,
+   "scale": 0.5,
+   "blocks": "none"
+  },
+  {
+   "id": "notice_board",
+   "glb": "pieces/wall-board.glb",
+   "x": 4.98,
+   "y": 1.0,
+   "z": 6.76,
+   "turn": 315.0,
+   "blocks": "none"
+  },
+  {
+   "id": "contract_desk",
+   "game": "desk-panelled",
+   "x": -5.92,
+   "y": 0.0,
+   "z": 8.3,
+   "turn": 45.0,
+   "scale": 0.5,
+   "blocks": "box"
+  },
+  {
+   "id": "contract_scales",
+   "game": "scales",
+   "x": -5.64,
+   "y": 0.9,
+   "z": 8.02,
+   "turn": 45.0,
+   "blocks": "none"
+  },
+  {
+   "id": "contract_papers",
+   "glb": "pieces/loose-sheets.glb",
+   "x": -6.17,
+   "y": 0.9,
+   "z": 8.62,
+   "turn": 35.0,
+   "blocks": "none"
+  },
+  {
+   "id": "contract_pigeonholes",
+   "game": "shelves-pigeon",
+   "x": -3.71,
+   "y": 0.0,
+   "z": 5.63,
+   "turn": 45.0,
+   "blocks": "box"
+  },
+  {
+   "id": "shipwright_stand",
+   "glb": "pieces/shipwright-stand.glb",
+   "x": 4.8,
+   "y": 0.0,
+   "z": 16.55,
+   "turn": 225.0,
+   "blocks": "box"
+  },
+  {
+   "id": "shipwright_rope",
+   "game": "rope-coil",
+   "x": 3.32,
+   "y": 0.0,
+   "z": 18.03,
+   "turn": 225.0,
+   "scale": 0.5,
+   "blocks": "box"
+  },
+  {
+   "id": "bookshelf_1",
+   "glb": "pieces/bookshelf.glb",
+   "x": -3.67,
+   "y": 0.0,
+   "z": 17.89,
+   "turn": 135.0,
+   "blocks": "box"
+  },
+  {
+   "id": "bookshelf_2",
+   "glb": "pieces/bookshelf.glb",
+   "x": -6.15,
+   "y": 0.0,
+   "z": 15.41,
+   "turn": 135.0,
+   "blocks": "box"
+  },
+  {
+   "id": "reading_carpet",
+   "glb": "pieces/carpet.glb",
+   "x": -3.99,
+   "y": 0.0,
+   "z": 15.73,
+   "turn": 135.0,
+   "scale": 1.25,
+   "blocks": "none"
+  },
+  {
+   "id": "reading_chair_1",
+   "game": "armchair",
+   "x": -3.74,
+   "y": 0.0,
+   "z": 16.48,
+   "turn": 153.0,
+   "scale": 0.9,
+   "blocks": "box"
+  },
+  {
+   "id": "reading_chair_2",
+   "game": "armchair",
+   "x": -4.73,
+   "y": 0.0,
+   "z": 15.49,
+   "turn": 117.0,
+   "scale": 0.9,
+   "blocks": "box"
+  },
+  {
+   "id": "reading_table",
+   "game": "table-old-square",
+   "x": -4.73,
+   "y": 0.0,
+   "z": 16.48,
+   "turn": 135.0,
+   "scale": 0.8,
+   "blocks": "box"
+  },
+  {
+   "id": "reading_candles",
+   "game": "candlestick",
+   "x": -4.73,
+   "y": 0.55,
+   "z": 16.48,
+   "turn": 135.0,
+   "scale": 0.55,
+   "blocks": "none"
+  },
+  {
+   "id": "reading_book",
+   "game": "book-b",
+   "x": -4.78,
+   "y": 0.55,
+   "z": 16.22,
+   "turn": 160.0,
+   "blocks": "none"
+  },
+  {
+   "id": "leader_seat",
+   "glb": "pieces/leader-seat.glb",
+   "x": -2.15,
+   "y": 0.0,
+   "z": 18.29,
+   "turn": 180.0,
+   "blocks": "box"
+  },
+  {
+   "id": "book_stand",
+   "glb": "pieces/book-stand.glb",
+   "x": 2.15,
+   "y": 0.0,
+   "z": 18.34,
+   "turn": 180.0,
+   "blocks": "box"
+  },
+  {
+   "id": "banner_west",
+   "glb": "pieces/banner.glb",
+   "x": -2.15,
+   "y": 2.35,
+   "z": 18.97,
+   "turn": 180.0,
+   "blocks": "none"
+  },
+  {
+   "id": "banner_east",
+   "glb": "pieces/banner.glb",
+   "x": 2.15,
+   "y": 2.35,
+   "z": 18.97,
+   "turn": 180.0,
+   "blocks": "none"
+  },
+  {
+   "id": "lantern_pillar_lamp_3",
+   "game": "lantern-arm",
+   "x": 6.5,
+   "y": 2.6,
+   "z": 9.05,
+   "turn": 292.5,
+   "blocks": "none"
+  },
+  {
+   "id": "lantern_pillar_lamp_5",
+   "game": "lantern-arm",
+   "x": 2.69,
+   "y": 2.6,
+   "z": 18.25,
+   "turn": 202.5,
+   "blocks": "none"
+  },
+  {
+   "id": "lantern_pillar_lamp_7",
+   "game": "lantern-arm",
+   "x": -6.5,
+   "y": 2.6,
+   "z": 14.44,
+   "turn": 112.5,
+   "blocks": "none"
+  },
+  {
+   "id": "lantern_vestibule_lamp",
+   "game": "lantern-arm",
+   "x": -1.67,
+   "y": 2.6,
+   "z": 2.6,
+   "turn": 90.0,
+   "blocks": "none"
+  },
+  {
+   "id": "vest_runner",
+   "glb": "pieces/carpet.glb",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 2.0,
+   "turn": 90.0,
+   "blocks": "none"
+  },
+  {
+   "id": "vest_bench",
+   "game": "bench-dark",
+   "x": -1.72,
+   "y": 0.0,
+   "z": 1.6,
+   "turn": 90.0,
+   "blocks": "box"
+  },
+  {
+   "id": "case_1",
+   "glb": "pieces/display-case-1.glb",
+   "x": 9.44,
+   "y": 0.0,
+   "z": 14.19,
+   "turn": 180.0,
+   "blocks": "box"
+  },
+  {
+   "id": "case_2",
+   "glb": "pieces/display-case-2.glb",
+   "x": 11.94,
+   "y": 0.0,
+   "z": 14.19,
+   "turn": 180.0,
+   "blocks": "box"
+  },
+  {
+   "id": "case_3",
+   "glb": "pieces/display-case-3.glb",
+   "x": 13.19,
+   "y": 0.0,
+   "z": 11.54,
+   "turn": 270.0,
+   "blocks": "box"
+  },
+  {
+   "id": "finds_table",
+   "game": "table-cross",
+   "x": 11.34,
+   "y": 0.0,
+   "z": 9.54,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "finds_jugs",
+   "game": "jugs",
+   "x": 10.64,
+   "y": 0.9,
+   "z": 9.54,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "finds_goblet",
+   "game": "goblet",
+   "x": 11.44,
+   "y": 0.9,
+   "z": 9.64,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "finds_scales",
+   "game": "scales-b",
+   "x": 12.09,
+   "y": 0.9,
+   "z": 9.49,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "finds_scroll",
+   "game": "scroll",
+   "x": 11.14,
+   "y": 0.9,
+   "z": 9.24,
+   "turn": 20.0,
+   "blocks": "none"
+  },
+  {
+   "id": "outfit_chest",
+   "game": "chest-captain",
+   "x": 8.74,
+   "y": 0.0,
+   "z": 9.34,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "finds_painting",
+   "game": "painting-d",
+   "x": 10.74,
+   "y": 2.2,
+   "z": 14.7,
+   "turn": 180.0,
+   "blocks": "none"
+  },
+  {
+   "id": "finds_tapestry",
+   "game": "tapestry",
+   "x": 11.34,
+   "y": 1.3,
+   "z": 8.77,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "finds_lamp",
+   "game": "chandelier",
+   "x": 10.74,
+   "y": 2.95,
+   "z": 11.74,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "work_table",
+   "game": "table-plank",
+   "x": -12.64,
+   "y": 0.0,
+   "z": 11.74,
+   "turn": 90.0,
+   "blocks": "box"
+  },
+  {
+   "id": "work_ship",
+   "game": "ship-model",
+   "x": -12.64,
+   "y": 0.97,
+   "z": 11.74,
+   "turn": 180.0,
+   "scale": 0.8,
+   "blocks": "none"
+  },
+  {
+   "id": "work_rope",
+   "game": "rope-coil",
+   "x": -9.34,
+   "y": 0.0,
+   "z": 13.94,
+   "turn": 0.0,
+   "scale": 0.7,
+   "blocks": "box"
+  },
+  {
+   "id": "work_shovels",
+   "game": "box-shovels",
+   "x": -11.14,
+   "y": 0.0,
+   "z": 14.09,
+   "turn": 180.0,
+   "blocks": "box"
+  },
+  {
+   "id": "work_crates",
+   "game": "barrel-large",
+   "x": -12.74,
+   "y": 0.0,
+   "z": 9.54,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "work_barrel",
+   "game": "barrel-large",
+   "x": -11.34,
+   "y": 0.0,
+   "z": 9.34,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "work_bucket",
+   "game": "bucket",
+   "x": -9.24,
+   "y": 0.0,
+   "z": 9.34,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "work_wheel",
+   "game": "ship-wheel",
+   "x": -10.04,
+   "y": 0.0,
+   "z": 8.94,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "work_cloth",
+   "game": "cloth-rolls",
+   "x": -12.34,
+   "y": 0.0,
+   "z": 14.24,
+   "turn": 180.0,
+   "blocks": "box"
+  },
+  {
+   "id": "work_lamp",
+   "game": "lantern-iron-chain",
+   "x": -10.74,
+   "y": 2.0,
+   "z": 11.74,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "lecture_lectern",
+   "game": "lectern",
+   "x": 2.15,
+   "y": 0.0,
+   "z": 24.24,
+   "turn": 205.0,
+   "blocks": "box"
+  },
+  {
+   "id": "lecture_pew_1",
+   "game": "settle-pew",
+   "x": -1.4,
+   "y": 0.0,
+   "z": 22.14,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "lecture_pew_2",
+   "game": "settle-pew",
+   "x": 1.4,
+   "y": 0.0,
+   "z": 22.14,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "lecture_pew_3",
+   "game": "settle-pew",
+   "x": -1.4,
+   "y": 0.0,
+   "z": 20.84,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "lecture_pew_4",
+   "game": "settle-pew",
+   "x": 1.4,
+   "y": 0.0,
+   "z": 20.84,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "lecture_board",
+   "glb": "pieces/wall-board.glb",
+   "x": 2.96,
+   "y": 1.0,
+   "z": 22.69,
+   "turn": 270.0,
+   "blocks": "none"
+  },
+  {
+   "id": "lecture_painting",
+   "game": "painting-b",
+   "x": -2.95,
+   "y": 1.9,
+   "z": 22.69,
+   "turn": 90.0,
+   "blocks": "none"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 0.0,
+   "y": 0,
+   "z": 2.4,
+   "facing": 0.0
+  },
+  {
+   "name": "exit",
+   "x": 0.0,
+   "y": 0,
+   "z": 0.7,
+   "facing": 180.0,
+   "radius": 1.0
+  },
+  {
+   "name": "quest",
+   "x": 2.0,
+   "y": 0,
+   "z": 14.84,
+   "facing": 205.0
+  },
+  {
+   "name": "keeper",
+   "x": 4.41,
+   "y": 0,
+   "z": 7.33,
+   "facing": 315.0
+  },
+  {
+   "name": "contracts",
+   "x": -4.41,
+   "y": 0,
+   "z": 7.33,
+   "facing": 45.0
+  },
+  {
+   "name": "shipwright",
+   "x": 3.92,
+   "y": 0,
+   "z": 15.66,
+   "facing": 225.0
+  },
+  {
+   "name": "leader_seat",
+   "x": -2.15,
+   "y": 0,
+   "z": 17.34,
+   "facing": 180.0
+  },
+  {
+   "name": "book",
+   "x": 2.15,
+   "y": 0,
+   "z": 17.44,
+   "facing": 180.0
+  },
+  {
+   "name": "banner",
+   "x": -2.15,
+   "y": 0,
+   "z": 18.89,
+   "facing": 180.0
+  },
+  {
+   "name": "outfitter",
+   "x": 9.04,
+   "y": 0,
+   "z": 10.54,
+   "facing": 285.0
+  },
+  {
+   "name": "story_five_plates",
+   "x": 0.0,
+   "y": 0,
+   "z": 24.19,
+   "facing": 0.0
+  }
+ ],
+ "lights": [
+  {
+   "name": "window_se",
+   "kind": "window",
+   "x": 4.77,
+   "y": 3.6,
+   "z": 6.97,
+   "range": 10,
+   "strength": 1.3
+  },
+  {
+   "name": "window_ne",
+   "kind": "window",
+   "x": 4.77,
+   "y": 3.6,
+   "z": 16.51,
+   "range": 10,
+   "strength": 1.3
+  },
+  {
+   "name": "window_nw",
+   "kind": "window",
+   "x": -4.77,
+   "y": 3.6,
+   "z": 16.51,
+   "range": 10,
+   "strength": 1.3
+  },
+  {
+   "name": "window_sw",
+   "kind": "window",
+   "x": -4.77,
+   "y": 3.6,
+   "z": 6.97,
+   "range": 10,
+   "strength": 1.3
+  },
+  {
+   "name": "pillar_lamp_3",
+   "kind": "lamp",
+   "x": 6.42,
+   "y": 2.9,
+   "z": 9.08,
+   "range": 8,
+   "strength": 1.2,
+   "color": [
+    1,
+    0.74,
+    0.46
+   ]
+  },
+  {
+   "name": "pillar_lamp_5",
+   "kind": "lamp",
+   "x": 2.66,
+   "y": 2.9,
+   "z": 18.16,
+   "range": 8,
+   "strength": 1.2,
+   "color": [
+    1,
+    0.74,
+    0.46
+   ]
+  },
+  {
+   "name": "pillar_lamp_7",
+   "kind": "lamp",
+   "x": -6.42,
+   "y": 2.9,
+   "z": 14.4,
+   "range": 8,
+   "strength": 1.2,
+   "color": [
+    1,
+    0.74,
+    0.46
+   ]
+  },
+  {
+   "name": "dome_eye",
+   "kind": "window",
+   "x": 0,
+   "y": 8.67,
+   "z": 11.74,
+   "range": 12,
+   "strength": 1.5
+  },
+  {
+   "name": "vestibule_lamp",
+   "kind": "lamp",
+   "x": -1.0,
+   "y": 2.8,
+   "z": 2.6,
+   "range": 4.5,
+   "strength": 0.58,
+   "color": [
+    1,
+    0.82,
+    0.62
+   ]
+  },
+  {
+   "name": "window_cabinet",
+   "kind": "window",
+   "x": 13.24,
+   "y": 3.2,
+   "z": 11.74,
+   "range": 8,
+   "strength": 1.3
+  },
+  {
+   "name": "window_workshop",
+   "kind": "window",
+   "x": -13.24,
+   "y": 3.2,
+   "z": 11.74,
+   "range": 8,
+   "strength": 1.3
+  },
+  {
+   "name": "window_lecture",
+   "kind": "window",
+   "x": 0.0,
+   "y": 3.2,
+   "z": 24.99,
+   "range": 8,
+   "strength": 1.3
+  }
+ ],
+ "stories": [
+  {
+   "name": "five_plates",
+   "place": "story_five_plates",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "plate_1",
+       "glb": "pieces/plate-1.glb",
+       "x": -2.4,
+       "y": 1.25,
+       "z": 25.48,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 2,
+     "pieces": [
+      {
+       "id": "plate_2",
+       "glb": "pieces/plate-2.glb",
+       "x": -1.2,
+       "y": 1.25,
+       "z": 25.48,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 3,
+     "pieces": [
+      {
+       "id": "plate_3",
+       "glb": "pieces/plate-3.glb",
+       "x": 0.0,
+       "y": 1.25,
+       "z": 25.48,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 4,
+     "pieces": [
+      {
+       "id": "plate_4",
+       "glb": "pieces/plate-4.glb",
+       "x": 1.2,
+       "y": 1.25,
+       "z": 25.48,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 5,
+     "pieces": [
+      {
+       "id": "plate_5",
+       "glb": "pieces/plate-5.glb",
+       "x": 2.4,
+       "y": 1.25,
+       "z": 25.48,
+       "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,6 +1,8 @@
 """Fetch only at release build time. Players never need a model download."""
 from pathlib import Path
 import hashlib
+import shutil
+import sys
 import urllib.request
 import zipfile
 
@@ -25,7 +27,12 @@ def bundle(rid, cache, dest):
     if hashlib.sha256(path.read_bytes()).hexdigest()!=HASHES[platform]:
         raise ValueError('Clear corrupt build cache: '+name)
     filenames = ['models/realesrgan-x4plus.bin','models/realesrgan-x4plus.param']
-    filenames += ['realesrgan-ncnn-vulkan.exe','vcomp140.dll'] if platform=='windows' else ['realesrgan-ncnn-vulkan']
+    if platform=='windows':
+        # Our own build with a current ncnn: the program in the archive fails on newer cards (Upscaler/build.py).
+        sys.path.insert(0,str(Path(__file__).resolve().parent/'Upscaler'))
+        import build
+        shutil.copytree(build.build(cache),dest,dirs_exist_ok=True)
+    else: filenames += ['realesrgan-ncnn-vulkan']
     with zipfile.ZipFile(path) as archive:
         for member in filenames:
             file = Path(dest)/member

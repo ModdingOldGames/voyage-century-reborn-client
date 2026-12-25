@@ -39,6 +39,10 @@ namespace OpenVCO.Rendering
 
         /// <summary>The hull's colour: its texture folder (TEX2 = object\ship\%d\, TP2ADJUST), or the dye of one of our own.</summary>
         public const string ColorProperty = "S/Color";
+        const string SailProperty = "S/SailTex";
+
+        /// <summary>The sail cloth when it is one of ours (docs/item-models.md), else null.</summary>
+        static int? OurSail(Func<string, int?> prop) => prop(SailProperty) is int s && ItemModelIds.Kind(s) == ItemModelKind.Sail ? s : (int?)null;
 
         static int SailDamage(int ratio) => Mathf.Clamp((100 - ratio) / 17, 0, 5);
 
@@ -59,6 +63,12 @@ namespace OpenVCO.Rendering
         {
             ItemModel ours = null;
             if (ItemModelIds.IsOurs(model) && (ours = ItemModelLibrary.LoadNow(model, prop(ColorProperty) ?? 0)) == null) model = ItemModelLibrary.Fallback(model);
+            if (OurSail(prop) is int sail && ItemModelLibrary.LoadNow(sail) == null)
+            {
+                var asked = prop;
+                int cloth = ItemModelLibrary.Fallback(sail);
+                prop = n => n == SailProperty ? cloth : asked(n);
+            }
             string key = Key(model, prop, npc);
             if (!Prototypes.TryGetValue(key, out var proto))
             {
@@ -75,14 +85,19 @@ namespace OpenVCO.Rendering
 
         /// <summary>True when <see cref="Instantiate"/> has all it needs in memory: always for a 0.70 ship, for one of our own
         /// once its files are read (the first call starts that). Callers that ask every frame keep what they show until then.</summary>
-        public static bool Ready(int model, Func<string, int?> prop) => !ItemModelIds.IsOurs(model) || PrepareAsync(model, prop).IsCompleted;
+        public static bool Ready(int model, Func<string, int?> prop) => (!ItemModelIds.IsOurs(model) && OurSail(prop) == null) || PrepareAsync(model, prop).IsCompleted;
 
-        public static System.Threading.Tasks.Task PrepareAsync(int model, Func<string, int?> prop) => ItemModelLibrary.LoadAsync(model, prop(ColorProperty) ?? 0);
+        public static System.Threading.Tasks.Task PrepareAsync(int model, Func<string, int?> prop)
+        {
+            var hull = ItemModelIds.IsOurs(model) ? ItemModelLibrary.LoadAsync(model, prop(ColorProperty) ?? 0) : null;
+            var sail = OurSail(prop) is int s ? ItemModelLibrary.LoadAsync(s) : null;
+            return hull == null ? sail ?? System.Threading.Tasks.Task.CompletedTask : sail == null ? hull : (System.Threading.Tasks.Task)System.Threading.Tasks.Task.WhenAll(hull, sail);
+        }
 
-        /// <summary>Drops the prototypes of one of our ships (ItemModelLibrary, at a scene change).</summary>
+        /// <summary>Drops the prototypes of one of our ships or sail cloths (ItemModelLibrary, at a scene change).</summary>
         internal static void Forget(int itemModel)
         {
-            foreach (string k in Prototypes.Keys.Where(k => k.StartsWith(itemModel + "|", StringComparison.Ordinal)).ToList())
+            foreach (string k in Prototypes.Keys.Where(k => k.StartsWith(itemModel + "|", StringComparison.Ordinal) || k.Contains("," + itemModel + ",")).ToList())
             {
                 if (Prototypes[k] != null) UnityEngine.Object.Destroy(Prototypes[k]);
                 Prototypes.Remove(k);
@@ -620,7 +635,7 @@ namespace OpenVCO.Rendering
             if (pearlWhite) tex = 2910001;
             else if (npc && tex == PirateBlackSailCloth) tex = 2910002;
             var loc = VcoAssets.Instance.Locator;
-            string texPath = loc.Find($"TEXTURES/object/sails/{tex}.tga.tx") ?? loc.Find("TEXTURES/object/sails/2900000.tga.tx") ?? loc.Find("TEXTURES/parusall.tga.tx");
+            string texPath = ItemModelIds.IsOurs(tex) ? ItemModelLibrary.Ready(tex)?.Key("", 0) : loc.Find($"TEXTURES/object/sails/{tex}.tga.tx") ?? loc.Find("TEXTURES/object/sails/2900000.tga.tx") ?? loc.Find("TEXTURES/parusall.tga.tx");
             var mat = VcoAssets.Instance.ActorMaterial(texPath, pearlWhite ? 1.55f : 0f);
             int damage = SailDamage(prop("RatioSailHP") ?? 100);
             bool junk = JunkCloth(tex);
@@ -674,7 +689,7 @@ namespace OpenVCO.Rendering
         /// all 32 sheets' alpha. Before, both shapes read quarter rows (squares from the top half, triangles from the
         /// bottom half), so lateen sails showed the torn row-2 squares even at full sail HP.
         /// </summary>
-        static bool JunkCloth(int item) => item >= 2910010;
+        static bool JunkCloth(int item) => item >= 2910010 && !ItemModelIds.IsOurs(item);
         const float Inset = 0.006f;
 
         static Vector3 Belly(Vector3 a, Vector3 b, Vector3 c)

@@ -114,7 +114,8 @@ checks its signature, installs it and opens again. Your characters and settings 
   only when the signature and the SHA-256 of the setup match, and refuses it otherwise. Check a download by hand with
   `minisign -Vm SHA256SUMS -P RWTsuFLjRRHO6wxz36EIWgcDanetQp3rULy2NZneyFxEkAisGKIcU8kU`, then compare
   `Get-FileHash <file>` with its line in `SHA256SUMS`.
-- **Channel:** stable by default; **Options** → *Pre-releases too* also offers test builds marked as pre-release.
+- **Which updates:** *Released versions* by default; **Options** → *Early test builds too* also offers test builds
+  marked as pre-release on GitHub.
 
 ### Troubleshooting
 
@@ -420,6 +421,9 @@ WeatherEffects (0 off, 1 simple, 2 detailed) and LightningFlashes belong to the 
 Music (sound-map.md): 1025_1 on the front end, the scene SOUNDPEACE in the world (Athens port/city 1005, offshore 1011,
 wild 1006), restarted on every scene change; SOUNDATTACK only while the server flags a battle (script "BattleMusic 1" or
 a non-zero BattleState property), which the original never did.
+**Before every player build**, and first of all in a fresh checkout: `cd tools/ItemModelCheck && dotnet build -c Release`, then
+`bin/Release/net9.0/ItemModelCheck.exe textures ../../Assets/StreamingAssets/ItemModels`. The texture packs are not in git; the first
+run takes about 10 minutes, later ones a second. Without them the build stops ("... .textures is missing").
 Player build: `unity build . --target StandaloneWindows64 --output Builds/Win64/OpenVCO2007.exe`
 (menu OpenVCO/Configure Player Build sets the always-included shaders, fog modes and windowed player).
 
@@ -626,7 +630,7 @@ OPERATION adds four OpenVCO rows under the mouse roles (openvco.json, applied on
   lamp posts, barrels, thin columns) are left out. Triangles are picked on a worker thread, both a front and a reversed
   mesh are cooked on a worker thread (Physics.BakeMesh), so thin walls stop the camera from either side; the colliders
   live in their own physics scene (layer CameraBlock) and are cached for the last 6 scenes. Offshore scenes collide with
-  their island / coast models only; the world map has none. Per frame the camera casts a 0.3 m sphere (interiors 0.5 m)
+  their island / coast models only; on the world map it only rises over the land (below). Per frame the camera casts a 0.3 m sphere (interiors 0.5 m)
   from the player's head to its wanted place: a wider look-ahead sphere (+0.4 m) makes it glide in (rate 14/s) before a
   wall reaches it, the real sphere is a hard limit (a wall cutting in pulls it in the same frame, never a frame inside),
   and it eases back out slowly (0.35 s hold, rate 2.5/s, at most 12 m/s). It is lifted above the ground under it and the
@@ -637,7 +641,14 @@ OPERATION adds four OpenVCO rows under the mouse roles (openvco.json, applied on
 - **Free camera** (Yes; No = the 0.70 limits): pitch -10..85 deg on land (-5 at sea; the ground / sea lift keeps it above
   the surface, so low angles look up at houses and masts), zoom 1.5 m over the shoulder (the feet-orbit flattening fades
   out below the original near limit) to 3x the original far limit on land, 2.5x at sea (max 500 m), interiors 1.2..7 m;
-  wheel notches scale with the distance (13 %), W/S speed too; Shift + wheel tilts. The world map keeps its own limits.
+  wheel notches scale with the distance (13 %), W/S speed too; Shift + wheel tilts.
+  **World map:** the original view (61 deg at the default distance, 36 deg zoomed in, distance 10..20) stays until the
+  player tilts it with the camera button or Shift + wheel; then his own angle (3..85 deg) lasts through zooming, a port
+  visit and a restart, and Home brings the original view back (a line says so the first time). Over a near coast that
+  would fill the picture or hide the ship the camera rises in 6 deg steps up to 60 deg and sinks again when clear. A
+  click never sends the ship farther than 40 units (sky: nothing), so a click near the horizon is a course, not a voyage;
+  ships farther than 60 units are only marked by a click, ports there only give the course. The
+  glowing port markers shrink when they come nearer than 22 units to the lens and are gone at 3; they stay clickable.
 - **Camera follows behind** (No): while the player / ship moves (> 0.8 m/s) the yaw eases behind it (rate 1.6/s), not
   within 1.2 s of a manual orbit.
 
@@ -705,3 +716,16 @@ the server repo, no Storm code there). Screenshots: VCO/audit/screenshots/107-st
 - Not ported yet: blade weapon trails (blade.ini typed, trigger event unknown), sink grid / seafoam hull strips (the
   existing SinkFoam / Flotsam / FoamField stay), fish schools, actor projected shadow, grass Y-cull, seabed split,
   locator facing.
+
+### Conversation window
+
+`UI/Panels/ConversationView.cs` draws the window from the server's `NpcPage` (docs/protocol.md in the server repo); `NpcDialogPanel`
+owns it and still draws the classic window when `ConversationWindow` is 1 in openvco.json (Control Panel, Game Controls).
+`UI/TalkStage.cs` keeps the camera, the centre messages and the target portrait out of its way. Its wood and paper pictures are our
+own work (`Resources/OpenVCO/Conversation`).
+
+With `-agentbridge`: `talkkey <1..9|up|down|enter|back|pageup|pagedown|rows>` presses a key in the window or lists its answers,
+`setting <field> <value>` changes one openvco.json field for this run only.
+
+A test build shares its settings folder with the game people play on the same machine. Before its first start run
+`python tools/isolate-test-player.py <build>_Data [NAME]`; it then has its own openvco.json, log and saved window size.

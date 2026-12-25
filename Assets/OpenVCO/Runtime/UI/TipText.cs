@@ -31,7 +31,7 @@ namespace OpenVCO.UI
             "Smog Rate Decreased", "Grappling Distance", "Burning Time", "Burnt Injuries", "Smoke Duration", "Smog Degree", "Sail Type",
             "Detonation Time", "Explosion Radius", "Explosion Damages", "Triggered explosion Radius", "Amount", "Equipment Install Requirement Ship Level",
             "Treasure Map Level", "Available times", "Seller", "Cannon Hit Accuracy", "Ship Dodge Rate", "Bait Level", "Technique Increased", "Reaction Increased",
-            "Physique Increased", "Willpower Increased", "Parry Increased", "Single Unit Weight", "Durability", "Weight", "Unit Price", "Producer"
+            "Physique Increased", "Willpower Increased", "Parry Increased", "Single Unit Weight", "Durability", "Weight", "Unit Price", "Producer", "HP", "SP"
         };
 
         /// <summary>Article types and wear positions a tip shows as they come from the server or numtostring.ini; listed here so
@@ -39,7 +39,7 @@ namespace OpenVCO.UI
         public static readonly string[] Kinds =
         {
             "Axe", "Badge", "Bag", "Chart", "Clothes", "Drawing", "Falchion", "Figurehead", "Gun", "Hat", "Hook", "Logbook", "Material", "Medicine",
-            "Necklace", "Ram", "Ring", "Ship Armor", "Ship Chest", "Ship Part", "Sword", "Task", "Telescope", "Trade Goods", "Weapon", "Tool",
+            "Necklace", "Ram", "Ring", "Ship Armor", "Ship Chest", "Ship Part", "Sword", "Task", "Telescope", "Trade Goods", "Weapon", "Tool", "Thrower",
             "Assistance", "Charm", "Belief", "Equipment", "Bound", "Bound after being picked up.", "Bound after being equipped."
         };
 
@@ -50,6 +50,7 @@ namespace OpenVCO.UI
         public static string Localize(string tip)
         {
             if (Loc.IsEnglish || string.IsNullOrEmpty(tip) || tip.IndexOf("<color=", StringComparison.Ordinal) < 0) return tip;
+            if (OptionTip.Translate(tip, Loc.Exact) is { } option) return option;
             var sb = new StringBuilder(tip.Length + 40);
             int i = 0;
             while (true)

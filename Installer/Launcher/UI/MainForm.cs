@@ -14,6 +14,7 @@ public sealed class MainForm : Form
     readonly Installation _install;
     readonly LauncherSettings _settings;
     readonly LauncherArt? _art;
+    readonly Scaling _scaling;
     readonly string? _updatedTo;
     bool _updateNow;    // update as soon as the release list has arrived (the player agreed to it already)
     readonly RichTextBox _news;
@@ -32,17 +33,17 @@ public sealed class MainForm : Form
         _installed = install.InstalledVersion(out _);
         Text = "Voyage Century Reborn";
         StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.None;
-        Font = new Font("Segoe UI", 9f);
+        FormBorderStyle = art != null ? FormBorderStyle.None : FormBorderStyle.FixedSingle;
+        ClientSize = art?.Background.Size ?? new Size(720, 470);
+        _scaling = new Scaling(this);
+        Font = _scaling.Font("Segoe UI", 9f);
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch (Exception e) when (e is ArgumentException or IOException) { }
         _news = new RichTextBox { ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Parchment, ForeColor = Ink,
-            ScrollBars = RichTextBoxScrollBars.Vertical, DetectUrls = false, TabStop = false, Font = new Font("Segoe UI", 9.5f) };
-        _status = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            ScrollBars = RichTextBoxScrollBars.Vertical, DetectUrls = false, TabStop = false, Font = _scaling.Font("Segoe UI", 9.5f) };
+        _status = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Font = _scaling.Font("Segoe UI", 9.5f, FontStyle.Bold) };
 
         if (art != null)
         {
-            FormBorderStyle = FormBorderStyle.None;
-            ClientSize = art.Background.Size;
             BackgroundImage = art.Background;
             BackgroundImageLayout = ImageLayout.None;
             BackColor = Color.Magenta;
@@ -66,15 +67,13 @@ public sealed class MainForm : Form
         }
         else
         {
-            FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            ClientSize = new Size(720, 470);
             BackColor = Color.FromArgb(24, 30, 44);
-            var title = new Label { Text = "Voyage Century Reborn", ForeColor = Gold, Font = new Font("Georgia", 20f, FontStyle.Bold),
+            var title = new Label { Text = "Voyage Century Reborn", ForeColor = Gold, Font = _scaling.Font("Georgia", 20f, FontStyle.Bold),
                 Bounds = new Rectangle(16, 10, 520, 42), BackColor = Color.Transparent };
             _news.Bounds = new Rectangle(16, 60, 520, 320);
             Button Plain(string text, int y, int h = 34) => new() { Text = text, Bounds = new Rectangle(552, y, 152, h), FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(52, 44, 30), ForeColor = Gold, Font = new Font("Segoe UI", h > 40 ? 13f : 10f, FontStyle.Bold) };
+                BackColor = Color.FromArgb(52, 44, 30), ForeColor = Gold, Font = _scaling.Font("Segoe UI", h > 40 ? 13f : 10f, FontStyle.Bold) };
             _update = Plain("Update", 60, 48);
             _start = Plain("Start Game", 116, 48);
             _options = Plain("Options", 250);
@@ -99,6 +98,12 @@ public sealed class MainForm : Form
         Shown += async (_, _) => await CheckAsync();
         FormClosing += (_, e) => { if (_busy != null && !Ask.Question(this, Title, "Stop the download? It continues next time.", "Stop", "Keep downloading")) e.Cancel = true; else _busy?.Cancel(); };
         SetProgress(null);
+        _scaling.Apply(this);
+        if (art != null && ClientSize != art.Background.Size)
+        {
+            BackgroundImage = Scaling.Resize(art.Background, ClientSize);
+            foreach (var p in Controls.OfType<Panel>()) p.Bounds = Rectangle.Inflate(p.Bounds, 1, 1);   // no seams from rounding
+        }
     }
 
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -163,9 +168,9 @@ public sealed class MainForm : Form
             _news.SelectionColor = color;
             _news.AppendText(text + "\n");
         }
-        var title = new Font("Georgia", 12f, FontStyle.Bold);
-        var heading = new Font("Segoe UI", 10f, FontStyle.Bold);
-        var body = new Font("Segoe UI", 9.5f);
+        var title = _scaling.Font("Georgia", 12f, FontStyle.Bold);
+        var heading = _scaling.Font("Segoe UI", 10f, FontStyle.Bold);
+        var body = _scaling.Font("Segoe UI", 9.5f);
         var accent = Color.FromArgb(128, 40, 20);
         void Release(ReleaseInfo r, string label)
         {
