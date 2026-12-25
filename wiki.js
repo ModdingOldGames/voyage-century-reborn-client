@@ -21,8 +21,12 @@ function draw() {
   const col = new Intl.Collator('en',{numeric:true});
   if (order >= 0) rows.sort((a,b)=>direction*col.compare(window.VOYAGE_TEXT(a[order]),window.VOYAGE_TEXT(b[order])));
   $('thead').replaceChildren();
+  // "compact": a wide table (Sea enemies) with narrower cells, so that it fits a 1366 px screen
+  $('.scroll table').classList.toggle('compact',!!section.compact);
   const head = node($('thead'),'tr');
-  section.fields.forEach((field,i)=>{
+  // "hidden": columns shown on an entry's page only (Sea enemies: loot in full, how a ship is sized)
+  const shown = section.fields.map((f,i)=>i).filter(i=>!(section.hidden||[]).includes(section.fields[i]));
+  shown.forEach(i=>{ const field = section.fields[i];
     const th = node(head,'th');
     const active = order === i;
     if(active) th.setAttribute('aria-sort',direction===1?'ascending':'descending');
@@ -34,7 +38,10 @@ function draw() {
   const from = page*pageSize, to = Math.min(rows.length,from+pageSize);
   rows.slice(from,to).forEach(row=>{
     const tr=node($('tbody'),'tr');
-    row.forEach(value=>{
+    // the row's key (its picture and page), also when the key column is shown on the entry's page only
+    const keyAt=section.fields.indexOf(section.key||'ID');
+    if(keyAt>=0)tr.dataset.key=window.VOYAGE_TEXT(row[keyAt]);
+    shown.map(i=>row[i]).forEach(value=>{
       const numeric=typeof (value&&typeof value==='object'?value.t:value)==='number';
       const cell=window.VOYAGE_FILL(node(tr,'td'),value);
       if (numeric) cell.className='number';

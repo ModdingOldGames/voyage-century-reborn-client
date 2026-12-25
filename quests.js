@@ -168,8 +168,8 @@
 
   function item(key) {
     const it = (V.questItems || {})[key];
-    if (!it) { heading('Item', key + ' is not used by any quest. See the Items section.'); link(el(page, 'p'), '#Items', 'Items'); return; }
-    heading(window.VOYAGE_TEXT(it.name), 'Item ' + key);
+    if (!it) { heading('Item', 'Not used by any quest. See the Items section.'); link(el(page, 'p'), '#Items', 'Items'); return; }
+    heading(window.VOYAGE_TEXT(it.name), 'Item');
     legend(page);
     const dl = el(page, 'dl', null, 'facts');
     el(dl, 'dt', 'Name'); fill(el(dl, 'dd'), it.name);

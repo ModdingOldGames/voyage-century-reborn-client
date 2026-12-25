@@ -37,11 +37,11 @@
     if (!t || !t.media || document.body.classList.contains('paged')) return;
     const head = [...document.querySelectorAll('thead th')].map(th => th.textContent.replace(/ [↑↓]$/, ''));
     const id = head.indexOf(t.key || 'ID'), name = head.indexOf(t.fields[1]);
-    if (id < 0) return;
     document.querySelectorAll('tbody tr').forEach(tr => {
+      if (id < 0 && tr.dataset.key === undefined) return;
       if (tr.dataset.pictures) return;
       tr.dataset.pictures = '1';
-      const cells = tr.children, key = cells[id].textContent, pic = picOf(t, key);
+      const cells = tr.children, key = tr.dataset.key !== undefined ? tr.dataset.key : cells[id].textContent, pic = picOf(t, key);
       const title = name >= 0 ? cells[name].textContent : key;
       const href = t.route ? '#' + t.route + '/' + encodeURIComponent(key) : '#item/' + encodeURIComponent(key);
       Object.entries(t.media).forEach(([field, kind]) => {
@@ -120,7 +120,7 @@
     const at = t ? keyAt(t) : -1;
     const rows = t ? t.rows.filter(r => String(r[at]) === key) : [];
     $('h2').textContent = rows.length ? text(rows[0][1]) : key;
-    $('#caption').textContent = (t ? t.title : '') + ' · ' + key;
+    $('#caption').textContent = t ? t.title : '';
     const pic = t ? picOf(t, key) : {};
     const box = el(page, 'section', null, 'item-pictures');
     if (pic.m) {
@@ -130,7 +130,15 @@
       el(f, 'figcaption', route === 'creature' ? 'Standing, as met in the world' : 'Plain sails, three-quarter view');
       el(box, 'p', 'In-game capture of this release with the original 0.70 art.', 'note');
     } else el(box, 'p', 'No in-game picture of this ' + (route === 'creature' ? 'creature' : 'ship') + ' in this release.', 'note');
-    if (rows.length) {
+    if (rows.length === 1) {
+      // one entry (a sea enemy): its facts as a list, the loot in full and how it is sized included
+      const dl = el(page, 'dl', null, 'item-facts');
+      t.fields.forEach((f, i) => {
+        if ((t.media && t.media[f]) || i === 1 || text(rows[0][i]) === '') return;
+        el(dl, 'dt', f);
+        fill(el(dl, 'dd'), rows[0][i]);
+      });
+    } else if (rows.length) {
       const fields = t.fields.map((f, i) => [f, i]).filter(([f]) => !(t.media && t.media[f]));
       const wrap = el(page, 'div', null, 'scroll-inline');
       const table = el(wrap, 'table');
@@ -166,7 +174,9 @@
   }
 
   // ---- item pages: the pictures above whatever the page shows (quest uses from quests.js), or a page of their own
-  const itemRows = items ? new Map(items.rows.map(r => [String(r[keyAt(items)]), r])) : new Map();
+  // item pages of the Items and Discoveries tables (discovery records moved out of Items keep their #item/ pages)
+  const discoveries = V.tables.find(t => t.title === 'Discoveries');
+  const itemRows = new Map([items, discoveries].filter(Boolean).flatMap(t => t.rows.map(r => [String(r[keyAt(t)]), r])));
   function figure(key) {
     const pic = images[key] || {}, row = itemRows.get(key);
     const box = el(null, 'section', null, 'item-pictures');
@@ -190,7 +200,8 @@
       if (text(row[i]) === '') return;
       el(dl, 'dt', f);
       const dd = el(dl, 'dd');
-      if (f === 'Category') { const a = el(dd, 'a', text(row[i])); a.href = '#Items/' + slug(text(row[i])); }
+      if ((f === 'Category' || f === 'Group') && text(row[ci]) === 'Discoveries') { const a = el(dd, 'a', text(row[i])); a.href = '#Discoveries'; }
+      else if (f === 'Category') { const a = el(dd, 'a', text(row[i])); a.href = '#Items/' + slug(text(row[i])); }
       else if (f === 'Group') { const a = el(dd, 'a', text(row[i])); a.href = '#Items/' + slug(text(row[ci])) + '/' + slug(text(row[i])); }
       else fill(dd, i === 1 && typeof row[i] === 'object' ? Object.assign({}, row[i], {h: undefined}) : row[i]);
     });
@@ -208,7 +219,7 @@
       page.replaceChildren();
       const row = itemRows.get(key);
       $('h2').textContent = row ? text(row[1]) : key;
-      $('#caption').textContent = 'Item ' + key;
+      $('#caption').textContent = 'Item';
       const back = el(page, 'p', null, 'back');
       const a = el(back, 'a', '← All items'); a.href = '#Items';
     }
