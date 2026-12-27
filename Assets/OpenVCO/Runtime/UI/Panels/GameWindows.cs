@@ -36,9 +36,13 @@ namespace OpenVCO.UI
             ui.Panel<DockPanel>();
             ui.Panel<RebuildPanel>();
             ui.Panel<DyePanel>();
+            ui.Panel<MyShipsPanel>();
+            ui.Panel<CompanyShipPanel>();
             ui.Panel<WorldMapPanel>();
             ui.Panel<ComposePanel>();
+            ui.Panel<WorkshopPanel>();
             ui.Panel<BoothPanel>();
+            ui.Panel<BoothBuyPanel>();
             ui.Panel<BoothOtherPanel>();
             ui.Panel<SysHistoryPanel>();
             ui.Panel<ExitOffingPanel>();
@@ -60,6 +64,18 @@ namespace OpenVCO.UI
         /// <summary>Seconds the bribe outcome box stays up (the 0.70 notices last 5-6 s).</summary>
         const float BribeOutcomeSeconds = 6f;
 
+        const string ArrestTag = "Arrested";
+        /// <summary>Beaten down by a guard: the captain lies there, and the prison is the only way on (script "Arrested").</summary>
+        internal static bool Arrested { get; private set; }
+
+        /// <summary>He stands again (in prison, or pardoned): the arrest box goes.</summary>
+        internal static void ArrestOver(GameUi ui)
+        {
+            if (!Arrested) return;
+            Arrested = false;
+            ui.Panel<MessageBoxPanel>().CloseServerBox(ArrestTag);
+        }
+
         static void OnScript(GameUi ui, ScriptCommand cmd, ScriptMessage m)
         {
             var box = ui.Panel<MessageBoxPanel>();
@@ -75,6 +91,11 @@ namespace OpenVCO.UI
                     box.ServerBox(cmd.Rest, false, null, autoClose: outcome ? BribeOutcomeSeconds : 0f);
                     break;
                 }
+                case ArrestTag:
+                    // closed with Esc, the button beside the minimap does the same; the server moves him after a minute anyway
+                    Arrested = true;
+                    box.ServerBox(cmd.Rest, false, () => c?.Command("GoHome Dead"), tag: ArrestTag, okWord: "To the prison");
+                    break;
                 case "ShowShortWay":
                     // offshore exit: "Please choose" Go to the Dock / Go to the Open Sea (0.70 dlgExitOffing)
                     ui.Panel<ExitOffingPanel>().Show();
@@ -183,6 +204,9 @@ namespace OpenVCO.UI
                 case "CloseMenu":
                     ui.Panel<NpcDialogPanel>().Hide();
                     break;
+                case "MakingItemOK" when ui.Panel<WorkshopPanel>().IsOpen:
+                case "MakingItemFailed" when ui.Panel<WorkshopPanel>().IsOpen:
+                    break; // the window tells it
                 case "MakingItemOK":
                     // formatstring.ini compose_ok "${0} Assembly succeed!" / compose_error "${0} Assembly failed!" (0.70 text)
                     (ui.Screen as HudScreen)?.ShowPrompt(string.Format(Core.Loc.Tr("{0} is made."), UiText.Get(cmd.Word(0)).Replace('\u0003', ' ').Trim()));

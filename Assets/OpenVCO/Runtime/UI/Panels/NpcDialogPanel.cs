@@ -253,6 +253,7 @@ namespace OpenVCO.UI
                 img.sprite = pic != null ? pic : UiStyle.Slot;
                 img.preserveAspect = pic != null;
                 img.raycastTarget = false;
+                if (npc != null) CreaturePortraits.Fill(img, npc.Int("Photo", npc.Model), npc.Model);
             }
             UiKit.Clear(_list);
             string bar = UiText.IniOf("numtostring.ini")?.GetSection("DlgNpcMenu")?.Get("0")?.Trim() ?? "|";
@@ -348,18 +349,22 @@ namespace OpenVCO.UI
             b.onClick.AddListener(() => click());
         }
 
+        /// <summary>The goodbye of a shipyard's menu has a number of its own (server ShipyardOption.Leave); the server closes that window.</summary>
+        const int ShipyardGoodbye = 127;
+
         internal void Choose(int npc, int option)
         {
             var c = Client;
             if (c == null) return;
             Audio.VcoAudio.Click("SE3027"); // 0.70 soundlist.ini: interface option selected
             c.ChooseOption(npc, option);
-            if (option == (int)DialogueAction.Bye)
+            bool bye = option == (int)DialogueAction.Bye;
+            if (bye || option == ShipyardGoodbye)
             {
                 var world = Game.WorldController.Instance;
                 World.Town.TownLife.PartVoice(world != null ? world.ViewOf(npc) : null, c.World.SceneId);
-                Hide();
             }
+            if (bye) Hide();
         }
 
         internal bool InRange(int id)

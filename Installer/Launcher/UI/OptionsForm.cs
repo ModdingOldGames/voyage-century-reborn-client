@@ -5,7 +5,7 @@ using Reborn.Launcher.Core;
 
 namespace Reborn.Launcher.UI;
 
-/// <summary>Options: update check and channel, game language, textures and the HD generator, the 0.70 folder.</summary>
+/// <summary>Options: update check and channel, game language, textures and the HD generator, optional rules, the 0.70 folder.</summary>
 public sealed class OptionsForm : Form
 {
     /// <summary>openvco.json "Language" codes (the game's Options switch; OpenVCO.Formats.I18n.Languages).</summary>
@@ -19,6 +19,7 @@ public sealed class OptionsForm : Form
     readonly ComboBox _language = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     readonly RadioButton _original = new() { Text = "Original 0.70 textures", AutoSize = true };
     readonly RadioButton _hd = new() { Text = "HD textures (GameData\\HD)", AutoSize = true };
+    readonly CheckBox _outfits = new() { Text = "Profession outfits in shops", AutoSize = true };
     readonly TextBox _folder = new() { Width = 400 };
     readonly Label _folderState = new() { AutoSize = false, Width = 520, Height = 34 };
     readonly bool _gameRunning;
@@ -30,10 +31,12 @@ public sealed class OptionsForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(560, 470);
+        ClientSize = new Size(560, 548);
         var scaling = new Scaling(this);
         Font = scaling.Font("Segoe UI", 9f);
-        _gameRunning = install.RunningPrograms().Any(p => p.Name.Equals(Installation.GameExe, StringComparison.OrdinalIgnoreCase));
+        var running = install.RunningPrograms();
+        _gameRunning = running.Any(p => p.Name.Equals(Installation.GameExe, StringComparison.OrdinalIgnoreCase));
+        bool serverRunning = running.Any(p => p.Name.Equals(Path.GetFileName(install.ServerExe), StringComparison.OrdinalIgnoreCase));
 
         int y = 12;
         Label Head(string text) { var l = new Label { Text = text, Font = new Font(Font, FontStyle.Bold), AutoSize = true, Location = new Point(12, y) }; y += 24; return l; }
@@ -55,8 +58,11 @@ public sealed class OptionsForm : Form
         generator.Click += (_, _) => { try { _install.StartHdGenerator(); } catch (System.ComponentModel.Win32Exception e) { Ask.Message(this, Text, e.Message); } };
         generator.Enabled = File.Exists(install.HdGenerator);
         Controls.Add(At(generator, 24, 34));
+        Controls.Add(At(_outfits, 24, 22));
+        Controls.Add(At(new Label { Text = "Off: as in 2007, you earn or find them. On: tailors and armourers sell them for silver.", AutoSize = true, ForeColor = SystemColors.GrayText }, 42, 20));
+        Controls.Add(At(new Label { Text = OutfitsWhen(serverRunning), AutoSize = true, ForeColor = serverRunning ? Color.DarkRed : SystemColors.GrayText }, 42, 28));
         if (_gameRunning)
-            Controls.Add(At(new Label { Text = "Close the game to change the language or textures here (or change them in the game's Settings).", AutoSize = true, ForeColor = Color.DarkRed }, 24, 24));
+            Controls.Add(At(new Label { Text = "Close the game to change these here (language and textures are in the game's Settings too).", AutoSize = true, ForeColor = Color.DarkRed }, 24, 24));
 
         Controls.Add(Head("Voyage Century Online 0.70 folder"));
         Controls.Add(At(new Label { Text = "Your own 0.70 installation (its launcher pictures are shown here; the game uses its copy in GameData).", AutoSize = true }, 24, 22));
@@ -85,6 +91,8 @@ public sealed class OptionsForm : Form
         (hdOn ? _hd : _original).Checked = true;
         _original.Enabled = _language.Enabled = profile != null && !_gameRunning;
         _hd.Enabled = hdAvailable && _original.Enabled;
+        _outfits.Checked = profile?[OutfitsKey] is JsonValue on && on.TryGetValue(out bool sold) && sold;
+        _outfits.Enabled = _original.Enabled;
         _folder.Text = settings.OriginalClientPath;
         CheckFolder();
         scaling.Apply(this);
@@ -95,6 +103,13 @@ public sealed class OptionsForm : Form
             ClientSize = new Size(wide, ClientSize.Height);
         }
     }
+
+    /// <summary>The openvco.json key the local server reads when it starts.</summary>
+    public const string OutfitsKey = "OutfitVendors";
+
+    public static string OutfitsWhen(bool serverRunning) => serverRunning
+        ? "The game server is running now: a change holds from its next start."
+        : "Holds from the next start of the game. Outfits you own always stay yours.";
 
     void Browse()
     {
@@ -114,7 +129,7 @@ public sealed class OptionsForm : Form
         return dir;
     }
 
-    void Save()
+    internal void Save()
     {
         string? dir = CheckFolder();
         if (dir == null) { Ask.Message(this, Text, _folderState.Text); return; }
@@ -132,6 +147,7 @@ public sealed class OptionsForm : Form
                     bool hd = _hd.Checked;
                     if ((p["HdTextures"]?.GetValue<bool>() ?? false) != hd) p["HdTextures"] = hd;
                     if (hd && p["HdTexturePath"]?.GetValue<string>() != _install.HdFolder) p["HdTexturePath"] = _install.HdFolder;
+                    if ((p[OutfitsKey] is JsonValue v && v.TryGetValue(out bool sold) && sold) != _outfits.Checked) p[OutfitsKey] = _outfits.Checked;
                 });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)

@@ -1,0 +1,39 @@
+{
+  "id": 3490076,
+  "kind": "body",
+  "name": "Surveyor's Coat",
+  "slot": "BodyType",
+  "pair": 3490075,
+  "sex": "female",
+  "stance": null,
+  "longGun": null,
+  "edge": "none",
+  "hand": null,
+  "wraps": false,
+  "item_keys": [],
+  "fallback_070_model": 3403094,
+  "hands": {
+    "kind": "glove",
+    "material": "hand_skin",
+    "graft_070": true,
+    "glove_texture": "textures/3490076_glove.png"
+  },
+  "tris": 10423,
+  "texture": [
+    2048,
+    2048
+  ],
+  "variants": 1,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry: built by our own scripts (kit/basis.py, kit/garb_survey_w.py) as offset layers over our own dressed-body basis; field coat with buttoned front panel, standing collar, turned-back cuffs, skirt, brass buttons, breeches and boots are our own meshes",
+    "body shape under the clothes based on the realistic female body of Blender Studio's Human Base Meshes bundle (CC0), refitted and rebuilt with our own topology and our own skin weights",
+    "original texture: painted by our own script (kit/garb_paint_s.py) over an ambient-occlusion bake of our own mesh; our own noise, weave, leather grain, seams and painted light; no photo, scan or game image",
+    "glove leather: a 64 x 64 tiling swatch made by our own formula (kit/glove_swatch_b.py); the client lays it over the grafted hands",
+    "tool: OpenVCO original model kit (Python, NumPy)",
+    "tool: Blender (UV unwrap and occlusion bake)",
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
+    "design reference: generated concept picture OUTFIT-CONCEPTS/astrolabe-04-woman.png (image generator of ChatGPT), used for cut and colours only, never as a texture source"
+  ]
+}

@@ -660,6 +660,8 @@ namespace OpenVCO.UI
                 c.ConversationTextSize = v ? 1 : 0;
                 if (Ui.Panel<NpcDialogPanel>().IsOpen) Ui.Panel<NpcDialogPanel>().Refresh();
             }, "Larger letters in the new conversation window.");
+            Row("cbxStrideView", "Swift Stride (Ctrl+D) view effect", 390, () => c.SwiftStrideView, v => c.SwiftStrideView = v,
+                "While Swift Stride is on: a darker screen edge and a slightly wider view.\nNo: neither; the status icon stays.");
         }
 
         /// <summary>OpenVCO option on GAME FUNCTIONS under "Find NPC": "Drag and drop items  Yes / No" (openvco.json

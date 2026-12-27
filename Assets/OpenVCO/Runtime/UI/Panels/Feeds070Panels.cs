@@ -138,6 +138,10 @@ namespace OpenVCO.UI
         {
             switch (cmd.Verb)
             {
+                case "usRoute":
+                case "usRoute+":
+                    RouteWindowPanel.ReadTree(cmd.Words, cmd.Verb == "usRoute");
+                    break;
                 case "PopSelectWorkWnd":
                     switch (Feeds.SelfInt("WorkType"))
                     {
@@ -173,6 +177,8 @@ namespace OpenVCO.UI
                     PetFeeds.Route(Ui, cmd, m);
                     break;
                 case "scPetShow": Ui.Panel<PetBarPanel>().ShowFor(m.ObjectId); break;
+                // ours: Swift Stride on / off (server ClientSession.SwiftStride.cs)
+                case "SwiftStride": OpenVCO.Game.SwiftStride.FromServer(cmd.Int(0, 0)); break;
                 case "scPetHide": Ui.Panel<PetBarPanel>().Hide(); break;
                 case "scSkillUpdate": Ui.Panel<PetBarPanel>().SetSlots(cmd.Rest); break;
                 case "scSkillSet": Ui.Panel<PetBarPanel>().Confirm(cmd.Int(0) == 1); break;
@@ -257,6 +263,63 @@ namespace OpenVCO.UI
         bool _captureAll;
         static readonly string[] PagePoints = { "SeaPoints", "LandPoints", "MakePoints" };
 
+        /// <summary>One skill in the tree of the player's profession: highest level, points to spend on its page first, other skills.</summary>
+        sealed class Node
+        {
+            public int Max, Points;
+            public readonly List<(string Key, int Level)> Requires = new List<(string, int)>();
+        }
+        static readonly Dictionary<string, Node> _tree = new Dictionary<string, Node>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Reads "usRoute key max points key=level,..|- ..." (server ClientSession.SendRouteTree). An older server sends
+        /// none: the window then locks nothing and takes the highest levels from the tips.</summary>
+        public static void ReadTree(string[] w, bool first)
+        {
+            if (first) _tree.Clear();
+            for (int i = 0; i + 3 < w.Length; i += 4)
+            {
+                var node = new Node();
+                int.TryParse(w[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out node.Max);
+                int.TryParse(w[i + 2], NumberStyles.Integer, CultureInfo.InvariantCulture, out node.Points);
+                if (w[i + 3] != "-")
+                    foreach (string need in w[i + 3].Split(','))
+                    {
+                        int eq = need.IndexOf('=');
+                        if (eq > 0 && int.TryParse(need.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int level))
+                            node.Requires.Add((need.Substring(0, eq), level));
+                    }
+                _tree[w[i]] = node;
+            }
+        }
+
+        static int Highest(Cell c) => _tree.TryGetValue(c.Key, out var node) ? node.Max : c.Max;
+
+        /// <summary>A skill's level with the points clicked but not yet confirmed.</summary>
+        int Planned(string key)
+        {
+            var cell = _cells.Find(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase));
+            return Level(key) + (cell == null ? 0 : cell.Pending);
+        }
+
+        /// <summary>What the tree still asks for before this skill's next level (the server checks the same), null when open.</summary>
+        string Locked(Cell c)
+        {
+            if (!_tree.TryGetValue(c.Key, out var node)) return null;
+            foreach (var need in node.Requires)
+                if (Planned(need.Key) < need.Level) return Core.Loc.Tr($"Needs {UiText.Skill(need.Key)} level {need.Level} first.");
+            if (node.Points == 0) return null;
+            int spent = 0;
+            foreach (var other in _cells) if (other.Page == c.Page) spent += Level(other.Key) + other.Pending;
+            return spent >= node.Points ? null : Core.Loc.Tr($"Needs {node.Points} points spent on this page first ({spent} so far).");
+        }
+
+        /// <summary>The red line under the tip of a locked skill.</summary>
+        string LockLine(Cell c)
+        {
+            string why = Planned(c.Key) < Highest(c) ? Locked(c) : null;
+            return why == null ? "" : "\n" + UiTooltip.Left + "<color=#e06050>" + why + "</color>";
+        }
+
         public static string KeyOf(string suspend)
         {
             if (string.IsNullOrEmpty(suspend)) return null;
@@ -315,7 +378,7 @@ namespace OpenVCO.UI
                 foreach (string button in new[] { cell.Button, cell.DimButton })
                 {
                     var rt = w.Find(button);
-                    if (rt != null) UiTooltip.Attach(rt, () => SuspendTips.Special(cell.Key, Level(cell.Key) + cell.Pending, cell.Max, suspend)
+                    if (rt != null) UiTooltip.Attach(rt, () => SuspendTips.Special(cell.Key, Level(cell.Key) + cell.Pending, Highest(cell), suspend) + LockLine(cell)
                         + "\n" + UiTooltip.Left + "<color=#8a8070>Click: add a point (" + PagePointsName(cell.Page) + "), OK: learn.</color>");
                 }
             }
@@ -366,7 +429,9 @@ namespace OpenVCO.UI
 
         void Add(Cell c)
         {
-            if (c.Page != _page || Level(c.Key) + c.Pending >= c.Max) return;
+            if (c.Page != _page || Level(c.Key) + c.Pending >= Highest(c)) return;
+            string why = Locked(c);
+            if (why != null) { Ui.Panel<MessageBoxPanel>().Info(why); return; }
             if (Remaining(c.Page) == 0) { Ui.Panel<MessageBoxPanel>().Info("You have no free points left on this page."); return; }
             c.Pending++;
             Refresh();
@@ -399,9 +464,17 @@ namespace OpenVCO.UI
                 bool dim = level == 0 && c.Key != _capture && !_captureAll && Window.Find(c.DimButton) != null;
                 Window.SetVisible(c.Button, !dim);
                 Window.SetVisible(c.DimButton, dim);
-                Window.SetText(c.Label, c.Key == _capture ? "" : level + "/" + c.Max);
+                Window.SetText(c.Label, c.Key == _capture ? "" : level + "/" + Highest(c));
+                bool locked = _capture == null && !_captureAll && level < Highest(c) && Locked(c) != null;
+                var grey = Window.Find(c.DimButton);
+                if (grey != null)
+                {
+                    var fade = grey.GetComponent<CanvasGroup>();
+                    if (fade == null) fade = grey.gameObject.AddComponent<CanvasGroup>();
+                    fade.alpha = locked ? 0.4f : 1f;
+                }
                 var label = Window.Get<Text>(c.Label);
-                if (label != null) label.color = c.Pending > 0 ? Color.green : new Color32(255, 128, 0, 255);
+                if (label != null) label.color = c.Pending > 0 ? Color.green : locked ? new Color32(128, 124, 112, 255) : new Color32(255, 128, 0, 255);
             }
             if (_resetHint != null) _resetHint.transform.parent.gameObject.SetActive(_capture == null && !_captureAll && _cells.Exists(c => Level(c.Key) > 0));
             Window.SetText("CreditRest", Remaining(_page).ToString(CultureInfo.InvariantCulture));
@@ -515,6 +588,12 @@ namespace OpenVCO.UI
             var w = Feeds.Open(Xml, char.ToUpperInvariant(Xml[0]) + Xml.Substring(1));
             Feeds.Centre(w);
             if (w == null) return null;
+            // the other languages need the free room beside the two captions ("Ausbauweg des Kol..")
+            if (!Core.Loc.IsEnglish)
+            {
+                Widen(w, "Title", 98, 98, TextAnchor.MiddleCenter);
+                Widen(w, "Info", 80, 10, TextAnchor.MiddleLeft);
+            }
             for (int i = 0; i < Items.Length; i++)
             {
                 int item = i;
@@ -526,6 +605,23 @@ namespace OpenVCO.UI
                 w.On(Items[i] + "Inv", click);
             }
             return w;
+        }
+
+        static void Widen(VcoWindow w, string name, float left, float right, TextAnchor anchor)
+        {
+            var rt = w.Find(name);
+            var text = rt != null ? rt.GetComponentInChildren<Text>(true) : null;
+            if (text == null) return;
+            var fit = text.GetComponent<FitText>();
+            string full = fit != null && !string.IsNullOrEmpty(fit.Full) ? fit.Full : text.text;
+            float width = rt.rect.width + left + right;
+            rt.offsetMin = new Vector2(rt.offsetMin.x - left, rt.offsetMin.y);
+            rt.offsetMax = new Vector2(rt.offsetMax.x + right, rt.offsetMax.y);
+            var own = text.rectTransform;
+            if (own != rt && own.anchorMin.x == own.anchorMax.x) own.sizeDelta = new Vector2(width, own.sizeDelta.y);
+            text.alignment = anchor;
+            text.text = full;
+            FitText.Apply(text, width);
         }
 
         public void Apply(ScriptCommand cmd)
@@ -587,7 +683,7 @@ namespace OpenVCO.UI
     {
         int _pet;
         string[] _slots = { "", "", "", "" };
-        Image _hp;
+        Image _hp, _photo;
 
         protected override VcoWindow Build()
         {
@@ -601,7 +697,9 @@ namespace OpenVCO.UI
             var bar = w.Find("ProgressBarPetHP");
             if (bar != null)
             {
-                _hp = UiKit.Image(bar, "fill", 0, 0, bar.rect.width, bar.rect.height, UiStyle.White, new Color(0.8f, 0.1f, 0.08f, 0.9f));
+                // 0.70's own strip, 50 x 4 at offset 2,2 of the control: inside the gold rim of the frame's upper slot
+                var strip = VcoUi.Sprites.Draw("petShorcut_HPValue");
+                _hp = UiKit.Image(bar, "fill", 2, 2, 50, 4, strip, strip != null ? Color.white : new Color(0.7f, 0f, 0.1f));
                 _hp.type = Image.Type.Filled; _hp.fillMethod = Image.FillMethod.Horizontal;
             }
             for (int i = 0; i < 4; i++)
@@ -619,6 +717,11 @@ namespace OpenVCO.UI
             var photoBox = w.Find("imgPetPhoto");
             if (photoBox != null)
             {
+                // the frame's opening is x 20..73, y 18..71; 0.70's layout puts the 54 x 54 picture at x 22, over the gold rim
+                photoBox.anchoredPosition += new Vector2(-2f, 0f);
+                if (photoBox.GetComponent<Image>() is Image own) own.enabled = false;
+                _photo = UiKit.Image(photoBox, "pet", 0, 0, photoBox.rect.width, photoBox.rect.height, null);
+                _photo.enabled = false;
                 var open = UiKit.Button(photoBox, 0, 0, photoBox.rect.width, photoBox.rect.height, "", () => Feeds.Send("PetWindow"), "btnPetWindow");
                 foreach (var g in open.GetComponentsInChildren<Graphic>()) if (g.gameObject != open.gameObject) g.enabled = false;
                 if (open.targetGraphic != null) open.targetGraphic.color = new Color(0, 0, 0, 0);
@@ -627,7 +730,17 @@ namespace OpenVCO.UI
             return w;
         }
 
-        public void ShowFor(int pet) { _pet = pet; Show(); }
+        public void ShowFor(int pet)
+        {
+            _pet = pet;
+            Show();
+            if (Window == null || Ui == null) return;
+            // a pet that comes while a window is open: its bar goes under the window, not over the window's buttons
+            int under = Window.transform.GetSiblingIndex();
+            foreach (var p in Ui.Panels)
+                if (p != this && p.IsOpen && p.Window.transform.parent == Window.transform.parent) under = Mathf.Min(under, p.Window.transform.GetSiblingIndex());
+            Window.transform.SetSiblingIndex(under);
+        }
 
         /// <summary>The first empty auto slot (0..3), else the last.</summary>
         public int FreeSlot()
@@ -651,12 +764,7 @@ namespace OpenVCO.UI
             string list = UiText.Get(pet.Text("AutoSkillList"));
             if (!string.IsNullOrEmpty(pet.Text("AutoSkillList"))) SetSlotsQuiet(pet.Text("AutoSkillList"));
             int photo = pet.Int("Photo");
-            var img = Window.Find("imgPetPhoto");
-            if (img != null && photo != 0)
-            {
-                var i = img.GetComponent<Image>() ?? img.gameObject.AddComponent<Image>();
-                i.sprite = VcoUi.Sprites.PetPortrait(photo); i.color = Color.white;
-            }
+            if (_photo != null && photo != 0) Fit(_photo, VcoUi.Sprites.PetPortrait(photo));
             if (_hp != null)
             {
                 float max = pet.Int("MaxHP"), hp = pet.Int("HP");
@@ -675,6 +783,20 @@ namespace OpenVCO.UI
             Window.SetInteractable("btnPetAttack", !UiData.AtSea && dictate != 1);
             Window.SetInteractable("btnPetDefend", !UiData.AtSea && dictate != 2);
             Window.SetInteractable("btnPetFollow", !UiData.AtSea && dictate != 0);
+        }
+
+        /// <summary>The picture in its own proportions and size in the middle of the box: never enlarged, only made smaller to fit.</summary>
+        static void Fit(Image picture, Sprite sprite)
+        {
+            picture.enabled = sprite != null;
+            if (sprite == null || picture.sprite == sprite) return;
+            picture.sprite = sprite;
+            var box = ((RectTransform)picture.transform.parent).rect.size;
+            var size = sprite.rect.size;
+            size *= Mathf.Min(1f, box.x / size.x, box.y / size.y);
+            var rt = picture.rectTransform;
+            rt.sizeDelta = size;
+            rt.anchoredPosition = new Vector2((box.x - size.x) / 2f, (size.y - box.y) / 2f);
         }
 
         void SetSlotsQuiet(string list)

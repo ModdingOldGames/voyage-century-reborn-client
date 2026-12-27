@@ -137,12 +137,12 @@ namespace OpenVCO.ItemModels
         }
 
         /// <summary>The 0.70 model for one of our ids: the .json's fallback_070_model, else the shipped fallbacks.json
-        /// (a model this client has no folder for), else a plain one of its kind. 0 for a carried thing: 0.70 has none, so
-        /// the hand stays empty.</summary>
+        /// (a model this client has no folder for), else a plain one of its kind. 0 for a carried thing (0.70 has none, so
+        /// the hand stays empty) and for a figurehead (the ship shows the 0.70 one fitted to it).</summary>
         public static int Fallback(int id)
         {
             Scan();
-            if (ItemModelIds.Kind(id) == ItemModelKind.Carried) return 0;
+            if (ItemModelIds.Kind(id) is ItemModelKind.Carried or ItemModelKind.Figurehead) return 0;
             id = ItemModelIds.Model(id, out _);
             int f = _infos.TryGetValue(id, out var i) ? i.Fallback : 0;
             if (f <= 0) Fallbacks.TryGetValue(id, out f);
@@ -201,7 +201,7 @@ namespace OpenVCO.ItemModels
         /// <summary>"-nobc7": as on a graphics card that cannot read BC7 (QA).</summary>
         static readonly bool NoBc7 = Array.IndexOf(Environment.GetCommandLineArgs(), "-nobc7") >= 0;
 
-        static void Settings()
+        internal static void Settings()
         {
             ItemModel.MaxTexture = AlwaysFull || Core.ClientConfig.Current.HdTextures ? int.MaxValue : SmallTexture;
             ItemModel.UsePacks = true;

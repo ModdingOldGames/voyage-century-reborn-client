@@ -50,6 +50,12 @@ namespace OpenVCO.UI
         /// <summary>A held item's snapshot: the cell it was picked up from.</summary>
         public ItemSlot Origin { get; private set; }
 
+        /// <summary>When another article came into this cell, and when a mouse button last went down (ItemPickup.ChangedUnderHand).</summary>
+        float _changedAt = -1;
+        static float _pressedAt = float.MaxValue;
+        /// <summary>A click without a mouse (AgentBridge) is pressed and released now.</summary>
+        public static void PressedNow() => _pressedAt = Time.unscaledTime;
+
         static ItemSlot _dragging;
         static Image _ghost;
         static ItemSlot _held;
@@ -103,6 +109,7 @@ namespace OpenVCO.UI
                 if (string.IsNullOrEmpty(tooltip)) UiTooltip.Hide();
                 else UiTooltip.Show(MarketQuotes.Decorate(tooltip, payload), (RectTransform)transform, true);
             }
+            if (NameOf(payload) != NameOf(Payload)) _changedAt = Time.unscaledTime;
             Payload = payload;
             Tooltip = tooltip;
             if (ShowDurability) UpdateDurability(payload as System.Collections.Generic.IDictionary<string, object>);
@@ -296,6 +303,8 @@ namespace OpenVCO.UI
         public static void TickHeld()
         {
             var mouse = Core.VcoInput.MouseDevice;
+            if (mouse == null) _pressedAt = float.MaxValue;
+            else if (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame) PressedNow();
             // drag-and-drop: the source went away mid-drag (its window closed, the scene changed) or the button is up
             // without an end-drag event: end the drag so the icon cursor does not stay
             if (_dragging != null && (!_dragging || !_dragging.isActiveAndEnabled || mouse == null || !mouse.leftButton.isPressed))
@@ -351,6 +360,7 @@ namespace OpenVCO.UI
 
         public void OnPointerClick(PointerEventData e)
         {
+            if (ItemPickup.ChangedUnderHand(_changedAt, _pressedAt)) return;
             if (!Sticky)
             {
                 if (e.dragging) return;

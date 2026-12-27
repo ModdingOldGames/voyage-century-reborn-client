@@ -164,7 +164,8 @@ namespace OpenVCO.UI
             string v = _ini?.Get(id, "info");
             if (string.IsNullOrEmpty(v)) return id;
             v = v.Replace('>', ' ');
-            return UiText.Readable(v.Trim());
+            // one space between words: the file has some titles with two, or with one behind the last word
+            return System.Text.RegularExpressions.Regex.Replace(UiText.Readable(v.Trim()), " +", " ").Trim();
         }
 
         string PageText(string id)
@@ -246,10 +247,11 @@ namespace OpenVCO.UI
             foreach (var n in _byId.Values)
             {
                 string page = PageText(n.Id) ?? "";
-                if (!Core.Loc.Holds(n.Title, q) && page.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
-                    && page.Replace(" ", "").IndexOf(q.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (!OpenVCO.Formats.I18n.SearchText.Contains(n.Title, Said(n.Title), q) && page.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
+                    && page.Replace(" ", "").IndexOf(q.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) < 0
+                    && !Array.Exists(page.Split('\n'), line => Core.Loc.Holds(line, q))) continue;
                 var hit = n;
-                UiKit.Row(_tree, hit.Title, () => ShowPage(hit.Id, true), UiStyle.Text, 12);
+                UiKit.Row(_tree, Said(hit.Title), () => ShowPage(hit.Id, true), UiStyle.Text, 12);
                 hits++;
             }
             if (hits == 0) UiKit.Row(_tree, "Nothing found for \"" + q + "\".", null, UiStyle.TextDim, 12);

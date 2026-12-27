@@ -1,0 +1,1716 @@
+{
+ "format": 1,
+ "name": "haven",
+ "title": "Salgado's Haven",
+ "room": 1990017,
+ "kind": "dungeon",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.76,
+   0.76,
+   0.72
+  ],
+  "fog": false,
+  "music": "",
+  "sky": true,
+  "hour": 13
+ },
+ "materials": {
+  "foliage": {
+   "cutout": true
+  },
+  "stern_glass": {
+   "glow": 0.4,
+   "daylight": true
+  },
+  "lamp_glow": {
+   "glow": 1
+  }
+ },
+ "states": [
+  {
+   "name": "plates",
+   "values": [
+    "none",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "front_hut",
+   "glb": "pieces/front-hut.glb",
+   "x": 0.0,
+   "y": 3.0,
+   "z": 29.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "front_boathouse",
+   "glb": "pieces/front-boathouse.glb",
+   "x": 30.0,
+   "y": 3.0,
+   "z": 22.5,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "front_astrolabe",
+   "glb": "pieces/front-astrolabe.glb",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 43.0,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "boathouse_door",
+   "glb": "pieces/door-shut.glb",
+   "x": 30.0,
+   "y": 3.0,
+   "z": 22.5,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "plates": [
+     "none",
+     "one"
+    ]
+   }
+  },
+  {
+   "id": "boathouse_door_open",
+   "glb": "pieces/door-open.glb",
+   "x": 30.0,
+   "y": 3.0,
+   "z": 22.5,
+   "turn": 270,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "two",
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "hut_door",
+   "glb": "pieces/door-shut.glb",
+   "x": 0.0,
+   "y": 3.0,
+   "z": 29.5,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "plates": [
+     "none",
+     "one",
+     "two"
+    ]
+   }
+  },
+  {
+   "id": "hut_door_open",
+   "glb": "pieces/door-open.glb",
+   "x": 0.0,
+   "y": 3.0,
+   "z": 29.5,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "astrolabe_door",
+   "glb": "pieces/arch-door-shut.glb",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 43.0,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "plates": [
+     "none",
+     "one",
+     "two",
+     "three",
+     "four"
+    ]
+   }
+  },
+  {
+   "id": "astrolabe_door_open",
+   "glb": "pieces/arch-door-open.glb",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 43.0,
+   "turn": 180,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "spring_basin",
+   "glb": "pieces/spring-basin.glb",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 27.8,
+   "turn": 200,
+   "blocks": "box"
+  },
+  {
+   "id": "spring_water",
+   "glb": "pieces/spring-water.glb",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 27.8,
+   "turn": 200,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "one",
+     "two",
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "stone_dial",
+   "glb": "pieces/stone-dial.glb",
+   "x": 11.9,
+   "y": 3.0,
+   "z": 26.1,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "plate_1",
+   "glb": "pieces/plate-1.glb",
+   "x": 11.9,
+   "y": 3.8,
+   "z": 26.625,
+   "turn": 270,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "one",
+     "two",
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "plate_2",
+   "glb": "pieces/plate-2.glb",
+   "x": 12.399,
+   "y": 3.8,
+   "z": 26.262,
+   "turn": 342,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "two",
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "plate_3",
+   "glb": "pieces/plate-3.glb",
+   "x": 12.209,
+   "y": 3.8,
+   "z": 25.675,
+   "turn": 54,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "plate_4",
+   "glb": "pieces/plate-4.glb",
+   "x": 11.591,
+   "y": 3.8,
+   "z": 25.675,
+   "turn": 126,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "plate_5",
+   "glb": "pieces/plate-5.glb",
+   "x": 11.401,
+   "y": 3.8,
+   "z": 26.262,
+   "turn": 198,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "garden_bed_1",
+   "glb": "pieces/garden-bed.glb",
+   "x": 21.9,
+   "y": 3.0,
+   "z": 35.0,
+   "turn": 4,
+   "blocks": "box"
+  },
+  {
+   "id": "garden_bed_2",
+   "glb": "pieces/garden-bed.glb",
+   "x": 26.0,
+   "y": 3.0,
+   "z": 35.5,
+   "turn": 354,
+   "blocks": "box"
+  },
+  {
+   "id": "garden_bed_3",
+   "glb": "pieces/garden-bed.glb",
+   "x": 22.1,
+   "y": 3.0,
+   "z": 37.7,
+   "turn": 357,
+   "blocks": "box"
+  },
+  {
+   "id": "garden_bed_4",
+   "glb": "pieces/garden-bed.glb",
+   "x": 26.3,
+   "y": 3.0,
+   "z": 38.0,
+   "turn": 8,
+   "blocks": "box"
+  },
+  {
+   "id": "garden_lamp_1_dark",
+   "glb": "pieces/garden-lamp-dark.glb",
+   "x": 18.3,
+   "y": 3.0,
+   "z": 35.3,
+   "turn": 40,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "none",
+     "one",
+     "two",
+     "three"
+    ]
+   }
+  },
+  {
+   "id": "garden_lamp_1",
+   "glb": "pieces/garden-lamp-lit.glb",
+   "x": 18.3,
+   "y": 3.0,
+   "z": 35.3,
+   "turn": 40,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "garden_lamp_2_dark",
+   "glb": "pieces/garden-lamp-dark.glb",
+   "x": 27.6,
+   "y": 3.0,
+   "z": 33.4,
+   "turn": 130,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "none",
+     "one",
+     "two",
+     "three"
+    ]
+   }
+  },
+  {
+   "id": "garden_lamp_2",
+   "glb": "pieces/garden-lamp-lit.glb",
+   "x": 27.6,
+   "y": 3.0,
+   "z": 33.4,
+   "turn": 130,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "garden_lamp_3_dark",
+   "glb": "pieces/garden-lamp-dark.glb",
+   "x": 20.2,
+   "y": 3.0,
+   "z": 39.6,
+   "turn": 220,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "none",
+     "one",
+     "two",
+     "three"
+    ]
+   }
+  },
+  {
+   "id": "garden_lamp_3",
+   "glb": "pieces/garden-lamp-lit.glb",
+   "x": 20.2,
+   "y": 3.0,
+   "z": 39.6,
+   "turn": 220,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "garden_lamp_4_dark",
+   "glb": "pieces/garden-lamp-dark.glb",
+   "x": 24.0,
+   "y": 3.0,
+   "z": 41.0,
+   "turn": 310,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "none",
+     "one",
+     "two",
+     "three"
+    ]
+   }
+  },
+  {
+   "id": "garden_lamp_4",
+   "glb": "pieces/garden-lamp-lit.glb",
+   "x": 24.0,
+   "y": 3.0,
+   "z": 41.0,
+   "turn": 310,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "table",
+   "game": "table-plank",
+   "x": 20.6,
+   "y": 3.0,
+   "z": 31.6,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "bench",
+   "game": "bench-pine",
+   "x": 20.9,
+   "y": 3.0,
+   "z": 30.5,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "basket_1",
+   "game": "basket",
+   "x": 25.2,
+   "y": 3.0,
+   "z": 36.7,
+   "turn": 30,
+   "blocks": "box"
+  },
+  {
+   "id": "basket_2",
+   "game": "basket",
+   "x": 21.4,
+   "y": 3.0,
+   "z": 38.9,
+   "turn": 120,
+   "blocks": "box"
+  },
+  {
+   "id": "bucket",
+   "game": "bucket",
+   "x": 16.5,
+   "y": 3.0,
+   "z": 26.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "rill_water",
+   "glb": "pieces/rill-water.glb",
+   "x": 0.0,
+   "y": 3.0,
+   "z": 0.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "plates": [
+     "one",
+     "two",
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "rain_barrel",
+   "game": "barrel",
+   "x": 1.1,
+   "y": 3.0,
+   "z": 26.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "swing",
+   "glb": "pieces/swing.glb",
+   "x": 6.6,
+   "y": 3.0,
+   "z": 22.4,
+   "turn": 35,
+   "blocks": "box"
+  },
+  {
+   "id": "school_bench",
+   "glb": "pieces/school-bench.glb",
+   "x": 7.8,
+   "y": 3.0,
+   "z": 36.4,
+   "turn": 140,
+   "blocks": "box"
+  },
+  {
+   "id": "school_bench_2",
+   "game": "bench-pine",
+   "x": 9.3,
+   "y": 3.0,
+   "z": 34.8,
+   "turn": 150,
+   "blocks": "box"
+  },
+  {
+   "id": "tree_1",
+   "glb": "pieces/tree-a.glb",
+   "x": 26.6,
+   "y": 3.0,
+   "z": 16.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "tree_2",
+   "glb": "pieces/tree-b.glb",
+   "x": 4.8,
+   "y": 3.0,
+   "z": 38.6,
+   "turn": 120,
+   "blocks": "none"
+  },
+  {
+   "id": "boulder_1",
+   "glb": "pieces/boulder-a.glb",
+   "x": 10.6,
+   "y": 3.0,
+   "z": 14.2,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 1.3
+  },
+  {
+   "id": "boulder_2",
+   "glb": "pieces/boulder-b.glb",
+   "x": 19.0,
+   "y": 3.0,
+   "z": 13.9,
+   "turn": 40,
+   "blocks": "box",
+   "scale": 1.1
+  },
+  {
+   "id": "boulder_3",
+   "glb": "pieces/boulder-c.glb",
+   "x": 28.9,
+   "y": 3.0,
+   "z": 27.5,
+   "turn": 80,
+   "blocks": "box",
+   "scale": 1.4
+  },
+  {
+   "id": "boulder_4",
+   "glb": "pieces/boulder-a.glb",
+   "x": 29.2,
+   "y": 3.0,
+   "z": 31.0,
+   "turn": 200,
+   "blocks": "box",
+   "scale": 1.0
+  },
+  {
+   "id": "boulder_5",
+   "glb": "pieces/boulder-b.glb",
+   "x": 21.5,
+   "y": 3.0,
+   "z": 41.9,
+   "turn": 10,
+   "blocks": "box",
+   "scale": 1.2
+  },
+  {
+   "id": "boulder_6",
+   "glb": "pieces/boulder-c.glb",
+   "x": 9.5,
+   "y": 3.0,
+   "z": 42.0,
+   "turn": 150,
+   "blocks": "box",
+   "scale": 1.3
+  },
+  {
+   "id": "boulder_7",
+   "glb": "pieces/boulder-a.glb",
+   "x": 1.0,
+   "y": 3.0,
+   "z": 24.0,
+   "turn": 60,
+   "blocks": "box",
+   "scale": 1.2
+  },
+  {
+   "id": "boulder_8",
+   "glb": "pieces/boulder-b.glb",
+   "x": 0.9,
+   "y": 3.0,
+   "z": 33.5,
+   "turn": 300,
+   "blocks": "box",
+   "scale": 1.1
+  },
+  {
+   "id": "boulder_9",
+   "glb": "pieces/boulder-c.glb",
+   "x": 24.6,
+   "y": 3.0,
+   "z": 15.0,
+   "turn": 20,
+   "blocks": "box",
+   "scale": 1.5
+  },
+  {
+   "id": "boulder_10",
+   "glb": "pieces/boulder-a.glb",
+   "x": 3.4,
+   "y": 3.0,
+   "z": 16.9,
+   "turn": 250,
+   "blocks": "box",
+   "scale": 1.6
+  },
+  {
+   "id": "boulder_11",
+   "glb": "pieces/boulder-b.glb",
+   "x": 2.6,
+   "y": 3.0,
+   "z": 40.2,
+   "turn": 95,
+   "blocks": "box",
+   "scale": 1.3
+  },
+  {
+   "id": "boulder_12",
+   "glb": "pieces/boulder-c.glb",
+   "x": 28.6,
+   "y": 3.0,
+   "z": 36.4,
+   "turn": 310,
+   "blocks": "box",
+   "scale": 1.4
+  },
+  {
+   "id": "tuft_1",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 11.2,
+   "y": 3.0,
+   "z": 17.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_2",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 18.6,
+   "y": 3.0,
+   "z": 19.0,
+   "turn": 67,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_3",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 8.2,
+   "y": 3.0,
+   "z": 26.5,
+   "turn": 134,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_4",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 24.6,
+   "y": 3.0,
+   "z": 29.4,
+   "turn": 201,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_5",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 12.0,
+   "y": 3.0,
+   "z": 38.6,
+   "turn": 268,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_6",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 18.4,
+   "y": 3.0,
+   "z": 40.8,
+   "turn": 335,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_7",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 4.0,
+   "y": 3.0,
+   "z": 31.8,
+   "turn": 42,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_8",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 26.8,
+   "y": 3.0,
+   "z": 25.2,
+   "turn": 109,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_9",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 21.0,
+   "y": 3.0,
+   "z": 16.2,
+   "turn": 176,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_10",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 6.0,
+   "y": 3.0,
+   "z": 18.4,
+   "turn": 243,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_11",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 9.0,
+   "y": 3.0,
+   "z": 40.0,
+   "turn": 310,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_12",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 23.8,
+   "y": 3.0,
+   "z": 41.2,
+   "turn": 17,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_13",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 19.0,
+   "y": 3.0,
+   "z": 36.5,
+   "turn": 84,
+   "blocks": "none"
+  },
+  {
+   "id": "tuft_14",
+   "glb": "pieces/wild-tuft.glb",
+   "x": 12.6,
+   "y": 3.0,
+   "z": 32.4,
+   "turn": 151,
+   "blocks": "none"
+  },
+  {
+   "id": "creeper_1",
+   "glb": "pieces/creeper.glb",
+   "x": 30.0,
+   "y": 3.0,
+   "z": 29.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "creeper_2",
+   "glb": "pieces/creeper.glb",
+   "x": 8.5,
+   "y": 3.0,
+   "z": 43.0,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "creeper_3",
+   "glb": "pieces/creeper.glb",
+   "x": 0.0,
+   "y": 3.0,
+   "z": 25.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "creeper_4",
+   "glb": "pieces/creeper.glb",
+   "x": 19.6,
+   "y": 3.0,
+   "z": 13.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "hearth",
+   "glb": "pieces/hearth.glb",
+   "x": 21.8,
+   "y": 3.0,
+   "z": 28.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stool_1",
+   "glb": "pieces/carved-stool.glb",
+   "x": 23.0,
+   "y": 3.0,
+   "z": 28.9,
+   "turn": 60,
+   "blocks": "none"
+  },
+  {
+   "id": "stool_2",
+   "glb": "pieces/carved-stool.glb",
+   "x": 21.3,
+   "y": 3.0,
+   "z": 29.7,
+   "turn": 170,
+   "blocks": "none"
+  },
+  {
+   "id": "stool_3",
+   "glb": "pieces/carved-stool.glb",
+   "x": 20.7,
+   "y": 3.0,
+   "z": 27.6,
+   "turn": 280,
+   "blocks": "none"
+  },
+  {
+   "id": "mat_1",
+   "glb": "pieces/woven-mat.glb",
+   "x": 23.6,
+   "y": 3.0,
+   "z": 30.6,
+   "turn": 25,
+   "blocks": "none"
+  },
+  {
+   "id": "mat_2",
+   "glb": "pieces/woven-mat.glb",
+   "x": 6.2,
+   "y": 3.0,
+   "z": 36.6,
+   "turn": 140,
+   "blocks": "none"
+  },
+  {
+   "id": "drum",
+   "glb": "pieces/drum.glb",
+   "x": 22.9,
+   "y": 3.0,
+   "z": 27.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "gourds_1",
+   "glb": "pieces/gourds.glb",
+   "x": 13.5,
+   "y": 3.0,
+   "z": 29.6,
+   "turn": 40,
+   "blocks": "none"
+  },
+  {
+   "id": "gourds_2",
+   "glb": "pieces/gourds.glb",
+   "x": 20.3,
+   "y": 3.97,
+   "z": 31.5,
+   "turn": 200,
+   "blocks": "none",
+   "scale": 0.8
+  },
+  {
+   "id": "bowls",
+   "glb": "pieces/bowls.glb",
+   "x": 21.0,
+   "y": 3.97,
+   "z": 31.8,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "cloth_line",
+   "glb": "pieces/cloth-line.glb",
+   "x": 25.6,
+   "y": 3.0,
+   "z": 27.4,
+   "turn": 35,
+   "blocks": "box"
+  },
+  {
+   "id": "toy_ship",
+   "glb": "pieces/toy-ship.glb",
+   "x": 13.86,
+   "y": 3.46,
+   "z": 27.6,
+   "turn": 70,
+   "blocks": "none"
+  },
+  {
+   "id": "small_shoes_1",
+   "glb": "pieces/small-shoes.glb",
+   "x": 7.3,
+   "y": 3.0,
+   "z": 23.3,
+   "turn": 200,
+   "blocks": "none"
+  },
+  {
+   "id": "small_shoes_2",
+   "glb": "pieces/small-shoes.glb",
+   "x": 0.5,
+   "y": 3.0,
+   "z": 31.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "shackle_chime",
+   "glb": "pieces/shackle-chime.glb",
+   "x": 0.45,
+   "y": 5.95,
+   "z": 27.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "broom",
+   "glb": "pieces/broom.glb",
+   "x": 0.0,
+   "y": 3.0,
+   "z": 32.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_mat",
+   "glb": "pieces/woven-mat.glb",
+   "x": -5.2,
+   "y": 3.0,
+   "z": 29.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_stool",
+   "glb": "pieces/carved-stool.glb",
+   "x": -2.25,
+   "y": 3.0,
+   "z": 32.6,
+   "turn": 95,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_shelf",
+   "glb": "pieces/hut-shelf.glb",
+   "x": -9.0,
+   "y": 3.0,
+   "z": 29.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "herbs",
+   "glb": "pieces/hanging-herbs.glb",
+   "x": -5.0,
+   "y": 7.25,
+   "z": 30.0,
+   "turn": 20,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_table",
+   "glb": "pieces/hut-table.glb",
+   "x": -5.2,
+   "y": 3.0,
+   "z": 30.3,
+   "turn": 10,
+   "blocks": "box"
+  },
+  {
+   "id": "hut_stool_2",
+   "glb": "pieces/carved-stool.glb",
+   "x": -5.25,
+   "y": 3.0,
+   "z": 29.45,
+   "turn": 100,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_stool_3",
+   "glb": "pieces/carved-stool.glb",
+   "x": -5.1,
+   "y": 3.0,
+   "z": 31.15,
+   "turn": 80,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_bowls",
+   "glb": "pieces/bowls.glb",
+   "x": -5.45,
+   "y": 3.745,
+   "z": 30.3,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_gourds_2",
+   "glb": "pieces/gourds.glb",
+   "x": -4.8,
+   "y": 3.745,
+   "z": 30.4,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.7
+  },
+  {
+   "id": "bed_curtain",
+   "glb": "pieces/bed-curtain.glb",
+   "x": -7.75,
+   "y": 3.0,
+   "z": 31.75,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "child_bed",
+   "glb": "pieces/child-bed.glb",
+   "x": -8.3,
+   "y": 3.0,
+   "z": 32.3,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "small_boat",
+   "glb": "pieces/small-boat.glb",
+   "x": 36.6,
+   "y": 3.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "net",
+   "glb": "pieces/net-hung.glb",
+   "x": 34.0,
+   "y": 3.0,
+   "z": 27.0,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "sail",
+   "glb": "pieces/sail-roll.glb",
+   "x": 35.0,
+   "y": 4.7,
+   "z": 18.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_gourds",
+   "glb": "pieces/gourds.glb",
+   "x": -8.2,
+   "y": 3.0,
+   "z": 27.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_drum",
+   "glb": "pieces/drum.glb",
+   "x": -8.3,
+   "y": 3.0,
+   "z": 30.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "hut_rolled",
+   "glb": "pieces/rolled-mats.glb",
+   "x": -2.4,
+   "y": 3.0,
+   "z": 26.7,
+   "turn": 10,
+   "blocks": "none"
+  },
+  {
+   "id": "boat_rolled",
+   "glb": "pieces/rolled-mats.glb",
+   "x": 32.2,
+   "y": 3.0,
+   "z": 19.0,
+   "turn": 80,
+   "blocks": "none"
+  },
+  {
+   "id": "astro_stool",
+   "glb": "pieces/carved-stool.glb",
+   "x": 12.9,
+   "y": 3.0,
+   "z": 50.2,
+   "turn": 20,
+   "blocks": "none"
+  },
+  {
+   "id": "boat_stocks",
+   "glb": "pieces/boat-stocks.glb",
+   "x": 36.6,
+   "y": 3.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "oars",
+   "glb": "pieces/oars.glb",
+   "x": 38.2,
+   "y": 3.0,
+   "z": 27.0,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "cloth_rolls",
+   "game": "cloth-rolls",
+   "x": 32.4,
+   "y": 3.0,
+   "z": 25.9,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "boat_barrel",
+   "game": "barrel",
+   "x": 38.2,
+   "y": 3.0,
+   "z": 18.8,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "hut_bunk",
+   "glb": "pieces/hut-bunk.glb",
+   "x": -7.9,
+   "y": 3.0,
+   "z": 33.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "desk",
+   "game": "desk-panelled-narrow",
+   "x": -1.45,
+   "y": 3.0,
+   "z": 32.6,
+   "turn": 270,
+   "blocks": "box",
+   "scale": 0.5
+  },
+  {
+   "id": "letter",
+   "glb": "pieces/letter.glb",
+   "x": -1.45,
+   "y": 3.9,
+   "z": 32.3,
+   "turn": 70,
+   "blocks": "none"
+  },
+  {
+   "id": "passenger_list",
+   "glb": "pieces/passenger-list.glb",
+   "x": -1.47,
+   "y": 3.9,
+   "z": 32.85,
+   "turn": 100,
+   "blocks": "none"
+  },
+  {
+   "id": "book",
+   "game": "book",
+   "x": -1.4,
+   "y": 3.9,
+   "z": 33.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "great_astrolabe",
+   "glb": "pieces/great-astrolabe.glb",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 49.4,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "floor_star",
+   "glb": "pieces/floor-star.glb",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 48.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chart_table",
+   "glb": "pieces/chart-table.glb",
+   "x": 11.6,
+   "y": 3.0,
+   "z": 51.5,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "plate_niche",
+   "glb": "pieces/plate-niche.glb",
+   "x": 18.0,
+   "y": 3.0,
+   "z": 54.0,
+   "turn": 180,
+   "blocks": "box"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 14.5,
+   "y": 0.4,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 14.5,
+   "y": 0.12,
+   "z": 0.5,
+   "facing": 180,
+   "radius": 0.8
+  },
+  {
+   "name": "tunnel_mouth",
+   "x": 14.5,
+   "y": 3.0,
+   "z": 14.5,
+   "facing": 0
+  },
+  {
+   "name": "dial",
+   "x": 11.9,
+   "y": 3.0,
+   "z": 24.45,
+   "facing": 0
+  },
+  {
+   "name": "spring",
+   "x": 16.7,
+   "y": 3.0,
+   "z": 26.2,
+   "facing": 315
+  },
+  {
+   "name": "gardens",
+   "x": 19.4,
+   "y": 3.0,
+   "z": 36.6,
+   "facing": 90
+  },
+  {
+   "name": "swing",
+   "x": 8.2,
+   "y": 3.0,
+   "z": 23.8,
+   "facing": 230
+  },
+  {
+   "name": "school",
+   "x": 9.4,
+   "y": 3.0,
+   "z": 37.4,
+   "facing": 300
+  },
+  {
+   "name": "boathouse",
+   "x": 33.2,
+   "y": 3.0,
+   "z": 22.5,
+   "facing": 90
+  },
+  {
+   "name": "hut_desk",
+   "x": -3.1,
+   "y": 3.0,
+   "z": 32.6,
+   "facing": 90
+  },
+  {
+   "name": "astrolabe",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 46.8,
+   "facing": 0
+  },
+  {
+   "name": "arroyo",
+   "x": 17.2,
+   "y": 3.0,
+   "z": 47.4,
+   "facing": 300
+  },
+  {
+   "name": "chart_table",
+   "x": 12.9,
+   "y": 3.0,
+   "z": 51.5,
+   "facing": 270
+  },
+  {
+   "name": "plate_niche",
+   "x": 18.0,
+   "y": 3.0,
+   "z": 52.8,
+   "facing": 0
+  }
+ ],
+ "lights": [
+  {
+   "name": "garden_lamp_1",
+   "kind": "lamp",
+   "x": 18.3,
+   "y": 4.7,
+   "z": 35.3,
+   "range": 7,
+   "strength": 0.9,
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "name": "garden_lamp_2",
+   "kind": "lamp",
+   "x": 27.6,
+   "y": 4.7,
+   "z": 33.4,
+   "range": 7,
+   "strength": 0.9,
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "name": "garden_lamp_3",
+   "kind": "lamp",
+   "x": 20.2,
+   "y": 4.7,
+   "z": 39.6,
+   "range": 7,
+   "strength": 0.9,
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "name": "garden_lamp_4",
+   "kind": "lamp",
+   "x": 24.0,
+   "y": 4.7,
+   "z": 41.0,
+   "range": 7,
+   "strength": 0.9,
+   "when": {
+    "plates": [
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "name": "tunnel_mouth",
+   "kind": "window",
+   "x": 14.5,
+   "y": 5.6,
+   "z": 11.6,
+   "range": 9,
+   "strength": 1.1
+  },
+  {
+   "name": "hut_window",
+   "kind": "window",
+   "x": -2.2,
+   "y": 6.4,
+   "z": 29.5,
+   "range": 10,
+   "strength": 1.6,
+   "color": [
+    1.0,
+    0.9,
+    0.72
+   ]
+  },
+  {
+   "name": "hut_back",
+   "kind": "window",
+   "x": -6.5,
+   "y": 6.2,
+   "z": 31.0,
+   "range": 9,
+   "strength": 0.9,
+   "color": [
+    1.0,
+    0.9,
+    0.72
+   ]
+  },
+  {
+   "name": "boathouse_light",
+   "kind": "window",
+   "x": 32.4,
+   "y": 6.2,
+   "z": 22.5,
+   "range": 11,
+   "strength": 1.5,
+   "color": [
+    1.0,
+    0.9,
+    0.72
+   ]
+  },
+  {
+   "name": "boathouse_back",
+   "kind": "window",
+   "x": 36.5,
+   "y": 6.6,
+   "z": 22.5,
+   "range": 9,
+   "strength": 0.8,
+   "color": [
+    1.0,
+    0.9,
+    0.72
+   ]
+  },
+  {
+   "name": "roof_light",
+   "kind": "window",
+   "x": 15.0,
+   "y": 9.4,
+   "z": 49.0,
+   "range": 12,
+   "strength": 2.0,
+   "color": [
+    1.0,
+    0.95,
+    0.8
+   ]
+  },
+  {
+   "name": "astrolabe_door_light",
+   "kind": "window",
+   "x": 15.0,
+   "y": 6.0,
+   "z": 45.4,
+   "range": 9,
+   "strength": 1.1,
+   "color": [
+    1.0,
+    0.9,
+    0.72
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "set_plate_1",
+   "kind": "lever",
+   "piece": "stone_dial",
+   "x": 11.9,
+   "y": 3.0,
+   "z": 24.5,
+   "when": {
+    "plates": "none"
+   },
+   "set": {
+    "plates": "one"
+   }
+  },
+  {
+   "id": "set_plate_2",
+   "kind": "lever",
+   "piece": "stone_dial",
+   "x": 11.9,
+   "y": 3.0,
+   "z": 24.5,
+   "when": {
+    "plates": "one"
+   },
+   "set": {
+    "plates": "two"
+   }
+  },
+  {
+   "id": "set_plate_3",
+   "kind": "lever",
+   "piece": "stone_dial",
+   "x": 11.9,
+   "y": 3.0,
+   "z": 24.5,
+   "when": {
+    "plates": "two"
+   },
+   "set": {
+    "plates": "three"
+   }
+  },
+  {
+   "id": "set_plate_4",
+   "kind": "lever",
+   "piece": "stone_dial",
+   "x": 11.9,
+   "y": 3.0,
+   "z": 24.5,
+   "when": {
+    "plates": "three"
+   },
+   "set": {
+    "plates": "four"
+   }
+  },
+  {
+   "id": "set_plate_5",
+   "kind": "lever",
+   "piece": "stone_dial",
+   "x": 11.9,
+   "y": 3.0,
+   "z": 24.5,
+   "when": {
+    "plates": "four"
+   },
+   "set": {
+    "plates": "five"
+   }
+  },
+  {
+   "id": "read_letter",
+   "kind": "look",
+   "piece": "letter",
+   "x": -3.1,
+   "y": 3.0,
+   "z": 32.3,
+   "when": {
+    "plates": [
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "read_passenger_list",
+   "kind": "look",
+   "piece": "passenger_list",
+   "x": -3.1,
+   "y": 3.0,
+   "z": 32.9,
+   "when": {
+    "plates": [
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "look_at_the_astrolabe",
+   "kind": "look",
+   "piece": "great_astrolabe",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 47.0,
+   "when": {
+    "plates": [
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "put_it_on_the_chart",
+   "kind": "look",
+   "piece": "chart_table",
+   "x": 12.9,
+   "y": 3.0,
+   "z": 51.5,
+   "when": {
+    "plates": [
+     "five"
+    ]
+   }
+  },
+  {
+   "id": "leave_the_plates",
+   "kind": "look",
+   "piece": "plate_niche",
+   "x": 18.0,
+   "y": 3.0,
+   "z": 52.8,
+   "when": {
+    "plates": [
+     "five"
+    ]
+   }
+  }
+ ],
+ "enemies": [],
+ "sounds": [
+  {
+   "name": "birds",
+   "sound": "?",
+   "x": 15.0,
+   "y": 9.0,
+   "z": 28.0,
+   "radius": 34
+  },
+  {
+   "name": "spring",
+   "sound": "?",
+   "x": 15.0,
+   "y": 3.0,
+   "z": 27.8,
+   "radius": 12,
+   "when": {
+    "plates": [
+     "one",
+     "two",
+     "three",
+     "four",
+     "five"
+    ]
+   }
+  },
+  {
+   "name": "swing_creaking",
+   "sound": "?",
+   "x": 6.6,
+   "y": 5.0,
+   "z": 22.4,
+   "radius": 9
+  }
+ ]
+}

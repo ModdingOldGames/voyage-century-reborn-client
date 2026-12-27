@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using OpenVCO.Formats.Ini;
 using OpenVCO.Formats.Models;
 using OpenVCO.Formats.Scenes;
 using OpenVCO.Rendering;
@@ -24,8 +25,19 @@ namespace OpenVCO.World
 
         public const string WalkTag = "VcoWalk";
 
-        /// <summary>The scene being built is an interior (LOCATION with an AMBIENT light): walls stop the follow camera.</summary>
+        /// <summary>The scene being built is a room (a tavern, church, bank ...): the follow camera stays close to the player.</summary>
         public static bool Interior { get; private set; }
+
+        /// <summary>A map from this width on (m, window/map/&lt;scene&gt;.ini) is no room. The rooms with an indoor light are 42 to
+        /// 91 m wide; the Crete maze, the Pyramid Passage and Jejudo, which have that light too, 160 to 394 m.</summary>
+        const float RoomWidth = 120f;
+
+        internal static bool WiderThanARoom(int sceneId)
+        {
+            var loc = VcoAssets.Instance.Locator;
+            string path = loc.Find("ini/window/map/" + sceneId + ".ini") ?? loc.Find("ini/window/map/" + SceneStandIns.FilesOf(sceneId) + ".ini");
+            return path != null && IniFile.Load(path).Global.GetFloat("width", 0f) >= RoomWidth;
+        }
 
         sealed class Loaded
         {
@@ -231,8 +243,10 @@ namespace OpenVCO.World
             // inside the walls: the original's church camera sits at about half the land distance with the wall behind
             // (audit 81, 93-v070-partB/10-church), which is the wall stopping the follow camera
             bool interior = scene.IsLocation && !string.IsNullOrEmpty(scene.Header.Get("AMBIENT"));
-            Interior = interior;
-            CameraRig.CameraPatches.Radius = interior ? CameraRig.CameraPatches.InteriorRadius : 0.35f;
+            // the big ones among them (Crete maze, Pyramid Passage) keep the walls, but zoom out as far as the wild
+            bool room = interior && !WiderThanARoom(sceneId);
+            Interior = room;
+            CameraRig.CameraPatches.Radius = room ? CameraRig.CameraPatches.InteriorRadius : 0.35f;
             // guild colonies (1701xxx-1704xxx, flagged SEA: a walkable island with the sea around) are wild island ground as
             // well; their arrival used to put the follow camera inside a hut roof (audit 107/108; the original's stood in a wall)
             bool colony = sceneId >= 1701000 && sceneId < 1705000;
@@ -241,7 +255,7 @@ namespace OpenVCO.World
             // ports too - gets the solid set; only the open sea and the world map keep a free camera
             bool landScene = !worldMap && (islandLanding || colony || interior || !(scene.IsSea && !scene.IsCity));
             CameraRig.CameraPatches.LandScene = landScene;
-            CameraRig.CameraPatches.Interior = interior;
+            CameraRig.CameraPatches.Interior = room;
             // offshore / sea scenes: their islands and coast rock stop the (free) camera too, nothing else does
             bool seaIslands = !worldMap && !landScene;
             if (landScene || seaIslands) await BuildCameraSolidsAsync(sceneId, loaded, loc, seaIslands);
@@ -303,7 +317,7 @@ namespace OpenVCO.World
                     var mc = go.AddComponent<MeshCollider>();
                     mc.sharedMesh = mesh;
                     go.tag = "Untagged";
-                    go.AddComponent<WalkSurface>();
+                    go.AddComponent<WalkSurface>().Model = l.Model;
                 }
                 // Sea scenes: islands get a collider so click-to-sail can refuse land (WorldController.SailTarget)
                 bool seaScene = scene.IsSea || sceneId / 1000 == 1000;
@@ -455,5 +469,5 @@ namespace OpenVCO.World
     public sealed class LandSurface : MonoBehaviour { }
 
     /// <summary>Marks the walk-patch collider used for click-to-move.</summary>
-    public sealed class WalkSurface : MonoBehaviour { }
+    public sealed class WalkSurface : MonoBehaviour { public GmModel Model; }
 }

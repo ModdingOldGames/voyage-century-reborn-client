@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using OpenVCO.Core;
+using OpenVCO.Formats.Audio;
 using OpenVCO.Game;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -34,11 +35,23 @@ namespace OpenVCO.Audio
             public AudioClip Bed;  // of its own: an endless bed (SoundBank.Bed)
             public float Swell = 1f, Phase; // a loop comes in and goes out softly
             public bool Leaving;
+            public bool Placed; // it sounds from somewhere in the world, not from the window
         }
 
         readonly List<Voice> _voices = new List<Voice>();
         AudioSource _musicA, _musicB;
         string _musicWanted, _musicPlaying;
+        /// <summary>The fade of each source, 0 to 1, and the gain of its track; the slider and the talk's dip come on top.</summary>
+        float _fadeA, _fadeB, _gainA = 1f, _gainB = 1f;
+        /// <summary>Tracks that take turns in this scene, with pauses (MusicPlan); null = PeaceMusic loops. And whether the wanted track is one of them.</summary>
+        MusicTurn _turn;
+        MusicPlan.Track _planned;
+
+        /// <summary>Music and the murmur of the street step back for an NPC who speaks to the player, as far as his voice needs it. The switch is for checks.</summary>
+        readonly TalkDip _dip = new TalkDip();
+        public static bool Dips = true;
+        /// <summary>The music as the player hears it without the dip, LUFS.</summary>
+        float MusicNow => _musicA.isPlaying ? TalkDip.LoudnessOf(_musicA.clip != null ? _musicA.clip.name : null) + TalkDip.Decibels(_gainA * MusicVolume) : -80f;
         float _combatUntil = -100f, _nextListenerCheck;
         AudioListener _listener;
         string _craftId;
@@ -260,18 +273,24 @@ namespace OpenVCO.Audio
                     if (v.Bed != null) Destroy(v.Bed);
                     return false;
                 }
-                v.Source.volume = v.Base * v.Swell * SfxVolume;
+                v.Source.volume = Loud(v);
             }
             // at most 1 % higher or lower, so that nothing comes back exactly
             if (v.Bed != null) v.Source.pitch = 1f + 0.01f * Mathf.Sin((Time.unscaledTime + v.Phase) * 0.17f);
             return true;
         }
 
+        /// <summary>The street steps back for a talk: its endless beds (crowd, water) a little, a single sound more. Windows and buttons do not.</summary>
+        float Loud(Voice v) => v.Base * v.Swell * (v.Bed != null ? _dip.Street : v.Placed ? _dip.Single : 1f) * SfxVolume;
+
+        /// <summary>An NPC speaks to the player, or did a moment ago: nothing new begins to sound in the street by itself.</summary>
+        public bool Hushed => _dip.Street < 0.99f;
+
         /// <summary>Sets a loop's volume factor (0..1, before the SET SOUND volume).</summary>
         public void SetLoopVolume(AudioSource s, float volume)
         {
             foreach (var v in _voices)
-                if (v.Source == s) { v.Base = volume; s.volume = volume * v.Swell * SfxVolume; return; }
+                if (v.Source == s) { v.Base = volume; s.volume = Loud(v); return; }
         }
 
         Voice FreeVoice()
@@ -286,13 +305,14 @@ namespace OpenVCO.Audio
             return voice;
         }
 
-        static void Setup(Voice v, SoundEntry e, SoundConfig conf, bool spatial, Vector3 pos, Transform follow, float volume)
+        void Setup(Voice v, SoundEntry e, SoundConfig conf, bool spatial, Vector3 pos, Transform follow, float volume)
         {
             var s = v.Source;
             v.Id = e.Id;
             v.Follow = follow;
             v.Base = e.Volume * volume * (conf.RandomVolume ? UnityEngine.Random.Range(0.6f, 1f) : 1f);
-            s.volume = v.Base * SfxVolume;
+            v.Placed = spatial;
+            s.volume = Loud(v);
             s.pitch = 1f;
             s.dopplerLevel = 0f;
             s.panStereo = !spatial && conf.RandomPan ? UnityEngine.Random.Range(-0.7f, 0.7f) : 0f;
@@ -340,8 +360,7 @@ namespace OpenVCO.Audio
         /// <summary>Re-applies the SET SOUND volumes to everything playing.</summary>
         public void ApplyVolumes()
         {
-            float sfx = SfxVolume;
-            foreach (var v in _voices) if (v.Source != null) v.Source.volume = v.Base * v.Swell * sfx;
+            foreach (var v in _voices) if (v.Source != null) v.Source.volume = Loud(v);
             AudioListener.volume = 1f;
         }
 
@@ -375,13 +394,43 @@ namespace OpenVCO.Audio
         /// (the original reopened 1005_1.ogg on every port / city change).</summary>
         public void RestartMusic() => _restartFor = _musicPlaying;
 
+        /// <summary>The scene's tracks take turns; null = its one track loops.</summary>
+        public void SetPlan(MusicPlan plan) => _turn = plan != null ? new MusicTurn(plan, () => UnityEngine.Random.value) : null;
+
+        /// <summary>The constant gain of the track that is wanted now (MusicLevel): every town alike, a fight a little stronger.</summary>
+        float GainOf(string file)
+        {
+            if (_planned != null) return _planned.Gain;
+            var flow = GameFlow.Instance;
+            bool world = flow != null && (flow.State == FlowState.InWorld || (flow.State == FlowState.Busy && flow.Previous == FlowState.InWorld));
+            return MusicLevel.Gain(file, !world ? MusicLevel.Login : ServerBattle && file == BattleMusic ? MusicLevel.Battle : MusicLevel.Peace);
+        }
+
         string WantedMusic()
         {
+            _planned = null;
             var flow = GameFlow.Instance;
             bool world = flow != null && (flow.State == FlowState.InWorld || (flow.State == FlowState.Busy && flow.Previous == FlowState.InWorld));
             if (!world) return LoginMusic;
             if (ServerBattle && !string.IsNullOrEmpty(BattleMusic)) return BattleMusic;
+            if (_turn != null) return (_planned = _turn.Wanted(Time.unscaledTime))?.File;
             return string.IsNullOrEmpty(PeaceMusic) ? null : PeaceMusic;
+        }
+
+        readonly float[] _heard = new float[512];
+        string _heardTrack;
+        float _heardVolume;
+
+        /// <summary>Lets the dip know how loud the passage is, as it would sound without the dip; not while a track fades.</summary>
+        void HearMusic()
+        {
+            string track = _musicA.isPlaying && _musicA.clip != null ? _musicA.clip.name : null;
+            if (track != _heardTrack || MusicVolume != _heardVolume) { _heardTrack = track; _heardVolume = MusicVolume; _dip.Unheard(); }
+            if (track == null || _fadeA < 1f || MusicVolume <= 0f) return;
+            _musicA.GetOutputData(_heard, 0);
+            float sum = 0f;
+            foreach (float x in _heard) sum += x * x;
+            _dip.Hear(sum / _heard.Length / (_dip.Music * _dip.Music), Mathf.Min(Time.unscaledDeltaTime, 0.1f));
         }
 
         IEnumerator LoadMusic(string file)
@@ -413,11 +462,27 @@ namespace OpenVCO.Audio
                 if (v.Follow != null && (v.Owned || v.Source.isPlaying)) v.Source.transform.position = v.Follow.position;
             }
 
+            float street = _dip.Street;
+            bool speaking = Dips && PeopleVoices.Talking;
+            HearMusic();
+            _dip.Step(Time.unscaledTimeAsDouble, Mathf.Min(Time.unscaledDeltaTime, 0.1f), speaking, speaking ? TalkDip.Need(MusicNow + _dip.Passage, PeopleVoices.Level) : 0f);
+            if (_dip.Street != street)
+            {
+                foreach (var v in _voices) if ((v.Bed != null || v.Placed) && v.Source != null) v.Source.volume = Loud(v);
+            }
+
             // music cross-fade
             _musicWanted = WantedMusic();
+            // a track of a plan does not loop: at its end it is the next one's turn, or quiet
+            if (_planned != null && _musicPlaying == _musicWanted && _restartFor == null && !AudioListener.pause && _musicA.clip != null && _musicA.clip.name == _musicPlaying && !_musicA.loop && !_musicA.isPlaying)
+            {
+                _turn.Ended(Time.unscaledTime);
+                _musicPlaying = null;
+                _musicWanted = WantedMusic();
+            }
             if (_restartFor != null)
             {
-                if (_restartFor == _musicWanted && _musicA.clip != null && _musicA.clip.name == _musicWanted) { _musicA.Stop(); _musicA.time = 0f; _musicA.volume = 0f; _musicA.Play(); }
+                if (_restartFor == _musicWanted && _musicA.clip != null && _musicA.clip.name == _musicWanted) { _musicA.Stop(); _musicA.time = 0f; _musicA.loop = _planned == null; _gainA = GainOf(_musicWanted); _musicA.volume = _fadeA = 0f; _musicA.Play(); }
                 _restartFor = null;
             }
             if (_musicWanted != _musicPlaying)
@@ -425,22 +490,29 @@ namespace OpenVCO.Audio
                 if (_musicWanted == null) _musicPlaying = null;
                 else if (_music.TryGetValue(_musicWanted, out var clip))
                 {
+                    if (clip == null && _planned != null) _turn.Missing(_musicWanted);
                     if (clip != null)
                     {
                         (_musicA, _musicB) = (_musicB, _musicA); // A fades in, B fades out
+                        (_fadeB, _gainB) = (_fadeA, _gainA);
                         _musicA.clip = clip;
-                        _musicA.volume = 0f;
+                        _musicA.loop = _planned == null;
+                        _gainA = GainOf(_musicWanted);
+                        _musicA.volume = _fadeA = 0f;
                         _musicA.Play();
                     }
                     _musicPlaying = _musicWanted;
                 }
                 else if (_musicLoad == null) _musicLoad = StartCoroutine(LoadMusic(_musicWanted));
             }
-            float target = MusicVolume * (_musicPlaying != null ? 1f : 0f);
+            // the same track for peace and fight does not begin again, it only changes its loudness
+            if (_musicPlaying != null && _musicPlaying == _musicWanted) _gainA = Mathf.MoveTowards(_gainA, GainOf(_musicWanted), Time.unscaledDeltaTime * 0.2f);
             float step = Time.unscaledDeltaTime / MusicFade;
-            _musicA.volume = Mathf.MoveTowards(_musicA.volume, _musicA.clip != null && _musicA.clip.name == _musicPlaying ? target : 0f, step);
-            _musicB.volume = Mathf.MoveTowards(_musicB.volume, 0f, step);
-            if (_musicB.isPlaying && _musicB.volume <= 0f) _musicB.Stop();
+            _fadeA = Mathf.MoveTowards(_fadeA, _musicPlaying != null && _musicA.clip != null && _musicA.clip.name == _musicPlaying ? 1f : 0f, step);
+            _fadeB = Mathf.MoveTowards(_fadeB, 0f, step);
+            _musicA.volume = _fadeA * _gainA * _dip.Music * MusicVolume;
+            _musicB.volume = _fadeB * _gainB * _dip.Music * MusicVolume;
+            if (_musicB.isPlaying && _fadeB <= 0f) _musicB.Stop();
 
             UpdateCraft();
         }
@@ -448,7 +520,8 @@ namespace OpenVCO.Audio
         public string Status()
         {
             int loops = 0, busy = 0;
-            foreach (var v in _voices) if (v.Source != null && v.Source.isPlaying) { if (v.Owned) loops++; else busy++; }
+            string once = "";
+            foreach (var v in _voices) if (v.Source != null && v.Source.isPlaying) { if (v.Owned) loops++; else { busy++; once += " " + v.Id; } }
             var cfg = AudioSettings.GetConfiguration();
             var lp = ListenerPosition;
             var cam = Camera.main;
@@ -457,9 +530,9 @@ namespace OpenVCO.Audio
             mute = " editorMute " + UnityEditor.EditorUtility.audioMasterMute;
 #endif
             var cap = AudioCapture.Instance;
-            return $"sounds {SoundBank.Count} clips {SoundBank.LoadedClips} played {Played} voices {_voices.Count} (one-shots playing {busy}, loops {loops}) " +
+            return $"sounds {SoundBank.Count} clips {SoundBank.LoadedClips} played {Played} voices {_voices.Count} (one-shots playing {busy}{once}, loops {loops}) " +
                    $"music {_musicPlaying ?? "-"} (A {(_musicA.isPlaying ? _musicA.volume.ToString("0.00") : "off")} {(_musicA.clip != null ? _musicA.clip.name : "-")}) " +
-                   $"combat {InCombat} battle {ServerBattle} sfx {SfxVolume:0.00} music {MusicVolume:0.00} craft {CraftSound ?? "-"}\n" +
+                   $"dip {_dip.Depth:0.0} dB for {PeopleVoices.Level:0.0} over {MusicNow:0.0} LUFS +{_dip.Passage:0.0} turns {(_turn == null ? "-" : _planned == null ? "pause" : _planned.File)} combat {InCombat} battle {ServerBattle} sfx {SfxVolume:0.00} music {MusicVolume:0.00} craft {CraftSound ?? "-"}\n" +
                    $"listener {lp.x:0.0} {lp.y:0.0} {lp.z:0.0} on {(SelfTransform() != null ? "self" : "camera")} camDist {(cam != null ? Vector3.Distance(cam.transform.position, lp).ToString("0.0") : "-")} " +
                    $"AudioListener.volume {AudioListener.volume:0.00} paused {AudioListener.pause} rate {cfg.sampleRate} speakers {cfg.speakerMode}{mute}\n" +
                    (cap != null ? cap.Describe() : "no capture");

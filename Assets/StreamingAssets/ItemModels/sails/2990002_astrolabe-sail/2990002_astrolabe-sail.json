@@ -1,0 +1,20 @@
+{
+  "id": 2990002,
+  "kind": "sail",
+  "name": "Astrolabe Society sail cloth",
+  "fallback_070_model": 2910006,
+  "texture": [
+    512,
+    512
+  ],
+  "variants": 3,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "cloth, seams, stains and holes painted by our own script from noise, with Claude (Anthropic) as the generative tool",
+    "folds, bleaching and the final colours added by our own script tools/company-art/age_sails.py",
+    "badge: our own drawing of the company's emblem",
+    "design reference for layout and colour only: the owner's generated concept picture OUTFIT-CONCEPTS/astrolabe-sail.png; nothing was traced, cut or projected from it",
+    "variant 1 is the cloth with the badge, for one sail of the ship; variant 2 the same for the back of a triangular sail, the badge turned round"
+  ]
+}

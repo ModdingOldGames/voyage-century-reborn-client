@@ -99,6 +99,7 @@ namespace OpenVCO.UI
                 }
             }
             if (string.IsNullOrEmpty(file)) return ItemSkillIcon(key);
+            if (SkillMarks.Sewing(key) && VcoUi.Sprites.WithNeedle("TEXTURES/interface/unique_skill/" + file + ".tga") is Sprite marked) return marked;
             return VcoUi.Sprites.File("TEXTURES/interface/unique_skill/" + file + ".tga") ?? VcoUi.Sprites.File("TEXTURES/interface/skillitem/" + file + ".tga");
         }
 

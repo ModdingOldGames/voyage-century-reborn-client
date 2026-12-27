@@ -1,0 +1,1368 @@
+{
+ "format": 1,
+ "name": "starwell",
+ "title": "The Star Well",
+ "room": 1990015,
+ "kind": "dungeon",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.16,
+   0.17,
+   0.21
+  ],
+  "fog": false,
+  "music": "",
+  "sky": true,
+  "hour": 0
+ },
+ "materials": {
+  "sw_glow": {
+   "glow": 1.0
+  },
+  "sw_lit": {
+   "glow": 0.3
+  },
+  "sw_beam": {
+   "glow": 1.0
+  }
+ },
+ "states": [
+  {
+   "name": "ring_a",
+   "values": [
+    "1",
+    "2",
+    "3"
+   ]
+  },
+  {
+   "name": "ring_b",
+   "values": [
+    "1",
+    "2",
+    "3"
+   ]
+  },
+  {
+   "name": "ring_c",
+   "values": [
+    "1",
+    "2",
+    "3"
+   ]
+  },
+  {
+   "name": "star_door",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "rubble",
+   "values": [
+    "closed",
+    "cleared"
+   ]
+  },
+  {
+   "name": "plate",
+   "values": [
+    "there",
+    "gone"
+   ]
+  },
+  {
+   "name": "lamps",
+   "values": [
+    "cold",
+    "lit"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "basin",
+   "glb": "pieces/basin.glb",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "floor_inlay",
+   "glb": "pieces/floor-inlay.glb",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "passage_lantern",
+   "game": "lantern-round",
+   "x": 9.4,
+   "y": -1.0,
+   "z": 6.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "drum_a",
+   "glb": "pieces/ring-drum-a.glb",
+   "x": 5.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "handle_a_1",
+   "glb": "pieces/ring-handle.glb",
+   "x": 5.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": -50,
+   "blocks": "none",
+   "when": {
+    "ring_a": "1"
+   }
+  },
+  {
+   "id": "beam_a_1",
+   "glb": "pieces/beam-a-1.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_a": "1"
+   }
+  },
+  {
+   "id": "handle_a_2",
+   "glb": "pieces/ring-handle.glb",
+   "x": 5.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_a": "2"
+   }
+  },
+  {
+   "id": "beam_a_2",
+   "glb": "pieces/beam-a-2.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_a": "2"
+   }
+  },
+  {
+   "id": "handle_a_3",
+   "glb": "pieces/ring-handle.glb",
+   "x": 5.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": 50,
+   "blocks": "none",
+   "when": {
+    "ring_a": "3"
+   }
+  },
+  {
+   "id": "beam_a_3",
+   "glb": "pieces/beam-a-3.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_a": "3"
+   }
+  },
+  {
+   "id": "picture_fish",
+   "glb": "pieces/picture-fish.glb",
+   "x": 16.568,
+   "y": 0.9,
+   "z": 29.731,
+   "turn": 220.0,
+   "blocks": "none",
+   "when": {
+    "ring_a": [
+     "1",
+     "2"
+    ]
+   }
+  },
+  {
+   "id": "picture_fish_lit",
+   "glb": "pieces/picture-fish-lit.glb",
+   "x": 16.568,
+   "y": 0.9,
+   "z": 29.731,
+   "turn": 220.0,
+   "blocks": "none",
+   "when": {
+    "ring_a": "3"
+   }
+  },
+  {
+   "id": "slit_a",
+   "glb": "pieces/slit-stone.glb",
+   "x": 3.074,
+   "y": 6.0,
+   "z": 13.65,
+   "turn": 40.0,
+   "blocks": "none"
+  },
+  {
+   "id": "drum_b",
+   "glb": "pieces/ring-drum-b.glb",
+   "x": 16.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "handle_b_1",
+   "glb": "pieces/ring-handle.glb",
+   "x": 16.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": -50,
+   "blocks": "none",
+   "when": {
+    "ring_b": "1"
+   }
+  },
+  {
+   "id": "beam_b_1",
+   "glb": "pieces/beam-b-1.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_b": "1"
+   }
+  },
+  {
+   "id": "handle_b_2",
+   "glb": "pieces/ring-handle.glb",
+   "x": 16.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_b": "2"
+   }
+  },
+  {
+   "id": "beam_b_2",
+   "glb": "pieces/beam-b-2.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_b": "2"
+   }
+  },
+  {
+   "id": "handle_b_3",
+   "glb": "pieces/ring-handle.glb",
+   "x": 16.5,
+   "y": -2.0,
+   "z": 16.5,
+   "turn": 50,
+   "blocks": "none",
+   "when": {
+    "ring_b": "3"
+   }
+  },
+  {
+   "id": "beam_b_3",
+   "glb": "pieces/beam-b-3.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_b": "3"
+   }
+  },
+  {
+   "id": "picture_tree",
+   "glb": "pieces/picture-tree.glb",
+   "x": 2.767,
+   "y": 0.9,
+   "z": 27.915,
+   "turn": 125.0,
+   "blocks": "none",
+   "when": {
+    "ring_b": [
+     "1",
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "picture_tree_lit",
+   "glb": "pieces/picture-tree-lit.glb",
+   "x": 2.767,
+   "y": 0.9,
+   "z": 27.915,
+   "turn": 125.0,
+   "blocks": "none",
+   "when": {
+    "ring_b": "2"
+   }
+  },
+  {
+   "id": "slit_b",
+   "glb": "pieces/slit-stone.glb",
+   "x": 17.926,
+   "y": 6.0,
+   "z": 13.65,
+   "turn": 320.0,
+   "blocks": "none"
+  },
+  {
+   "id": "drum_c",
+   "glb": "pieces/ring-drum-c.glb",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 28.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "handle_c_1",
+   "glb": "pieces/ring-handle.glb",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 28.5,
+   "turn": -50,
+   "blocks": "none",
+   "when": {
+    "ring_c": "1"
+   }
+  },
+  {
+   "id": "beam_c_1",
+   "glb": "pieces/beam-c-1.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_c": "1"
+   }
+  },
+  {
+   "id": "handle_c_2",
+   "glb": "pieces/ring-handle.glb",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 28.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_c": "2"
+   }
+  },
+  {
+   "id": "beam_c_2",
+   "glb": "pieces/beam-c-2.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_c": "2"
+   }
+  },
+  {
+   "id": "handle_c_3",
+   "glb": "pieces/ring-handle.glb",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 28.5,
+   "turn": 50,
+   "blocks": "none",
+   "when": {
+    "ring_c": "3"
+   }
+  },
+  {
+   "id": "beam_c_3",
+   "glb": "pieces/beam-c-3.glb",
+   "x": 10.5,
+   "y": 0.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "ring_c": "3"
+   }
+  },
+  {
+   "id": "picture_lamp",
+   "glb": "pieces/picture-lamp.glb",
+   "x": 7.271,
+   "y": 0.9,
+   "z": 13.629,
+   "turn": 20.0,
+   "blocks": "none",
+   "when": {
+    "ring_c": [
+     "2",
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "picture_lamp_lit",
+   "glb": "pieces/picture-lamp-lit.glb",
+   "x": 7.271,
+   "y": 0.9,
+   "z": 13.629,
+   "turn": 20.0,
+   "blocks": "none",
+   "when": {
+    "ring_c": "1"
+   }
+  },
+  {
+   "id": "slit_c",
+   "glb": "pieces/slit-stone.glb",
+   "x": 14.451,
+   "y": 6.0,
+   "z": 33.356,
+   "turn": 200.0,
+   "blocks": "none"
+  },
+  {
+   "id": "star_door",
+   "glb": "pieces/star-door.glb",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 32.3,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "star_door": "shut"
+   }
+  },
+  {
+   "id": "star_leaf_w",
+   "glb": "pieces/star-leaf-l.glb",
+   "x": 9.1,
+   "y": -2.0,
+   "z": 31.9,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "star_door": "open"
+   }
+  },
+  {
+   "id": "star_leaf_e",
+   "glb": "pieces/star-leaf-r.glb",
+   "x": 11.9,
+   "y": -2.0,
+   "z": 31.9,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "star_door": "open"
+   }
+  },
+  {
+   "id": "broken_wall",
+   "glb": "pieces/broken-wall.glb",
+   "x": 1.0,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "rubble",
+   "glb": "pieces/rubble-closed.glb",
+   "x": 0.55,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "rubble": "closed"
+   }
+  },
+  {
+   "id": "rubble_cleared",
+   "glb": "pieces/rubble-cleared.glb",
+   "x": 2.4,
+   "y": -2.0,
+   "z": 19.6,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "rubble": "cleared"
+   }
+  },
+  {
+   "id": "lamp_stone_w",
+   "glb": "pieces/lamp-stone.glb",
+   "x": 4.6,
+   "y": -2.0,
+   "z": 27.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lamp_stone_e",
+   "glb": "pieces/lamp-stone.glb",
+   "x": 16.4,
+   "y": -2.0,
+   "z": 27.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lamp_w",
+   "game": "lantern-round",
+   "x": 4.6,
+   "y": -1.1,
+   "z": 27.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_e",
+   "game": "lantern-round",
+   "x": 16.4,
+   "y": -1.1,
+   "z": 27.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "dig_prop_a",
+   "glb": "pieces/dig-prop.glb",
+   "x": -1.6,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "dig_prop_b",
+   "glb": "pieces/dig-prop.glb",
+   "x": -4.0,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "dig_prop_c",
+   "glb": "pieces/dig-prop.glb",
+   "x": -6.4,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "dig_crates",
+   "game": "crates-old",
+   "x": -6.8,
+   "y": -2.0,
+   "z": 24.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "dig_shovels",
+   "game": "box-shovel",
+   "x": -7.3,
+   "y": -2.0,
+   "z": 21.6,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "dig_barrow",
+   "glb": "pieces/barrow.glb",
+   "x": -2.8,
+   "y": -2.0,
+   "z": 24.1,
+   "turn": 70,
+   "blocks": "box"
+  },
+  {
+   "id": "dig_picks",
+   "glb": "pieces/picks.glb",
+   "x": -5.4,
+   "y": -2.0,
+   "z": 24.98,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "dig_spoil",
+   "glb": "pieces/rubble-cleared.glb",
+   "x": -5.0,
+   "y": -2.0,
+   "z": 20.8,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "dig_bucket",
+   "game": "bucket",
+   "x": -3.6,
+   "y": -2.0,
+   "z": 20.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "dig_lantern",
+   "game": "lantern-round",
+   "x": -4.4,
+   "y": -2.0,
+   "z": 24.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "dig_maps",
+   "game": "scroll",
+   "x": -1.2,
+   "y": -2.0,
+   "z": 23.4,
+   "turn": 30,
+   "blocks": "none"
+  },
+  {
+   "id": "dig_maps_b",
+   "game": "scroll",
+   "x": -1.5,
+   "y": -2.0,
+   "z": 23.1,
+   "turn": -50,
+   "blocks": "none"
+  },
+  {
+   "id": "tablet",
+   "glb": "pieces/tablet.glb",
+   "x": 27.6,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "shelf_n",
+   "glb": "pieces/bookshelf.glb",
+   "x": 25.0,
+   "y": -2.0,
+   "z": 26.72,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "shelf_n2",
+   "glb": "pieces/bookshelf.glb",
+   "x": 27.0,
+   "y": -2.0,
+   "z": 26.72,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "shelf_s",
+   "glb": "pieces/bookshelf.glb",
+   "x": 25.0,
+   "y": -2.0,
+   "z": 18.28,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "shelf_s2",
+   "glb": "pieces/bookshelf.glb",
+   "x": 23.4,
+   "y": -2.0,
+   "z": 18.28,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "shelf_n3",
+   "glb": "pieces/bookshelf.glb",
+   "x": 23.0,
+   "y": -2.0,
+   "z": 26.72,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "case",
+   "glb": "pieces/display-case-1.glb",
+   "x": 22.2,
+   "y": -2.0,
+   "z": 19.7,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "book_stand",
+   "glb": "pieces/book-stand.glb",
+   "x": 22.1,
+   "y": -2.0,
+   "z": 25.3,
+   "turn": 120,
+   "blocks": "box"
+  },
+  {
+   "id": "niche_a",
+   "glb": "pieces/scroll-niche.glb",
+   "x": 28.99,
+   "y": -2.0,
+   "z": 24.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "niche_b",
+   "glb": "pieces/scroll-niche.glb",
+   "x": 28.99,
+   "y": -2.0,
+   "z": 25.6,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "star_globe",
+   "glb": "pieces/globe.glb",
+   "x": 27.3,
+   "y": -2.0,
+   "z": 19.8,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "rug",
+   "glb": "pieces/carpet.glb",
+   "x": 24.6,
+   "y": -2.0,
+   "z": 22.5,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 1.5
+  },
+  {
+   "id": "fallen_chair",
+   "glb": "pieces/fallen-chair.glb",
+   "x": 25.7,
+   "y": -2.0,
+   "z": 20.9,
+   "turn": 40,
+   "blocks": "none"
+  },
+  {
+   "id": "sheets_a",
+   "glb": "pieces/loose-sheets.glb",
+   "x": 25.2,
+   "y": -2.0,
+   "z": 23.5,
+   "turn": 30,
+   "blocks": "none"
+  },
+  {
+   "id": "sheets_b",
+   "glb": "pieces/loose-sheets.glb",
+   "x": 24.3,
+   "y": -2.0,
+   "z": 21.5,
+   "turn": -70,
+   "blocks": "none"
+  },
+  {
+   "id": "sheets_c",
+   "glb": "pieces/loose-sheets.glb",
+   "x": 26.3,
+   "y": -2.0,
+   "z": 23.9,
+   "turn": 110,
+   "blocks": "none"
+  },
+  {
+   "id": "board",
+   "glb": "pieces/wall-board.glb",
+   "x": 27.4,
+   "y": -0.8,
+   "z": 18.03,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "read_lantern",
+   "game": "lantern-round",
+   "x": 22.2,
+   "y": -0.71,
+   "z": 19.7,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "read_scroll",
+   "game": "scroll",
+   "x": 26.9,
+   "y": -2.0,
+   "z": 21.6,
+   "turn": 40,
+   "blocks": "none"
+  },
+  {
+   "id": "water",
+   "glb": "pieces/water-sheet.glb",
+   "x": 10.5,
+   "y": -4.5,
+   "z": 49.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "plate",
+   "glb": "pieces/plate-lying.glb",
+   "x": 10.5,
+   "y": -4.394,
+   "z": 52.5,
+   "turn": 15,
+   "blocks": "none",
+   "when": {
+    "plate": "there"
+   }
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 10.5,
+   "y": -0.27,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 10.5,
+   "y": -0.08,
+   "z": 0.5,
+   "facing": 180,
+   "radius": 0.8
+  },
+  {
+   "name": "basin",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 19.6,
+   "facing": 0
+  },
+  {
+   "name": "ring_a",
+   "x": 6.4,
+   "y": -2.0,
+   "z": 17.4,
+   "facing": 225
+  },
+  {
+   "name": "ring_b",
+   "x": 15.6,
+   "y": -2.0,
+   "z": 17.4,
+   "facing": 135
+  },
+  {
+   "name": "ring_c",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 27.4,
+   "facing": 0
+  },
+  {
+   "name": "tablet",
+   "x": 26.3,
+   "y": -2.0,
+   "z": 22.5,
+   "facing": 90
+  },
+  {
+   "name": "broken_wall",
+   "x": 2.6,
+   "y": -2.0,
+   "z": 22.5,
+   "facing": 270
+  },
+  {
+   "name": "voss",
+   "x": -5.5,
+   "y": -2.0,
+   "z": 22.5,
+   "facing": 90
+  },
+  {
+   "name": "star_door",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 30.6,
+   "facing": 0
+  },
+  {
+   "name": "plate",
+   "x": 10.5,
+   "y": -4.5,
+   "z": 51.4,
+   "facing": 0
+  }
+ ],
+ "lights": [
+  {
+   "name": "moon",
+   "kind": "window",
+   "x": 10.5,
+   "y": 7.0,
+   "z": 22.5,
+   "range": 12,
+   "strength": 1.4,
+   "color": [
+    0.55,
+    0.66,
+    0.9
+   ]
+  },
+  {
+   "name": "basin_stars",
+   "kind": "lamp",
+   "x": 10.5,
+   "y": -1.1,
+   "z": 22.5,
+   "range": 6,
+   "strength": 0.6,
+   "color": [
+    0.6,
+    0.72,
+    1.0
+   ]
+  },
+  {
+   "name": "beam_a_rests",
+   "kind": "lamp",
+   "x": 16.118,
+   "y": 1.4,
+   "z": 28.889,
+   "range": 5,
+   "strength": 0.45,
+   "color": [
+    0.8,
+    0.88,
+    1.0
+   ],
+   "when": {
+    "ring_a": "3"
+   }
+  },
+  {
+   "name": "beam_b_rests",
+   "kind": "lamp",
+   "x": 3.341,
+   "y": 1.4,
+   "z": 27.284,
+   "range": 5,
+   "strength": 0.45,
+   "color": [
+    0.8,
+    0.88,
+    1.0
+   ],
+   "when": {
+    "ring_b": "2"
+   }
+  },
+  {
+   "name": "beam_c_rests",
+   "kind": "lamp",
+   "x": 7.511,
+   "y": 1.4,
+   "z": 14.663,
+   "range": 5,
+   "strength": 0.45,
+   "color": [
+    0.8,
+    0.88,
+    1.0
+   ],
+   "when": {
+    "ring_c": "1"
+   }
+  },
+  {
+   "name": "old_lamp_w",
+   "kind": "lamp",
+   "x": 4.6,
+   "y": -0.7,
+   "z": 27.4,
+   "range": 8,
+   "strength": 1.0,
+   "when": {
+    "lamps": "lit"
+   }
+  },
+  {
+   "name": "old_lamp_e",
+   "kind": "lamp",
+   "x": 16.4,
+   "y": -0.7,
+   "z": 27.4,
+   "range": 8,
+   "strength": 1.0,
+   "when": {
+    "lamps": "lit"
+   }
+  },
+  {
+   "name": "reading_room",
+   "kind": "candle",
+   "x": 22.6,
+   "y": -0.3,
+   "z": 19.9,
+   "range": 9,
+   "strength": 1.0
+  },
+  {
+   "name": "dig_lantern",
+   "kind": "lamp",
+   "x": -4.4,
+   "y": -1.4,
+   "z": 24.3,
+   "range": 7,
+   "strength": 0.8
+  },
+  {
+   "name": "water_s",
+   "kind": "lamp",
+   "x": 10.5,
+   "y": -4.1,
+   "z": 46.5,
+   "range": 9,
+   "strength": 0.9,
+   "color": [
+    0.6,
+    0.72,
+    1.0
+   ]
+  },
+  {
+   "name": "water_n",
+   "kind": "lamp",
+   "x": 10.5,
+   "y": -4.1,
+   "z": 52.5,
+   "range": 9,
+   "strength": 0.9,
+   "color": [
+    0.6,
+    0.72,
+    1.0
+   ]
+  },
+  {
+   "name": "passage_lantern",
+   "kind": "lamp",
+   "x": 9.6,
+   "y": -0.5,
+   "z": 6.0,
+   "range": 8,
+   "strength": 0.8
+  }
+ ],
+ "triggers": [
+  {
+   "id": "turn_ring_a_from_1",
+   "kind": "lever",
+   "piece": "handle_a_1",
+   "x": 6.4,
+   "y": -2.0,
+   "z": 17.4,
+   "radius": 1.4,
+   "when": {
+    "ring_a": "1"
+   },
+   "set": {
+    "ring_a": "2"
+   }
+  },
+  {
+   "id": "turn_ring_a_from_2",
+   "kind": "lever",
+   "piece": "handle_a_2",
+   "x": 6.4,
+   "y": -2.0,
+   "z": 17.4,
+   "radius": 1.4,
+   "when": {
+    "ring_a": "2"
+   },
+   "set": {
+    "ring_a": "3"
+   }
+  },
+  {
+   "id": "turn_ring_a_from_3",
+   "kind": "lever",
+   "piece": "handle_a_3",
+   "x": 6.4,
+   "y": -2.0,
+   "z": 17.4,
+   "radius": 1.4,
+   "when": {
+    "ring_a": "3"
+   },
+   "set": {
+    "ring_a": "1"
+   }
+  },
+  {
+   "id": "turn_ring_b_from_1",
+   "kind": "lever",
+   "piece": "handle_b_1",
+   "x": 15.6,
+   "y": -2.0,
+   "z": 17.4,
+   "radius": 1.4,
+   "when": {
+    "ring_b": "1"
+   },
+   "set": {
+    "ring_b": "2"
+   }
+  },
+  {
+   "id": "turn_ring_b_from_2",
+   "kind": "lever",
+   "piece": "handle_b_2",
+   "x": 15.6,
+   "y": -2.0,
+   "z": 17.4,
+   "radius": 1.4,
+   "when": {
+    "ring_b": "2"
+   },
+   "set": {
+    "ring_b": "3"
+   }
+  },
+  {
+   "id": "turn_ring_b_from_3",
+   "kind": "lever",
+   "piece": "handle_b_3",
+   "x": 15.6,
+   "y": -2.0,
+   "z": 17.4,
+   "radius": 1.4,
+   "when": {
+    "ring_b": "3"
+   },
+   "set": {
+    "ring_b": "1"
+   }
+  },
+  {
+   "id": "turn_ring_c_from_1",
+   "kind": "lever",
+   "piece": "handle_c_1",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 27.4,
+   "radius": 1.4,
+   "when": {
+    "ring_c": "1"
+   },
+   "set": {
+    "ring_c": "2"
+   }
+  },
+  {
+   "id": "turn_ring_c_from_2",
+   "kind": "lever",
+   "piece": "handle_c_2",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 27.4,
+   "radius": 1.4,
+   "when": {
+    "ring_c": "2"
+   },
+   "set": {
+    "ring_c": "3"
+   }
+  },
+  {
+   "id": "turn_ring_c_from_3",
+   "kind": "lever",
+   "piece": "handle_c_3",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 27.4,
+   "radius": 1.4,
+   "when": {
+    "ring_c": "3"
+   },
+   "set": {
+    "ring_c": "1"
+   }
+  },
+  {
+   "id": "read_tablet",
+   "kind": "look",
+   "piece": "tablet",
+   "x": 27.0,
+   "y": -2.0,
+   "z": 22.5
+  },
+  {
+   "id": "clear_rubble",
+   "kind": "dig",
+   "piece": "rubble",
+   "x": 2.6,
+   "y": -2.0,
+   "z": 22.5,
+   "when": {
+    "rubble": "closed"
+   },
+   "set": {
+    "rubble": "cleared"
+   }
+  },
+  {
+   "id": "take_maps",
+   "kind": "look",
+   "piece": "rubble",
+   "x": 2.6,
+   "y": -2.0,
+   "z": 22.5,
+   "radius": 1.6,
+   "when": {
+    "rubble": "closed"
+   }
+  },
+  {
+   "id": "light_lamp_w",
+   "kind": "lever",
+   "piece": "lamp_w",
+   "x": 5.4,
+   "y": -2.0,
+   "z": 26.8,
+   "radius": 1.4,
+   "when": {
+    "lamps": "cold"
+   },
+   "set": {
+    "lamps": "lit"
+   }
+  },
+  {
+   "id": "light_lamp_e",
+   "kind": "lever",
+   "piece": "lamp_e",
+   "x": 15.6,
+   "y": -2.0,
+   "z": 26.8,
+   "radius": 1.4,
+   "when": {
+    "lamps": "cold"
+   },
+   "set": {
+    "lamps": "lit"
+   }
+  },
+  {
+   "id": "dig_plate",
+   "kind": "dig",
+   "piece": "plate",
+   "x": 10.5,
+   "y": -4.5,
+   "z": 52.5,
+   "when": {
+    "plate": "there"
+   },
+   "set": {
+    "plate": "gone"
+   }
+  }
+ ],
+ "enemies": [],
+ "sounds": [
+  {
+   "name": "drops",
+   "sound": "?",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 22.5,
+   "radius": 14
+  },
+  {
+   "name": "knocking_west",
+   "sound": "?",
+   "x": -2.0,
+   "y": -2.0,
+   "z": 22.5,
+   "radius": 18
+  },
+  {
+   "name": "beam_hum",
+   "sound": "?",
+   "x": 10.5,
+   "y": 1.0,
+   "z": 22.5,
+   "radius": 12
+  },
+  {
+   "name": "stone_on_stone",
+   "sound": "?",
+   "x": 10.5,
+   "y": -2.0,
+   "z": 22.5,
+   "radius": 12
+  },
+  {
+   "name": "water_chamber",
+   "sound": "?",
+   "x": 10.5,
+   "y": -4.5,
+   "z": 49.0,
+   "radius": 12
+  }
+ ]
+}

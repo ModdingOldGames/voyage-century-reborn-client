@@ -36,6 +36,47 @@ public class OptionsFormTests : IDisposable
         Assert.True(label.Right < updates.Left);
     });
 
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData("""{"OutfitVendors":false}""", false)]
+    [InlineData("""{"OutfitVendors":"yes"}""", false)]
+    [InlineData("""{"OutfitVendors":true}""", true)]
+    public void OutfitShopsAreOffUnlessChosen(string json, bool on)
+    {
+        File.WriteAllText(new Installation(_root).Profile, json);
+        WithForm(new LauncherSettings(), (form, _) =>
+        {
+            var box = form.Controls.OfType<CheckBox>().Single(c => c.Text == "Profession outfits in shops");
+            Assert.Equal(on, box.Checked);
+            Assert.True(box.Enabled);
+        });
+    }
+
+    [Fact]
+    public void OutfitShopsAreWrittenAndNothingElseChanges()
+    {
+        var install = new Installation(_root);
+        File.WriteAllText(install.Profile, """{"Language":"de","HdTextures":false,"ListPort":3410,"Account":"me","Nested":{"a":[1,2]}}""");
+        void Set(bool on) => WithForm(new LauncherSettings(), (form, _) =>
+        {
+            form.Controls.OfType<CheckBox>().Single(c => c.Text == "Profession outfits in shops").Checked = on;
+            form.Save();
+        });
+        string untouched = File.ReadAllText(install.Profile);
+        Set(false); // still off: the file stays as it is
+        Assert.Equal(untouched, File.ReadAllText(install.Profile));
+        Set(true);
+        var p = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(install.Profile))!.AsObject();
+        Assert.True(p[OptionsForm.OutfitsKey]!.GetValue<bool>());
+        p.Remove(OptionsForm.OutfitsKey);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(untouched), p));
+        Set(false);
+        Assert.Contains("\"OutfitVendors\": false", File.ReadAllText(install.Profile));
+    }
+
+    [Fact]
+    public void ARunningServerIsNamed() => Assert.Contains("next start", OptionsForm.OutfitsWhen(true));
+
     /// <summary>The words changed after rc12, the saved values did not.</summary>
     [Theory]
     [InlineData("{}", 0)]

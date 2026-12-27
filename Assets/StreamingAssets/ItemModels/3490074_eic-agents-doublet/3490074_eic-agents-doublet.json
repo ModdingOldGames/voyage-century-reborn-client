@@ -1,0 +1,38 @@
+{
+  "id": 3490074,
+  "kind": "body",
+  "name": "Agent's Doublet",
+  "slot": "BodyType",
+  "pair": 3490073,
+  "sex": "female",
+  "stance": null,
+  "longGun": null,
+  "edge": "none",
+  "hand": null,
+  "wraps": false,
+  "item_keys": [],
+  "fallback_070_model": 3403094,
+  "hands": {
+    "kind": "bare",
+    "material": "hand_skin",
+    "graft_070": true,
+    "glove_texture": null
+  },
+  "tris": 13497,
+  "texture": [
+    2048,
+    2048
+  ],
+  "variants": 1,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry: built by our own scripts (kit/basis.py, kit/garb_factor_w.py) as offset layers over our own dressed-body basis; wool doublet with a buttoned front, falling band, skirt, brass buttons, full breeches and boots are our own meshes",
+    "body shape under the clothes based on the realistic female body of Blender Studio's Human Base Meshes bundle (CC0), refitted and rebuilt with our own topology and our own skin weights",
+    "original texture: painted by our own script (kit/garb_paint_f.py) over an ambient-occlusion bake of our own mesh; our own noise, weave, leather grain, seams and painted light; no photo, scan or game image",
+    "tool: OpenVCO original model kit (Python, NumPy)",
+    "tool: Blender (UV unwrap and occlusion bake)",
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
+    "design reference: generated concept picture OUTFIT-CONCEPTS/eic-06-woman.png (image generator of ChatGPT), used for cut and colours only, never as a texture source"
+  ]
+}

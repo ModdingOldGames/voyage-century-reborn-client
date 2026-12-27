@@ -26,7 +26,7 @@ namespace OpenVCO.UI
         readonly ItemSlot[] _gear = new ItemSlot[6], _skills = new ItemSlot[8], _bag = new ItemSlot[36];
         readonly GameObject[] _skillLocks = new GameObject[8], _bagLocks = new GameObject[36];
         readonly Button[] _forget = new Button[8], _orders = new Button[5];
-        readonly Text[] _stats = new Text[5], _growth = new Text[5], _extra = new Text[5], _meterText = new Text[5];
+        readonly Text[] _stats = new Text[5], _fromGear = new Text[5], _growth = new Text[5], _extra = new Text[5], _meterText = new Text[5];
         readonly Image[] _meters = new Image[5];
         readonly InputField[] _threshold = new InputField[3];
         Text _name, _state, _load, _time, _hint;
@@ -36,6 +36,7 @@ namespace OpenVCO.UI
         RawImage _portrait;
         PaperDoll _doll;
         string _selected, _active, _listRaw, _infoRaw;
+        Vector2 _statAt;
         string[] _list = Array.Empty<string>(), _f = Array.Empty<string>();
         bool _water;
         float _poll;
@@ -165,6 +166,8 @@ namespace OpenVCO.UI
                 Emblem(row, 202, 2, 571, 72 + 35 * i);
                 Label(row, 32, 5, 48, Basic[i], 11);
                 _stats[i] = Label(row, 81, 5, 37, "", 12, Pale);
+                _statAt = ((RectTransform)_stats[i].transform).anchoredPosition;
+                _fromGear[i] = Label(row, 81, 16, 37, "", 10, ScriptUi.Running);
                 Label(row, 121, 5, 42, "Growth", 11);
                 _growth[i] = Label(row, 165, 5, 36, "", 12, ScriptUi.Running);
                 Label(row, 231, 5, 66, Extra[i], 11);
@@ -227,7 +230,7 @@ namespace OpenVCO.UI
                 Core.Loc.Page("Right-click a whistle or drag it to the roster. Call a pet once to reveal its growth. White marks your selection. Gold marks the pet at your side.\n\n" +
                 "Drag its portrait to a shortcut to call or recall it. Return a resting pet to your backpack to trade it. Empty its bag before discarding it.\n\n" +
                 "Drop food, gear or manuals on the portrait. Click a skill to use it or right-click for the pet bar. Drop a pet bag expansion on a resting pet.\n\n" +
-                "Quality shows the species tier. Land pets have no extra combat modifiers in 0.70.\n\n" +
+                "Quality shows the species tier. What the gear gives stands in green below the pet's values, which contain it.\n\n" +
                 "Pet Merchants sell extra places and sea whistles. Sea pets eat meat or canine food and gain experience while sailing. They cannot fight or wear land gear."), Pale);
             _recover = ScriptUi.SubSheet(p, "dlgPetRecover", 218, 148, 300, 240, out var title);
             title.text = "Auto recovery";
@@ -411,6 +414,20 @@ namespace OpenVCO.UI
                 _water ? "Sea pets travel with your ship and cannot fight." : "Drag a pet portrait to the shortcut bar or your backpack.");
         }
 
+        /// <summary>What a piece of pet gear does (server property PetGear: cell, pet level, then HP, attack, defence, hit and
+        /// dodge, joined by ":"): its cell, its bonus and the pet level it needs, else nothing.</summary>
+        public static string GearText(string gear)
+        {
+            var a = gear.Split(':');
+            if (a.Length != 7 || !int.TryParse(a[0], out int cell) || cell < 0 || cell >= Gear.Length) return "";
+            string does = "";
+            for (int i = 0; i < 5; i++)
+                if (Value(a[2 + i]) > 0) does += (does.Length > 0 ? ", " : "") + Core.Loc.Tr(Basic[i]) + " +" + a[2 + i];
+            return "<color=#b2ad8a>" + string.Format(Core.Loc.Tr("Pet gear: {0}"), Core.Loc.Tr(Gear[cell])) + "</color>"
+                + (does.Length > 0 ? "\n<color=#8fe07a>" + does + "</color>" : "")
+                + (Value(a[1]) > 1 ? "\n" + string.Format(Core.Loc.Tr("For pets from level {0}"), Value(a[1])) : "");
+        }
+
         void DrawDetails()
         {
             bool has = _f.Length >= 37, known = Num(36) == 1, outNow = Called;
@@ -438,6 +455,10 @@ namespace OpenVCO.UI
             {
                 bool applies = known && (i == 0 || !_water);
                 _stats[i].text = applies ? Str(i == 0 ? 6 : 11 + i) : "-";
+                // the total holds what the gear gives: its part stands below in green (server fields 37 to 41)
+                int gear = applies && _f.Length >= 43 ? Num(37 + i) : 0;
+                _fromGear[i].text = gear > 0 ? "(+" + gear + ")" : "";
+                ((RectTransform)_stats[i].transform).anchoredPosition = new Vector2(_statAt.x, _statAt.y + (gear > 0 ? 4 : 0));
                 _growth[i].text = applies ? "+" + (i == 0 ? Str(16) : (Num(16 + i) / 10f).ToString("0.0", CultureInfo.InvariantCulture)) : "-";
                 // These five modifiers have no source in the 0.70 rules.
                 _extra[i].text = known && !_water ? "0" : "-";
@@ -457,7 +478,9 @@ namespace OpenVCO.UI
                 var a = s.Split(':');
                 if (a.Length != 3 || !int.TryParse(a[0], out int i) || i < 0 || i >= 6) continue;
                 _gear[i].Key.text = "";
-                _gear[i].Set(VcoUi.Sprites.Icon(Value(a[2])), 0, a[1], UiText.Get(a[1]) + "\nRight-click to take off.");
+                string does = "";
+                foreach (var g in Str(42).Split('|')) if (g.StartsWith(i + "=", StringComparison.Ordinal)) does = GearText(g.Substring(2));
+                _gear[i].Set(VcoUi.Sprites.Icon(Value(a[2])), 0, a[1], UiText.Get(a[1]) + (does.Length > 0 ? "\n" + does : "") + Core.Loc.Tr("\nRight-click to take off."));
             }
             var skills = Str(26).Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < 8; i++)

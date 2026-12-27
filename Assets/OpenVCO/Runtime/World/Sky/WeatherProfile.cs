@@ -141,6 +141,15 @@ namespace OpenVCO.World
         /// <summary>WeatherSound.ini [sea] RainLevel 1..12 (0 = dry).</summary>
         public int RainLevel => !Rain ? 0 : RainDrops <= 500 ? 4 : RainDrops <= 2000 ? 8 : 12;
 
+        /// <summary>The Sea Battle Arena (0.70 "SEA CITY", FOGTYPE=city): the city fog ends at 400, but the walled bay with the
+        /// temples lies 600 and more from the ships in its middle, so nothing but water was to be seen. It takes the fog of the
+        /// offshore scenes (fog.ini [land], 300 to 3000) [OpenVCO, owner's coordinator 2026-12-26; docs/client-values.csv].</summary>
+        const int SeaArena = 1602400;
+        const string SeaArenaFog = "land";
+
+        const int OpenSeaBattleScene = 1900001;
+        const float OpenSeaBattleSeaFog = 0.0002f;
+
         static readonly string[] WeatherFiles = { "sunny", "cloudy", "hcloudy" };
 
         public static WeatherProfile For(SceneDefinition scene, int sceneId, int hour, int weatherType, bool stormCell = false)
@@ -150,6 +159,8 @@ namespace OpenVCO.World
             bool ocean = sceneId / 1000 == 1000;
             p.HasSea = scene.IsSea || ocean;
             p.FogType = (scene.FogType ?? (scene.IsCity ? "city" : p.HasSea ? "sea" : "land")).Trim().ToLowerInvariant();
+
+            if (sceneId == SeaArena) p.FogType = SeaArenaFog;
 
             // Region folder: explicit WEATHERDIR, else by scene kind (city ports, outer-sea islands, open ocean, sea, field).
             string dir = h.Get("WEATHERDIR");
@@ -217,6 +228,11 @@ namespace OpenVCO.World
             // captures; the outdoor scene files (Seward, Hurricane Island) do
             p.FixedWeather = wname.Length > 0 && int.TryParse(wname, out _) && ss != null && hh >= 6 && hh < 20 && !scene.IsLocation;
             if (scene.IsLocation) p.SeaFogDensity = 0f;
+            // The open-sea battle scene (1900001: quest battles, and fights moved off the world map) has no weather file of its
+            // own and took weather.ini [0] FogSeaDensity 0.0008: with the camera pulled out to watch a fleet battle (up to 500
+            // away) a third to a half of the picture was grey haze. Clear air there: a quarter of that density [OpenVCO, owner's
+            // coordinator 2026-12-26, like the Sea Battle Arena's fog].
+            if (sceneId == OpenSeaBattleScene) p.SeaFogDensity = Mathf.Min(p.SeaFogDensity, OpenSeaBattleSeaFog);
             // Ports (CITY + SEA, WEATHERINI dockweather.ini / dockweatherQing.ini): Sea.dll draws the harbour water with the
             // Storm-engine keys of the file's [WeatherType] section (SeaGF3WaterColor / SkyColor, SeaTransparency, Fresnel,
             // Reflection) - [3] sunny 0x0C3B6B - not the region file's hourly WaterColor (10,40,90), which left the noon port
@@ -307,11 +323,12 @@ namespace OpenVCO.World
         public static bool IsIndoors(SceneDefinition scene, int sceneId)
         {
             if (scene == null || sceneId / 1000 == 1000) return false;
+            // before the minimap's switch: the suburb 1059999, an open field, says "weather = false" there
+            if (sceneId / 1000 == 1059) return false;
             // the minimap ini's own switch: "weather = false" on the taverns, churches (whose scene inis carry the WEATHER
             // flag: Athens Church 1024006 snowed), the prison, mosques, mausoleums and the Crete caves
             if (MapWeatherOff(sceneId)) return true;
             if (scene.HasWeather || scene.IsIsland) return false;
-            if (sceneId / 1000 == 1059) return false;
             string ini = scene.WeatherIni ?? "";
             if (ini.IndexOf("dockweather", StringComparison.OrdinalIgnoreCase) >= 0 || ini.IndexOf("cityweather", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             return true;

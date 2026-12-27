@@ -1,0 +1,627 @@
+{
+ "format": 1,
+ "name": "astrolabe-malacca",
+ "title": "Malacca chart house",
+ "room": 1990007,
+ "kind": "hall",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.33,
+   0.34,
+   0.33
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "mal_view": {
+   "glow": 1.0,
+   "daylight": true
+  },
+  "mal_day": {
+   "glow": 1.0,
+   "daylight": true
+  },
+  "mal_glow": {
+   "glow": 1.0
+  }
+ },
+ "states": [
+  {
+   "name": "charts",
+   "values": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "blind_0",
+   "glb": "pieces/rain-blind-half.glb",
+   "x": 0.02,
+   "y": 0.0,
+   "z": 1.45,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "blind_1",
+   "glb": "pieces/rain-blind-up.glb",
+   "x": 0.02,
+   "y": 0.0,
+   "z": 4.2,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "blind_2",
+   "glb": "pieces/rain-blind-down.glb",
+   "x": 0.02,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "blind_3",
+   "glb": "pieces/rain-blind-up.glb",
+   "x": 0.02,
+   "y": 0.0,
+   "z": 9.8,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "blind_4",
+   "glb": "pieces/rain-blind-half.glb",
+   "x": 0.02,
+   "y": 0.0,
+   "z": 12.55,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "chart_line",
+   "glb": "pieces/chart-line.glb",
+   "x": 0.8,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "survey_charts_1",
+   "glb": "pieces/survey-charts-1.glb",
+   "x": 0.8,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "charts": [
+     "1",
+     "2",
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "survey_charts_2",
+   "glb": "pieces/survey-charts-2.glb",
+   "x": 0.8,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "charts": [
+     "2",
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "survey_charts_3",
+   "glb": "pieces/survey-charts-3.glb",
+   "x": 0.8,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "charts": [
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "shutter_s",
+   "glb": "pieces/storm-shutter.glb",
+   "x": 9.99,
+   "y": 1.5,
+   "z": 1.5,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "shutter_n",
+   "glb": "pieces/storm-shutter.glb",
+   "x": 9.99,
+   "y": 1.5,
+   "z": 12.5,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "shutter_side",
+   "glb": "pieces/storm-shutter.glb",
+   "x": 16.99,
+   "y": 1.35,
+   "z": 7.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "chart_table",
+   "glb": "pieces/chart-table.glb",
+   "x": 7.3,
+   "y": 0.0,
+   "z": 9.3,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "globe",
+   "glb": "pieces/globe.glb",
+   "x": 2.5,
+   "y": 0.0,
+   "z": 10.7,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "bookshelf_w",
+   "glb": "pieces/bookshelf.glb",
+   "x": 2.6,
+   "y": 0.0,
+   "z": 13.7,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "bookshelf_e",
+   "glb": "pieces/bookshelf.glb",
+   "x": 6.9,
+   "y": 0.0,
+   "z": 13.7,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "banner",
+   "glb": "pieces/banner.glb",
+   "x": 5.0,
+   "y": 0.95,
+   "z": 13.95,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "book_stand",
+   "glb": "pieces/book-stand.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 12.3,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "display_case",
+   "glb": "pieces/display-case-1.glb",
+   "x": 8.9,
+   "y": 0.0,
+   "z": 4.0,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "wall_board",
+   "glb": "pieces/wall-board.glb",
+   "x": 9.95,
+   "y": 1.5,
+   "z": 4.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "floor_mat",
+   "glb": "pieces/floor-mat.glb",
+   "x": 2.6,
+   "y": 0.0,
+   "z": 3.5,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "rattan_table",
+   "glb": "pieces/rattan-table.glb",
+   "x": 2.6,
+   "y": 0.0,
+   "z": 3.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "jugs",
+   "game": "jugs",
+   "x": 2.6,
+   "y": 0.47,
+   "z": 3.5,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chair_a",
+   "glb": "pieces/rattan-chair.glb",
+   "x": 1.75,
+   "y": 0.0,
+   "z": 3.0,
+   "turn": 60,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_b",
+   "glb": "pieces/rattan-chair.glb",
+   "x": 3.4,
+   "y": 0.0,
+   "z": 4.1,
+   "turn": 240,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_c",
+   "glb": "pieces/rattan-chair.glb",
+   "x": 2.5,
+   "y": 0.0,
+   "z": 2.4,
+   "turn": 10,
+   "blocks": "box"
+  },
+  {
+   "id": "basket_a",
+   "glb": "pieces/roll-basket.glb",
+   "x": 1.2,
+   "y": 0.0,
+   "z": 12.9,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "basket_b",
+   "glb": "pieces/roll-basket.glb",
+   "x": 9.4,
+   "y": 0.0,
+   "z": 9.4,
+   "turn": 70,
+   "blocks": "box"
+  },
+  {
+   "id": "basket_c",
+   "glb": "pieces/roll-basket.glb",
+   "x": 0.9,
+   "y": 0.0,
+   "z": 9.2,
+   "turn": 140,
+   "blocks": "box"
+  },
+  {
+   "id": "hearth",
+   "glb": "pieces/clay-hearth.glb",
+   "x": 9.2,
+   "y": 0.0,
+   "z": 13.2,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "fire_bowl",
+   "game": "fire-bowl",
+   "x": 9.2,
+   "y": 0.24,
+   "z": 13.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "water_jar",
+   "glb": "pieces/water-jar-dipper.glb",
+   "x": 9.45,
+   "y": 0.0,
+   "z": 0.55,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lamp_0",
+   "glb": "pieces/hanging-lamp.glb",
+   "x": 5.0,
+   "y": 2.3,
+   "z": 2.8,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_1",
+   "glb": "pieces/hanging-lamp.glb",
+   "x": 5.0,
+   "y": 2.3,
+   "z": 5.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_2",
+   "glb": "pieces/hanging-lamp.glb",
+   "x": 5.0,
+   "y": 2.3,
+   "z": 8.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_side",
+   "glb": "pieces/hanging-lamp.glb",
+   "x": 13.0,
+   "y": 2.0,
+   "z": 7.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "side_desk",
+   "game": "desk-east",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 4.9,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "dividers",
+   "game": "dividers",
+   "x": 14.3,
+   "y": 0.91,
+   "z": 4.9,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chest",
+   "game": "chest-wood",
+   "x": 11.7,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "tide_board",
+   "glb": "pieces/tide-board.glb",
+   "x": 12.5,
+   "y": 1.15,
+   "z": 9.99,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "star_cloth",
+   "glb": "pieces/star-cloth.glb",
+   "x": 15.0,
+   "y": 1.2,
+   "z": 9.99,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "tide_staff",
+   "glb": "pieces/tide-staff.glb",
+   "x": 16.7,
+   "y": 0.0,
+   "z": 9.5,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "basket_side",
+   "glb": "pieces/roll-basket.glb",
+   "x": 16.4,
+   "y": 0.0,
+   "z": 8.9,
+   "turn": 40,
+   "blocks": "box"
+  },
+  {
+   "id": "sleeping_mat",
+   "glb": "pieces/sleeping-mat.glb",
+   "x": 16.2,
+   "y": 0.0,
+   "z": 5.4,
+   "turn": 0,
+   "blocks": "box"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 5.0,
+   "y": 0,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 5.0,
+   "y": 0,
+   "z": 0.45,
+   "facing": 180,
+   "radius": 0.7
+  },
+  {
+   "name": "keeper",
+   "x": 5.0,
+   "y": 0,
+   "z": 11.4,
+   "facing": 180
+  },
+  {
+   "name": "quest",
+   "x": 6.6,
+   "y": 0,
+   "z": 7.4,
+   "facing": 30
+  },
+  {
+   "name": "outfitter",
+   "x": 7.8,
+   "y": 0,
+   "z": 3.6,
+   "facing": 60
+  },
+  {
+   "name": "contracts",
+   "x": 14.0,
+   "y": 0,
+   "z": 6.1,
+   "facing": 180
+  },
+  {
+   "name": "banner",
+   "x": 5.0,
+   "y": 2.0,
+   "z": 12.9,
+   "facing": 0
+  },
+  {
+   "name": "fire",
+   "x": 8.2,
+   "y": 0,
+   "z": 11.6,
+   "facing": 40
+  },
+  {
+   "name": "story_charts",
+   "x": 2.6,
+   "y": 0,
+   "z": 8.2,
+   "facing": 270
+  }
+ ],
+ "lights": [
+  {
+   "name": "open_side_0",
+   "kind": "window",
+   "x": 1.0,
+   "y": 2.3,
+   "z": 2.8,
+   "range": 7,
+   "strength": 0.9
+  },
+  {
+   "name": "open_side_1",
+   "kind": "window",
+   "x": 1.0,
+   "y": 2.3,
+   "z": 7.0,
+   "range": 7,
+   "strength": 0.9
+  },
+  {
+   "name": "open_side_2",
+   "kind": "window",
+   "x": 1.0,
+   "y": 2.3,
+   "z": 11.2,
+   "range": 7,
+   "strength": 0.9
+  },
+  {
+   "name": "shutter_s",
+   "kind": "window",
+   "x": 9.2,
+   "y": 2.0,
+   "z": 1.5,
+   "range": 5,
+   "strength": 0.7
+  },
+  {
+   "name": "shutter_n",
+   "kind": "window",
+   "x": 9.2,
+   "y": 2.0,
+   "z": 12.5,
+   "range": 5,
+   "strength": 0.7
+  },
+  {
+   "name": "shutter_side",
+   "kind": "window",
+   "x": 16.2,
+   "y": 2.0,
+   "z": 7.0,
+   "range": 6,
+   "strength": 0.8
+  },
+  {
+   "name": "fire_bowl",
+   "kind": "fire",
+   "x": 9.2,
+   "y": 1.1,
+   "z": 13.2,
+   "range": 7,
+   "strength": 1.0
+  },
+  {
+   "name": "lamp_0",
+   "kind": "lamp",
+   "x": 5.0,
+   "y": 2.2,
+   "z": 2.8,
+   "range": 6,
+   "strength": 0.8
+  },
+  {
+   "name": "lamp_1",
+   "kind": "lamp",
+   "x": 5.0,
+   "y": 2.2,
+   "z": 5.6,
+   "range": 6,
+   "strength": 0.8
+  },
+  {
+   "name": "lamp_2",
+   "kind": "lamp",
+   "x": 5.0,
+   "y": 2.2,
+   "z": 8.4,
+   "range": 6,
+   "strength": 0.8
+  },
+  {
+   "name": "lamp_side",
+   "kind": "lamp",
+   "x": 13.0,
+   "y": 2.0,
+   "z": 7.0,
+   "range": 6,
+   "strength": 0.8
+  }
+ ],
+ "triggers": [],
+ "enemies": [],
+ "sounds": []
+}

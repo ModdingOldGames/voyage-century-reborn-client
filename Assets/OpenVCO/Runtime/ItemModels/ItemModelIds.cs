@@ -1,6 +1,6 @@
 namespace OpenVCO.ItemModels
 {
-    public enum ItemModelKind { None, Weapon, Hat, Body, Prop, Ship, Carried, Sail }
+    public enum ItemModelKind { None, Weapon, Hat, Body, Prop, Ship, Carried, Sail, Figurehead }
 
     /// <summary>
     /// The numbers of our own models (docs/item-models.md). They lie in blocks neither 0.70 nor BBO uses, so an id says by
@@ -13,7 +13,7 @@ namespace OpenVCO.ItemModels
 
         /// <summary>The last hundred of each block is for the procedural test models (tools/ItemModelCheck testmodels):
         /// never delivered, never shipped, never on an item.</summary>
-        public static bool IsTest(int id) => Kind(id) != ItemModelKind.None && (id % 1000 >= 900) && (id / 1000 == 4949 || id / 1000 == 4989 || id / 1000 == 3499 || id / 1000 == 4994 || id / 1000 == 2019 || id / 1000 == 2990 || Kind(id) == ItemModelKind.Carried);
+        public static bool IsTest(int id) => Kind(id) != ItemModelKind.None && (id % 1000 >= 900) && (id / 1000 == 4949 || id / 1000 == 4989 || id / 1000 == 3499 || id / 1000 == 4994 || id / 1000 == 2019 || id / 1000 == 2990 || id / 1000 == 2980 || Kind(id) == ItemModelKind.Carried);
 
         public static ItemModelKind Kind(int id)
         {
@@ -24,6 +24,7 @@ namespace OpenVCO.ItemModels
             if (id >= 3490001 && id <= 3499999) return ItemModelKind.Body;
             if (id >= 2019001 && id <= 2019999) return ItemModelKind.Ship;
             if (id >= 2990001 && id <= 2990999) return ItemModelKind.Sail; // a cloth, S/SailTex: one picture and no mesh
+            if (id >= 2980001 && id <= 2980999) return ItemModelKind.Figurehead; // of a company's ship (CompanyShips)
             return ItemModelKind.None;
         }
 

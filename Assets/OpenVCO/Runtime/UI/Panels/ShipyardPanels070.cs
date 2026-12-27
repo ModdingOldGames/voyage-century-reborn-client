@@ -39,6 +39,7 @@ namespace OpenVCO.UI
                 var c = Client;
                 if (c == null) return;
                 if (!c.World.Views.ContainsKey(View)) { Hide(); return; }
+                if (Ui.Panel<MyShipsPanel>().HasDock) return; // the server sent the whole fleet as a list
                 if (!IsOpen) { _scroll = 0; _selected = 0; Ui.Panel<RebuildPanel>().Hide(); TieToDialogueNpc(); Show(); }
                 else Refresh();
             };

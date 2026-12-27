@@ -118,6 +118,9 @@ namespace OpenVCO.UI
 
         public int Owner { get; set; }
 
+        /// <summary>The player's own bar: Swift Stride's icon comes first while it is on (a null row in _shown).</summary>
+        public bool OwnStride { get; set; }
+
         public BuffBar(Transform parent, string layout, float originX, float originY, string name)
         {
             IniSection d = UiText.IniOf("objstate/" + layout + ".ini")?.GetSection("define");
@@ -157,16 +160,17 @@ namespace OpenVCO.UI
             var rows = new List<TextRow>();
             foreach (var row in c.World.TextTables.Rows(TextTables.Buffs, Owner))
                 if (!BuffInfo.ShowsTime(row.Key) || row.IntCell(2) <= 0 || row.SecondsLeft(now) > 0) rows.Add(row);
-            Show(rows, now);
+            Show(rows, now, OwnStride && OpenVCO.Game.SwiftStride.Shown);
         }
 
-        void Show(IReadOnlyList<TextRow> rows, double now)
+        void Show(IReadOnlyList<TextRow> rows, double now, bool stride = false)
         {
             var buffs = new List<TextRow>();
             var debuffs = new List<TextRow>();
+            if (stride) buffs.Add(null);
             foreach (var r in rows) (BuffInfo.IsDebuff(r.Key) ? debuffs : buffs).Add(r);
             string sig = "";
-            foreach (var r in buffs) sig += r.Key + ";";
+            foreach (var r in buffs) sig += (r == null ? "*SwiftStride" : r.Key) + ";";
             sig += "|";
             foreach (var r in debuffs) sig += r.Key + ";";
             if (sig != _signature)
@@ -188,8 +192,8 @@ namespace OpenVCO.UI
                     int col = k % _perRow;
                     var rt = _slots[i].Icon.rectTransform;
                     rt.anchoredPosition = new Vector2(_rightToLeft ? -col * _stepX : col * _stepX, -line * _stepY);
-                    string key = _shown[i].Key;
-                    Sprite art = BuffInfo.Icon(key);
+                    string key = _shown[i] == null ? OpenVCO.Game.SwiftStride.Function : _shown[i].Key;
+                    Sprite art = _shown[i] == null ? OpenVCO.Game.SwiftStride.Icon() : BuffInfo.Icon(key);
                     var slot = _slots[i];
                     slot.Icon.sprite = art != null ? art : UiStyle.Slot;
                     slot.Icon.name = "buff-" + key;
@@ -200,6 +204,12 @@ namespace OpenVCO.UI
             for (int i = 0; i < _shown.Count && i < _slots.Count; i++)
             {
                 var row = _shown[i];
+                if (row == null)
+                {
+                    _slots[i].Time.text = _slots[i].Stack.text = "";
+                    _slots[i].Icon.color = Color.white;
+                    continue;
+                }
                 bool timed = BuffInfo.ShowsTime(row.Key) && row.IntCell(2) > 0;
                 double left = timed ? row.SecondsLeft(now) : 0;
                 _slots[i].Time.text = timed ? BuffInfo.Clock(left) : "";
@@ -226,7 +236,9 @@ namespace OpenVCO.UI
             abbr.raycastTarget = false;
             abbr.fontStyle = FontStyle.Bold;
             int slot = index;
-            UiTooltip.Attach(img, () => slot < _shown.Count ? BuffInfo.Tip(_shown[slot].Key, _shown[slot], GameClient.Now) : null);
+            UiTooltip.Attach(img, () => slot >= _shown.Count ? null : _shown[slot] == null ? OpenVCO.Game.SwiftStride.Tooltip(true)
+                : BuffInfo.Tip(_shown[slot].Key, _shown[slot], GameClient.Now));
+            img.gameObject.AddComponent<OpenVCO.Game.SwiftStrideIconClick>().Active = () => slot < _shown.Count && _shown[slot] == null;
             return (img, time, stack, abbr);
         }
     }

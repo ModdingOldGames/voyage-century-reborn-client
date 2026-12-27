@@ -1,0 +1,2410 @@
+{
+ "format": 1,
+ "name": "hulk",
+ "title": "The Two Sisters",
+ "room": 1990011,
+ "kind": "dungeon",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.29,
+   0.29,
+   0.29
+  ],
+  "fog": false,
+  "music": "",
+  "sky": true
+ },
+ "materials": {
+  "stern_glass": {
+   "glow": 1,
+   "daylight": true
+  },
+  "lamp_glow": {
+   "glow": 1
+  },
+  "day_glow": {
+   "glow": 1,
+   "daylight": true
+  },
+  "ship_grate": {
+   "cutout": true
+  },
+  "shore": {
+   "cutout": true
+  }
+ },
+ "states": [
+  {
+   "name": "dress",
+   "values": [
+    "powder",
+    "prison"
+   ]
+  },
+  {
+   "name": "lamp_1",
+   "values": [
+    "on",
+    "off"
+   ]
+  },
+  {
+   "name": "lamp_2",
+   "values": [
+    "on",
+    "off"
+   ]
+  },
+  {
+   "name": "lamp_3",
+   "values": [
+    "on",
+    "off"
+   ]
+  },
+  {
+   "name": "lamp_4",
+   "values": [
+    "on",
+    "off"
+   ]
+  },
+  {
+   "name": "keg_1",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "keg_2",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "keg_3",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "talks",
+   "values": [
+    "open",
+    "done"
+   ]
+  },
+  {
+   "name": "alarm",
+   "values": [
+    "quiet",
+    "raised"
+   ]
+  },
+  {
+   "name": "cages",
+   "values": [
+    "shut",
+    "open"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "gangway",
+   "glb": "pieces/gangway.glb",
+   "x": 13.1,
+   "y": 0.0,
+   "z": 12.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "mast_stump",
+   "glb": "pieces/mast-stump.glb",
+   "x": 5.5,
+   "y": 0.0,
+   "z": 14.2,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "grating_lifted",
+   "glb": "pieces/hatch-grating-lifted.glb",
+   "x": 7.9,
+   "y": 0.0,
+   "z": 20.2,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "hammock_cuddy",
+   "glb": "pieces/hammock.glb",
+   "x": 3.0,
+   "y": 0.9,
+   "z": 2.2,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "hammock_deck",
+   "glb": "pieces/hammock.glb",
+   "x": 9.6,
+   "y": -1.5,
+   "z": 51.2,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "stanchion_1",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 34.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stanchion_2",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 39.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stanchion_3",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 45.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stanchion_4",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 50.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stanchion_5",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 34.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stanchion_6",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 39.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stanchion_7",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 45.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stanchion_8",
+   "glb": "pieces/deck-stanchion.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 50.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "port_open_1",
+   "glb": "pieces/gun-port-open.glb",
+   "x": 0.0,
+   "y": -1.3,
+   "z": 36.7,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "port_open_2",
+   "glb": "pieces/gun-port-open.glb",
+   "x": 0.0,
+   "y": -1.3,
+   "z": 47.7,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "port_open_3",
+   "glb": "pieces/gun-port-open.glb",
+   "x": 11.0,
+   "y": -1.3,
+   "z": 42.2,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "port_open_4",
+   "glb": "pieces/gun-port-open.glb",
+   "x": 11.0,
+   "y": -1.3,
+   "z": 47.7,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "port_shut_1",
+   "glb": "pieces/gun-port-shut.glb",
+   "x": 0.0,
+   "y": -1.3,
+   "z": 42.2,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "port_shut_2",
+   "glb": "pieces/gun-port-shut.glb",
+   "x": 11.0,
+   "y": -1.3,
+   "z": 36.7,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "port_shut_3",
+   "glb": "pieces/gun-port-shut.glb",
+   "x": 0.0,
+   "y": -3.3,
+   "z": 65.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "port_shut_4",
+   "glb": "pieces/gun-port-shut.glb",
+   "x": 11.0,
+   "y": -3.3,
+   "z": 68.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "grating_long_deck",
+   "glb": "pieces/hatch-grating.glb",
+   "x": 5.5,
+   "y": 2.25,
+   "z": 42.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "grating_powder_room",
+   "glb": "pieces/hatch-grating.glb",
+   "x": 5.5,
+   "y": 0.25,
+   "z": 66.5,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "keg_shelf_east",
+   "glb": "pieces/keg-shelf.glb",
+   "x": 10.45,
+   "y": -4.4,
+   "z": 66.0,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_shelf_north",
+   "glb": "pieces/keg-shelf.glb",
+   "x": 5.5,
+   "y": -4.4,
+   "z": 70.45,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_1_shut",
+   "glb": "pieces/keg-shut.glb",
+   "x": 8.2,
+   "y": -4.4,
+   "z": 64.6,
+   "turn": 200,
+   "blocks": "box",
+   "when": {
+    "dress": "powder",
+    "keg_1": "shut"
+   }
+  },
+  {
+   "id": "keg_1_open",
+   "glb": "pieces/keg-open-powder.glb",
+   "x": 8.2,
+   "y": -4.4,
+   "z": 64.6,
+   "turn": 200,
+   "blocks": "box",
+   "when": {
+    "dress": "powder",
+    "keg_1": "open"
+   }
+  },
+  {
+   "id": "keg_2_shut",
+   "glb": "pieces/keg-shut-brand.glb",
+   "x": 8.9,
+   "y": -4.4,
+   "z": 66.2,
+   "turn": 240,
+   "blocks": "box",
+   "when": {
+    "dress": "powder",
+    "keg_2": "shut"
+   }
+  },
+  {
+   "id": "keg_2_open",
+   "glb": "pieces/keg-open-sand.glb",
+   "x": 8.9,
+   "y": -4.4,
+   "z": 66.2,
+   "turn": 240,
+   "blocks": "box",
+   "when": {
+    "dress": "powder",
+    "keg_2": "open"
+   }
+  },
+  {
+   "id": "keg_3_shut",
+   "glb": "pieces/keg-shut-brand.glb",
+   "x": 7.9,
+   "y": -4.4,
+   "z": 67.9,
+   "turn": 280,
+   "blocks": "box",
+   "when": {
+    "dress": "powder",
+    "keg_3": "shut"
+   }
+  },
+  {
+   "id": "keg_3_open",
+   "glb": "pieces/keg-open-sand.glb",
+   "x": 7.9,
+   "y": -4.4,
+   "z": 67.9,
+   "turn": 280,
+   "blocks": "box",
+   "when": {
+    "dress": "powder",
+    "keg_3": "open"
+   }
+  },
+  {
+   "id": "felt_curtain",
+   "glb": "pieces/felt-curtain.glb",
+   "x": 2.5,
+   "y": -4.4,
+   "z": 61.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "lamp_hook_1",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 8.7,
+   "y": 2.25,
+   "z": 20.97,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_1",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 8.7,
+   "y": 2.47,
+   "z": 20.7,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_1": "on"
+   }
+  },
+  {
+   "id": "lamp_1_dark",
+   "glb": "pieces/ship-lantern-dark.glb",
+   "x": 8.7,
+   "y": 2.47,
+   "z": 20.7,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_1": "off"
+   }
+  },
+  {
+   "id": "lamp_hook_2",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 7.3,
+   "y": -0.15,
+   "z": 30.97,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_2",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 7.3,
+   "y": 0.07,
+   "z": 30.7,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_2": "on"
+   }
+  },
+  {
+   "id": "lamp_2_dark",
+   "glb": "pieces/ship-lantern-dark.glb",
+   "x": 7.3,
+   "y": 0.07,
+   "z": 30.7,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_2": "off"
+   }
+  },
+  {
+   "id": "lamp_hook_3",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 0.0,
+   "y": -0.05,
+   "z": 46.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_3",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 0.27,
+   "y": 0.17,
+   "z": 46.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_3": "on"
+   }
+  },
+  {
+   "id": "lamp_3_dark",
+   "glb": "pieces/ship-lantern-dark.glb",
+   "x": 0.27,
+   "y": 0.17,
+   "z": 46.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_3": "off"
+   }
+  },
+  {
+   "id": "lamp_hook_4",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 0.0,
+   "y": -0.05,
+   "z": 51.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_4",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 0.27,
+   "y": 0.17,
+   "z": 51.6,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_4": "on"
+   }
+  },
+  {
+   "id": "lamp_4_dark",
+   "glb": "pieces/ship-lantern-dark.glb",
+   "x": 0.27,
+   "y": 0.17,
+   "z": 51.6,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder",
+    "lamp_4": "off"
+   }
+  },
+  {
+   "id": "bar_wall_gate_1",
+   "glb": "pieces/bar-wall-gate.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 36.75,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "iron_gate_1",
+   "glb": "pieces/iron-gate.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 36.75,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "shut"
+   }
+  },
+  {
+   "id": "iron_gate_1_open",
+   "glb": "pieces/iron-gate.glb",
+   "x": 2.28,
+   "y": -2.4,
+   "z": 37.47,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "open"
+   }
+  },
+  {
+   "id": "bar_wall_gate_2",
+   "glb": "pieces/bar-wall-gate.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 42.25,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "iron_gate_2",
+   "glb": "pieces/iron-gate.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 42.25,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "shut"
+   }
+  },
+  {
+   "id": "iron_gate_2_open",
+   "glb": "pieces/iron-gate.glb",
+   "x": 2.28,
+   "y": -2.4,
+   "z": 42.97,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "open"
+   }
+  },
+  {
+   "id": "bar_wall_gate_3",
+   "glb": "pieces/bar-wall-gate.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 47.75,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "iron_gate_3",
+   "glb": "pieces/iron-gate.glb",
+   "x": 3.0,
+   "y": -2.4,
+   "z": 47.75,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "shut"
+   }
+  },
+  {
+   "id": "iron_gate_3_open",
+   "glb": "pieces/iron-gate.glb",
+   "x": 2.28,
+   "y": -2.4,
+   "z": 48.47,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "open"
+   }
+  },
+  {
+   "id": "bar_wall_gate_4",
+   "glb": "pieces/bar-wall-gate.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 36.75,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "iron_gate_4",
+   "glb": "pieces/iron-gate.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 36.75,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "shut"
+   }
+  },
+  {
+   "id": "iron_gate_4_open",
+   "glb": "pieces/iron-gate.glb",
+   "x": 8.72,
+   "y": -2.4,
+   "z": 37.47,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "open"
+   }
+  },
+  {
+   "id": "bar_wall_gate_5",
+   "glb": "pieces/bar-wall-gate.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 42.25,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "iron_gate_5",
+   "glb": "pieces/iron-gate.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 42.25,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "shut"
+   }
+  },
+  {
+   "id": "iron_gate_5_open",
+   "glb": "pieces/iron-gate.glb",
+   "x": 8.72,
+   "y": -2.4,
+   "z": 42.97,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "open"
+   }
+  },
+  {
+   "id": "bar_wall_gate_6",
+   "glb": "pieces/bar-wall-gate.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 47.75,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "iron_gate_6",
+   "glb": "pieces/iron-gate.glb",
+   "x": 8.0,
+   "y": -2.4,
+   "z": 47.75,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "shut"
+   }
+  },
+  {
+   "id": "iron_gate_6_open",
+   "glb": "pieces/iron-gate.glb",
+   "x": 8.72,
+   "y": -2.4,
+   "z": 48.47,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison",
+    "cages": "open"
+   }
+  },
+  {
+   "id": "bar_wall_bay_1",
+   "glb": "pieces/bar-wall-bay.glb",
+   "x": 1.5,
+   "y": -2.4,
+   "z": 34.0,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "bar_wall_bay_2",
+   "glb": "pieces/bar-wall-bay.glb",
+   "x": 9.5,
+   "y": -2.4,
+   "z": 34.0,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "bar_wall_bay_3",
+   "glb": "pieces/bar-wall-bay.glb",
+   "x": 1.5,
+   "y": -2.4,
+   "z": 50.5,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "bar_wall_bay_4",
+   "glb": "pieces/bar-wall-bay.glb",
+   "x": 9.5,
+   "y": -2.4,
+   "z": 50.5,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_1",
+   "glb": "pieces/straw-bed.glb",
+   "x": 1.1,
+   "y": -2.4,
+   "z": 36.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_2",
+   "glb": "pieces/straw-bed.glb",
+   "x": 1.1,
+   "y": -2.4,
+   "z": 41.4,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_3",
+   "glb": "pieces/straw-bed.glb",
+   "x": 1.2,
+   "y": -2.4,
+   "z": 46.8,
+   "turn": 5,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_4",
+   "glb": "pieces/straw-bed.glb",
+   "x": 1.9,
+   "y": -2.4,
+   "z": 38.2,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_5",
+   "glb": "pieces/straw-bed.glb",
+   "x": 9.9,
+   "y": -2.4,
+   "z": 36.2,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_6",
+   "glb": "pieces/straw-bed.glb",
+   "x": 9.8,
+   "y": -2.4,
+   "z": 41.6,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_7",
+   "glb": "pieces/straw-bed.glb",
+   "x": 9.9,
+   "y": -2.4,
+   "z": 47.0,
+   "turn": 355,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "straw_bed_8",
+   "glb": "pieces/straw-bed.glb",
+   "x": 9.0,
+   "y": -2.4,
+   "z": 44.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "warders_book",
+   "glb": "pieces/warders-book.glb",
+   "x": 6.3,
+   "y": 1.31,
+   "z": 2.4,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "four_coins",
+   "glb": "pieces/four-coins.glb",
+   "x": 5.0,
+   "y": 1.31,
+   "z": 2.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison",
+    "talks": "done"
+   }
+  },
+  {
+   "id": "prison_lantern_1_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 3.0,
+   "y": 0.45,
+   "z": 34.125,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_1",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 3.0,
+   "y": 0.67,
+   "z": 34.395,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_2_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 8.0,
+   "y": 0.45,
+   "z": 34.125,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_2",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 8.0,
+   "y": 0.67,
+   "z": 34.395,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_3_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 3.0,
+   "y": 0.45,
+   "z": 45.125,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_3",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 3.0,
+   "y": 0.67,
+   "z": 45.395,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_4_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 8.0,
+   "y": 0.45,
+   "z": 45.125,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_4",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 8.0,
+   "y": 0.67,
+   "z": 45.395,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_5_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 3.0,
+   "y": 0.45,
+   "z": 50.375,
+   "turn": 180,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_5",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 3.0,
+   "y": 0.67,
+   "z": 50.105,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_6_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 8.0,
+   "y": 0.45,
+   "z": 39.625,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "prison_lantern_6",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 8.0,
+   "y": 0.67,
+   "z": 39.895,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "cuddy_lamp_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 8.7,
+   "y": 2.54,
+   "z": 0.14,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "cuddy_lamp",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 8.7,
+   "y": 2.76,
+   "z": 0.41,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "powder_door_lamp_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 4.0,
+   "y": -2.36,
+   "z": 61.3,
+   "turn": 270,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "powder_door_lamp",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 3.73,
+   "y": -2.14,
+   "z": 61.3,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "pay_office_lamp",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 7.2,
+   "y": -2.7,
+   "z": 65.4,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "chest_captain_1",
+   "game": "chest-captain",
+   "x": 8.2,
+   "y": 0.0,
+   "z": 4.9,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "barrels_two_1",
+   "game": "barrels-two",
+   "x": 3.4,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 5,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "table_prison_1",
+   "game": "table-prison",
+   "x": 5.5,
+   "y": 0.0,
+   "z": 2.4,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "bench_prison_1",
+   "game": "bench-prison",
+   "x": 5.5,
+   "y": 0.0,
+   "z": 0.95,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "gun_1",
+   "game": "gun",
+   "x": 1.6,
+   "y": 0.0,
+   "z": 10.2,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "gun_2",
+   "game": "gun",
+   "x": 1.6,
+   "y": 0.0,
+   "z": 17.6,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "gun_3",
+   "game": "gun",
+   "x": 8.0,
+   "y": 0.0,
+   "z": 15.8,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "rope_coil_1",
+   "game": "rope-coil",
+   "x": 9.3,
+   "y": 0.0,
+   "z": 8.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "rope_coil_2",
+   "game": "rope-coil",
+   "x": 2.0,
+   "y": 0.0,
+   "z": 19.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "bucket_1",
+   "game": "bucket",
+   "x": 6.9,
+   "y": 0.0,
+   "z": 9.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "bales_1",
+   "game": "bales",
+   "x": 3.15,
+   "y": -2.4,
+   "z": 36.7,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "bales_2",
+   "game": "bales",
+   "x": 3.15,
+   "y": -2.4,
+   "z": 42.2,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "bales_3",
+   "game": "bales",
+   "x": 3.15,
+   "y": -2.4,
+   "z": 46.2,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_1",
+   "game": "keg-powder",
+   "x": 2.5,
+   "y": -2.4,
+   "z": 34.6,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_2",
+   "game": "keg-powder",
+   "x": 3.1,
+   "y": -2.4,
+   "z": 34.6,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_3",
+   "game": "keg-powder",
+   "x": 2.5,
+   "y": -2.4,
+   "z": 39.4,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_4",
+   "game": "keg-powder",
+   "x": 3.1,
+   "y": -2.4,
+   "z": 39.4,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_5",
+   "game": "keg-powder",
+   "x": 2.5,
+   "y": -2.4,
+   "z": 40.0,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_6",
+   "game": "keg-powder",
+   "x": 2.5,
+   "y": -2.4,
+   "z": 44.3,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_7",
+   "game": "keg-powder",
+   "x": 3.1,
+   "y": -2.4,
+   "z": 44.3,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_8",
+   "game": "keg-powder",
+   "x": 10.2,
+   "y": -2.4,
+   "z": 34.6,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_9",
+   "game": "keg-powder",
+   "x": 9.5,
+   "y": -2.4,
+   "z": 34.6,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_10",
+   "game": "keg-powder",
+   "x": 10.2,
+   "y": -2.4,
+   "z": 35.3,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_11",
+   "game": "keg-powder",
+   "x": 10.2,
+   "y": -2.4,
+   "z": 39.9,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_12",
+   "game": "keg-powder",
+   "x": 9.5,
+   "y": -2.4,
+   "z": 45.2,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_13",
+   "game": "keg-powder",
+   "x": 10.2,
+   "y": -2.4,
+   "z": 45.2,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_14",
+   "game": "keg-powder",
+   "x": 10.2,
+   "y": -2.4,
+   "z": 45.9,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_15",
+   "game": "keg-powder",
+   "x": 9.6,
+   "y": -2.4,
+   "z": 50.2,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "barrels_two_2",
+   "game": "barrels-two",
+   "x": 9.6,
+   "y": -2.4,
+   "z": 38.0,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "barrels_two_3",
+   "game": "barrels-two",
+   "x": 9.5,
+   "y": -2.4,
+   "z": 42.6,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "barrel_open_1",
+   "game": "barrel-open",
+   "x": 2.6,
+   "y": -2.4,
+   "z": 48.6,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "rope_coil_3",
+   "game": "rope-coil",
+   "x": 9.4,
+   "y": -2.4,
+   "z": 48.0,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "bucket_2",
+   "game": "bucket",
+   "x": 8.9,
+   "y": -2.4,
+   "z": 36.2,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "bench_prison_2",
+   "game": "bench-prison",
+   "x": 9.3,
+   "y": -2.4,
+   "z": 31.5,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "bench_prison_3",
+   "game": "bench-prison",
+   "x": 8.8,
+   "y": -2.4,
+   "z": 51.9,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "keg_powder_16",
+   "game": "keg-powder",
+   "x": 6.4,
+   "y": -4.4,
+   "z": 69.4,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_17",
+   "game": "keg-powder",
+   "x": 7.1,
+   "y": -4.4,
+   "z": 69.5,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_18",
+   "game": "keg-powder",
+   "x": 9.4,
+   "y": -4.4,
+   "z": 69.3,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_19",
+   "game": "keg-powder",
+   "x": 0.9,
+   "y": -4.4,
+   "z": 66.0,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "keg_powder_20",
+   "game": "keg-powder",
+   "x": 0.9,
+   "y": -4.4,
+   "z": 66.7,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "table_prison_2",
+   "game": "table-prison",
+   "x": 7.2,
+   "y": -4.4,
+   "z": 66.2,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "chest_captain_2",
+   "game": "chest-captain",
+   "x": 9.6,
+   "y": -4.4,
+   "z": 66.2,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "bench_prison_4",
+   "game": "bench-prison",
+   "x": 5.4,
+   "y": -4.4,
+   "z": 66.2,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": "prison"
+   }
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 9.3,
+   "y": 0,
+   "z": 12.0,
+   "facing": 270
+  },
+  {
+   "name": "exit",
+   "x": 10.9,
+   "y": 0,
+   "z": 12.0,
+   "facing": 90,
+   "radius": 0.7
+  },
+  {
+   "name": "watch_table",
+   "x": 5.5,
+   "y": 0,
+   "z": 3.9,
+   "facing": 180
+  },
+  {
+   "name": "hatch",
+   "x": 5.5,
+   "y": 0,
+   "z": 20.3,
+   "facing": 0
+  },
+  {
+   "name": "bridge_foot",
+   "x": 5.5,
+   "y": -2.4,
+   "z": 31.6,
+   "facing": 0
+  },
+  {
+   "name": "lamp_3",
+   "x": 1.3,
+   "y": -2.4,
+   "z": 46.0,
+   "facing": 270
+  },
+  {
+   "name": "lower_hatch",
+   "x": 2.5,
+   "y": -2.4,
+   "z": 52.3,
+   "facing": 0
+  },
+  {
+   "name": "kegs",
+   "x": 8.3,
+   "y": -4.4,
+   "z": 65.6,
+   "facing": 90
+  },
+  {
+   "name": "warder_deck",
+   "x": 5.5,
+   "y": 0,
+   "z": 16.0,
+   "facing": 180
+  },
+  {
+   "name": "warder_long_deck",
+   "x": 5.5,
+   "y": -2.4,
+   "z": 40.0,
+   "facing": 180
+  },
+  {
+   "name": "prisoner_1",
+   "x": 2.1,
+   "y": -2.4,
+   "z": 36.75,
+   "facing": 90
+  },
+  {
+   "name": "prisoner_2",
+   "x": 2.1,
+   "y": -2.4,
+   "z": 47.75,
+   "facing": 90
+  },
+  {
+   "name": "prisoner_3",
+   "x": 9.2,
+   "y": -2.4,
+   "z": 40.8,
+   "facing": 270
+  },
+  {
+   "name": "prisoner_4",
+   "x": 9.2,
+   "y": -2.4,
+   "z": 46.9,
+   "facing": 270
+  },
+  {
+   "name": "pay_table",
+   "x": 4.4,
+   "y": -4.4,
+   "z": 66.2,
+   "facing": 90
+  }
+ ],
+ "lights": [
+  {
+   "name": "lamp_1",
+   "kind": "lamp",
+   "x": 8.7,
+   "y": 2.22,
+   "z": 20.7,
+   "range": 8,
+   "strength": 1.0,
+   "when": {
+    "dress": "powder",
+    "lamp_1": "on"
+   }
+  },
+  {
+   "name": "lamp_2",
+   "kind": "lamp",
+   "x": 7.3,
+   "y": -0.18,
+   "z": 30.7,
+   "range": 8,
+   "strength": 1.0,
+   "when": {
+    "dress": "powder",
+    "lamp_2": "on"
+   }
+  },
+  {
+   "name": "lamp_3",
+   "kind": "lamp",
+   "x": 0.27,
+   "y": -0.08,
+   "z": 46.0,
+   "range": 8,
+   "strength": 1.0,
+   "when": {
+    "dress": "powder",
+    "lamp_3": "on"
+   }
+  },
+  {
+   "name": "lamp_4",
+   "kind": "lamp",
+   "x": 0.27,
+   "y": -0.08,
+   "z": 51.6,
+   "range": 8,
+   "strength": 1.0,
+   "when": {
+    "dress": "powder",
+    "lamp_4": "on"
+   }
+  },
+  {
+   "name": "prison_lantern_1",
+   "kind": "lamp",
+   "x": 3.0,
+   "y": 0.42,
+   "z": 34.395,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "prison_lantern_2",
+   "kind": "lamp",
+   "x": 8.0,
+   "y": 0.42,
+   "z": 34.395,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "prison_lantern_3",
+   "kind": "lamp",
+   "x": 3.0,
+   "y": 0.42,
+   "z": 45.395,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "prison_lantern_4",
+   "kind": "lamp",
+   "x": 8.0,
+   "y": 0.42,
+   "z": 45.395,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "prison_lantern_5",
+   "kind": "lamp",
+   "x": 3.0,
+   "y": 0.42,
+   "z": 50.105,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "prison_lantern_6",
+   "kind": "lamp",
+   "x": 8.0,
+   "y": 0.42,
+   "z": 39.895,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "cuddy_lamp",
+   "kind": "lamp",
+   "x": 8.7,
+   "y": 2.51,
+   "z": 0.41,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "powder_door_lamp",
+   "kind": "lamp",
+   "x": 3.73,
+   "y": -2.39,
+   "z": 61.3,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "pay_office_lamp",
+   "kind": "lamp",
+   "x": 7.2,
+   "y": -2.95,
+   "z": 65.4,
+   "range": 9,
+   "strength": 1.0,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "stern_windows",
+   "kind": "window",
+   "x": 5.5,
+   "y": 2.4,
+   "z": 0.9,
+   "range": 10,
+   "strength": 1.3
+  },
+  {
+   "name": "hatch_long_deck",
+   "kind": "window",
+   "x": 5.5,
+   "y": 1.8,
+   "z": 42.2,
+   "range": 12,
+   "strength": 1.3
+  },
+  {
+   "name": "hatch_powder_room",
+   "kind": "window",
+   "x": 5.5,
+   "y": -0.3,
+   "z": 66.5,
+   "range": 11,
+   "strength": 1.2
+  },
+  {
+   "name": "ports_west",
+   "kind": "window",
+   "x": 0.8,
+   "y": -0.85,
+   "z": 42.2,
+   "range": 10,
+   "strength": 1.1
+  },
+  {
+   "name": "ports_east",
+   "kind": "window",
+   "x": 10.2,
+   "y": -0.85,
+   "z": 45.0,
+   "range": 10,
+   "strength": 1.1
+  },
+  {
+   "name": "bridge_slats",
+   "kind": "window",
+   "x": 5.5,
+   "y": 1.2,
+   "z": 26.0,
+   "range": 8,
+   "strength": 0.8
+  },
+  {
+   "name": "lower_ramp",
+   "kind": "window",
+   "x": 2.5,
+   "y": -0.4,
+   "z": 55.0,
+   "range": 9,
+   "strength": 1.2
+  },
+  {
+   "name": "lower_ramp_foot",
+   "kind": "window",
+   "x": 2.5,
+   "y": -2.7,
+   "z": 60.2,
+   "range": 8,
+   "strength": 0.9
+  },
+  {
+   "name": "open_deck_aft",
+   "kind": "window",
+   "x": 5.5,
+   "y": 4.2,
+   "z": 10.5,
+   "range": 12,
+   "strength": 1.4
+  },
+  {
+   "name": "open_deck_fore",
+   "kind": "window",
+   "x": 5.5,
+   "y": 4.2,
+   "z": 17.5,
+   "range": 12,
+   "strength": 1.4
+  },
+  {
+   "name": "powder_room_fill",
+   "kind": "window",
+   "x": 5.5,
+   "y": -1.4,
+   "z": 64.0,
+   "range": 10,
+   "strength": 0.5
+  }
+ ],
+ "triggers": [
+  {
+   "id": "put_out_lamp_1",
+   "kind": "lever",
+   "piece": "lamp_1",
+   "x": 8.7,
+   "y": 0.0,
+   "z": 20.1,
+   "when": {
+    "dress": "powder",
+    "lamp_1": "on"
+   },
+   "set": {
+    "lamp_1": "off"
+   }
+  },
+  {
+   "id": "put_out_lamp_2",
+   "kind": "lever",
+   "piece": "lamp_2",
+   "x": 6.4,
+   "y": -2.4,
+   "z": 30.5,
+   "when": {
+    "dress": "powder",
+    "lamp_2": "on"
+   },
+   "set": {
+    "lamp_2": "off"
+   }
+  },
+  {
+   "id": "put_out_lamp_3",
+   "kind": "lever",
+   "piece": "lamp_3",
+   "x": 1.4,
+   "y": -2.4,
+   "z": 46.0,
+   "when": {
+    "dress": "powder",
+    "lamp_3": "on"
+   },
+   "set": {
+    "lamp_3": "off"
+   }
+  },
+  {
+   "id": "put_out_lamp_4",
+   "kind": "lever",
+   "piece": "lamp_4",
+   "x": 1.4,
+   "y": -2.4,
+   "z": 51.6,
+   "when": {
+    "dress": "powder",
+    "lamp_4": "on"
+   },
+   "set": {
+    "lamp_4": "off"
+   }
+  },
+  {
+   "id": "open_keg_1",
+   "kind": "lever",
+   "piece": "keg_1_shut",
+   "x": 7.449999999999999,
+   "y": -4.4,
+   "z": 64.6,
+   "radius": 1.0,
+   "when": {
+    "dress": "powder",
+    "keg_1": "shut"
+   },
+   "set": {
+    "keg_1": "open"
+   }
+  },
+  {
+   "id": "open_keg_2",
+   "kind": "lever",
+   "piece": "keg_2_shut",
+   "x": 8.15,
+   "y": -4.4,
+   "z": 66.2,
+   "radius": 1.0,
+   "when": {
+    "dress": "powder",
+    "keg_2": "shut"
+   },
+   "set": {
+    "keg_2": "open"
+   }
+  },
+  {
+   "id": "open_keg_3",
+   "kind": "lever",
+   "piece": "keg_3_shut",
+   "x": 7.15,
+   "y": -4.4,
+   "z": 67.9,
+   "radius": 1.0,
+   "when": {
+    "dress": "powder",
+    "keg_3": "shut"
+   },
+   "set": {
+    "keg_3": "open"
+   }
+  },
+  {
+   "id": "speak_prisoner_1",
+   "kind": "look",
+   "piece": "bar_wall_gate_1",
+   "x": 4.5,
+   "y": -2.4,
+   "z": 36.75,
+   "radius": 1.4,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "speak_prisoner_2",
+   "kind": "look",
+   "piece": "bar_wall_gate_3",
+   "x": 4.5,
+   "y": -2.4,
+   "z": 47.75,
+   "radius": 1.4,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "speak_prisoner_3",
+   "kind": "look",
+   "piece": "bar_wall_gate_5",
+   "x": 6.5,
+   "y": -2.4,
+   "z": 40.8,
+   "radius": 1.4,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "speak_prisoner_4",
+   "kind": "look",
+   "piece": "bar_wall_gate_6",
+   "x": 6.5,
+   "y": -2.4,
+   "z": 46.9,
+   "radius": 1.4,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "id": "compare_coins",
+   "kind": "look",
+   "piece": "warders_book",
+   "x": 5.5,
+   "y": 0,
+   "z": 3.9,
+   "radius": 1.4,
+   "when": {
+    "dress": "prison",
+    "talks": "open"
+   },
+   "set": {
+    "talks": "done"
+   }
+  }
+ ],
+ "enemies": [
+  {
+   "id": "w1",
+   "monster": "?",
+   "x": 4.2,
+   "y": 0,
+   "z": 13.0,
+   "facing": 180,
+   "sight": 9,
+   "view": 120,
+   "path": [
+    {
+     "x": 4.2,
+     "z": 13.0,
+     "wait": 0
+    },
+    {
+     "x": 5.5,
+     "z": 8.6,
+     "wait": 12
+    },
+    {
+     "x": 4.2,
+     "z": 13.0,
+     "wait": 0
+    },
+    {
+     "x": 4.0,
+     "z": 19.2,
+     "wait": 6
+    }
+   ],
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "w2",
+   "monster": "?",
+   "x": 5.5,
+   "y": -2.4,
+   "z": 35.5,
+   "facing": 0,
+   "sight": 9,
+   "view": 120,
+   "path": [
+    {
+     "x": 5.5,
+     "z": 35.5,
+     "wait": 0
+    },
+    {
+     "x": 5.5,
+     "z": 36.0,
+     "wait": 8
+    },
+    {
+     "x": 5.5,
+     "z": 48.5,
+     "wait": 0
+    },
+    {
+     "x": 5.5,
+     "z": 48.0,
+     "wait": 8
+    }
+   ],
+   "when": {
+    "dress": "powder"
+   }
+  },
+  {
+   "id": "warder_1",
+   "monster": "?",
+   "x": 5.5,
+   "y": 0,
+   "z": 16.0,
+   "facing": 180,
+   "sight": 9,
+   "view": 120,
+   "path": [
+    {
+     "x": 5.5,
+     "z": 16.0,
+     "wait": 0
+    }
+   ],
+   "when": {
+    "dress": "prison",
+    "alarm": "raised"
+   }
+  },
+  {
+   "id": "warder_2",
+   "monster": "?",
+   "x": 5.5,
+   "y": -2.4,
+   "z": 40.0,
+   "facing": 180,
+   "sight": 9,
+   "view": 120,
+   "path": [
+    {
+     "x": 5.5,
+     "z": 40.0,
+     "wait": 0
+    }
+   ],
+   "when": {
+    "dress": "prison",
+    "alarm": "raised"
+   }
+  },
+  {
+   "id": "warder_3",
+   "monster": "?",
+   "x": 5.5,
+   "y": -2.4,
+   "z": 33.0,
+   "facing": 0,
+   "sight": 9,
+   "view": 120,
+   "path": [
+    {
+     "x": 5.5,
+     "z": 33.0,
+     "wait": 0
+    }
+   ],
+   "when": {
+    "dress": "prison",
+    "alarm": "raised"
+   }
+  }
+ ],
+ "sounds": [
+  {
+   "name": "timber_working",
+   "sound": "?",
+   "x": 5.5,
+   "y": -2.4,
+   "z": 42.0,
+   "radius": 30
+  },
+  {
+   "name": "water_under_the_planks",
+   "sound": "?",
+   "x": 5.5,
+   "y": -1.2,
+   "z": 26.0,
+   "radius": 14
+  },
+  {
+   "name": "gulls",
+   "sound": "?",
+   "x": 5.5,
+   "y": 3.0,
+   "z": 14.0,
+   "radius": 18
+  },
+  {
+   "name": "low_voices",
+   "sound": "?",
+   "x": 5.5,
+   "y": -2.4,
+   "z": 42.0,
+   "radius": 16,
+   "when": {
+    "dress": "prison"
+   }
+  },
+  {
+   "name": "chain",
+   "sound": "?",
+   "x": 2.0,
+   "y": -2.4,
+   "z": 46.0,
+   "radius": 10,
+   "when": {
+    "dress": "prison"
+   }
+  }
+ ]
+}

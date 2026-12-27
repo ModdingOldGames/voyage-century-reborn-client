@@ -115,6 +115,9 @@ namespace OpenVCO.Game
                         case "rec": return cap == null ? "no capture" : cap.Begin(ap.Length > 1 ? ap[1].Trim().Trim('"') : Path.Combine(_dir, "audio.wav"));
                         case "stop": return cap == null ? "no capture" : cap.End();
                         case "play": return au.Play(ap.Length > 1 ? ap[1].Trim() : "SE3018", OpenVCO.Audio.VcoAudio.ListenerPosition) != null ? "playing" : "not played";
+                        case "dip": // audio dip 0|1: music steps back for a talk or not (checks)
+                            if (ap.Length > 1) OpenVCO.Audio.VcoAudio.Dips = ap[1].Trim() != "0";
+                            return "dip " + (OpenVCO.Audio.VcoAudio.Dips ? "on" : "off");
                         case "craft":
                         {
                             // audio craft <SKILL_x> <recipe>: the Compose window opened on that skill, then MakingItem as its OK
@@ -583,6 +586,7 @@ namespace OpenVCO.Game
                             : UnityEngine.EventSystems.PointerEventData.InputButton.Left;
                         ped.eligibleForClick = true;
                         ped.pressPosition = at;
+                        ItemSlot.PressedNow();
                         var clicked = UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, ped, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
                         return clicked != null ? verb + " " + NodePath(clicked.transform) : "no click handler under " + NodePath(hits[0].gameObject.transform);
                     }
@@ -770,6 +774,19 @@ namespace OpenVCO.Game
                     StartCoroutine(Crowd(n, p.Length > 1 ? Array.ConvertAll(p[1].Split(','), x => int.Parse(x, CultureInfo.InvariantCulture)) : new[] { 3401001, 3401002 }, p.Length > 2 ? int.Parse(p[2], CultureInfo.InvariantCulture) : 1, Camera.main.transform));
                     return _crowdNote = "loading";
                 }
+                case "creatures":
+                {
+                    // creatures [curve|head 0|1]: the curves between the keys and the turns of the head of animals and monsters
+                    // on or off, to compare looks and cost ("fps"); alone: how many are drawn and what the nearest one plays
+                    var p = rest.Split(' ');
+                    if (p.Length > 1 && p[0] == "curve") OpenVCO.World.ActorAnimator.Curves = p[1] != "0";
+                    if (p.Length > 1 && p[0] == "head") OpenVCO.World.CreatureIdle.HeadTurns = p[1] != "0";
+                    var drawn = Array.FindAll(UnityEngine.Object.FindObjectsByType<OpenVCO.World.ActorAnimator>(FindObjectsSortMode.None), a => a.Curve);
+                    OpenVCO.World.ActorAnimator near = null;
+                    foreach (var a in drawn)
+                        if (Camera.main != null && (near == null || (a.transform.position - Camera.main.transform.position).sqrMagnitude < (near.transform.position - Camera.main.transform.position).sqrMagnitude)) near = a;
+                    return drawn.Length + " creatures, curve " + OpenVCO.World.ActorAnimator.Curves + ", head " + OpenVCO.World.CreatureIdle.HeadTurns + (near != null ? " | nearest: " + near.Describe() : "");
+                }
                 case "fps":
                 {
                     // fps [n]: frame-time statistics over the last n frames (default 300)
@@ -831,6 +848,12 @@ namespace OpenVCO.Game
                     var env = OpenVCO.World.SceneEnvironment.Ensure();
                     env.HourOverride = rest == "off" || rest.Length == 0 ? (int?)null : int.Parse(rest, CultureInfo.InvariantCulture);
                     return "hour " + (env.HourOverride.HasValue ? env.HourOverride.Value.ToString(CultureInfo.InvariantCulture) : "server");
+                }
+                case "lantern":
+                {
+                    // lantern [on|off]: the own light in dark dungeons, and the measured light where the player stands
+                    if (rest.Trim() == "on" || rest.Trim() == "off") OpenVCO.World.Lantern.Enabled = rest.Trim() == "on";
+                    return OpenVCO.World.Lantern.Describe();
                 }
                 case "lighttrace":
                 {
@@ -997,6 +1020,17 @@ namespace OpenVCO.Game
                         + " sun " + (RenderSettings.sun != null ? RenderSettings.sun.name : "-") + " rp " + (QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline.name : "-")
                         + " casters " + System.Linq.Enumerable.Count(UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
                 }
+                case "offhand":
+                {
+                    // offhand: what the arm of the second weapon does now (World/OffhandArm); offhand show <pistol_low|shot|recock|draw ...>
+                    var words = rest.Trim().Split(' ');
+                    var wc = WorldController.Instance;
+                    var self = NetSession.Instance?.Client?.World.Self;
+                    var me = wc != null && self != null ? wc.ViewOf(self.Id) : null;
+                    if (me == null || !me.TryGetComponent<OpenVCO.World.OffhandArm>(out var arm) || !arm.enabled) return "no second weapon";
+                    if (words[0] == "show" && !arm.Show(words.Length > 1 ? words[1] : null)) return "no such movement";
+                    return arm.Describe();
+                }
                 case "weaponturn":
                 {
                     // weaponturn <0..3>: extra turn of carrier-mounted weapons (QA of the hand mount)
@@ -1141,9 +1175,11 @@ namespace OpenVCO.Game
                     {
                         OpenVCO.World.WeatherFx.DeckRainOn = p[1] != "0";
                         OpenVCO.World.WeatherFx.DeckStrength = p.Length > 2 ? float.Parse(p[2], CultureInfo.InvariantCulture) : 1f;
-                        OpenVCO.World.WeatherFx.DeckNumber = p.Length > 3 ? float.Parse(p[3], CultureInfo.InvariantCulture) : 1f;
+                        OpenVCO.World.WeatherFx.DeckNumber = p.Length > 3 ? float.Parse(p[3], CultureInfo.InvariantCulture) : OpenVCO.World.WeatherFx.DeckNumber;
                     }
                     var storm = UnityEngine.Object.FindAnyObjectByType<OpenVCO.World.WeatherFx>();
+                    if (p[0] == "rain" && p.Length > 2 && storm != null) // weather rain <number> <strength>: the storm rain over the sea
+                        storm.SetRain(float.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture));
                     return (storm != null ? storm.DescribeRain() + "\n" : "") + OpenVCO.World.CityWeather.Describe() + "\n" + (fx != null ? fx.Describe() : "no effects") + "\n" + OpenVCO.Audio.CityWeatherSound.Ensure().Describe();
                 }
                 case "bolt":

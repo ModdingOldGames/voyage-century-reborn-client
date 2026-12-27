@@ -1,0 +1,19 @@
+{
+ "name": "astrolabe_jackalwell",
+ "kind": "camp",
+ "room": 1997011,
+ "tris": 2302,
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "provenance": [
+  "original geometry and pictures, made by our own scripts (story_sites.py, story_kit.py; numpy, scipy, PIL, Blender): no photo, scan or game image is read or sampled",
+  "a round kerb of worn lime stone, grooves of the ropes on the rim",
+  "no image used",
+  "no 0.70 geometry was opened",
+  "sculpted from numbers by jackal_hi.py with the tools of figure_game.py, reduced and painted by jackal_low.py",
+  "form: the general type of a lying jackal in stone, one ear broken; no single statue was copied, no image used"
+ ],
+ "notes": [
+  "a small site of a story, no camp: nobody lives here"
+ ]
+}

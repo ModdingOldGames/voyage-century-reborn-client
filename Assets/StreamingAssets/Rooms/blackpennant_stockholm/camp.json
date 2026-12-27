@@ -1,0 +1,318 @@
+{
+ "format": 1,
+ "name": "blackpennant_stockholm",
+ "title": "Winter camp",
+ "room": 1997004,
+ "kind": "camp",
+ "map": {
+  "scene": 1035999,
+  "x": 152.1,
+  "z": 58.9,
+  "turn": 254,
+  "radius": 8
+ },
+ "pieces": [
+  {
+   "id": "winter_tent_closed",
+   "glb": "pieces/winter-tent.glb",
+   "x": -3.4,
+   "y": 0.0,
+   "z": 2.6,
+   "turn": 100,
+   "blocks": "mesh"
+  },
+  {
+   "id": "iron_stove",
+   "glb": "pieces/iron-stove.glb",
+   "x": -0.5,
+   "y": 0.0,
+   "z": 1.9,
+   "turn": 0.0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "turf_wall",
+   "glb": "pieces/turf-wall.glb",
+   "x": -0.8,
+   "y": 0.0,
+   "z": 5.8,
+   "turn": 8,
+   "blocks": "mesh"
+  },
+  {
+   "id": "turf_wall_short",
+   "glb": "pieces/turf-wall-short.glb",
+   "x": -5.9,
+   "y": 0.0,
+   "z": 2.3,
+   "turn": 95,
+   "blocks": "mesh"
+  },
+  {
+   "id": "bench_1",
+   "game": "bench-pine",
+   "x": 0.9,
+   "y": 0.0,
+   "z": 3.0,
+   "turn": 300,
+   "blocks": "box"
+  },
+  {
+   "id": "bench_2",
+   "game": "bench-pine",
+   "x": 1.1,
+   "y": 0.0,
+   "z": 0.8,
+   "turn": 60,
+   "blocks": "box"
+  },
+  {
+   "id": "sledge",
+   "glb": "pieces/sledge.glb",
+   "x": 3.6,
+   "y": 0.0,
+   "z": 3.4,
+   "turn": 330,
+   "blocks": "mesh"
+  },
+  {
+   "id": "tied_sack",
+   "game": "sack-tied",
+   "x": 4.6,
+   "y": 0.0,
+   "z": 1.3,
+   "turn": 0.0,
+   "scale": 0.7,
+   "blocks": "box"
+  },
+  {
+   "id": "grain_bin",
+   "glb": "pieces/grain-bin.glb",
+   "x": 2.4,
+   "y": 0.0,
+   "z": -2.0,
+   "turn": 20,
+   "blocks": "mesh"
+  },
+  {
+   "id": "wood_pile_long",
+   "glb": "pieces/wood-pile-long.glb",
+   "x": -4.9,
+   "y": 0.0,
+   "z": -1.3,
+   "turn": 350,
+   "blocks": "mesh"
+  },
+  {
+   "id": "open_barrel",
+   "game": "barrel-open",
+   "x": -2.6,
+   "y": 0.0,
+   "z": -0.6,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "keg",
+   "game": "keg",
+   "x": -3.1,
+   "y": 0.0,
+   "z": -0.9,
+   "turn": 30,
+   "blocks": "box"
+  },
+  {
+   "id": "iron_lantern",
+   "game": "lantern-iron",
+   "x": 1.7,
+   "y": 0.0,
+   "z": -0.5,
+   "turn": 0.0,
+   "scale": 0.6,
+   "blocks": "box"
+  },
+  {
+   "id": "banner_pole",
+   "glb": "pieces/banner-pole-blackpennant.glb",
+   "x": 1.3,
+   "y": 0.0,
+   "z": -6.4,
+   "turn": 180,
+   "blocks": "mesh"
+  },
+  {
+   "id": "lamp_on_a_stake",
+   "glb": "pieces/lamp-stake.glb",
+   "x": 1.4,
+   "y": 0.0,
+   "z": -3.8,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "field_desk",
+   "glb": "pieces/field-desk.glb",
+   "x": 1.2,
+   "y": 0.0,
+   "z": 4.6,
+   "turn": 200,
+   "blocks": "mesh"
+  }
+ ],
+ "places": [
+  {
+   "name": "fire",
+   "x": -0.5,
+   "y": 0,
+   "z": 0.5,
+   "facing": 0
+  },
+  {
+   "name": "keeper",
+   "x": 1.3,
+   "y": 0,
+   "z": 3.9,
+   "facing": 190
+  },
+  {
+   "name": "quest",
+   "x": 2.7,
+   "y": 0,
+   "z": 1.5,
+   "facing": 280
+  },
+  {
+   "name": "outfitter",
+   "x": 4.3,
+   "y": 0,
+   "z": -0.7,
+   "facing": 250
+  },
+  {
+   "name": "banner",
+   "x": 0.9,
+   "y": 4,
+   "z": -5.6,
+   "facing": 160
+  },
+  {
+   "name": "story_bin",
+   "x": 1.2,
+   "y": 0,
+   "z": -2.6,
+   "facing": 60
+  }
+ ],
+ "closed": [
+  {
+   "x": -0.5,
+   "z": 1.9,
+   "width": 1.5,
+   "depth": 1.5,
+   "turn": 0.0
+  },
+  {
+   "x": -3.6,
+   "z": -4.3,
+   "width": 3.7,
+   "depth": 3.4,
+   "turn": 0.0
+  }
+ ],
+ "lights": [
+  {
+   "name": "lamp_0",
+   "kind": "lamp",
+   "x": 1.4,
+   "y": 1.5,
+   "z": -3.8,
+   "range": 5,
+   "strength": 1
+  },
+  {
+   "name": "stove",
+   "kind": "fire",
+   "x": -0.5,
+   "y": 0.5,
+   "z": 1.9,
+   "range": 7,
+   "strength": 1
+  },
+  {
+   "name": "lantern",
+   "kind": "lamp",
+   "x": 1.7,
+   "y": 0.3,
+   "z": -0.5,
+   "range": 4,
+   "strength": 0.8
+  }
+ ],
+ "stories": [
+  {
+   "name": "grain",
+   "place": "story_bin",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "grain_half",
+       "glb": "pieces/grain-half.glb",
+       "x": 2.4,
+       "y": 0,
+       "z": -2,
+       "turn": 20,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 2,
+     "pieces": [
+      {
+       "id": "grain_full",
+       "glb": "pieces/grain-full.glb",
+       "x": 2.4,
+       "y": 0,
+       "z": -2,
+       "turn": 20,
+       "blocks": "none"
+      }
+     ],
+     "hide": [
+      "grain_half"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "second_tent",
+   "place": "story_bin",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "second_tent",
+       "glb": "pieces/ridge-tent-shut.glb",
+       "x": -3.6,
+       "y": 0.0,
+       "z": -4.3,
+       "turn": 100,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

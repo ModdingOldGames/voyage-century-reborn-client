@@ -122,6 +122,25 @@ namespace OpenVCO.UI
             return sprite;
         }
 
+        /// <summary>A whole picture with the sewing mark in its corner (<see cref="SkillMarks"/>), null when the install lacks it.</summary>
+        public Sprite WithNeedle(string relative)
+        {
+            string key = "needle " + relative;
+            if (_files.TryGetValue(key, out var cached)) return cached;
+            Sprite sprite = null;
+            string path = Rendering.VcoAssets.Instance.Locator.Find(relative + ".tx");
+            if (path != null)
+            {
+                var (rgba, width, height) = Pixels(path, relative);
+                var tex = new Texture2D(width * 2, height * 2, TextureFormat.RGBA32, false) { name = key, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                tex.SetPixelData(SkillMarks.Needle(rgba, width, height), 0);
+                tex.Apply(false, true);
+                sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+                sprite.name = key;
+            }
+            return _files[key] = sprite;
+        }
+
         /// <summary>Item picture by its Photo property: TEXTURES/prop/&lt;photo&gt; (goods, gear, ammunition), else
         /// TEXTURES/interface/icon/&lt;photo&gt; (ships, portraits). 231000-235999 are the pictures of the discovery
         /// catalogue (TEXTURES/interface/finding).</summary>
@@ -137,11 +156,21 @@ namespace OpenVCO.UI
         /// Use just the portrait for pets, leaving prop icons and other HUD uses unchanged.</summary>
         public Sprite PetPortrait(int photo)
         {
-            if (photo < 3300000 || photo >= 3400000) return Icon(photo);
+            // 3205099 is the tiger of 0.70 (Grained, White and Skewbald Tiger), the one pet outside the 33xxxxx series
+            if (photo != 3205099 && (photo < 3300000 || photo >= 3400000)) return Icon(photo);
             string file = "icon/" + photo;
             var sprite = File("TEXTURES/interface/" + file + ".tga");
             if (sprite == null || sprite.rect.width != 64 || sprite.rect.height != 64) return Icon(photo);
-            return Sub(file, 7, 7, 57, 57) ?? sprite;
+            string key = "pet " + photo;
+            if (_sprites.TryGetValue(key, out var cached) && cached != null) return cached;
+            var cut = Sub(file, 7, 7, 57, 57);
+            if (cut == null) return sprite;
+            // half a pixel inside the picture: an enlarged interface else blends the light matte into its edge
+            var r = cut.rect;
+            cut = Sprite.Create(cut.texture, new Rect(r.x + 0.5f, r.y + 0.5f, r.width - 1f, r.height - 1f), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+            cut.name = "pet " + photo;
+            _sprites[key] = cut;
+            return cut;
         }
 
         /// <summary>Loading / title picture: the scene ini's SCENEPIC when this install has it, else one of the generic

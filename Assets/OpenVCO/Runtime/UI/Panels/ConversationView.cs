@@ -465,11 +465,14 @@ namespace OpenVCO.UI
             if (r.Mark.Length > 0) room -= 18;
             if (r.Article != null) room -= 32;
             string note = r.Off ? r.Why : r.Note;
-            if (note.Length > 0) room -= Mathf.Min(190, Wide(note) * 14f / RowSize) + 12;
+            if (note.Length > 0 && !Under(r)) room -= Mathf.Min(190, Wide(note) * 14f / RowSize) + 12;
             return room;
         }
 
-        float High(Row r) => r.Half ? 36 : Wide(r.Text) > WordRoom(r) ? 50 : 34;
+        /// <summary>An article in half a row has no room for its note (whose outfit it is) beside the name: the note goes under it.</summary>
+        static bool Under(Row r) => r.Half && r.Article != null && !r.Off && r.Note.Length > 0;
+
+        float High(Row r) => Under(r) ? 54 : r.Half ? 36 : Wide(r.Text) > WordRoom(r) ? 50 : 34;
 
         void Answers(float y)
         {
@@ -510,12 +513,15 @@ namespace OpenVCO.UI
             }
             if (r.Article != null) { Icon(words, at, (h - 28) / 2, 28, r.Article, true); at += 34; }
             float room = WordRoom(r);
-            var text = Write(words, at, 0, room, h, r.Text, (int)RowSize, Cream, TextAnchor.MiddleLeft, r.Chosen, "text", pitch: Large ? 21 : 19);
+            var text = Write(words, at, Under(r) ? 2 : 0, room, Under(r) ? h - 19 : h, r.Text, (int)RowSize, Cream, TextAnchor.MiddleLeft, r.Chosen, "text", pitch: Large ? 21 : 19);
             if (r.Half || Wide(r.Text) > 2 * room) { text.lineSpacing *= 0.85f; Smaller(text, r.Half ? room * 1.7f : room * 1.85f, 11); }
+            // "(Say nothing.)": something the captain does, not something he says
+            if (IsDeed(r.Text) && !Loc.Cjk) text.fontStyle |= FontStyle.Italic;
             Outlined(text);
             string aside = r.Off ? r.Why : r.Note;
             Text note = null;
-            if (aside.Length > 0)
+            if (Under(r)) Outlined(note = Write(words, at, h - 19, room, 15, aside, 13, Note, TextAnchor.MiddleLeft, false, "note", pitch: 15));
+            else if (aside.Length > 0)
             {
                 float nw = Mathf.Min(190, Wide(aside) * 14f / RowSize) + 4;
                 note = Write(words, w - 13 - nw, 0, nw, h, aside, 14, Note, TextAnchor.MiddleRight, false, "note", pitch: 16);
@@ -528,6 +534,9 @@ namespace OpenVCO.UI
             board.Lit = index == _lit;
             if (r.Article != null) UiTooltip.Attach(face, () => UiText.ItemTooltip(Bag(r.Article)));
         }
+
+        /// <summary>An answer all in brackets is a deed.</summary>
+        internal static bool IsDeed(string words) => words.Length > 2 && (words[0] == '(' || words[0] == '（') && (words[words.Length - 1] == ')' || words[words.Length - 1] == '）');
 
         void Light() { for (int i = 0; i < _rows.Count; i++) if (_rows[i].Board != null) _rows[i].Board.Lit = i == _lit; }
 

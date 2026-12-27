@@ -1,0 +1,398 @@
+{
+ "format": 1,
+ "name": "astrolabe_alexandria",
+ "title": "First dig camp",
+ "room": 1997002,
+ "kind": "camp",
+ "map": {
+  "scene": 1032999,
+  "x": 108.8,
+  "z": 3.4,
+  "turn": 227,
+  "radius": 8
+ },
+ "pieces": [
+  {
+   "id": "fire_ring_of_stones_logs",
+   "glb": "pieces/fire.glb",
+   "x": -0.4,
+   "y": 0,
+   "z": -0.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "tripod_with_pot",
+   "glb": "pieces/tripod-pot.glb",
+   "x": -0.4,
+   "y": 0,
+   "z": -0.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "wood_pile",
+   "glb": "pieces/wood-pile.glb",
+   "x": -2,
+   "y": 0,
+   "z": -1.9,
+   "turn": 20,
+   "blocks": "mesh"
+  },
+  {
+   "id": "bucket",
+   "game": "bucket",
+   "x": 0.9,
+   "y": 0,
+   "z": -1.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "sun_sail",
+   "glb": "pieces/sun-sail.glb",
+   "x": -3.7,
+   "y": 0,
+   "z": 3.6,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "work_table",
+   "game": "table-plank",
+   "x": -3.7,
+   "y": 0,
+   "z": 3.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "scroll_on_the_table_1",
+   "game": "scroll",
+   "x": -4.2,
+   "y": 0.97,
+   "z": 3.6,
+   "turn": 30,
+   "blocks": "none",
+   "on": "work_table"
+  },
+  {
+   "id": "scroll_on_the_table_2",
+   "game": "scroll",
+   "x": -3.2,
+   "y": 0.97,
+   "z": 3.8,
+   "turn": 100,
+   "blocks": "none",
+   "on": "work_table"
+  },
+  {
+   "id": "lamp_on_a_stake_1",
+   "glb": "pieces/lamp-stake.glb",
+   "x": -1.9,
+   "y": 0,
+   "z": 2.1,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_on_a_stake_2",
+   "glb": "pieces/lamp-stake.glb",
+   "x": 2.9,
+   "y": 0,
+   "z": -5.25,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "ridge_tent_open",
+   "glb": "pieces/ridge-tent.glb",
+   "x": -4.3,
+   "y": 0,
+   "z": -3.5,
+   "turn": 350,
+   "blocks": "mesh"
+  },
+  {
+   "id": "bedroll_1",
+   "glb": "pieces/bedroll.glb",
+   "x": -4.6,
+   "y": 0,
+   "z": -3.4,
+   "turn": 350,
+   "blocks": "none"
+  },
+  {
+   "id": "bedroll_2",
+   "glb": "pieces/bedroll.glb",
+   "x": -5.9,
+   "y": 0,
+   "z": -0.9,
+   "turn": 80,
+   "blocks": "none"
+  },
+  {
+   "id": "water_butt",
+   "glb": "pieces/water-butt.glb",
+   "x": -5.5,
+   "y": 0,
+   "z": 0.5,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "old_crates",
+   "game": "crates-old",
+   "x": -0.8,
+   "y": 0,
+   "z": -6.3,
+   "turn": 30,
+   "blocks": "box"
+  },
+  {
+   "id": "sieve_on_a_frame",
+   "glb": "pieces/sieve-frame.glb",
+   "x": 4.4,
+   "y": 0,
+   "z": 5.1,
+   "turn": 15,
+   "blocks": "mesh"
+  },
+  {
+   "id": "basket_1",
+   "game": "basket",
+   "x": 3.3,
+   "y": 0,
+   "z": 5.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "basket_2",
+   "game": "basket",
+   "x": 5.4,
+   "y": 0,
+   "z": 4.8,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "basket_3",
+   "game": "basket",
+   "x": 2,
+   "y": 0,
+   "z": 2.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "box_of_shovels",
+   "game": "box-shovels",
+   "x": 2.2,
+   "y": 0,
+   "z": -2.4,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "bucket_2",
+   "game": "bucket",
+   "x": 2.1,
+   "y": 0,
+   "z": 0.9,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "survey_tripod",
+   "glb": "pieces/survey-tripod.glb",
+   "x": 1.9,
+   "y": 0,
+   "z": 5.6,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "banner_pole",
+   "glb": "pieces/banner-pole-astrolabe.glb",
+   "x": 2.7,
+   "y": 0,
+   "z": 6.9,
+   "turn": 0,
+   "blocks": "mesh"
+  }
+ ],
+ "places": [
+  {
+   "name": "fire",
+   "x": -1.3,
+   "y": 0,
+   "z": 0.6,
+   "facing": 135
+  },
+  {
+   "name": "keeper",
+   "x": -2.5,
+   "y": 0,
+   "z": -3,
+   "facing": 80
+  },
+  {
+   "name": "quest",
+   "x": -2.9,
+   "y": 0,
+   "z": 2.4,
+   "facing": 150
+  },
+  {
+   "name": "outfitter",
+   "x": -0.2,
+   "y": 0,
+   "z": -4.8,
+   "facing": 20
+  },
+  {
+   "name": "banner",
+   "x": 1.9,
+   "y": 4,
+   "z": 6.3,
+   "facing": 180
+  },
+  {
+   "name": "story_trench",
+   "x": 2.2,
+   "y": 0,
+   "z": 1.5,
+   "facing": 90
+  }
+ ],
+ "closed": [
+  {
+   "x": -0.4,
+   "z": -0.6,
+   "width": 1.7,
+   "depth": 1.7,
+   "turn": 0
+  },
+  {
+   "x": 4.3,
+   "z": -0.25,
+   "width": 3.2,
+   "depth": 9.3,
+   "turn": 0
+  }
+ ],
+ "lights": [
+  {
+   "name": "fire",
+   "kind": "fire",
+   "x": -0.4,
+   "y": 0.15,
+   "z": -0.6,
+   "range": 8,
+   "strength": 1
+  },
+  {
+   "name": "lamp_1",
+   "kind": "lamp",
+   "x": -1.9,
+   "y": 1.5,
+   "z": 2.1,
+   "range": 5,
+   "strength": 1
+  },
+  {
+   "name": "lamp_2",
+   "kind": "lamp",
+   "x": 2.9,
+   "y": 1.5,
+   "z": -5.25,
+   "range": 5,
+   "strength": 1
+  }
+ ],
+ "stories": [
+  {
+   "name": "trench",
+   "place": "story_trench",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": [
+      {
+       "id": "dig_trench_step_one",
+       "glb": "pieces/trench-1.glb",
+       "x": 4.3,
+       "y": 0,
+       "z": 1.5,
+       "turn": 0,
+       "blocks": "none"
+      },
+      {
+       "id": "pegs_with_string",
+       "glb": "pieces/pegs-string.glb",
+       "x": 4.3,
+       "y": 0,
+       "z": -3.75,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "dig_trench_step_two",
+       "glb": "pieces/trench-2.glb",
+       "x": 4.3,
+       "y": 0,
+       "z": 0.5,
+       "turn": 0,
+       "blocks": "none"
+      },
+      {
+       "id": "heap_of_sifted_sand",
+       "glb": "pieces/sifted-heap.glb",
+       "x": 4.6,
+       "y": 0,
+       "z": 3.95,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ],
+     "hide": []
+    },
+    {
+     "step": 2,
+     "pieces": [
+      {
+       "id": "dig_trench_step_three",
+       "glb": "pieces/trench-3.glb",
+       "x": 4.3,
+       "y": 0,
+       "z": -0.75,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ],
+     "hide": []
+    },
+    {
+     "step": 3,
+     "pieces": [
+      {
+       "id": "mosaic_floor",
+       "glb": "pieces/mosaic-floor.glb",
+       "x": 4.3,
+       "y": 0,
+       "z": -2.6,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

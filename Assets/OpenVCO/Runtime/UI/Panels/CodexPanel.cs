@@ -303,13 +303,17 @@ namespace OpenVCO.UI
             return kind == "monster" || kind == "pet" ? VcoUi.Sprites.PetPortrait(icon) : VcoUi.Sprites.Icon(icon);
         }
 
+        /// <summary>A creature or person 0.70 has no picture of: its number is the model's, which gives the portrait.</summary>
+        static bool Drawn(string kind, int icon) => (kind == "monster" || kind == "npc" || kind == "pet") && CreaturePortraits.Creature(icon);
+
         float Title(float y, string kind, string title, string sub, int icon, string id = null)
         {
             float x = 6;
             var sprite = IconOf(kind, id, icon);
-            if (sprite != null)
+            if (sprite != null || Drawn(kind, icon))
             {
-                UiKit.Image(_content, "icon", 6, y + 2, 40, 40, sprite, Color.white);
+                var picture = UiKit.Image(_content, "icon", 6, y + 2, 40, 40, sprite, sprite != null ? Color.white : Color.clear);
+                if (sprite == null) CreaturePortraits.Fill(picture, icon, icon);
                 x = 54;
             }
             var t = UiKit.Label(_content, x, y, ContentWidth - x, 24, title, 17, Head, TextAnchor.MiddleLeft, "title");
@@ -480,7 +484,12 @@ namespace OpenVCO.UI
             Click(row, () => Open(hit.Kind, hit.Id), true);
             float x = 8;
             var sprite = IconOf(h.Kind, h.Id, h.Icon);
-            if (sprite != null) { UiKit.Image(row.transform, "icon", 4, 3, 24, 24, sprite, Color.white); x = 34; }
+            if (sprite != null || Drawn(h.Kind, h.Icon))
+            {
+                var picture = UiKit.Image(row.transform, "icon", 4, 3, 24, 24, sprite, sprite != null ? Color.white : Color.clear);
+                if (sprite == null) CreaturePortraits.Fill(picture, h.Icon, h.Icon);
+                x = 34;
+            }
             var name = UiKit.Label(row.transform, x, 0, width - x - 8, 16, h.Name, Body, LinkBlue, TextAnchor.MiddleLeft, "name");
             Fit(name, width - x - 12);
             var sub = UiKit.Label(row.transform, x, 15, width - x - 8, 15, h.Sub, 11, Dim, TextAnchor.MiddleLeft, "sub");

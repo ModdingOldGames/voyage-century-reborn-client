@@ -281,6 +281,7 @@ namespace OpenVCO.Game
 #if UNITY_EDITOR
             Debug.Log("[OpenVCO] quit requested (ignored in the editor)");
 #else
+            QuitReason.Mark("the game's Quit (exit question, login Cancel, server select Back/Exit, first-run Quit)");
             Application.Quit();
 #endif
         }

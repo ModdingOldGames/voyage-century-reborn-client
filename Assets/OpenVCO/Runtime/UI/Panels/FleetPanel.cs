@@ -259,7 +259,10 @@ namespace OpenVCO.UI
                     if (source.HasItem && (source.View >= 1 && source.View <= 3 || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle))
                         Client?.UseItem(source.View, source.Index);
                 };
+                // at a shop a click sells mines straight from their cell; the other gear has to come off first (the server says so)
+                if (a.Slot == MineSlot) { cell.ClickFirst = SellFirst; cell.LeftClick = s => SellFirst(s); }
                 _arms.Add(cell);
+                FitLight.Watch(cell);
                 _armBars.Add((cell, Bar(w.transform, x, y + 38)));
             }
 
@@ -355,11 +358,16 @@ namespace OpenVCO.UI
 
         static bool IsShipGear(IDictionary<string, object> item) => UiText.IsShipGear(item);
 
+        /// <summary>The mast and helm fitted to the flagship (ShipPartText).</summary>
+        static string Parts => UiText.Str(UiData.Item(ViewId.Ship, 1), "ShipParts");
+
+        static string Fitted(string line) => line.Length > 0 ? "\n<color=" + UiTooltip.Bright + ">" + line + "</color>" : "";
+
         string SafTip(int i)
         {
             var ship = UiData.Item(ViewId.Ship, 1);
             if (ship == null) return Saf[i].Tip;
-            string extra = i == 0 && UiText.Int(ship, "NumSailorBad") > 0 ? "\n" + UiText.Int(ship, "NumSailorBad") + " wounded" : "";
+            string extra = i == 0 && UiText.Int(ship, "NumSailorBad") > 0 ? "\n" + UiText.Int(ship, "NumSailorBad") + " wounded" : i == 1 ? Fitted(ShipPartText.Mast(Parts)) : "";
             return "<color=" + UiTooltip.Yellow + ">" + Saf[i].Tip + "</color>\n" + UiText.Int(ship, Saf[i].Now) + " / " + UiText.Int(ship, Saf[i].Max) + extra;
         }
 
@@ -430,7 +438,7 @@ namespace OpenVCO.UI
                 float x = ColX(i % cols), colW = ColW(i % cols), y = y0 - 2 + (i / cols) * pitch + (pitch - 14) / 2;
                 var cap = UiKit.Label(w, x, y, colW - 30, 14, caption, 10, capColor, TextAnchor.MiddleLeft, "attrib" + i);
                 FitText.Apply(cap, colW - 32);
-                UiTooltip.Attach(cap, () => expr == "S/Level"
+                UiTooltip.Attach(cap, () => expr == "ShipRotate" ? caption + Fitted(ShipPartText.Helm(Parts)) : expr == "S/Level"
                     ? caption + "\nHull tier changes at the shipyard. Sailing, combat and trade raise the three attributes separately."
                     : caption);
                 var v = UiKit.Label(w, x + colW - 32, y, 28, 14, "", 11, valColor, TextAnchor.MiddleRight, "value" + i);
@@ -595,13 +603,14 @@ namespace OpenVCO.UI
             // box (cells end at y 176, their bars at 184; the rule is at 205), so the footer stays the bag's (load bar, silver).
             // No hire / dismiss: 0.70 dlgShip.xml has only its close button, sailors are the Docker's and the Tavern Keeper's.
             var c2 = (System.Func<GameClient>)(() => Client);
-            string[] labels = { "Repair", "Rename" };
+            string[] labels = { "Repair", "Rename", "My ships" };
             System.Action[] acts =
             {
                 () => c2()?.RepairShip(),
                 () => Ui.Panel<MessageBoxPanel>().Prompt("Please name the ship:", "", n => { if (n.Trim().Length > 0) c2()?.RenameShip(n.Trim()); }),
+                () => { var list = Ui.Panel<MyShipsPanel>(); if (list.IsOpen) list.Hide(); else c2()?.Command("FleetList"); },
             };
-            string[] names = { "btnRepair", "btnRename" };
+            string[] names = { "btnRepair", "btnRename", "btnMyShips" };
             float bx = 50, span = 276 + _wide, bw = Mathf.Floor((span - (labels.Length - 1) * 6) / labels.Length);
             for (int i = 0; i < labels.Length; i++)
             {
@@ -646,7 +655,8 @@ namespace OpenVCO.UI
             var ship = UiData.Item(ViewId.Ship, 1);
             if (ship != null)
             {
-                _type.text = "Ship Type: " + UiText.Get(UiText.Str(ship, "ShipType"));
+                string company = CompanyShipPanel.Label(UiText.Int(ship, ItemModels.CompanyShips.Property));
+                _type.text = "Ship Type: " + (company.Length > 0 ? company : UiText.Get(UiText.Str(ship, "ShipType")));
                 _name.text = "Ship Name: " + UiText.Str(ship, "S/Name", UiText.ItemName(ship));
             }
             else
@@ -690,7 +700,14 @@ namespace OpenVCO.UI
                 l.Fill.fillAmount = capped ? 1f : max > 0 ? Mathf.Clamp01((float)exp / max) : 0;
                 l.Exp.text = capped ? "MAX" : ship != null ? exp + "/" + max : "";
             }
-            foreach (var a in _attribs) a.Value.text = ship != null ? AttribValue(ship, a.Expr) : "";
+            foreach (var a in _attribs)
+            {
+                a.Value.text = ship != null ? AttribValue(ship, a.Expr) : "";
+                if (a.Expr != "ShipRotate") continue;
+                bool helm = ShipPartText.Helm(Parts).Length > 0;
+                if (_plainValue == default) _plainValue = a.Value.color;
+                a.Value.color = helm ? new Color32(120, 230, 110, 255) : _plainValue;
+            }
             RefreshCargoBar(ship);
 
             // the bag part
@@ -744,8 +761,8 @@ namespace OpenVCO.UI
                         var it = items[i].Value;
                         cell.Index = items[i].Key;
                         string tip = UiText.ItemTooltip(it);
-                        if (tabView == ViewId.Ship) tip = (cell.Index == 1 ? "<color=" + UiTooltip.Yellow + ">Flagship</color>\n" : "") + "<b>" + UiText.Str(it, "S/Name", UiText.ItemName(it)) + "</b>\n" + UiText.Get(UiText.Str(it, "ShipType"))
-                            + "\nHull " + UiText.Int(it, "S/HP") + "/" + UiText.Int(it, "S/MaxHP") + (cell.Index == 1 ? "" : "\n<color=" + UiTooltip.Yellow + ">Click: make it the flagship</color>");
+                        if (tabView == ViewId.Ship) tip = (cell.Index == 1 ? "<color=" + UiTooltip.Yellow + ">Flagship</color>\n" : "") + "<b>" + UiText.Str(it, "S/Name", UiText.ItemName(it)) + "</b>\n" + (UiText.Int(it, ItemModels.CompanyShips.Property) is var mark && mark > 0 ? CompanyShipPanel.Label(mark) + "\n" : "") + UiText.Get(UiText.Str(it, "ShipType"))
+                            + "\nHull " + UiText.Int(it, "S/HP") + "/" + UiText.Int(it, "S/MaxHP") + (cell.Index == 1 ? "" : "\n<color=" + UiTooltip.Yellow + ">Click: make it the flagship</color>") + string.Concat(ShipPartText.Lines(UiText.Str(it, "ShipParts")).ConvertAll(Fitted));
                         else if (tabView == 9) tip += "\n<color=" + UiTooltip.Yellow + ">Click: load this ammunition</color>" + DiscardHint;
                         else if (tabView == ViewId.Cargo) tip += (UiText.Int(it, "Cost") > 0 ? TipText.Hint("Sell it to a Trader") : TipText.Hint("Right-click: take it into your bag (aboard or at the Docker)")) + DiscardHint;
                         cell.Set(UiData.ItemIcon(it), UiText.Int(it, "Amount", 1), it, tip);
@@ -756,6 +773,8 @@ namespace OpenVCO.UI
             var self = UiData.Self;
             if (self != null && _goods != null) _goods.SetText("lblMoney", UiText.Money(self.Int("Money")));
         }
+
+        Color _plainValue;
 
         /// <summary>A [Ship] ShipAttribN.Value: property names joined by '/' ("S/LoadMax" is one name; values the server
         /// does not send read 0). ShipRotate falls back to S/RotSpeed.</summary>
@@ -857,6 +876,11 @@ namespace OpenVCO.UI
         public int ModelOverride;
         /// <summary>Ship properties shown instead of the flagship's (the dye window's preview: S/SailTex, S/Color).</summary>
         public readonly System.Collections.Generic.Dictionary<string, int> Overrides = new System.Collections.Generic.Dictionary<string, int>();
+        /// <summary>A sea under the ship, in daylight at any hour, turning by so many degrees a second, or one picture only.</summary>
+        public bool Sea, Daylight, Still;
+        public float Spin;
+        GameObject _sea;
+        int _stands;
         const float Size = 4f;
         public RenderTexture Texture { get; private set; }
         Camera _cam;
@@ -903,16 +927,82 @@ namespace OpenVCO.UI
             if (model == 0 && UiData.Self != null && ShipFactory.IsShipModel(EntityView.ModelOf(UiData.Self))) model = EntityView.ModelOf(UiData.Self);
             System.Func<string, int?> prop = n => Overrides.TryGetValue(n, out int over) ? over : ship != null && ship.ContainsKey(n) ? UiText.Int(ship, n) : (int?)null;
             string key = model != 0 && ShipFactory.IsShipModel(model) ? ShipFactory.Key(model, prop) : "";
-            if (key != _key && (key.Length == 0 || ShipFactory.Ready(model, prop))) Build(model, prop, key);
-            if (_model != null)
+            if (key != _key && (key.Length == 0 || ShipFactory.Ready(model, prop))) { Build(model, prop, key); _stands = 0; }
+            if (Still) { _cam.enabled = _model != null && _stands < 3; if (_model != null) _stands++; }
+            else if (_model != null)
             {
                 float t = Time.unscaledTime;
+                _yaw = Mathf.Repeat(_yaw + Spin * Time.unscaledDeltaTime, 360f);
                 // a gentle swell: rise and fall, a little roll and pitch
                 _pivot.localPosition = new Vector3(0, Mathf.Sin(t * 1.1f) * 0.06f, 0);
                 _pivot.localRotation = Quaternion.Euler(Mathf.Sin(t * 0.8f) * 1.5f, _yaw, Mathf.Sin(t * 0.95f + 1f) * 2.5f);
                 if (t > _layerCheck) { _layerCheck = t + 1f; SetLayer(); }
             }
             if (Camera.main != null && (Camera.main.cullingMask & (1 << Layer)) != 0) Camera.main.cullingMask &= ~(1 << Layer);
+        }
+
+        void OnEnable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Before;
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += After;
+        }
+
+        void OnDisable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Before;
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= After;
+        }
+
+        Color _tint;
+        void Before(UnityEngine.Rendering.ScriptableRenderContext context, Camera cam)
+        {
+            if (!Daylight || cam != _cam) return;
+            _tint = Shader.GetGlobalColor("_VcoUnbakedTint");
+            Shader.SetGlobalColor("_VcoUnbakedTint", Color.white);
+        }
+
+        void After(UnityEngine.Rendering.ScriptableRenderContext context, Camera cam)
+        {
+            if (Daylight && cam == _cam) Shader.SetGlobalColor("_VcoUnbakedTint", _tint);
+        }
+
+        static Mesh _water;
+        static Material _waterMat;
+
+        /// <summary>A round sheet of sea about the ship, paler towards the sky at its edge.</summary>
+        void Water(float level)
+        {
+            if (_water == null)
+            {
+                var v = new System.Collections.Generic.List<Vector3>(); var c = new System.Collections.Generic.List<Color>(); var t = new System.Collections.Generic.List<int>(); var n = new System.Collections.Generic.List<Vector3>();
+                float[] rings = { 0, 4, 9, 18, 34, 58 };
+                Color near = new Color(0.010f, 0.040f, 0.085f), far = new Color(0.107f, 0.216f, 0.319f);
+                const int around = 24;
+                for (int r = 0; r < rings.Length; r++)
+                    for (int i = 0; i <= around; i++)
+                    {
+                        float a = i * Mathf.PI * 2 / around;
+                        v.Add(new Vector3(Mathf.Cos(a) * rings[r], 0, Mathf.Sin(a) * rings[r])); n.Add(Vector3.up);
+                        c.Add(Color.Lerp(near, far, r / (rings.Length - 1f)));
+                        if (r == 0 || i == 0) continue;
+                        int p = r * (around + 1) + i, q = p - around - 1;
+                        t.AddRange(new[] { p, p - 1, q, q, p - 1, q - 1 });
+                    }
+                _water = new Mesh { name = "doll sea" };
+                _water.SetVertices(v); _water.SetNormals(n); _water.SetColors(c); _water.SetUVs(0, new Vector2[v.Count]); _water.SetUVs(2, new Vector4[v.Count]); _water.SetTriangles(t, 0);
+                _waterMat = new Material(Shader.Find("OpenVCO/SceneUnlit")) { name = "doll sea" };
+                _waterMat.SetFloat("_VcoModelFade", 0f);
+            }
+            if (_sea == null)
+            {
+                _sea = new GameObject("sea") { layer = Layer };
+                _sea.transform.SetParent(transform, false);
+                _sea.AddComponent<MeshFilter>().sharedMesh = _water;
+                var mr = _sea.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = _waterMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            _sea.transform.localPosition = new Vector3(0, level, 0);
         }
 
         /// <summary>Turns the ship by degrees (left-drag on the picture).</summary>
@@ -938,7 +1028,7 @@ namespace OpenVCO.UI
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
             var info = go.GetComponent<ShipModel>();
-            if (info != null && info.Seafoam != null) info.Seafoam.enabled = false; // no water band without a sea
+            if (info != null && info.Seafoam != null && !Sea) info.Seafoam.enabled = false; // no water band without a sea
             foreach (var trail in go.GetComponentsInChildren<TrailRenderer>(true)) trail.enabled = false;
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true)) ps.gameObject.SetActive(false);
             SetLayer();
@@ -964,6 +1054,17 @@ namespace OpenVCO.UI
             float vFov = _cam.fieldOfView * Mathf.Deg2Rad * 0.5f;
             float hFov = Mathf.Atan(Mathf.Tan(vFov) * _cam.aspect);
             float dist = Mathf.Max(vHalf / Mathf.Tan(vFov), hHalf / Mathf.Tan(hFov)) + hHalf * 0.3f;
+            if (Sea)
+            {
+                // from a boat: the horizon behind the hull, the masts against the sky
+                float level = go.transform.position.y - _pivot.position.y; // the model's own y 0 is the water line
+                Water(level);
+                float eye = level + _half.y * 0.34f;
+                _cam.transform.localPosition = new Vector3(0, eye, -dist);
+                _cam.transform.localRotation = Quaternion.Euler(Mathf.Atan2(eye, dist) * Mathf.Rad2Deg, 0, 0);
+                return;
+            }
+            if (Still) { _pivot.localRotation = Quaternion.Euler(0, _yaw, 0); }
             var rot = Quaternion.Euler(10f, 0, 0);
             _cam.transform.localRotation = rot;
             _cam.transform.localPosition = rot * new Vector3(0, 0, -dist);

@@ -58,3 +58,5 @@ __pycache__/
 # made by "ItemModelCheck textures" from the PNGs before a build (docs/item-models.md)
 /Assets/StreamingAssets/ItemModels/**/*.textures
 /Assets/StreamingAssets/ItemModels/**/*.textures.meta
+/Assets/StreamingAssets/Rooms/**/*.textures
+/Assets/StreamingAssets/Rooms/**/*.textures.meta

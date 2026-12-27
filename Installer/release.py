@@ -123,6 +123,10 @@ for managed in payload.rglob('Managed'):
 models = stamp.parent/'ItemModels'
 item_models.check_folder(models)
 if bad := item_models.problems(models, item_models.slimmed()): raise SystemExit('Item models:\n'+'\n'.join(bad))
+# no package may carry a picture whose texture pack stands in for it (0.2.0's Mac packages did)
+for folder in (models, models.parent/item_models.ROOMS):
+    if sp.run(['dotnet','run','--project',client/'tools/ItemModelCheck','-c','Release','--','leftover',folder]).returncode:
+        raise SystemExit('Leftover pictures in '+str(folder))
 private = re.compile(rb'(?i)(?:[a-z]:[\\/]+Users[\\/]+|/Users/|/home/)[^\\/\0\r\n]{1,96}[\\/]')
 for f in payload.rglob('*'):
     if f.is_file() and not f.is_symlink():

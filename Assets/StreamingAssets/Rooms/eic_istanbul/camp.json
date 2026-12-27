@@ -1,0 +1,386 @@
+{
+ "format": 1,
+ "name": "eic_istanbul",
+ "title": "Caravan camp",
+ "room": 1997001,
+ "kind": "camp",
+ "map": {
+  "scene": 1026999,
+  "x": 152,
+  "z": -82,
+  "turn": 0,
+  "radius": 8
+ },
+ "pieces": [
+  {
+   "id": "trader_s_awning",
+   "glb": "pieces/awning.glb",
+   "x": -3.8,
+   "y": 0,
+   "z": 2.4,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "carpet",
+   "game": "carpet-long",
+   "x": -3.8,
+   "y": 0.01,
+   "z": 2.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "field_desk",
+   "glb": "pieces/field-desk.glb",
+   "x": -1.9,
+   "y": 0,
+   "z": 2.3,
+   "turn": 90,
+   "blocks": "mesh"
+  },
+  {
+   "id": "sample_table",
+   "glb": "pieces/sample-table.glb",
+   "x": -4.6,
+   "y": 0,
+   "z": 3.4,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "brass_scales",
+   "game": "scales",
+   "x": -4.2,
+   "y": 0.8,
+   "z": 3.4,
+   "turn": 0,
+   "blocks": "none",
+   "on": "sample_table"
+  },
+  {
+   "id": "three_jugs",
+   "game": "jugs",
+   "x": -5.1,
+   "y": 0.8,
+   "z": 3.4,
+   "turn": 0,
+   "blocks": "none",
+   "on": "sample_table"
+  },
+  {
+   "id": "large_chest",
+   "game": "chest-round",
+   "x": -5.7,
+   "y": 0,
+   "z": 1.5,
+   "turn": 90,
+   "scale": 0.7,
+   "blocks": "box"
+  },
+  {
+   "id": "open_sacks_of_spice_1",
+   "game": "spice-sacks",
+   "x": -3.3,
+   "y": 0,
+   "z": 1.2,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "open_sacks_of_spice_2",
+   "game": "spice-sacks",
+   "x": 4,
+   "y": 0,
+   "z": 3.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "weigh_tripod",
+   "glb": "pieces/weigh-tripod.glb",
+   "x": 2.9,
+   "y": 0,
+   "z": 2.3,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "load_frame_for_a_camel_1",
+   "glb": "pieces/load-frame.glb",
+   "x": -2.05,
+   "y": 0,
+   "z": 6.35,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "load_frame_for_a_camel_2",
+   "glb": "pieces/load-frame.glb",
+   "x": -2.05,
+   "y": 0,
+   "z": 4.85,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "fire_ring_of_stones_logs",
+   "glb": "pieces/fire.glb",
+   "x": 0.3,
+   "y": 0,
+   "z": -0.3,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "tripod_with_pot",
+   "glb": "pieces/tripod-pot.glb",
+   "x": 0.3,
+   "y": 0,
+   "z": -0.3,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "round_tent_shut",
+   "glb": "pieces/round-tent-shut.glb",
+   "x": -2.8,
+   "y": 0,
+   "z": -4.6,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "bedroll",
+   "glb": "pieces/bedroll.glb",
+   "x": -2.8,
+   "y": 0,
+   "z": -4.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "cloth_bales_low",
+   "glb": "pieces/bales-low.glb",
+   "x": 0.3,
+   "y": 0,
+   "z": -5.6,
+   "turn": 5,
+   "blocks": "mesh"
+  },
+  {
+   "id": "wood_pile",
+   "glb": "pieces/wood-pile.glb",
+   "x": -1.7,
+   "y": 0,
+   "z": -2,
+   "turn": 30,
+   "blocks": "mesh"
+  },
+  {
+   "id": "hitching_rail_with_a_trough",
+   "glb": "pieces/hitch-rail.glb",
+   "x": 5.8,
+   "y": 0,
+   "z": 0.5,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "water_butt",
+   "glb": "pieces/water-butt.glb",
+   "x": 4.95,
+   "y": 0,
+   "z": -0.4,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "banner_pole",
+   "glb": "pieces/banner-pole-eic.glb",
+   "x": 2.7,
+   "y": 0,
+   "z": -6.5,
+   "turn": 155,
+   "blocks": "mesh"
+  },
+  {
+   "id": "lamp_on_a_stake_1",
+   "glb": "pieces/lamp-stake.glb",
+   "x": -0.75,
+   "y": 0,
+   "z": 0.35,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_on_a_stake_2",
+   "glb": "pieces/lamp-stake.glb",
+   "x": 3.6,
+   "y": 0,
+   "z": 4.5,
+   "turn": 0,
+   "blocks": "none"
+  }
+ ],
+ "places": [
+  {
+   "name": "fire",
+   "x": 1.3,
+   "y": 0,
+   "z": -1.3,
+   "facing": 315
+  },
+  {
+   "name": "keeper",
+   "x": -0.4,
+   "y": 0,
+   "z": 2.4,
+   "facing": 155
+  },
+  {
+   "name": "quest",
+   "x": 2.2,
+   "y": 0,
+   "z": 1,
+   "facing": 160
+  },
+  {
+   "name": "outfitter",
+   "x": 1.1,
+   "y": 0,
+   "z": -4.2,
+   "facing": 20
+  },
+  {
+   "name": "banner",
+   "x": 2.3,
+   "y": 4,
+   "z": -5.9,
+   "facing": 155
+  },
+  {
+   "name": "story_loads",
+   "x": 0.2,
+   "y": 0,
+   "z": 3.7,
+   "facing": 0
+  }
+ ],
+ "closed": [
+  {
+   "x": 0.2,
+   "z": 5.6,
+   "width": 6.1,
+   "depth": 3.1,
+   "turn": 0
+  },
+  {
+   "x": 0.3,
+   "z": -0.3,
+   "width": 1.7,
+   "depth": 1.7,
+   "turn": 0
+  }
+ ],
+ "lights": [
+  {
+   "name": "fire",
+   "kind": "fire",
+   "x": 0.3,
+   "y": 0.15,
+   "z": -0.3,
+   "range": 8,
+   "strength": 1
+  },
+  {
+   "name": "lamp_1",
+   "kind": "lamp",
+   "x": -0.75,
+   "y": 1.5,
+   "z": 0.35,
+   "range": 5,
+   "strength": 1
+  },
+  {
+   "name": "lamp_2",
+   "kind": "lamp",
+   "x": 3.6,
+   "y": 1.5,
+   "z": 4.5,
+   "range": 5,
+   "strength": 1
+  }
+ ],
+ "stories": [
+  {
+   "name": "loads",
+   "place": "story_loads",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "load_frames_six_more_1",
+       "glb": "pieces/load-frame.glb",
+       "x": -0.55,
+       "y": 0,
+       "z": 6.35,
+       "turn": 0,
+       "blocks": "none"
+      },
+      {
+       "id": "load_frames_six_more_2",
+       "glb": "pieces/load-frame.glb",
+       "x": -0.55,
+       "y": 0,
+       "z": 4.85,
+       "turn": 0,
+       "blocks": "none"
+      },
+      {
+       "id": "load_frames_six_more_3",
+       "glb": "pieces/load-frame.glb",
+       "x": 0.95,
+       "y": 0,
+       "z": 6.35,
+       "turn": 0,
+       "blocks": "none"
+      },
+      {
+       "id": "load_frames_six_more_4",
+       "glb": "pieces/load-frame.glb",
+       "x": 0.95,
+       "y": 0,
+       "z": 4.85,
+       "turn": 0,
+       "blocks": "none"
+      },
+      {
+       "id": "load_frames_six_more_5",
+       "glb": "pieces/load-frame.glb",
+       "x": 2.45,
+       "y": 0,
+       "z": 6.35,
+       "turn": 0,
+       "blocks": "none"
+      },
+      {
+       "id": "load_frames_six_more_6",
+       "glb": "pieces/load-frame.glb",
+       "x": 2.45,
+       "y": 0,
+       "z": 4.85,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -218,7 +218,12 @@ public static class HandbookSkills
         foreach (WorkStunt stunt in WorkStuntCatalog.Stunts.Values.OrderBy(s => s.Pool).ThenBy(s => s.Title))
         {
             string Named(string key) => key.StartsWith("SKILL_", StringComparison.Ordinal) ? Skill(key) : (WorkStuntCatalog.Find(key)?.Title ?? key).Trim();
-            string requires = string.Join(", ", stunt.Requires.Select(r => Named(r.Key) + " " + r.Level));
+            // every profession's tree asks for something else (server WorkStuntTree): points spent on the page and other route stunts
+            var trees = Enumerable.Range(1, RouteNames.Length).Select(id => WorkStuntCatalog.Nodes.GetValueOrDefault((id, stunt.Key.ToUpperInvariant()))).OfType<WorkStuntNode>().ToList();
+            string PointsOf(WorkStuntNode n) => $"{n.Points} {(stunt.Sea ? "sea" : "land")} points spent";
+            var needs = trees.GroupBy(n => string.Join(", ", n.Requires.Select(r => Named(r.Key) + " " + r.Level).Prepend(n.Points > 0 ? PointsOf(n) : "").Where(t => t.Length > 0))).ToList();
+            string requires = needs.Count == 1 ? needs[0].Key
+                : string.Join("; ", needs.Select(g => string.Join(", ", g.Select(n => RouteNames[n.Profession - 1])) + ": " + (g.Key.Length > 0 ? g.Key : "nothing")));
             inWindow.TryGetValue(stunt.Key, out var place);
             List<int> routes = place.Routes ?? [];
             string routeText = stunt.Make ? "" : routes.Count == 0 ? "in no route window" : string.Join(", ", routes.Select(r => RouteNames[r - 1]));
@@ -236,8 +241,11 @@ public static class HandbookSkills
                 Routes = stunt.Make ? [] : routes.Select(r => Slug(RouteNames[r - 1])).ToList(),
                 Effect = Short(text.Length > 0 ? text : levelText.Split('\n')[0]),
             };
-            foreach ((string key, int level) in stunt.Requires)
-                node.Requires.Add(Req(key, level, RouteTree.On($"{Named(key)} Lv {level}", "#skill/" + key)));
+            string Only(IEnumerable<WorkStuntNode> of) => of.Count() == trees.Count ? "" : " (" + string.Join(", ", of.Select(n => RouteNames[n.Profession - 1])) + ")";
+            foreach (var g in trees.Where(n => n.Points > 0).GroupBy(PointsOf))
+                node.Requires.Add(Req("*", g.First().Points, RouteTree.On(g.Key + Only(g))));
+            foreach (var g in trees.SelectMany(n => n.Requires.Select(r => (Node: n, r.Key, r.Level))).GroupBy(r => (r.Key, r.Level)))
+                node.Requires.Add(Req(g.Key.Key, g.Key.Level, RouteTree.On($"{Named(g.Key.Key)} Lv {g.Key.Level}" + Only(g.Select(r => r.Node)), "#skill/" + g.Key.Key)));
             nodes[stunt.Key] = node;
             rows.Add(["", Link(stunt.Key, node.Name), stunt.Make ? "Knowledge" : stunt.Sea ? "Sea route" : "Land route",
                 stunt.Make ? "Knowledge" : stunt.Active ? "Route stunt (active)" : "Route stunt (passive)", requires, sp, cooldown, Client.On(levelText),

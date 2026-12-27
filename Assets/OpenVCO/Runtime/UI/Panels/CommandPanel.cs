@@ -228,6 +228,9 @@ namespace OpenVCO.UI
                 actions.Add((icon, tip, on ? ActionOf(f, icon) : () => (Ui.Screen as HudScreen)?.ShowPrompt(CommandFunctions.WhyNot(f)), f.Name, f.Name == CommandFunctions.Discovery));
             }
             if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow", true));
+            if (tab == 1) actions.Add((Workshop.Icon(), Workshop.Tooltip(), () => Ui.Panel<WorkshopPanel>().Use(), Workshop.Function, true));
+            // Swift Stride (ours, server ClientSession.SwiftStrideFunction): On Land row, draggable onto the land bar
+            if (tab == 1) actions.Add((OpenVCO.Game.SwiftStride.Icon(), OpenVCO.Game.SwiftStride.Tooltip(false), OpenVCO.Game.SwiftStride.Toggle, OpenVCO.Game.SwiftStride.Function, false));
             // Lay mine (BBO-derived, server ClientSession.LayMineFunction): draggable onto the sea bar like the functions
             if (tab == 2)
             {
@@ -236,6 +239,9 @@ namespace OpenVCO.UI
                 // Throw (SHIP-14, server ClientSession.ThrowerFunction): the thrower of the second grappling cell
                 if (World.ShipThrowerAction.Unusable() != null) disabled.Add(actions.Count);
                 actions.Add((World.ShipThrowerAction.Icon(), World.ShipThrowerAction.Tooltip(), World.ShipThrowerAction.Use, World.ShipThrowerAction.Function, false));
+                // Fish (ours, server ClientSession.FishHere): the offshore water's fishing, as the Harvest script's Gather step
+                if (World.FishAction.Unusable() != null) disabled.Add(actions.Count);
+                actions.Add((World.FishAction.Icon(), World.FishAction.Tooltip(), World.FishAction.Use, World.FishAction.Function, false));
             }
             for (int i = 0; i < _actions.Count; i++)
             {
@@ -306,6 +312,9 @@ namespace OpenVCO.UI
         public static Color FunctionTint(string name)
         {
             if (name == World.MineAim.Function) return World.MineAim.Unusable() == null ? Color.white : DisabledTint;
+            // greyed while no thrower is fitted or it can not be thrown (TickCooldowns re-tints the bar every 0.25 s)
+            if (name == World.FishAction.Function) return World.FishAction.Unusable() == null ? Color.white : DisabledTint;
+            if (name == World.ShipThrowerAction.Function) return World.ShipThrowerAction.Unusable() == null ? Color.white : DisabledTint;
             var f = FunctionNamed(name);
             return f != null && (!CommandFunctions.Enabled(f) || f.Compose && !CommandFunctions.ComposeLearned(f)) ? DisabledTint : ToggleTint(name);
         }
@@ -344,7 +353,7 @@ namespace OpenVCO.UI
             void Info(string s) => (Ui.Screen as HudScreen)?.AddLine("<color=#ffff00>[Prompt]" + s + "</color>");
             // the original sends the command word with the selected object at 0x16 (Team, Friend, Exchange ...)
             void Send(string word) { var t = Target(); c?.Command(word, t != null ? t.Id : 0); }
-            if (f.Compose) return () => Ui.Panel<ComposePanel>().Open(f.Command);
+            if (f.Compose) return () => Ui.Panel<WorkshopPanel>().Open(f.Command);
             switch (f.Name)
             {
                 case "IDName00006821":

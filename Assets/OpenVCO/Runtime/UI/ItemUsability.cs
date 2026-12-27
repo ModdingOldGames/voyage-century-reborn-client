@@ -87,6 +87,10 @@ namespace OpenVCO.UI
 
         public static bool Unusable(IDictionary<string, object> item) => Unusable(item, _state);
 
+        /// <summary>The article is for a profession, and it is not the player's.</summary>
+        public static bool WrongProfession(IDictionary<string, object> item)
+            => item != null && UiText.Int(item, "NeedWork") is int work && work > 0 && _state != null && _state.Work != work;
+
         /// <summary>The requirement that <see cref="Unusable(IDictionary{string, object})"/> found missing, in a few words; "" when
         /// the item can be used.</summary>
         public static string Reason(IDictionary<string, object> item)
@@ -105,6 +109,7 @@ namespace OpenVCO.UI
                 int need = Convert.ToInt32(sex, CultureInfo.InvariantCulture);
                 if (need != (s.Female.Value ? 1 : 0)) return Core.Loc.Tr(need == 1 ? "for women only" : "for men only");
             }
+            if (WrongProfession(item)) return string.Format(Core.Loc.Tr("only for the profession {0}"), Core.Loc.Tr(UiText.IniOf("numtostring.ini")?.GetSection("NeedWork")?.Get(UiText.Str(item, "NeedWork")) ?? ""));
             int rank = UiText.Int(item, "NeedRank");
             if (rank > 0 && s.Rank < rank) return Core.Loc.Tr("needs a higher title");
             int ship = UiText.Int(item, "NeedShipLevel");

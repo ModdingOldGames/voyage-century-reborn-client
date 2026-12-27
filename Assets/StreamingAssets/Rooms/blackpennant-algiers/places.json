@@ -1,0 +1,527 @@
+{
+ "format": 1,
+ "name": "blackpennant-algiers",
+ "title": "Hasan's house",
+ "room": 1990008,
+ "kind": "hall",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.24,
+   0.235,
+   0.22
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "alg_glow": {
+   "glow": 0.8,
+   "daylight": true
+  }
+ },
+ "states": [
+  {
+   "name": "letter",
+   "values": [
+    "unopened",
+    "opened"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "fountain",
+   "glb": "pieces/tile-fountain.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 6.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "carpet",
+   "game": "carpet-long",
+   "x": 5.0,
+   "y": 0.01,
+   "z": 10.6,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.8
+  },
+  {
+   "id": "weapons",
+   "glb": "pieces/laid-weapons.glb",
+   "x": 5.0,
+   "y": 0.02,
+   "z": 10.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "low_table",
+   "glb": "pieces/inlaid-table.glb",
+   "x": 2.4,
+   "y": 0.0,
+   "z": 3.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stool_w",
+   "game": "stool-round",
+   "x": 1.4,
+   "y": 0.0,
+   "z": 3.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stool_e",
+   "game": "stool-round",
+   "x": 3.4,
+   "y": 0.0,
+   "z": 3.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stool_n",
+   "game": "stool-round",
+   "x": 2.4,
+   "y": 0.0,
+   "z": 4.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "letter_shut",
+   "glb": "pieces/letter-shut.glb",
+   "x": 2.4,
+   "y": 0.42,
+   "z": 3.4,
+   "turn": 30,
+   "blocks": "none",
+   "when": {
+    "letter": "unopened"
+   }
+  },
+  {
+   "id": "letter_open",
+   "glb": "pieces/letter-open.glb",
+   "x": 2.45,
+   "y": 0.42,
+   "z": 3.4,
+   "turn": 20,
+   "blocks": "none",
+   "when": {
+    "letter": "opened"
+   }
+  },
+  {
+   "id": "niche_w",
+   "glb": "pieces/arch-niche.glb",
+   "x": 0.01,
+   "y": 1.3,
+   "z": 3.4,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "niche_nw",
+   "glb": "pieces/arch-niche.glb",
+   "x": 2.2,
+   "y": 1.3,
+   "z": 13.99,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "niche_ne",
+   "glb": "pieces/arch-niche.glb",
+   "x": 7.8,
+   "y": 1.3,
+   "z": 13.99,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "pennant_banner",
+   "glb": "pieces/pennant-banner.glb",
+   "x": 5.0,
+   "y": 1.3,
+   "z": 13.9,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "settle",
+   "glb": "pieces/fire-settle.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 13.0,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "weapon_rack",
+   "glb": "pieces/pike-rack.glb",
+   "x": 9.95,
+   "y": 0.0,
+   "z": 10.6,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "shield",
+   "glb": "pieces/shield-sabres.glb",
+   "x": 0.03,
+   "y": 2.15,
+   "z": 10.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "gear_shelves",
+   "glb": "pieces/gear-shelves.glb",
+   "x": 9.7,
+   "y": 0.0,
+   "z": 3.2,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "hearth",
+   "glb": "pieces/hearth-fire.glb",
+   "x": 0.35,
+   "y": 0.0,
+   "z": 12.6,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "runner",
+   "glb": "pieces/crimson-runner.glb",
+   "x": 5.0,
+   "y": 0.01,
+   "z": 2.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lantern_w",
+   "game": "lantern-wall",
+   "x": 0.1,
+   "y": 2.3,
+   "z": 6.4,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "lantern_e",
+   "game": "lantern-wall",
+   "x": 9.9,
+   "y": 2.3,
+   "z": 9.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "hearth_hood",
+   "glb": "pieces/plaster-hearth.glb",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 12.6,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "door_arch",
+   "glb": "pieces/door-arch.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 0.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "arcade_s",
+   "glb": "pieces/fountain-arcade.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "arcade_n",
+   "glb": "pieces/fountain-arcade.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 7.8,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "column_0",
+   "glb": "pieces/arcade-column.glb",
+   "x": 3.3,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "column_1",
+   "glb": "pieces/arcade-column.glb",
+   "x": 6.7,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "column_2",
+   "glb": "pieces/arcade-column.glb",
+   "x": 3.3,
+   "y": 0.0,
+   "z": 7.8,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "column_3",
+   "glb": "pieces/arcade-column.glb",
+   "x": 6.7,
+   "y": 0.0,
+   "z": 7.8,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "flag_rack",
+   "glb": "pieces/flag-rack.glb",
+   "x": 8.0,
+   "y": 0.0,
+   "z": 0.05,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "trophy_board",
+   "glb": "pieces/trophy-board.glb",
+   "x": 2.0,
+   "y": 2.3,
+   "z": 0.01,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chest_a",
+   "game": "chest-dark",
+   "x": 7.6,
+   "y": 0.0,
+   "z": 2.5,
+   "turn": 200,
+   "blocks": "box"
+  },
+  {
+   "id": "chest_b",
+   "game": "chest-orange",
+   "x": 8.7,
+   "y": 0.0,
+   "z": 2.0,
+   "turn": 160,
+   "blocks": "box"
+  },
+  {
+   "id": "chest_c",
+   "game": "chest-wood",
+   "x": 7.2,
+   "y": 0.0,
+   "z": 1.5,
+   "turn": 100,
+   "blocks": "box"
+  },
+  {
+   "id": "sacks",
+   "game": "sacks-two",
+   "x": 1.2,
+   "y": 0.0,
+   "z": 1.2,
+   "turn": 30,
+   "blocks": "box"
+  },
+  {
+   "id": "chart_table",
+   "glb": "pieces/chart-table.glb",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 5.1,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "book_post",
+   "glb": "pieces/book-post.glb",
+   "x": 16.4,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "barrel_counter",
+   "glb": "pieces/barrel-counter.glb",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 9.5,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "chest",
+   "game": "chest-round",
+   "x": 12.0,
+   "y": 0.0,
+   "z": 9.1,
+   "turn": 0,
+   "blocks": "box",
+   "scale": 0.7
+  },
+  {
+   "id": "crimson_cloth",
+   "glb": "pieces/crimson-cloth.glb",
+   "x": 14.0,
+   "y": 1.4,
+   "z": 4.06,
+   "turn": 0,
+   "blocks": "none"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 5.0,
+   "y": 0,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 5.0,
+   "y": 0,
+   "z": 0.45,
+   "facing": 180,
+   "radius": 0.7
+  },
+  {
+   "name": "keeper",
+   "x": 7.4,
+   "y": 0,
+   "z": 12.4,
+   "facing": 200
+  },
+  {
+   "name": "quest",
+   "x": 3.0,
+   "y": 0,
+   "z": 8.2,
+   "facing": 120
+  },
+  {
+   "name": "outfitter",
+   "x": 8.7,
+   "y": 0,
+   "z": 10.6,
+   "facing": 270
+  },
+  {
+   "name": "contracts",
+   "x": 14.0,
+   "y": 0,
+   "z": 6.3,
+   "facing": 180
+  },
+  {
+   "name": "banner",
+   "x": 5.0,
+   "y": 2.6,
+   "z": 12.9,
+   "facing": 0
+  },
+  {
+   "name": "fire",
+   "x": 1.5,
+   "y": 0,
+   "z": 12.0,
+   "facing": 300
+  },
+  {
+   "name": "story_hasan",
+   "x": 5.0,
+   "y": 0,
+   "z": 12.2,
+   "facing": 180
+  }
+ ],
+ "lights": [
+  {
+   "name": "roof_grille",
+   "kind": "window",
+   "x": 5.0,
+   "y": 4.5,
+   "z": 6.4,
+   "range": 12,
+   "strength": 1.1
+  },
+  {
+   "name": "hearth_fire",
+   "kind": "fire",
+   "x": 0.9,
+   "y": 0.8,
+   "z": 12.6,
+   "range": 7,
+   "strength": 0.9
+  },
+  {
+   "name": "lantern_w",
+   "kind": "lamp",
+   "x": 0.4,
+   "y": 2.4,
+   "z": 6.4,
+   "range": 6,
+   "strength": 0.6
+  },
+  {
+   "name": "lantern_e",
+   "kind": "lamp",
+   "x": 9.6,
+   "y": 2.4,
+   "z": 9.0,
+   "range": 6,
+   "strength": 0.6
+  },
+  {
+   "name": "side_lamp",
+   "kind": "lamp",
+   "x": 14.0,
+   "y": 3.2,
+   "z": 7.0,
+   "range": 7,
+   "strength": 0.6
+  },
+  {
+   "name": "door_side",
+   "kind": "lamp",
+   "x": 5.0,
+   "y": 3.4,
+   "z": 2.6,
+   "range": 7,
+   "strength": 0.6
+  }
+ ],
+ "triggers": [],
+ "enemies": [],
+ "sounds": []
+}

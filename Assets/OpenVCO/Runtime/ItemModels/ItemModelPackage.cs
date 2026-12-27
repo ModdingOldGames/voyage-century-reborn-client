@@ -44,10 +44,11 @@ namespace OpenVCO.ItemModels
             var folders = new HashSet<string>(infos.Select(i => Path.GetFullPath(i.Folder)), StringComparer.OrdinalIgnoreCase);
             var wanted = new HashSet<string>(infos.SelectMany(GameFiles).Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
             var icons = Icons(root, infos, bad);
+            var shared = new HashSet<string>(StringComparer.Ordinal);
             foreach (string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Substring(root.Length).TrimStart('/', '\\').Replace('\\', '/');
-                if (rel.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) continue;
+                if (rel.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || rel.StartsWith(SharedPictures.Folder, StringComparison.Ordinal)) continue;
                 if (icons.Contains(rel)) continue;
                 string dir = Path.GetDirectoryName(file);
                 if (string.Equals(Path.GetFileName(dir), "textures", StringComparison.OrdinalIgnoreCase)) dir = Path.GetDirectoryName(dir);
@@ -60,7 +61,12 @@ namespace OpenVCO.ItemModels
                 else if (ext == ".png") { if (!PngImage.IsPng(Head(file))) bad.Add(rel + ": not a PNG"); }
                 else if (ext == ".glb")
                 {
-                    try { if (GlbFile.Read(File.ReadAllBytes(file)).Generator.IndexOf(DumpGenerator, StringComparison.OrdinalIgnoreCase) >= 0) bad.Add(rel + ": an OpenVCO.Dump export of a 0.70 model"); }
+                    try
+                    {
+                        var glb = GlbFile.Read(File.ReadAllBytes(file));
+                        shared.UnionWith(SharedPictures.Named(glb));
+                        if (glb.Generator.IndexOf(DumpGenerator, StringComparison.OrdinalIgnoreCase) >= 0) bad.Add(rel + ": an OpenVCO.Dump export of a 0.70 model");
+                    }
                     catch (Exception e) when (e is FormatException || e is IOException) { bad.Add(rel + ": " + e.Message); }
                 }            }
             foreach (var i in infos)
@@ -77,9 +83,10 @@ namespace OpenVCO.ItemModels
                 {
                     if (Array.IndexOf(Licences, i.Json["licence"].Text("")) < 0) bad.Add(name + ": licence \"" + i.Json["licence"].Text("") + "\" is not one we can ship");
                     if (i.Json["provenance"].Count == 0) bad.Add(name + ": no provenance");
-                    if (i.Kind != ItemModelKind.Carried && (i.Fallback <= 0 || ItemModelIds.IsOurs(i.Fallback))) bad.Add(name + ": no 0.70 fallback model");
+                    if (i.Kind != ItemModelKind.Carried && i.Kind != ItemModelKind.Figurehead && (i.Fallback <= 0 || ItemModelIds.IsOurs(i.Fallback))) bad.Add(name + ": no 0.70 fallback model");
                 }
             }
+            SharedPictures.Problems(root, shared, bad);
             if (infos.Count > 0 && !File.Exists(Path.Combine(root, "LICENSE.txt"))) bad.Add("LICENSE.txt is missing");
             return bad;
         }

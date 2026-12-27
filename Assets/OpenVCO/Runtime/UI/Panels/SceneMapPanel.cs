@@ -201,7 +201,7 @@ namespace OpenVCO.UI
                     var rect = BigMapArt.Ints(g.Get("mark" + i + ".rect"));
                     if (mapScene != _scene && Formats.Ui.ExitRings.IconOf(g.Get("mark" + i + ".image"), rect) == Formats.Ui.ExitRings.Icon.Exit) continue; // a borrowed map names the other town's exit
                     var sprite = BigMapArt.InterfaceSprite(g.Get("mark" + i + ".image"), rect);
-                    string name = UiText.Spaced(UiText.Get(g.Get("mark" + i + ".name") ?? "").Replace('\u0003', ' ').Trim());
+                    string name = UiText.Spaced(UiText.Get(MapGates.NameKey(_scene, g.Get("mark" + i + ".name"))).Replace('\u0003', ' ').Trim());
                     AddMark("mark" + i, sprite, rect, new Vector2(mx, mz), name);
                     _file.Add((Formats.Ui.ExitRings.IconOf(g.Get("mark" + i + ".image"), rect), mx, mz, Loc.English(name)));
                 }

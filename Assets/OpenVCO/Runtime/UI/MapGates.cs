@@ -16,6 +16,18 @@ namespace OpenVCO.UI
         readonly List<(float X, float Z, string Name)> _gates = new List<(float X, float Z, string Name)>();
         int _key;
 
+        /// <summary>Marks whose 0.70 name tells of another place than the way there leads to: (scene, key in the map file) and the
+        /// key of the right name, which 0.70 has in every language. Alexandria Suburb's gate leads to the port; its map file
+        /// says "Go to Alexander City", which is right in the city's tavern.</summary>
+        static readonly Dictionary<(int Scene, string Key), string> Names = new Dictionary<(int Scene, string Key), string>
+        {
+            [(1032999, "IDName00010426")] = "IDName00006205", // To Alexander Port
+        };
+
+        /// <summary>The key of the name a map shows for a mark of the scene.</summary>
+        public static string NameKey(int scene, string key)
+            => key != null && Names.TryGetValue((scene, key.Trim()), out var right) ? right : key ?? "";
+
         /// <summary>A map has loaded its marks anew: the next Changed says yes when there are gates.</summary>
         public void Reset() => _key = 0;
 

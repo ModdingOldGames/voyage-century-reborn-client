@@ -88,11 +88,14 @@ If setup fails, the installation is rolled back from the backup (see `update.log
   (`en`, `de`, `fr`, `es`, `tr`, `zh`).
 - **Textures**: original 0.70 textures or HD textures (`GameData\HD`, available once generated or imported;
   `HdTextures` / `HdTexturePath` in `openvco.json`). **HD texture generator...** opens `Tools\GenerateHD.exe`.
+- **Profession outfits in shops**: off by default, as in 2007. On, merchants sell the outfits of the five professions for
+  silver. It is the key `OutfitVendors` in `openvco.json`, which the local server reads when it starts; while a server
+  runs, the window says that a change holds from its next start.
 - **0.70 folder**: your own 0.70 installation. It is checked like setup checks it (a junction, symbolic link or subst
   drive is resolved to its target; `resource\ini`, `UI`, `MODELS`, `TEXTURES`, `animation_new` and `sound`
   must exist). The game itself keeps using its copy in `GameData`.
 
-Language and textures are greyed out while the game runs, because the game writes `openvco.json` too.
+Language, textures and profession outfits are greyed out while the game runs, because the game writes `openvco.json` too.
 
 ## The standalone launcher (install from nothing)
 

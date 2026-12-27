@@ -27,12 +27,12 @@ namespace OpenVCO.ItemModels
 
         static readonly Regex FolderName = new Regex(@"^(\d{7})(_.*)?$");
 
-        /// <summary>The model folders of a delivery or of StreamingAssets/ItemModels: directly inside, in ships/, props/ and sails/.</summary>
+        /// <summary>The model folders of a delivery or of StreamingAssets/ItemModels: directly inside, in ships/, props/, sails/ and figureheads/.</summary>
         public static List<ItemModelInfo> Scan(string root)
         {
             var list = new List<ItemModelInfo>();
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return list;
-            foreach (string parent in new[] { root, Path.Combine(root, "ships"), Path.Combine(root, "props"), Path.Combine(root, "sails") })
+            foreach (string parent in new[] { root, Path.Combine(root, "ships"), Path.Combine(root, "props"), Path.Combine(root, "sails"), Path.Combine(root, "figureheads") })
                 if (Directory.Exists(parent))
                     foreach (string dir in Directory.GetDirectories(parent).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
                         if (Read(dir) is ItemModelInfo info) list.Add(info);
@@ -63,6 +63,8 @@ namespace OpenVCO.ItemModels
         }
 
         public string Texture(int dye) => Path.Combine(Folder, "textures", Id + (dye > 0 ? "_c" + dye : "") + ".png");
+        /// <summary>How a .glb names the picture of <see cref="Texture"/>(0) instead of holding a second copy.</summary>
+        public string OwnPicture => "textures/" + Id + ".png";
         /// <summary>The pictures ready for the graphics card, see <see cref="TexturePack"/>.</summary>
         public string Pack => Path.Combine(Folder, Id + TexturePack.Extension);
         public string Side(string suffix) => Path.Combine(Folder, Id + suffix + ".glb");
@@ -146,6 +148,7 @@ namespace OpenVCO.ItemModels
             {
                 var png = File.Exists(info.Texture(0)) ? File.ReadAllBytes(info.Texture(0)) : null;
                 m.Images[m.Key("", 0)] = m.Picture("0", png?.Length ?? -1, () => png);
+                m.DyedTexture = m.Key("", 0); // "dyes" 1 and 2 are the cloth with the badge, front and back (ShipFactory)
                 return m;
             }
             if (!File.Exists(info.Glb)) throw new FormatException(Path.GetFileName(info.Glb) + " is missing");
@@ -229,7 +232,7 @@ namespace OpenVCO.ItemModels
             var s = Main.BoundsSize;
             float size = Math.Max(s.X, Math.Max(s.Y, s.Z));
             var (lo, hi) = Info.Kind == ItemModelKind.Weapon ? (0.15f, 4f) : Info.Kind == ItemModelKind.Hat ? (0.08f, 1.5f) : Info.Kind == ItemModelKind.Carried ? (0.3f, 2.5f)
-                : Info.Kind == ItemModelKind.Body ? (1.2f, 2.6f) : Info.Kind == ItemModelKind.Ship ? (4f, 150f) : (0.1f, 40f);
+                : Info.Kind == ItemModelKind.Body ? (1.2f, 2.6f) : Info.Kind == ItemModelKind.Ship ? (4f, 150f) : Info.Kind == ItemModelKind.Figurehead ? (0.8f, 5f) : (0.1f, 40f);
             if (size < lo || size > hi) throw new FormatException(FormattableString.Invariant($"it is {size:0.###} m long, which cannot be a {Info.Kind.ToString().ToLowerInvariant()}: check the export scale"));
         }
 
@@ -284,12 +287,15 @@ namespace OpenVCO.ItemModels
                 {
                     if (Images.ContainsKey(t) || !t.StartsWith(Key(file, 0).TrimEnd('0'), StringComparison.Ordinal)) continue;
                     if (!int.TryParse(t.Substring(t.LastIndexOf('/') + 1 + file.Length), out int image)) continue;
-                    var bytes = glb.Image(image);
+                    if (SharedPictures.Named(glb, image) is string shared) { Images[t] = SharedPictures.Read(Shared(shared), MaxTexture); continue; }
+                    var bytes = TexturePack.Own(Info, glb, image);
                     if (bytes == null && glb.Json["images"][image]["uri"].Text("").IndexOf(TexturePack.Extension + "#", StringComparison.Ordinal) < 0) throw new FormatException("a texture is not embedded in the .glb");
                     Images[t] = Picture(file + image, bytes?.Length ?? -1, () => bytes);
                 }
             }
         }
+
+        string Shared(string name) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Info.Folder).TrimEnd('/', '\\')), name);
 
         /// <summary>A picture from the pack when that was made from this PNG, else from the PNG. Throws a FormatException that
         /// names the file when neither can be read (a finished build has no PNGs).</summary>
@@ -327,7 +333,11 @@ namespace OpenVCO.ItemModels
                     bool oars = name[0] == 'm';
                     if (Info.Kind == ItemModelKind.Sail) img = Picture(name, -1, () => File.Exists(Info.Texture(0)) ? File.ReadAllBytes(Info.Texture(0)) : null);
                     else
-                    img = Picture(name, -1, () => GlbFile.Read(File.ReadAllBytes(oars ? Info.Side("m") : Info.Glb)).Image(int.Parse(oars ? name.Substring(1) : name)));
+                    {
+                        var glb = GlbFile.Read(File.ReadAllBytes(oars ? Info.Side("m") : Info.Glb));
+                        int image = int.Parse(oars ? name.Substring(1) : name);
+                        img = SharedPictures.Named(glb, image) is string shared ? SharedPictures.Read(Shared(shared), MaxTexture) : Picture(name, -1, () => TexturePack.Own(Info, glb, image));
+                    }
                 }
                 lock (Images) Images[key] = img;
                 return img;

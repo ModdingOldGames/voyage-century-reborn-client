@@ -264,7 +264,7 @@ namespace OpenVCO.UI
                     case "q":
                     {
                         long mk = L(w, 2);
-                        quality.Add(ScriptText.Untoken(w.Length > 1 ? w[1] : "").Replace("Fine work, ", "") + " <color=#ffff00>" + (mk >= 0 ? "+" : "-") +
+                        quality.Add(Core.Loc.Tr(ScriptText.Untoken(w.Length > 1 ? w[1] : "").Replace("Fine work, ", "")) + " <color=#ffff00>" + (mk >= 0 ? "+" : "-") +
                                     UiText.Money(Math.Abs(mk)) + "</color>");
                         break;
                     }

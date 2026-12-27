@@ -1,0 +1,38 @@
+{
+  "id": 3490089,
+  "kind": "body",
+  "name": "Committee Robe",
+  "slot": "BodyType",
+  "pair": 3490090,
+  "sex": "male",
+  "stance": null,
+  "longGun": null,
+  "edge": "none",
+  "hand": null,
+  "wraps": false,
+  "item_keys": [],
+  "fallback_070_model": 3403093,
+  "hands": {
+    "kind": "bare",
+    "material": "hand_skin",
+    "graft_070": true,
+    "glove_texture": null
+  },
+  "tris": 11462,
+  "texture": [
+    2048,
+    2048
+  ],
+  "variants": 1,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry: built by our own scripts (kit/g3_base.py, g3_parts.py, g3_boots.py, g3_eic.py) as offset layers and hanging cloth over our own dressed-body basis",
+    "body shape under the clothes based on the realistic male body of Blender Studio's Human Base Meshes bundle (CC0), refitted and rebuilt with our own topology and our own skin weights",
+    "original texture: painted by our own scripts (kit/g3_paint.py, g3_mats.py) over an ambient-occlusion bake of our own mesh; ornament drawn by our own code; no photo, scan or game image",
+    "tool: OpenVCO original model kit (Python, NumPy)",
+    "tool: Blender (UV unwrap and occlusion bake)",
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
+    "design reference: generated concept picture OUTFIT-CONCEPTS/eic-08-man.png (image generator of ChatGPT), used for cut and colours only, never as a texture source"
+  ]
+}

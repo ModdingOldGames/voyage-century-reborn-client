@@ -248,6 +248,7 @@ namespace OpenVCO.Rendering
         public Task<ActorData> GetAsync(int modelId, IReadOnlyDictionary<string, int> properties)
         {
             if (modelId == 3001001 || modelId == 3001002) properties = HeadCloth.WithoutHiddenHat(properties);
+            properties = OffhandArm.Paired(modelId, properties);
             if (!UsesItemModels(modelId, properties)) return GetStock(modelId, properties);
             // one of our own models (docs/item-models.md): read it first, then build with it, or with the 0.70 model it
             // falls back to. The caller shows nothing until the task ends, so neither pops in.
@@ -259,7 +260,7 @@ namespace OpenVCO.Rendering
 
         readonly Dictionary<string, Task<ActorData>> _ourActors = new Dictionary<string, Task<ActorData>>();
         static readonly (string Slot, string Dye, ItemModelKind Kind)[] ItemModelSlots =
-            { ("BodyType", "TexColor", ItemModelKind.Body), ("Hat", "CapColor", ItemModelKind.Hat), ("RightHand", null, ItemModelKind.Weapon), ("LeftHand", null, ItemModelKind.Weapon) };
+            { ("BodyType", "TexColor", ItemModelKind.Body), ("Hat", "CapColor", ItemModelKind.Hat), ("RightHand", null, ItemModelKind.Weapon), ("LeftHand", null, ItemModelKind.Weapon), (OffhandArm.Slot, null, ItemModelKind.Weapon) };
 
         static bool UsesItemModels(int modelId, IReadOnlyDictionary<string, int> properties)
         {
@@ -305,7 +306,7 @@ namespace OpenVCO.Rendering
             int fallback = ItemModelLibrary.Fallback(id);
             if (slot == null) return fallback;
             properties[slot] = fallback;
-            if (fallback <= 0) return modelId; // a carried thing: the hand stays empty
+            if (fallback <= 0 || slot == OffhandArm.Slot) return modelId; // a carried thing: the hand stays empty; the wear of the main weapon stays
             // the dye numbers of the 0.70 model are its own; undyed it always has a texture
             if (slot == "BodyType") properties["TexColor"] = 0;
             else if (slot == "Hat") properties["CapColor"] = 0;
@@ -353,6 +354,7 @@ namespace OpenVCO.Rendering
                     loaded.Models.Add((skin, bare));
                 }
                 else if (slot == "Hat") Part("cap", "hat/", ActorPartKind.Rigid, "s_cap", model.Main);
+                else if (slot == OffhandArm.Slot) Part(OffhandArm.Slot, "weapon/", ActorPartKind.Rigid, "s_weapon2", model.Main);
                 else if (slot == "LeftHand") Part("LeftWeapon", "weapon/", ActorPartKind.Rigid, "s_weapon2", model.Main);
                 else
                 {
@@ -529,7 +531,7 @@ namespace OpenVCO.Rendering
         readonly HashSet<int> _missingBodies = new HashSet<int>();
 
         public static readonly string[] AppearanceProperties =
-            { "Face", "BodyType", "Hair", "HairColor", "TexColor", "Hat", "CapColor", "LeftHand", "RightHand", "ArmToxicLevel", "S/Flag", "S/SailTex", "ActionSet" };
+            { "Face", "BodyType", "Hair", "HairColor", "TexColor", "Hat", "CapColor", "LeftHand", "RightHand", "ArmToxicLevel", "S/Flag", "S/SailTex", "ActionSet", OffhandArm.Slot };
 
         public static string AppearanceKey(IReadOnlyDictionary<string, int> p)
         {
@@ -622,9 +624,33 @@ namespace OpenVCO.Rendering
                 loaded.Models.Add((part, gm));
             }
             AddItemModels(loaded, ours);
+            if (properties.TryGetValue(OffhandArm.Slot, out int second) && second > 0 && !ours.Exists(o => o.Slot == OffhandArm.Slot)) AddSecondWeapon(loaded, modelId, second);
             int hat = ours.FindIndex(o => o.Slot == "Hat");
             if (hat >= 0 && properties.TryGetValue("Face", out int face)) TuckHair(loaded, ours[hat].Id, face);
             return loaded;
+        }
+
+        /// <summary>A 0.70 pistol in the off hand. Its recipe (weapon\0\&lt;id&gt;.ini) hangs the mesh on a hidden carrier, whose label
+        /// bears the same name as the one of the main weapon; here it goes to the hand directly, like our own models.</summary>
+        void AddSecondWeapon(Loaded loaded, int modelId, int weapon)
+        {
+            ActorRecipe worn;
+            lock (_lock) worn = _resolver.Resolve(modelId, name => name == "LeftHand" ? weapon : name == "ArmToxicLevel" ? 0 : (int?)null);
+            var from = worn?.Parts.Find(p => p.Visible && p.Kind == ActorPartKind.Rigid && p.Section.Equals("Weapon", StringComparison.OrdinalIgnoreCase)
+                && p.Source.Replace('\\', '/').IndexOf("/weapon/", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (from == null) { loaded.Recipe.Notes.Add("no second weapon " + weapon); return; }
+            GmModel gm;
+            lock (_lock) _models.TryGetValue(from.ModelPath, out gm);
+            if (gm == null)
+            {
+                try { gm = GmModel.Load(from.ModelPath); }
+                catch (Exception e) { loaded.Recipe.Notes.Add(from.ModelPath + ": " + e.Message); return; }
+                lock (_lock) _models[from.ModelPath] = gm;
+            }
+            var part = new ActorPart { Section = OffhandArm.Slot, Source = from.Source, ModelPath = from.ModelPath, ModelFolder = from.ModelFolder, Kind = ActorPartKind.Rigid, Point = "s_weapon2", Technique = from.Technique };
+            part.TextureFolders.AddRange(from.TextureFolders);
+            loaded.Recipe.Parts.Add(part);
+            loaded.Models.Add((part, gm));
         }
 
         readonly Dictionary<(GmModel Head, GmModel Hat, bool Mirrored), GmModel> _tucks = new Dictionary<(GmModel, GmModel, bool), GmModel>();
@@ -781,7 +807,9 @@ namespace OpenVCO.Rendering
                         // 3, gather, plant3) hold it in both fists; on the bare label matrix the shaft of every such model
                         // (4001040-4001210, 4000120) passes 14-15 cm from the other fist's centre, with the turn 1-4 cm
                         // (male and female rigs), and in plant3 the hoe blade then strikes edge down into the soil.
-                        if (!carried && string.Equals(part.Point, "s_weapon2", StringComparison.OrdinalIgnoreCase))
+                        // The second weapon hangs there as it is: the mirror image of a pistol with its half turn on s_weapon.
+                        if (part.Section == OffhandArm.Slot) turned += "|o";
+                        else if (!carried && string.Equals(part.Point, "s_weapon2", StringComparison.OrdinalIgnoreCase))
                             rigidMatrix = SN.Matrix4x4.CreateRotationZ(MathF.PI) * rigidMatrix;
                         // a hand-mounted model follows the visible fist (see FistShift)
                         var mount = FindLabel(loaded, "s_weapon2") is { } lh && lh.BoneIndex == rigidBone ? lh : FindLabel(loaded, "s_weapon") is { } rh && rh.BoneIndex == rigidBone ? rh : null;
@@ -860,7 +888,7 @@ namespace OpenVCO.Rendering
                     int lb = -1;
                     if (rigidBone >= 0) { lp = SN.Vector3.Transform(lp, rigidMatrix); lb = rigidBone; }
                     else if (skinned) lb = Mathf.Clamp(l.BoneIndex, 0, sk.BoneCount - 1);
-                    data.Points.Add(new ActorPoint { Group = l.NodeName, Name = l.Name, Section = part.Section, Bone = lb, Position = new Vector3(lp.X, lp.Y, lp.Z) });
+                    data.Points.Add(new ActorPoint { Group = l.NodeName, Name = part.Section == OffhandArm.Slot ? OffhandArm.Slot + l.Name : l.Name, Section = part.Section, Bone = lb, Position = new Vector3(lp.X, lp.Y, lp.Z) });
                 }
             }
             return data;
@@ -1243,6 +1271,7 @@ namespace OpenVCO.Rendering
             {
                 var obj = InstantiatePart(part, root.transform, bones);
                 if (animator != null && part.IsHandItem) animator.RegisterHandItem(obj);
+                if (animator != null && part.Part.Section == OffhandArm.Slot) animator.OffHandItem = obj;
             }
             return root;
         }

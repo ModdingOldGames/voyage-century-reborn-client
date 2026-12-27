@@ -160,6 +160,11 @@ namespace OpenVCO.ItemModels
             }
         }
 
+        /// <summary>A picture of the model's own: inside the .glb, or its textures/&lt;id&gt;.png when the .glb only names that one. Null for
+        /// a shared one (<see cref="SharedPictures"/>) and when the PNG was taken out.</summary>
+        public static byte[] Own(ItemModelInfo info, GlbFile glb, int image) =>
+            glb.Image(image) ?? (glb.Json["images"][image]["uri"].Text("") == info.OwnPicture && System.IO.File.Exists(info.Texture(0)) ? System.IO.File.ReadAllBytes(info.Texture(0)) : null);
+
         /// <summary>The pictures a pack is made of, by name.</summary>
         public static List<(string Name, byte[] Png)> Sources(ItemModelInfo info)
         {
@@ -169,7 +174,7 @@ namespace OpenVCO.ItemModels
                 string path = side == "" ? info.Glb : info.Side(side);
                 if (!System.IO.File.Exists(path)) continue;
                 var glb = GlbFile.Read(System.IO.File.ReadAllBytes(path));
-                for (int i = 0; i < glb.Json["images"].Count; i++) if (glb.Image(i) is byte[] png) list.Add((side + i, png));
+                for (int i = 0; i < glb.Json["images"].Count; i++) if (Own(info, glb, i) is byte[] png) list.Add((side + i, png));
             }
             if (info.Kind == ItemModelKind.Sail && System.IO.File.Exists(info.Texture(0))) list.Add(("0", System.IO.File.ReadAllBytes(info.Texture(0))));
             for (int d = 1; System.IO.File.Exists(info.Texture(d)); d++) list.Add(("@" + d, System.IO.File.ReadAllBytes(info.Texture(d))));
@@ -215,7 +220,8 @@ namespace OpenVCO.ItemModels
                     string path = side == "" ? i.Glb : i.Side(side);
                     if (!System.IO.File.Exists(path)) continue;
                     var all = System.IO.File.ReadAllBytes(path);
-                    var less = GlbFile.Read(all).WithoutImages(Path.GetFileName(i.Pack), side);
+                    var glb = GlbFile.Read(all);
+                    var less = glb.WithoutImages(image => SharedPictures.Named(glb, image) != null ? null : Path.GetFileName(i.Pack) + "#" + side + image);
                     saved += all.Length - less.Length;
                     System.IO.File.WriteAllBytes(path, less);
                 }
@@ -227,7 +233,7 @@ namespace OpenVCO.ItemModels
                 string folder = Path.Combine(i.Folder, "textures");
                 if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length == 0) Directory.Delete(folder);
             }
-            return saved;
+            return saved + SharedPictures.Slim(root);
         }
 
         /// <summary>Why the model's pack is not the one of its pictures, or null when it is.</summary>
@@ -242,7 +248,9 @@ namespace OpenVCO.ItemModels
                 try { if (pack.Read(name, -1, int.MaxValue) == null) return "lacks picture " + name; }
                 catch (FormatException e) { return "is damaged: " + e.Message; }
             }
-            foreach (var (name, png) in Sources(info))
+            var sources = Sources(info);
+            if (sources.Count > 0 && pack.Entries.Find(e => !sources.Exists(s => s.Name == e.Name)) is Entry extra) return "holds picture " + extra.Name + ", which the model does not have";
+            foreach (var (name, png) in sources)
             {
                 var e = pack.Find(name);
                 if (e == null)

@@ -17,7 +17,7 @@ public class ScalingTests
 
     /// <summary>1366 x 768 at 150 % (the taskbar takes 72 lines): each window with a title bar stays on the screen.</summary>
     [Theory]
-    [InlineData(560, 470)]      // options
+    [InlineData(560, 548)]      // options
     [InlineData(860, 560)]      // setup
     [InlineData(720, 470)]      // launcher, plain look
     [InlineData(480, 120)]      // updating

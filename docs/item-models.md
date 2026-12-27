@@ -15,15 +15,16 @@ Code: `Assets/OpenVCO/Runtime/ItemModels/` (reading, checking, cache), `ActorFac
 |---|---|---|
 | weapons and tools | 4900001-4949999 | `<id>_<slug>/` |
 | hats | 4950001-4989999 | `<id>_<slug>/` |
-| props (notice boards and the like) | 4990001-4994999 | `props/<id>_<slug>/` |
+| props (notice boards, doors) | 4990001-4994999 | `props/<id>_<slug>/` |
 | carried by NPCs for looks (parasols) | 4995001-4995999, colours 1 and 2 at 4996001 and 4997001 | `<id>_<slug>/` |
 | bodies | 3490001-3499999, odd = male, even = female | `<id>_<slug>/` |
 | ships | 2019001-2019999 | `ships/<id>_<slug>/` |
 | sail cloths (`S/SailTex`) | 2990001-2990899 | `sails/<id>_<slug>/` |
+| figureheads of company ships | 2980001-2980899 | `figureheads/<id>_<slug>/` |
 
 No 0.70 or BBO file has a number in these ranges. The number alone decides where the client looks: an id of ours is never
 looked up in the 0.70 install, and every other id never in our folders. The last hundred of thousands 4949, 4989, 4994, 4995,
-3499, 2019 and 2990 (4949900-4949999 ...) belongs to the test models and can never be released.
+3499, 2019, 2980 and 2990 (4949900-4949999 ...) belongs to the test models and can never be released.
 
 ## Folders
 
@@ -53,12 +54,15 @@ through that export gives the original vertices, normals, UVs, joints and weight
   4995003, 4996003 and 4997003 are colours 0, 1 and 2 of model 4995003. No player can wear one: no article has such an id.
 - **Hat:** origin at `s_cap`. How far it reaches down decides which head goes under it, as for 0.70 hats. The hair that would
   still stick out is tucked in, see "Hair under hats". `sex` and `pair` tell a man's and a woman's version of one hat apart: two
-  models, on the article as `WearModel` and `WearModelF`.
+  models, on the article as `WearModel` and `WearModelF`. At most 600 triangles (aim for 80-350) and a 256 x 256 texture; the
+  companies' hats for the higher ranks (4950024-029, women's cuts 4950524-529) at most 1,500 (aim for 600-1,200) and up to 512 x 512.
 - **Body:** skinned to the 26 joints of the player rig. Joints are matched by name, in any order; up to four
   influences a vertex count (0.70 files have two; two or fewer are fine). The renderer of a body that uses more than two asks for
   four; the player build always runs the quality level "PC", which allows four. The hands' material needs `hand` or `skin` in its name, so that a dye leaves it alone.
   Other bare skin (the chest in an open shirt) may be a third material: `skin` in its name, a texture of its own of at most
   512 px, and `hands.material` then has to name the hands, because an empty one takes every skin away with them. No dye colours it.
+  At most 2,000 triangles (aim for 800-1,500) and a 512 x 512 texture; the companies' outfits (3490051-3490104, sets 1 to 9) at most
+  14,000 (aim for 3,000-12,000) and 2048 x 2048.
   **Hands** (`"hands": {"kind": "bare" | "glove" | "armour", "material": "hand_skin", "graft_070": true, "glove_texture": null}`):
   with `graft_070` the game leaves out the objects of that material and draws the hands of the player's own 0.70 starter body
   (3401001, 3401002) instead, cut out while loading (`HandGraft`), so they match the face, the grip and every other outfit. The
@@ -81,7 +85,8 @@ through that export gives the original vertices, normals, UVs, joints and weight
   with `sail`, their UVs in the top left cell of the 3 x 2 damage sheet. `ShipSize` is read from the .json. The buff
   glows, the quest ring and the figurehead effects follow the fallback ship's ini. Bow spray, the marks of incoming shots
   and fires on deck follow the modelled hull itself, and a broadside of fewer shells than gun ports is spread along the
-  whole side. On the world map the ship shows as the small ship of its fallback.
+  whole side. On the world map the ship shows as the small ship of its fallback
+  (2019045 as that of 2011010); a company's ship there wears its company's cloth (`map_<company>.png`, made by `age_sails.py`).
 - **Prop:** origin on the ground, in the middle; its front looks the way the entity faces. With `"mount": "wall"` the origin is
   the middle of the back at the lower edge, and the prop stays at the height the server gives instead of being set on the
   ground; its 0.70 stand-in is set on the ground. `"partner"` names the free-standing or wall version (information only).
@@ -158,7 +163,9 @@ five new bodies at a time the longest frame was 32 ms. Not measured on a weak gr
 (`TexturePack`). `ItemModelCheck textures` makes them from the PNGs; they are not in git, and **a build stops while one is
 missing or older than its PNG**. **A finished build has no PNGs:** after the build, `ItemModelsBuildGuard` takes them out of its
 copy of the models, also those inside the .glb files (`TexturePack.Slim`; by hand `ItemModelCheck slim <folder>`, which refuses
-the project). Bag pictures and the leather of gloves stay PNG. That makes the models 144 instead of 323 MB, 108 MB zipped.
+the project). Bag pictures and the leather of gloves stay PNG. `package` puts each picture into the project once: a .glb whose picture
+also lies in `textures/` names it there, and the hands and bare skin of a body go to `pictures/<key>.png` beside the models, which all
+bodies share (`SharedPictures`). Bodies packaged before December 26, 2026 still hold their own copies. That makes the models 144 instead of 323 MB, 108 MB zipped.
 A graphics card without BC7 gets the same files, decoded by the processor (`Bc7Decoder`, about 15 ms a model with all its
 colours, off the main thread; `-nobc7` tries it). Every level has a checksum. A damaged or missing pack is logged with the
 file's name and the 0.70 stand-in is drawn; if only a dye's picture is damaged, the model is drawn undyed. A folder under
@@ -231,7 +238,8 @@ Temp/openvco-agent/itemcapture.txt (`manifest=`, `out=`, `models=`, `crowd=`).
 
 A cloth is one picture, `textures/<id>.png`, and a .json; no .glb. Its layout is that of 0.70's European cloths: in the upper two
 thirds 3 x 2 square cells, damage 0 to 5, in the lower third the same for triangular sails, whose upper left half stays empty.
-Alpha is cut out. `ShipFactory` draws it on every square and triangular sail of a ship, ours or 0.70's, junk hulls too. The
+Alpha is cut out. With `"variants": 3` there are two more pictures of the same cloth with the same holes: `_c1.png` with a badge, for
+one sail of the ship, and `_c2.png` for the back of a triangular sail, the badge turned round. `ShipFactory` draws the plain cloth on every square and triangular sail of a ship, ours or 0.70's, junk hulls too. The
 small ship of the world map, whose cloth is part of its hull picture, takes the 0.70 stand-in, and so does an original client.
 
 ```
@@ -240,7 +248,41 @@ ItemModelCheck sail <sail_x.png> <id> <0.70 cloth> <out>
 
 makes the folder from a delivered picture and its .json, and checks it: whole at damage 0, less cloth in every state after it,
 nothing in the empty halves. `package` takes it from there. Numbers given out: 2990001 East India Company (stand-in 2900000),
-2990002 Astrolabe Society (2910006), 2990003 Black Pennant (2910004). They are not in the released folder yet.
+2990002 Astrolabe Society (2910006), 2990003 Black Pennant (2910004).
+
+## Company ships
+
+The ships of the three companies. Nothing of this is 0.70's; hulls 2011xxx and the parts not named here are. The server marks
+such a ship with `S/Company` = company x 10 + grade (1 East India, 2 Astrolabe, 3 Black Pennant; grades 1 to 5);
+`ItemModels/CompanyShips.cs` holds the rest.
+
+- **Hulls:** 2019021-2019025 East India, 2019031-2019035 Astrolabe, 2019041-2019045 Black Pennant, last digit = grade. All 15
+  are ours and in the client. When one cannot be read, the 0.70 hull that `fallbacks.json` names is drawn.
+- **Cloth:** the painted sheets are weathered by `tools/company-art/age_sails.py`: duller colours, folds, creases and bleaching. Its
+  colours are ours, set against the approved pictures and the companies' coats.
+- **Badge:** on one sail of a ship only: the largest square sail of the main mast, else the largest square one, else the largest
+  triangular one. A hull of ours may name another in its .json: `"emblem_sail": "sf401"` (its corner labels, without `_1`). It is a
+  sail with corner labels, never a modelled one. A modelled (gaff) sail wears the same cloth, on the East India ships its field
+  without the side stripes, and the same six states of damage; it does not billow. The sail with the badge has a face for each side, so the badge reads right from both.
+- **Figurehead:** 2980001 sea lion, 2980002 lady with the astrolabe, 2980003 hound. The origin is on the stem, the figure looks to -Z of the
+  .glb. On a 0.70 hull the table in `CompanyShips.cs` gives height, offset from the hull's label `statuary` and tilt; a hull without a
+  row shows the fitted 0.70 figurehead. A hull of ours places it with an empty `statuary` (place, turn, size: the only empty whose scale counts); without that empty
+  the figurehead is part of the hull's own mesh. The fitted 0.70 one is never drawn on it.
+- **Flags:** `ShipFactory.CompanyFlag`: at a squat label group (a stern) the flag with the company's emblem, at a long one a pennant
+  with a swallow tail; pictures from `tools/company-art/make_flags.py` (ours). A hull of ours sets their size by its flag labels.
+- **Camera:** 0.70's vidicon.ini knows no hull of ours. Such a ship is seen as the 0.70 hull she stands in for, but never nearer than 1.1
+  and by default 1.7 times her own length (`WorldController.ConfigureCamera`, ours). The ports have places up to 100 m and one above.
+- **Window:** `UI/Panels/CompanyShipPanel.cs`, opened by the shipwright of a head hall; its pictures come from
+  `tools/company-art/make_art.py` (ours; the badges are the companies' emblems, CC-BY-SA-4.0).
+
+## Outside doors
+
+The door of a hall or place in its town is a wall prop, 4990021 to 4990031 so far; on the server rooms.json names it as the `Door`'s
+`Model`. The 3D side delivers it as `<room>/door/door-<name>.glb` with its front to +Z and blocking boxes as nodes.
+`ItemModelCheck doors <delivery> <out>` turns it round, takes the boxes out (they are noted in the .json as `door.solid`) and gives it its
+number from the list in `Doors.cs`; `package <out> <ItemModels> --only <ids>` takes it from there. A door may have a texture of 1024
+and reach 0.35 m into the ground, other wall props may not. A door in a rock face (the Pay House's) brings its rock along: `door.set_into` (from the
+delivery's `size_m.behind_wall`, at most 1.2 m) says how far that runs into the slope behind z = 0, and its texture may be 2048 x 1024. The client turns a door by the placement message alone, so the server sends rooms.json's `Orient` there.
 
 ## Rooms
 
@@ -271,7 +313,9 @@ described in the 3D side's PLACES-FORMAT.md; what the server does with a room is
 
 ```
 ItemModelCheck room <folder> [--view <dir>] [--out <file.room>]   check, draw it without the game, write the server's file
-ItemModelCheck roompackage <folder> <Rooms>                       check and copy what the game needs, nothing else (pictures once each, in pictures/)
+ItemModelCheck roompictures <list.csv> <folder of rooms>...       measure how finely the pictures are laid out, and which are halved
+ItemModelCheck roompackage <folder> <Rooms>                       check and copy what the game needs, nothing else
+ItemModelCheck roomcompare <Rooms> <folder of rooms>...           packaged rooms against the delivery: the same but for the halved pictures
 ItemModelCheck testroom <dir>                                     a plain grey hall, dungeon and open court for tests
 ```
 
@@ -284,6 +328,15 @@ clicks send `/room use <camp>/<trigger>`. A camp that cannot be read is left out
 not to let the unseen tents stand in the way. The camera does not stop at them. `ItemModelCheck testcamps <dir>` writes three grey
 ones; `room` and `roompackage` take camps too and need the 0.70 install for them (`--client`). Server: its docs/models.md section 12.
 Small low bushes and grass are cleared within 4 m of a camp's things.
+
+**Pictures** lie once for all rooms and camps in `Rooms/pictures/<key>.png`, named by what the artist's picture holds
+(`SharedPictures`); a .glb names them `pictures/<key>.png`. As with the models, each needs its BC7 pack beside it
+(`<key>.textures`, not in git; `ItemModelCheck textures <Rooms>` makes it), a build stops without it, and a finished build has the
+packs only. A picture leaves the graphics card when no room or camp on the screen uses it any more. To release some at half size,
+`tools/ItemModelCheck/room-pictures.csv` lists all: 256 pixels a metre or more on a side over 512 is halved, unless one walks on
+it (1 m² of ground or more) or `reason` starts with "by hand", which a new measuring keeps. Writing, badges and
+what is looked at closely stay at full size. After new rooms: `roompictures`, look at the halved ones, build the tool, `roompackage`,
+`roomcompare`.
 
 **In the game now:** `eic-london` (1990001, the East India House), `astrolabe-lisbon` (1990002, the Astrolabe Society's house) and
 `blackpennant-genoa` (1990003, the House of the Black Pennant). The server's `data/game/rooms` has no door to any of them yet.
@@ -330,8 +383,11 @@ If our picture is missing, a board is plain brown wood and the icon plain cloth,
 **Before every build**, on the machine that builds: `ItemModelCheck textures Assets/StreamingAssets/ItemModels`. It writes only what
 is new or changed; all 142 models take about 8 minutes, an unchanged folder a second.
 
-**In the game now:** the 21 weapons, 20 hats and 25 outfits (a man's and a woman's model each), 13 ships, 12 notice boards
-(6 free-standing, 6 for walls) and 6 parasols. Known small flaws of the outfits, for the next delivery: a dark spot at the back
+**In the game now:** the 21 weapons, 20 hats and 25 outfits (a man's and a woman's model each), 28 ships (15 of them the companies'), 12 notice boards
+(6 free-standing, 6 for walls) and 6 parasols. Packaged as well, but worn by no article yet: the companies' outfits for ranks
+1 to 6, 3490051-3490086 (East India 051-056 and 069-074, Astrolabe 057-062 and 075-080, Black Pennant 063-068 and 081-086).
+The Clerk's and the Writer's Coat have three dyes, the others one colour. With them the Factor's Hat 4950024 / 4950524 for the
+East India ranks 4 to 6. Their small known flaws are in the changelog of the delivery. Known small flaws of the outfits, for the next delivery: a dark spot at the back
 centre of the skirt at one moment of the walk (3490001, 007, 011, 015, 017, 035, 037, 041), a slit at the collar when seated
 (3490024, 026), a plain grey lining in the women's wide sleeves when seated.
 

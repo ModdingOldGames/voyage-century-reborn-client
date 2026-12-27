@@ -79,7 +79,7 @@ namespace OpenVCO.World
             }
             // RainColor is the D3D vertex colour of additive-ish streaks (0x3F3F3F): show it as a pale translucent grey
             _dropColor = Color.Lerp(p.RainColor, new Color(0.8f, 0.84f, 0.9f), 0.6f);
-            _dropColor.a = p.Storm ? 0.55f : 0.4f;
+            _dropColor.a = (p.Storm ? 0.55f : 0.4f) * RainStrength;
             _rain.GetComponent<ParticleSystemRenderer>().lengthScale = 1.2f + p.RainLength * 2.5f;
             _rainEnds = false;
             if (!_rain.isPlaying) _rain.Play();
@@ -87,6 +87,19 @@ namespace OpenVCO.World
 
         const int MaxDrops = 5000;
         const float DropLife = 1e5f;
+        /// <summary>
+        /// How much of the client's storm rain falls [estimate]: with all of it, and a second set before the ship, the rain hid
+        /// the picture (Lorântes on 0.2.0). About half the drops, and paler ones; thunder, sound, waves and sway are the storm's
+        /// as before (WeatherProfile.RainDrops, which picks the sound too, stays). QA: AgentBridge "weather rain".
+        /// </summary>
+        public static float RainNumber = 0.55f, RainStrength = 0.75f;
+
+        /// <summary>QA (AgentBridge "weather rain &lt;number&gt; &lt;strength&gt;"): 1 1 with "weather deck 1 1 1" is the rain of 0.2.0.</summary>
+        public void SetRain(float number, float strength)
+        {
+            RainNumber = number; RainStrength = strength;
+            if (Raining && _profile != null && _profile.Rain && !_rainEnds) StartRain(_profile);
+        }
 
         /// <summary>
         /// NumDrops is the live drop count of the client's camera box, so the same drops fall all the time in a box that
@@ -110,7 +123,7 @@ namespace OpenVCO.World
             if (same && Time.time < _nextDrops && Mathf.Abs(Mathf.DeltaAngle(yaw, _dropsYaw)) < 4f && (middle - _dropsAt).sqrMagnitude < 4f) return;
             _nextDrops = Time.time + 0.1f; _dropsYaw = yaw; _dropsAt = middle;
 
-            int want = Mathf.RoundToInt(Mathf.Clamp(_profile.RainDrops * 2f, 500, MaxDrops) * Mathf.Clamp01(Core.ClientConfig.Current.FxParticles / 100f + 0.25f));
+            int want = Mathf.RoundToInt(Mathf.Clamp(_profile.RainDrops * 2f, 500, MaxDrops) * RainNumber * Mathf.Clamp01(Core.ClientConfig.Current.FxParticles / 100f + 0.25f));
             if (_drops == null) _drops = new ParticleSystem.Particle[MaxDrops];
             int had = _rain.particleCount;
             if (!_rainEnds && had < want) _rain.Emit(want - had);
@@ -172,8 +185,9 @@ namespace OpenVCO.World
         static readonly Vector3 DeckBox = new Vector3(40f, 32f, 40f);
         /// <summary>QA (AgentBridge "weather deck 0|1"): the rain before the ship.</summary>
         public static bool DeckRainOn = true;
-        /// <summary>QA ("weather deck 1 [strength] [number]"): both 1 in the game.</summary>
-        public static float DeckStrength = 1f, DeckNumber = 1f;
+        /// <summary>Fewest drops right before the ship, where they hide her: a third of what fell there in 0.2.0 [estimate]. QA:
+        /// "weather deck 1 [strength] [number]".</summary>
+        public static float DeckStrength = 1f, DeckNumber = 0.35f;
         Mesh _deckDrops, _deckSplashes;
         Material _deckMat, _deckSplashMat;
         Vector3 _deckFallen;
@@ -238,7 +252,7 @@ namespace OpenVCO.World
             float half = 0.5f * (ship.WaterStem - ship.WaterStern);
             if (half < 1f) half = 0.5f * ship.Length;
             _deckSplashMat.SetVector("_DeckColor", colour);
-            _deckSplashMat.SetVector("_DeckFall", new Vector4(0f, 0f, 0f, _deckShare));
+            _deckSplashMat.SetVector("_DeckFall", new Vector4(0f, 0f, 0f, _deckShare * Mathf.Clamp01(RainNumber)));
             _deckSplashMat.SetVector("_DeckWay", new Vector4(way.x, way.y, way.z, OceanWaves.SeaLevel));
             // no deck is higher over the water than a third of the hull's length; the sails above it catch no splashes
             _deckSplashMat.SetVector("_DeckHull", new Vector4(ship.Beam * 0.5f, half, Mathf.Clamp(half * 0.65f, 3f, 14f), Mathf.Repeat(Time.time, 600f)));

@@ -51,6 +51,8 @@ namespace OpenVCO.UI
             /// <summary>A choice of two things to do and Cancel: the words on the first two buttons, the first one's answer is
             /// Yes / Submit, the second one's Other. Null: an ordinary box.</summary>
             public string First, Second;
+            /// <summary>The word on the button that answers No, where "No" or "Cancel" does not say enough ("Not now").</summary>
+            public string NoWord;
             public Action<string> Other;
             /// <summary>Closed without an answer (Esc), where that is not the same as No.</summary>
             public Action Closed;
@@ -204,9 +206,9 @@ namespace OpenVCO.UI
         public void Info(string text, Action ok = null) => Enqueue(new Request { Text = text, Yes = ok });
 
         /// <summary>A server box (MBox / QBox / ShowQBox): replaces the server box on screen, else queues.</summary>
-        public void ServerBox(string text, bool question, Action yes, Action no = null, string tag = null, float autoClose = 0f)
+        public void ServerBox(string text, bool question, Action yes, Action no = null, string tag = null, float autoClose = 0f, string okWord = null)
         {
-            var r = new Request { Text = text, Question = question, Yes = yes, No = no, Server = true, Tag = tag, AutoClose = question ? 0f : autoClose };
+            var r = new Request { Text = text, Question = question, Yes = yes, No = no, Server = true, Tag = tag, AutoClose = question ? 0f : autoClose, First = okWord };
             if (_current != null && _current.Server)
             {
                 _current = r;
@@ -220,6 +222,9 @@ namespace OpenVCO.UI
         /// on screen or queued (SeaEvent BribeClosed: the server resolved the pirates' demand another way).</summary>
         public void CloseServerQuestion(string prefix)
             => CancelMatching(r => r.Server && r.Question && r.Tag != null && r.Tag.StartsWith(prefix, StringComparison.Ordinal));
+
+        /// <summary>Closes (without answering) the server box with this tag, on screen or queued.</summary>
+        internal void CloseServerBox(string tag) => CancelMatching(r => r.Server && r.Tag == tag);
 
         internal void CancelQuestions(UiPanel owner) => CancelMatching(r => r.Owner == owner);
 
@@ -238,8 +243,8 @@ namespace OpenVCO.UI
             }
         }
 
-        public void Ask(string text, Action yes, Action no = null, UiPanel owner = null, Action closed = null, bool noFirst = false) =>
-            Enqueue(new Request { Text = text, Question = true, Yes = yes, No = no, Owner = owner, Closed = closed, NoFirst = noFirst });
+        public void Ask(string text, Action yes, Action no = null, UiPanel owner = null, Action closed = null, bool noFirst = false, string yesWord = null, string noWord = null) =>
+            Enqueue(new Request { Text = text, Question = true, Yes = yes, No = no, Owner = owner, Closed = closed, NoFirst = noFirst, First = yesWord, NoWord = noWord });
 
         public void Prompt(string text, string initial, Action<string> submit, Action cancel = null, int limit = 0) =>
             Enqueue(new Request { Text = text, Input = true, InputText = initial, Submit = submit, No = cancel, Limit = limit });
@@ -323,7 +328,7 @@ namespace OpenVCO.UI
             if (_wood)
             {
                 bool two = r.Question || r.Input || r.Retry;
-                Lay(r.Text ?? "", r.Input, r.First ?? (r.Retry ? "Retry" : r.Question ? "Yes" : "OK"), !two ? null : r.First == null && r.Question ? "No" : "Cancel", r.Second);
+                Lay(r.Text ?? "", r.Input, r.First ?? (r.Retry ? "Retry" : r.Question ? "Yes" : "OK"), !two ? null : r.NoWord ?? (r.First == null && r.Question ? "No" : "Cancel"), r.Second);
                 if (r.NoFirst) _keys.Light(_keys.Count - 1);
                 if (r.Input)
                 {
@@ -345,7 +350,7 @@ namespace OpenVCO.UI
             Window.SetText("btnOther", r.Second ?? "");
             Window.SetText("btnOk", r.First ?? (r.Retry ? "Retry" : r.Question || (r.Server && Client070Dialogs.Available) ? "Yes" : "OK"));
             // the 0.70 question box answers Yes / Cancel and reads left to right (capture 60-encounter-bribe)
-            Window.SetText("btnCancel", r.First == null && r.Question && !Client070Dialogs.Available ? "No" : "Cancel");
+            Window.SetText("btnCancel", r.NoWord ?? (r.First == null && r.Question && !Client070Dialogs.Available ? "No" : "Cancel"));
             _text.alignment = TextAnchor.UpperLeft;
             var ok = Window.Find("btnOk");
             if (ok != null) ok.anchoredPosition = new Vector2(r.Second != null ? 30 : r.Question || r.Input || r.Retry ? 62 : 116, ok.anchoredPosition.y);

@@ -51,7 +51,8 @@ namespace OpenVCO.UI
             var icon = UiData.ItemIcon(ship);
             if (icon != null) UiKit.Image(paper, "icon", 10, 12, 48, 48, icon, Color.white);
             Smaller(Write(paper, 70, 5, Wide - 90, 22, UiText.Str(ship, "S/Name", UiText.Str(ship, "Name")), 18, Ink, TextAnchor.MiddleLeft, true), Wide - 90, 12);
-            Smaller(Write(paper, 70, 27, Wide - 90, 20, Loc.Tr(UiText.Get(UiText.Str(ship, "ShipType"))) + ", " + string.Format(Loc.Tr("level {0}"), UiText.Int(ship, "Level")), 15, Ink, TextAnchor.MiddleLeft), Wide - 90, 11);
+            string company = CompanyShipPanel.Label(UiText.Int(ship, ItemModels.CompanyShips.Property));
+            Smaller(Write(paper, 70, 27, Wide - 90, 20, (company.Length > 0 ? company : Loc.Tr(UiText.Get(UiText.Str(ship, "ShipType")))) + ", " + string.Format(Loc.Tr("level {0}"), UiText.Int(ship, "Level")), 15, Ink, TextAnchor.MiddleLeft), Wide - 90, 11);
             Smaller(Write(paper, 70, 47, Wide - 90, 20, where, 15, Ink, TextAnchor.MiddleLeft), Wide - 90, 11);
             Sheet(paper, Wide - 8, 72);
             return y + 80;

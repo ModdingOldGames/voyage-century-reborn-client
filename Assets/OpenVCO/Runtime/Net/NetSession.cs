@@ -199,7 +199,7 @@ namespace OpenVCO.Net
         void Update()
         {
             Client?.Pump();
-            if (_saving != null && _saving.IsCompleted) Application.Quit();
+            if (_saving != null && _saving.IsCompleted) { Game.QuitReason.Mark("the local server has saved after a quit"); Application.Quit(); }
         }
 
         void OnApplicationQuit() => Shutdown();

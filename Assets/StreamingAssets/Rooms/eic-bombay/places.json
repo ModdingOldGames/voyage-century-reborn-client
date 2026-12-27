@@ -1,0 +1,677 @@
+{
+ "format": 1,
+ "name": "eic-bombay",
+ "title": "Bombay Factory",
+ "room": 1990005,
+ "kind": "hall",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.24,
+   0.23,
+   0.21
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "window_glass": {
+   "glow": 0.62,
+   "daylight": true
+  },
+  "bombay_glow": {
+   "glow": 0.7,
+   "daylight": true
+  }
+ },
+ "states": [
+  {
+   "name": "step",
+   "values": [
+    "closed",
+    "swept",
+    "goods",
+    "packed"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "counter",
+   "glb": "pieces/factory-counter.glb",
+   "x": 3.5,
+   "y": 0.0,
+   "z": 10.6,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "counter_sheet",
+   "glb": "pieces/sheet-counter.glb",
+   "x": 3.5,
+   "y": 0.0,
+   "z": 10.6,
+   "turn": 180,
+   "blocks": "none",
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "id": "heap_w",
+   "glb": "pieces/sheet-heap.glb",
+   "x": 2.0,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 200,
+   "blocks": "box",
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "id": "heap_e",
+   "glb": "pieces/sheet-heap.glb",
+   "x": 9.0,
+   "y": 0.0,
+   "z": 2.0,
+   "turn": 100,
+   "blocks": "box",
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "id": "table",
+   "game": "table-old",
+   "x": 2.0,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "chair",
+   "game": "chair-slat",
+   "x": 2.0,
+   "y": 0.0,
+   "z": 4.1,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "bench",
+   "game": "bench-east",
+   "x": 9.5,
+   "y": 0.0,
+   "z": 2.4,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "shutters_shut_0",
+   "glb": "pieces/shutters-whole.glb",
+   "x": 0.04,
+   "y": 1.36,
+   "z": 3.5,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "id": "shutters_open_0",
+   "glb": "pieces/shutters-open.glb",
+   "x": 0.03,
+   "y": 1.36,
+   "z": 3.5,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "shutters_shut_1",
+   "glb": "pieces/shutters-shut.glb",
+   "x": 0.04,
+   "y": 1.36,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "id": "shutters_open_1",
+   "glb": "pieces/shutters-open.glb",
+   "x": 0.03,
+   "y": 1.36,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "shutters_shut_2",
+   "glb": "pieces/shutters-whole.glb",
+   "x": 0.04,
+   "y": 1.36,
+   "z": 10.5,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "id": "shutters_open_2",
+   "glb": "pieces/shutters-open.glb",
+   "x": 0.03,
+   "y": 1.36,
+   "z": 10.5,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "pane_litter",
+   "glb": "pieces/pane-litter.glb",
+   "x": 0.75,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "id": "loom",
+   "glb": "pieces/loom.glb",
+   "x": 7.6,
+   "y": 0.0,
+   "z": 4.2,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "loom_warp",
+   "glb": "pieces/loom-warp.glb",
+   "x": 7.6,
+   "y": 0.0,
+   "z": 4.2,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "cloth_w",
+   "glb": "pieces/hanging-cloth.glb",
+   "x": 2.3,
+   "y": 0.0,
+   "z": 12.6,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "cloth_e",
+   "glb": "pieces/hanging-cloth.glb",
+   "x": 7.7,
+   "y": 0.0,
+   "z": 12.9,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "cloth_rolls",
+   "game": "cloth-rolls",
+   "x": 3.6,
+   "y": 0.0,
+   "z": 9.3,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "step": [
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "spice_sacks",
+   "game": "spice-sacks",
+   "x": 5.3,
+   "y": 0.0,
+   "z": 9.5,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "step": [
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "bale_1",
+   "glb": "pieces/trade-bale.glb",
+   "x": 3.3,
+   "y": 0.0,
+   "z": 3.7,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "step": "packed"
+   }
+  },
+  {
+   "id": "bale_2",
+   "glb": "pieces/trade-bale.glb",
+   "x": 4.15,
+   "y": 0.0,
+   "z": 3.9,
+   "turn": 10,
+   "blocks": "box",
+   "when": {
+    "step": "packed"
+   }
+  },
+  {
+   "id": "bale_3",
+   "glb": "pieces/trade-bale.glb",
+   "x": 3.7,
+   "y": 0.0,
+   "z": 4.6,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "step": "packed"
+   }
+  },
+  {
+   "id": "bale_4",
+   "glb": "pieces/trade-bale.glb",
+   "x": 3.7,
+   "y": 0.5,
+   "z": 3.8,
+   "turn": 40,
+   "blocks": "none",
+   "when": {
+    "step": "packed"
+   }
+  },
+  {
+   "id": "jali",
+   "glb": "pieces/jali-screen.glb",
+   "x": 5.0,
+   "y": 3.05,
+   "z": 0.01,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "vessel",
+   "glb": "pieces/brass-vessel.glb",
+   "x": 6.9,
+   "y": 0.0,
+   "z": 0.55,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "bracket_w0",
+   "glb": "pieces/beam-bracket.glb",
+   "x": 0.0,
+   "y": 4.22,
+   "z": 5.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "bracket_e0",
+   "glb": "pieces/beam-bracket.glb",
+   "x": 10.0,
+   "y": 4.22,
+   "z": 5.6,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "bracket_w1",
+   "glb": "pieces/beam-bracket.glb",
+   "x": 0.0,
+   "y": 4.22,
+   "z": 8.4,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "bracket_e1",
+   "glb": "pieces/beam-bracket.glb",
+   "x": 10.0,
+   "y": 4.22,
+   "z": 8.4,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "company_banner",
+   "glb": "pieces/company-banner.glb",
+   "x": 5.0,
+   "y": 1.4,
+   "z": 13.9,
+   "turn": 180,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "ledger_shelf",
+   "glb": "pieces/ledger-shelf-a.glb",
+   "x": 1.6,
+   "y": 0.0,
+   "z": 13.75,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "sample_shelf",
+   "glb": "pieces/sample-shelf-b.glb",
+   "x": 7.6,
+   "y": 0.0,
+   "z": 13.75,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "hearth",
+   "glb": "pieces/hearth.glb",
+   "x": 9.5,
+   "y": 0.0,
+   "z": 11.9,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "lantern",
+   "game": "lantern-wall",
+   "x": 0.1,
+   "y": 2.2,
+   "z": 12.6,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "id": "contracts_bench",
+   "glb": "pieces/hall-bench.glb",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 9.6,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "contracts_desk",
+   "game": "desk-east",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "trade_map",
+   "glb": "pieces/trade-map.glb",
+   "x": 16.93,
+   "y": 1.1,
+   "z": 7.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "high_shelf",
+   "glb": "pieces/high-shelf.glb",
+   "x": 14.0,
+   "y": 1.6,
+   "z": 4.25,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chest",
+   "game": "chest-wood",
+   "x": 12.0,
+   "y": 0.0,
+   "z": 9.2,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "bombay_wage_door",
+   "glb": "pieces/bombay-wage-door.glb",
+   "x": 5,
+   "y": 0,
+   "z": 0.08,
+   "turn": 0,
+   "blocks": "none"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 5.0,
+   "y": 0,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 5.0,
+   "y": 0,
+   "z": 0.45,
+   "facing": 180,
+   "radius": 0.7
+  },
+  {
+   "name": "keeper",
+   "x": 5.0,
+   "y": 0,
+   "z": 11.9,
+   "facing": 180
+  },
+  {
+   "name": "quest",
+   "x": 2.6,
+   "y": 0,
+   "z": 7.6,
+   "facing": 150
+  },
+  {
+   "name": "outfitter",
+   "x": 7.0,
+   "y": 0,
+   "z": 9.2,
+   "facing": 200
+  },
+  {
+   "name": "contracts",
+   "x": 14.0,
+   "y": 0,
+   "z": 6.2,
+   "facing": 180
+  },
+  {
+   "name": "banner",
+   "x": 5.0,
+   "y": 2.6,
+   "z": 12.9,
+   "facing": 0
+  },
+  {
+   "name": "fire",
+   "x": 8.3,
+   "y": 0,
+   "z": 11.9,
+   "facing": 90
+  },
+  {
+   "name": "story_weaver",
+   "x": 6.0,
+   "y": 0,
+   "z": 4.2,
+   "facing": 90
+  }
+ ],
+ "lights": [
+  {
+   "name": "shutter_bar",
+   "kind": "window",
+   "x": 1.3,
+   "y": 2.5,
+   "z": 7.0,
+   "range": 9,
+   "strength": 0.7,
+   "when": {
+    "step": "closed"
+   }
+  },
+  {
+   "name": "west_windows",
+   "kind": "window",
+   "x": 1.4,
+   "y": 3.0,
+   "z": 7.0,
+   "range": 12,
+   "strength": 1.3,
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "name": "hearth_fire",
+   "kind": "fire",
+   "x": 9.0,
+   "y": 0.8,
+   "z": 11.9,
+   "range": 7,
+   "strength": 1.0,
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "name": "lantern",
+   "kind": "lamp",
+   "x": 0.4,
+   "y": 2.3,
+   "z": 12.6,
+   "range": 6,
+   "strength": 0.9,
+   "when": {
+    "step": [
+     "swept",
+     "goods",
+     "packed"
+    ]
+   }
+  },
+  {
+   "name": "side_lamp",
+   "kind": "lamp",
+   "x": 14.0,
+   "y": 3.2,
+   "z": 7.0,
+   "range": 7,
+   "strength": 0.8
+  },
+  {
+   "name": "jali",
+   "kind": "window",
+   "x": 5.0,
+   "y": 3.4,
+   "z": 0.9,
+   "range": 7,
+   "strength": 0.5
+  }
+ ],
+ "triggers": [],
+ "enemies": [],
+ "sounds": []
+}

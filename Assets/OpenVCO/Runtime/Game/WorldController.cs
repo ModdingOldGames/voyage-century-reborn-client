@@ -36,6 +36,8 @@ namespace OpenVCO.Game
         int _sceneLoadSeq;
         readonly Dictionary<int, EntityView> _views = new Dictionary<int, EntityView>();
         EntityView _self;
+        /// <summary>The player's own character (or ship) in the world; null while a scene loads.</summary>
+        public Transform SelfTransform => _self ? _self.transform : null;
         OrbitCamera _cam;
         GameClient _hooked;
         SceneDefinition _scene;
@@ -199,6 +201,7 @@ namespace OpenVCO.Game
                 if (root != _sceneRoot) return;
                 _loadedCol = want;
                 BakedPropLight.HourChanged();
+                if (n > 0) Lantern.Measure(_loadedScene, _scene, root);
                 _colFadeStart = Time.time;
                 Shader.SetGlobalFloat("_VcoColFrom", 1f);
                 env.RebaseBakedLight();
@@ -242,6 +245,7 @@ namespace OpenVCO.Game
             foreach (var v in _views.Values) if (v) Destroy(v.gameObject);
             _views.Clear();
             Leave(_sceneRoot);
+            Lantern.Clear();
             ItemModels.ItemModelLibrary.SceneEntered();
             _pendingDiscoveryGlint = null;
             _discoveryGlint = null;
@@ -272,6 +276,7 @@ namespace OpenVCO.Game
             _sceneRoot = root;
             _loadedCol = col;
             BakedPropLight.SceneBuilt(root);
+            Lantern.Measure(sceneId, _scene, root);
             // the player's own ship at anchor in the harbour (ports with a berth; before the reveal)
             OpenVCO.World.Town.PortShip.SceneBuilt(sceneId, root);
             // enhanced water: the shore field of this scene (beaches, quays, coasts seen from the sea; not the world map)
@@ -347,6 +352,9 @@ namespace OpenVCO.Game
             }
         }
 
+        /// <summary>The own hull of ours the camera was set up for by its real size; 0 = none, or it is still being read.</summary>
+        int _sizedFor;
+
         void ConfigureCamera()
         {
             if (_cam == null || _self == null) return;
@@ -361,7 +369,18 @@ namespace OpenVCO.Game
             _cam.InteriorView = false;
             bool ship = _self.IsShip;
             int camModel = ship ? (EntityView.OceanModel(_self.Entity) is int om && om != 0 ? om : EntityView.ModelOf(_self.Entity)) : 0;
-            var s = Vidicon.For(ship ? null : _scene?.Camera, camModel);
+            // a hull of our own has no section in 0.70's file: the one of the hull it stands in for, and never nearer than its own
+            // size asks for (ours; 0.70's ships stand about 1.3 and 2 hull lengths away)
+            bool ownHull = ship && ItemModels.ItemModelIds.IsOurs(camModel);
+            var s = Vidicon.For(ship ? null : _scene?.Camera, ownHull ? ItemModels.ItemModelLibrary.Fallback(camModel) : camModel);
+            _sizedFor = 0;
+            if (ownHull && _self.Ship != null && _self.Ship.Model is Rendering.ShipModel body && body.Ours)
+            {
+                _sizedFor = camModel;
+                s.MinDistance = Mathf.Max(s.MinDistance, body.Length * 1.1f);
+                s.DefaultDistance = Mathf.Max(s.DefaultDistance, body.Length * 1.7f);
+                s.Height = Mathf.Max(s.Height, body.Height * 0.25f);
+            }
             _cam.MinPitch = s.MinPitch > 0 ? s.MinPitch : 28.6f;
             _cam.MaxPitch = s.MaxPitch > _cam.MinPitch ? s.MaxPitch : 68.8f;
             _cam.PitchNear = _cam.PitchFar = float.NaN;
@@ -570,7 +589,8 @@ namespace OpenVCO.Game
             Hook(c);
             SceneEnvironment.Instance?.Tick(c.World.SceneProperties, c.World.Weather, c.World.WeatherReadAt);
             BakedLightTick();
-            if (_self != null && _cam != null && _cam.Target != _self.transform) ConfigureCamera();
+            if (_self != null && _cam != null && (_cam.Target != _self.transform || _sizedFor == 0 && _self.IsShip && _self.Ship != null && _self.Ship.Model != null && _self.Ship.Model.Ours
+                && EntityView.OceanModel(_self.Entity) == 0)) ConfigureCamera();
             ShowDiscoveryGlint();
 
             var kb = VcoInput.Keys;
@@ -650,7 +670,9 @@ namespace OpenVCO.Game
                 && (InArena(c) || c.World.Self.Int("PKEnable") != 0);
             // an own boarding-deck sailor (SelectState 28, the friendly arrow) is selected for a heal or buff, not attacked
             bool friendly = e != null && e.Int("SelectState", 1) == FriendlySelectState;
-            AttackTarget = e != null && !friendly && (e.Category == EntityCategory.Monster || pvp) ? id : 0;
+            // a city guard counts as a person here, but one that fights the player (SelectState 1) is marked like any enemy
+            bool guard = e != null && e.IsCityGuard && e.Int("SelectState", 0) == 1;
+            AttackTarget = e != null && !friendly && (e.Category == EntityCategory.Monster || pvp || guard) ? id : 0;
             Selected?.Invoke(id);
         }
 
@@ -791,6 +813,8 @@ namespace OpenVCO.Game
             foreach (var e in c.World.Entities.Values)
             {
                 if ((e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) || StormCloud.Is(e) || !Alive(e)) continue;
+                // an ally or a protected ship of a quest battle carries the friendly arrow: never a target for auto fire
+                if (e.Int("SelectState", 3) == FriendlySelectState) continue;
                 var v = ViewOf(e.Id);
                 if (v == null) continue;
                 float d = (v.transform.position - _self.transform.position).sqrMagnitude;

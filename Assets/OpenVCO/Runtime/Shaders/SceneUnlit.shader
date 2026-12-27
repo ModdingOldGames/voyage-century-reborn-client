@@ -183,6 +183,21 @@ Shader "OpenVCO/SceneUnlit"
                 return c + t * VcoLamps(world, n, positionCS) * _VcoLampGain;
             }
 
+            // The player's own lantern in dark dungeons (World/Sky/Lantern.cs; ours, not 0.70's): xyz = the light, w = 0..1. On
+            // painted scenery only, without shadow, and also with dynamic lighting off. Falls off as a point light of 10 m.
+            float4 _VcoLantern;
+            float _VcoDungeonLight; // light everywhere on the painted scenery of a dungeon in which the way cannot be found (Lantern.Everywhere)
+            static const float3 LanternColour = float3(1.2, 0.767, 0.382);
+
+            float3 VcoLantern(float3 world, float3 normal)
+            {
+                float3 to = _VcoLantern.xyz - world;
+                float d2 = dot(to, to);
+                float edge = saturate(1.0 - d2 * d2 / 10000.0);
+                float wrap = saturate(dot(normal, to) * rsqrt(max(d2, 1e-4)) * 0.6 + 0.4);
+                return LanternColour * (_VcoLantern.w * wrap * edge * edge / max(d2, 2.0)); // a wall beside the player does not glare
+            }
+
             // Enhanced water on the beach (WaterQuality >= Enhanced and a shore field): the sand / rock band the swash reaches is
             // darkened (wet), a thin translucent film runs up and back with the breaker sets (same phase as the ocean's bands)
             // and carries a foam line on its leading edge. Only near the waterline of the shore field.
@@ -284,6 +299,8 @@ Shader "OpenVCO/SceneUnlit"
                 if (_UseVertexColor > 0.5 && _VcoBakedSet > 0.5 && !gammaBaked) c *= _VcoBakedTint.rgb;
                 c = VcoLight(c, t.rgb, i.world, i.normal, i.pos, _UseVertexColor < 0.5);
                 if (_UseVertexColor > 0.5) c = VcoWetGround(VcoCloudShade(c), i.world, normalize(i.normal + 1e-5));
+                if (_VcoDungeonLight > 0 && _UseVertexColor > 0.5) c += t.rgb * _VcoDungeonLight;
+                if (_VcoLantern.w > 0 && _UseVertexColor > 0.5) c += t.rgb * VcoLantern(i.world, normalize(i.normal + 1e-5));
                 if (_VcoShoreOn > 0.5) c = Swash(c, i.world);
                 c = MixFog(c, i.fog);
                 return half4(c, t.a * _AlphaFactor);

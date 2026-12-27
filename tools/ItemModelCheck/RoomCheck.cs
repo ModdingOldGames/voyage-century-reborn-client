@@ -151,8 +151,13 @@ namespace OpenVCO.ItemModelCheck
             if (RoomPackage.IsTest(f.Room)) { Console.WriteLine("  FAIL  a test room is not released"); return 1; }
             string target = Path.Combine(to, f.Name);
             if (Directory.Exists(target)) foreach (string old in Directory.GetFiles(target, "*", SearchOption.AllDirectories)) if (!old.EndsWith(".meta")) File.Delete(old);
-            RoomPackage.Copy(f, folder, target);
+            RoomPackage.Copy(f, folder, target, RoomPictures.Read().Shrink);
             Console.WriteLine("  copied to " + target);
+            // pictures no room uses any more
+            var wanted = RoomPackage.Wanted(to);
+            foreach (string png in Directory.GetFiles(Path.Combine(to, "pictures"), "*.png").Where(p => !wanted.Contains(SharedPictures.Folder + Path.GetFileName(p))).ToList())
+                foreach (string gone in new[] { png, png + ".meta", Path.ChangeExtension(png, TexturePack.Extension) }) File.Delete(gone);
+            Packs.Run(to, false, false);
             var bad = RoomPackage.Problems(to);
             foreach (string b in bad) Console.WriteLine("  FAIL  " + b);
             return bad.Count > 0 ? 1 : 0;

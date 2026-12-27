@@ -53,11 +53,16 @@ namespace OpenVCO.ClientChecks
                 HatUnderCloth();
                 TownChecks.Run(Check);
                 ArmChecks.Run(Check);
+                CreatureChecks.Run(Check);
                 SkinChecks.Run(Check);
                 TextureSizeChecks.Run(Check, _root);
                 InputChecks.Run(Check, Runtime());
                 OptionTipChecks.Run(Check, Runtime());
+                ShopQuestionChecks.Run(Check);
                 ShipWindowChecks.Run(Check, Runtime());
+                CompanyShipChecks.Run(Check, Runtime());
+                SailChecks.Run(Check);
+                SeaHudChecks.Run(Check, Runtime());
                 ReportingChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..", "..")), _root);
             }
             finally { try { Directory.Delete(_root, true); } catch (IOException) { } }

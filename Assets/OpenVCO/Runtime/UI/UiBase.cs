@@ -68,9 +68,18 @@ namespace OpenVCO.UI
         /// <summary>The window is worked with the arrow keys, so they do not move the camera.</summary>
         internal virtual bool HasArrows => false;
 
+        /// <summary>The window also takes the digits ("1" to "9") and Backspace ("back").</summary>
+        internal virtual bool HasDigits => false;
+
         internal bool TakeKeys(UnityEngine.InputSystem.Keyboard kb)
         {
             if (!IsOpen || !HasArrows) return false;
+            if (HasDigits)
+            {
+                if (kb.backspaceKey.wasPressedThisFrame) return KeyIn("back");
+                for (int i = 0; i < 9; i++)
+                    if (kb[UnityEngine.InputSystem.Key.Digit1 + i].wasPressedThisFrame || kb[UnityEngine.InputSystem.Key.Numpad1 + i].wasPressedThisFrame) return KeyIn((i + 1).ToString());
+            }
             if (kb.downArrowKey.wasPressedThisFrame) return KeyIn("down");
             if (kb.upArrowKey.wasPressedThisFrame) return KeyIn("up");
             if (kb.leftArrowKey.wasPressedThisFrame) return KeyIn("left");

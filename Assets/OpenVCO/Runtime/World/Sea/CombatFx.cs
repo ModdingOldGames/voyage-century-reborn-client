@@ -197,6 +197,9 @@ namespace OpenVCO.World
                 }
             }
             if (victim == null) return;
+            var from = hasFrom ? new Vector3(ax, ay, az) : (Vector3?)null;
+            // the number and the hit of a special skill wait for its blow
+            if (SkillHits.Hold(victim, info, colour, effect, from)) return;
             var head = victim.transform.position + Vector3.up * victim.LabelHeight;
             // The level-up sections are actor-relative 3D animations. A notice needs the same
             // fixed screen origin and vertical motion as the EXP that triggered it, even mid-turn.
@@ -217,10 +220,9 @@ namespace OpenVCO.World
                 if (FloatingText != null) FloatingText(info, colour, head);
                 else _texts.Add(new Text { Value = info, Color = colour, Pos = head, Born = Time.time });
             }
-            if (effect == "wound") victim.PlayWound();
             // wound / ward: the section (geom1 hit flash + penxue / penxue1 blood) at the victim's s_body, pushed towards the
             // attacker (3DA x / z) by its CollideRadius (GameProj 0.70 RE); the other sections as named effects
-            if (effect == "wound" || effect == "ward") SpecialEffects.PlayHit(effect, victim, hasFrom ? new Vector3(ax, ay, az) : (Vector3?)null);
+            if (effect == "wound" || effect == "ward") Struck(victim, effect, from);
             else if (effect != null && effect != "cannon") SpecialEffects.Play(effect, victim.transform, victim.LabelHeight);
             else if (effect == "cannon")
             {
@@ -254,6 +256,24 @@ namespace OpenVCO.World
                     StartCoroutine(Later(i * 0.07f, () => { BallSplash.Add(p); ParticleFx.Spawn("watersplash", p, Quaternion.identity, 1.6f); ParticleFx.Spawn("ball_splash_old", p, Quaternion.identity, 1.2f); Audio.VcoAudio.Effect(36, p); }));
                 }
             }
+        }
+
+        static void Struck(EntityView victim, string effect, Vector3? from)
+        {
+            if (effect == "wound") victim.PlayWound();
+            SpecialEffects.PlayHit(effect, victim, from);
+        }
+
+        /// <summary>Blows of special skills whose strike has not come yet.</summary>
+        internal readonly SkillHits SkillHits = new SkillHits();
+
+        void Update() => SkillHits.Tick(Time.time);
+
+        /// <summary>A blow that waited: its number over the head, the hit on the body if that is still there.</summary>
+        internal void ShowBlow(EntityView victim, Vector3 head, string info, Color colour, string effect, Vector3? from)
+        {
+            if (!string.IsNullOrEmpty(info)) Float(info, colour, head);
+            if (victim && (effect == "wound" || effect == "ward")) Struck(victim, effect, from);
         }
 
         System.Collections.IEnumerator Later(float delay, Action a)

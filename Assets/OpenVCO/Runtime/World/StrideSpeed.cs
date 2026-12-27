@@ -14,7 +14,7 @@ namespace OpenVCO.World
     public static class StrideSpeed
     {
         /// <summary>The clip never runs slower or faster than this, whatever the pace.</summary>
-        public const float MinRate = 0.3f, MaxRate = 2.2f;
+        public const float MinRate = 0.3f, MaxRate = 2.2f, UnmeasuredRun = 4.8f, UnmeasuredMaxRate = 1.6f;
 
         static readonly ConditionalWeakTable<Skeleton, Dictionary<string, float>> Known = new ConditionalWeakTable<Skeleton, Dictionary<string, float>>();
 
@@ -24,7 +24,9 @@ namespace OpenVCO.World
             if (skeleton == null || clip == null || speed <= 0f) return 1f;
             var clips = Known.GetOrCreateValue(skeleton);
             if (!clips.TryGetValue(clip.Name, out float pace)) clips[clip.Name] = pace = Measure(skeleton, clip);
-            return pace <= 0f ? 1f : Math.Max(MinRate, Math.Min(MaxRate, speed / pace));
+            // a gallop without a planted foot (tiger, hare): its own rate up to a usual run, then faster with the speed
+            if (pace <= 0f) return Math.Max(1f, Math.Min(UnmeasuredMaxRate, speed / UnmeasuredRun));
+            return Math.Max(MinRate, Math.Min(MaxRate, speed / pace));
         }
 
         static readonly ConditionalWeakTable<Skeleton, Dictionary<string, float[]>> Hops = new ConditionalWeakTable<Skeleton, Dictionary<string, float[]>>();

@@ -1,0 +1,898 @@
+{
+ "format": 1,
+ "name": "penhales-hold",
+ "title": "Penhale's Hold",
+ "room": 1990016,
+ "kind": "dungeon",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.16,
+   0.15,
+   0.14
+  ],
+  "fog": false,
+  "music": "",
+  "sky": false
+ },
+ "materials": {
+  "hold_glow": {
+   "glow": 1
+  }
+ },
+ "states": [
+  {
+   "name": "lamps",
+   "values": [
+    "hatch",
+    "one",
+    "two",
+    "three",
+    "four"
+   ]
+  },
+  {
+   "name": "chest_a",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "chest_b",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "chest_c",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "last_chest",
+   "values": [
+    "shut",
+    "open"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "stray_chest",
+   "glb": "pieces/hold-chest.glb",
+   "x": 7.55,
+   "y": 0.0,
+   "z": 24.1,
+   "turn": 207,
+   "blocks": "box"
+  },
+  {
+   "id": "row_w1",
+   "glb": "pieces/chest-row.glb",
+   "x": 1.975,
+   "y": 0.0,
+   "z": 11.0,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "chest_a": "shut"
+   }
+  },
+  {
+   "id": "row_w1_open",
+   "glb": "pieces/chest-row-opened.glb",
+   "x": 1.975,
+   "y": 0.0,
+   "z": 11.0,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "chest_a": "open"
+   }
+  },
+  {
+   "id": "row_w1_weight",
+   "glb": "pieces/hollow-weight-tipped.glb",
+   "x": 4.125,
+   "y": 0.0,
+   "z": 11.75,
+   "turn": 35,
+   "blocks": "none",
+   "when": {
+    "chest_a": "open"
+   }
+  },
+  {
+   "id": "row_w1_weight_2",
+   "glb": "pieces/hollow-weight.glb",
+   "x": 3.975,
+   "y": 0.0,
+   "z": 10.3,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "chest_a": "open"
+   }
+  },
+  {
+   "id": "row_e1",
+   "glb": "pieces/chest-row-lashed.glb",
+   "x": 9.048,
+   "y": 0.0,
+   "z": 11.006,
+   "turn": 179.2316645908603,
+   "blocks": "box"
+  },
+  {
+   "id": "row_w2",
+   "glb": "pieces/chest-row-askew.glb",
+   "x": 1.962,
+   "y": 0.0,
+   "z": 14.978,
+   "turn": 179.67046203349548,
+   "blocks": "box"
+  },
+  {
+   "id": "row_e2",
+   "glb": "pieces/chest-row-b.glb",
+   "x": 9.049,
+   "y": 0.0,
+   "z": 14.951,
+   "turn": 179.62087317829338,
+   "blocks": "box"
+  },
+  {
+   "id": "row_w3",
+   "glb": "pieces/chest-row-b.glb",
+   "x": 1.998,
+   "y": 0.0,
+   "z": 19.031,
+   "turn": 180.31192511814083,
+   "blocks": "box"
+  },
+  {
+   "id": "row_e3",
+   "glb": "pieces/chest-row.glb",
+   "x": 9.025,
+   "y": 0.0,
+   "z": 19.0,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "chest_b": "shut"
+   }
+  },
+  {
+   "id": "row_e3_open",
+   "glb": "pieces/chest-row-opened-two.glb",
+   "x": 9.025,
+   "y": 0.0,
+   "z": 19.0,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "chest_b": "open"
+   }
+  },
+  {
+   "id": "row_e3_weight",
+   "glb": "pieces/hollow-weight-tipped.glb",
+   "x": 6.875,
+   "y": 0.0,
+   "z": 18.25,
+   "turn": 215,
+   "blocks": "none",
+   "when": {
+    "chest_b": "open"
+   }
+  },
+  {
+   "id": "row_e3_weight_2",
+   "glb": "pieces/hollow-weight.glb",
+   "x": 7.025,
+   "y": 0.0,
+   "z": 19.7,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "chest_b": "open"
+   }
+  },
+  {
+   "id": "row_w4",
+   "glb": "pieces/chest-row.glb",
+   "x": 1.975,
+   "y": 0.0,
+   "z": 23.0,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "chest_c": "shut"
+   }
+  },
+  {
+   "id": "row_w4_open",
+   "glb": "pieces/chest-row-opened.glb",
+   "x": 1.975,
+   "y": 0.0,
+   "z": 23.0,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "chest_c": "open"
+   }
+  },
+  {
+   "id": "row_w4_weight",
+   "glb": "pieces/hollow-weight-tipped.glb",
+   "x": 4.125,
+   "y": 0.0,
+   "z": 23.75,
+   "turn": 305,
+   "blocks": "none",
+   "when": {
+    "chest_c": "open"
+   }
+  },
+  {
+   "id": "row_w4_weight_2",
+   "glb": "pieces/hollow-weight.glb",
+   "x": 3.975,
+   "y": 0.0,
+   "z": 22.3,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "chest_c": "open"
+   }
+  },
+  {
+   "id": "row_e4",
+   "glb": "pieces/chest-row-gap.glb",
+   "x": 8.995,
+   "y": 0.0,
+   "z": 22.983,
+   "turn": 181.11241455749226,
+   "blocks": "box"
+  },
+  {
+   "id": "row_w5",
+   "glb": "pieces/chest-row-lashed.glb",
+   "x": 2.013,
+   "y": 0.0,
+   "z": 27.025,
+   "turn": 178.98261894295618,
+   "blocks": "box"
+  },
+  {
+   "id": "row_e5",
+   "glb": "pieces/chest-row-askew.glb",
+   "x": 9.055,
+   "y": 0.0,
+   "z": 26.959,
+   "turn": 179.51816104035245,
+   "blocks": "box"
+  },
+  {
+   "id": "scale_chest",
+   "glb": "pieces/hold-chest.glb",
+   "x": 3.1,
+   "y": 0.0,
+   "z": 21.0,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "scales",
+   "game": "scales",
+   "x": 3.1,
+   "y": 0.6,
+   "z": 21.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "scale_weight",
+   "glb": "pieces/hollow-weight.glb",
+   "x": 3.1,
+   "y": 0.0,
+   "z": 21.75,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "last_chest",
+   "glb": "pieces/hold-chest.glb",
+   "x": 5.5,
+   "y": 0.0,
+   "z": 37.6,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "last_chest": "shut"
+   }
+  },
+  {
+   "id": "last_chest_open",
+   "glb": "pieces/hold-chest-empty.glb",
+   "x": 5.5,
+   "y": 0.0,
+   "z": 37.6,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "last_chest": "open"
+   }
+  },
+  {
+   "id": "captains_chest",
+   "game": "chest-captain",
+   "x": 8.2,
+   "y": 0.0,
+   "z": 33.75,
+   "turn": 5,
+   "blocks": "box"
+  },
+  {
+   "id": "rope_coil",
+   "game": "rope-coil",
+   "x": 2.95,
+   "y": 0.0,
+   "z": 33.95,
+   "turn": 40,
+   "blocks": "box"
+  },
+  {
+   "id": "last_lamp",
+   "glb": "pieces/hold-lamp-lit.glb",
+   "x": 5.5,
+   "y": 4.28,
+   "z": 36.75,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "rope_coil_hold",
+   "game": "rope-coil",
+   "x": 9.9,
+   "y": 0.0,
+   "z": 30.4,
+   "turn": 110,
+   "blocks": "box"
+  },
+  {
+   "id": "ballast_1",
+   "glb": "pieces/ballast.glb",
+   "x": 1.35,
+   "y": 0.0,
+   "z": 13.0,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "tarp_1",
+   "glb": "pieces/tarp-barrels.glb",
+   "x": 9.75,
+   "y": 0.0,
+   "z": 13.0,
+   "turn": 92,
+   "blocks": "box"
+  },
+  {
+   "id": "bales_1",
+   "glb": "pieces/bales.glb",
+   "x": 1.0,
+   "y": 0.0,
+   "z": 17.0,
+   "turn": 88,
+   "blocks": "box"
+  },
+  {
+   "id": "staves_1",
+   "glb": "pieces/broken-staves.glb",
+   "x": 9.6,
+   "y": 0.0,
+   "z": 17.3,
+   "turn": 20,
+   "blocks": "none"
+  },
+  {
+   "id": "ballast_2",
+   "glb": "pieces/ballast.glb",
+   "x": 9.6,
+   "y": 0.0,
+   "z": 21.0,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "tarp_2",
+   "glb": "pieces/tarp-barrels.glb",
+   "x": 1.2,
+   "y": 0.0,
+   "z": 25.0,
+   "turn": 271,
+   "blocks": "box"
+  },
+  {
+   "id": "bales_2",
+   "glb": "pieces/bales.glb",
+   "x": 10.0,
+   "y": 0.0,
+   "z": 25.0,
+   "turn": 93,
+   "blocks": "box"
+  },
+  {
+   "id": "ballast_3",
+   "glb": "pieces/ballast.glb",
+   "x": 1.3,
+   "y": 0.0,
+   "z": 29.6,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "pump",
+   "glb": "pieces/bilge-pump.glb",
+   "x": 0.75,
+   "y": 0.0,
+   "z": 21.3,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "rope_coil_side",
+   "game": "rope-coil",
+   "x": 9.7,
+   "y": 0.0,
+   "z": 16.6,
+   "turn": 30,
+   "blocks": "box"
+  },
+  {
+   "id": "hatch_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 7.0,
+   "y": 2.5,
+   "z": 6.5,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "hatch_lantern",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 6.73,
+   "y": 2.72,
+   "z": 6.5,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lamp_1_dark",
+   "glb": "pieces/hold-lamp-dark.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 13.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "hatch"
+    ]
+   }
+  },
+  {
+   "id": "lamp_1",
+   "glb": "pieces/hold-lamp-lit.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 13.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "one",
+     "two",
+     "three",
+     "four"
+    ]
+   }
+  },
+  {
+   "id": "lamp_2_dark",
+   "glb": "pieces/hold-lamp-dark.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 17.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "hatch",
+     "one"
+    ]
+   }
+  },
+  {
+   "id": "lamp_2",
+   "glb": "pieces/hold-lamp-lit.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 17.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "two",
+     "three",
+     "four"
+    ]
+   }
+  },
+  {
+   "id": "lamp_3_dark",
+   "glb": "pieces/hold-lamp-dark.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 21.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "hatch",
+     "one",
+     "two"
+    ]
+   }
+  },
+  {
+   "id": "lamp_3",
+   "glb": "pieces/hold-lamp-lit.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 21.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "three",
+     "four"
+    ]
+   }
+  },
+  {
+   "id": "lamp_4_dark",
+   "glb": "pieces/hold-lamp-dark.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 25.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "hatch",
+     "one",
+     "two",
+     "three"
+    ]
+   }
+  },
+  {
+   "id": "lamp_4",
+   "glb": "pieces/hold-lamp-lit.glb",
+   "x": 5.5,
+   "y": 4.54,
+   "z": 25.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "lamps": [
+     "four"
+    ]
+   }
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 5.5,
+   "y": 1.92,
+   "z": 1.4,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 5.5,
+   "y": 2.23,
+   "z": 0.5,
+   "facing": 180,
+   "radius": 0.8
+  },
+  {
+   "name": "hatch",
+   "x": 5.5,
+   "y": 0,
+   "z": 9.2,
+   "facing": 0
+  },
+  {
+   "name": "first_chest",
+   "x": 4.3,
+   "y": 0,
+   "z": 11.0,
+   "facing": 270
+  },
+  {
+   "name": "scale",
+   "x": 4.3,
+   "y": 0,
+   "z": 21.0,
+   "facing": 270
+  },
+  {
+   "name": "aft_door",
+   "x": 5.5,
+   "y": 0,
+   "z": 31.0,
+   "facing": 0
+  },
+  {
+   "name": "penhale",
+   "x": 5.5,
+   "y": 0,
+   "z": 37.1,
+   "facing": 180
+  },
+  {
+   "name": "before_penhale",
+   "x": 5.5,
+   "y": 0,
+   "z": 35.2,
+   "facing": 0
+  }
+ ],
+ "lights": [
+  {
+   "name": "hatch_lantern",
+   "kind": "lamp",
+   "x": 6.6,
+   "y": 2.45,
+   "z": 6.6,
+   "range": 10,
+   "strength": 1.1
+  },
+  {
+   "name": "lamp_1",
+   "kind": "lamp",
+   "x": 5.5,
+   "y": 2.95,
+   "z": 13.02,
+   "range": 10,
+   "strength": 1.1,
+   "when": {
+    "lamps": [
+     "one",
+     "two",
+     "three",
+     "four"
+    ]
+   }
+  },
+  {
+   "name": "lamp_2",
+   "kind": "lamp",
+   "x": 5.5,
+   "y": 2.95,
+   "z": 17.02,
+   "range": 10,
+   "strength": 1.1,
+   "when": {
+    "lamps": [
+     "two",
+     "three",
+     "four"
+    ]
+   }
+  },
+  {
+   "name": "lamp_3",
+   "kind": "lamp",
+   "x": 5.5,
+   "y": 2.95,
+   "z": 21.02,
+   "range": 10,
+   "strength": 1.1,
+   "when": {
+    "lamps": [
+     "three",
+     "four"
+    ]
+   }
+  },
+  {
+   "name": "lamp_4",
+   "kind": "lamp",
+   "x": 5.5,
+   "y": 2.95,
+   "z": 25.02,
+   "range": 10,
+   "strength": 1.1,
+   "when": {
+    "lamps": [
+     "four"
+    ]
+   }
+  },
+  {
+   "name": "last_lamp",
+   "kind": "lamp",
+   "x": 5.46,
+   "y": 2.7,
+   "z": 36.77,
+   "range": 9,
+   "strength": 1.5
+  }
+ ],
+ "triggers": [
+  {
+   "id": "open_chest_a",
+   "kind": "chest",
+   "piece": "row_w1",
+   "x": 4.3,
+   "y": 0,
+   "z": 11.0,
+   "when": {
+    "chest_a": "shut"
+   },
+   "set": {
+    "chest_a": "open"
+   }
+  },
+  {
+   "id": "open_chest_b",
+   "kind": "chest",
+   "piece": "row_e3",
+   "x": 6.7,
+   "y": 0,
+   "z": 19.0,
+   "when": {
+    "chest_b": "shut"
+   },
+   "set": {
+    "chest_b": "open"
+   }
+  },
+  {
+   "id": "open_chest_c",
+   "kind": "chest",
+   "piece": "row_w4",
+   "x": 4.3,
+   "y": 0,
+   "z": 23.0,
+   "when": {
+    "chest_c": "shut"
+   },
+   "set": {
+    "chest_c": "open"
+   }
+  },
+  {
+   "id": "try_weight_on_scale",
+   "kind": "look",
+   "piece": "scales",
+   "x": 4.2,
+   "y": 0,
+   "z": 21.0
+  },
+  {
+   "id": "open_last_chest",
+   "kind": "chest",
+   "piece": "last_chest",
+   "x": 5.5,
+   "y": 0,
+   "z": 36.6,
+   "when": {
+    "last_chest": "shut"
+   },
+   "set": {
+    "last_chest": "open"
+   }
+  },
+  {
+   "id": "pass_row_1",
+   "kind": "look",
+   "piece": "lamp_1_dark",
+   "x": 5.5,
+   "y": 0,
+   "z": 10.5,
+   "on": "enter",
+   "radius": 1.6,
+   "when": {
+    "lamps": "hatch"
+   },
+   "set": {
+    "lamps": "one"
+   }
+  },
+  {
+   "id": "pass_row_2",
+   "kind": "look",
+   "piece": "lamp_2_dark",
+   "x": 5.5,
+   "y": 0,
+   "z": 14.5,
+   "on": "enter",
+   "radius": 1.6,
+   "when": {
+    "lamps": "one"
+   },
+   "set": {
+    "lamps": "two"
+   }
+  },
+  {
+   "id": "pass_row_3",
+   "kind": "look",
+   "piece": "lamp_3_dark",
+   "x": 5.5,
+   "y": 0,
+   "z": 18.5,
+   "on": "enter",
+   "radius": 1.6,
+   "when": {
+    "lamps": "two"
+   },
+   "set": {
+    "lamps": "three"
+   }
+  },
+  {
+   "id": "pass_row_4",
+   "kind": "look",
+   "piece": "lamp_4_dark",
+   "x": 5.5,
+   "y": 0,
+   "z": 22.5,
+   "on": "enter",
+   "radius": 1.6,
+   "when": {
+    "lamps": "three"
+   },
+   "set": {
+    "lamps": "four"
+   }
+  }
+ ],
+ "enemies": [],
+ "sounds": [
+  {
+   "name": "water_along_the_hull",
+   "sound": "?",
+   "x": 5.5,
+   "y": 1.0,
+   "z": 20.0,
+   "radius": 26
+  },
+  {
+   "name": "loose_chest",
+   "sound": "?",
+   "x": 9.0,
+   "y": 0.6,
+   "z": 27.0,
+   "radius": 8
+  },
+  {
+   "name": "brass_ringing",
+   "sound": "?",
+   "x": 4.0,
+   "y": 0.8,
+   "z": 15.0,
+   "radius": 6
+  }
+ ]
+}

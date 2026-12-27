@@ -23,6 +23,9 @@ namespace OpenVCO.World.Town
         static int _tongueScene;
         static string _townTongue = "";
         static readonly Dictionary<int, (string Tongue, bool Seller)> _tongues = new Dictionary<int, (string, bool)>();
+        /// <summary>NPCs standing near each other have different places, and so different voices (VoiceNeighbours).</summary>
+        static readonly Dictionary<int, int> _voicePlaces = new Dictionary<int, int>();
+        static int _voicePlacesScene;
         float _voiceAt;
         readonly List<(Folk F, VoiceMoment Moment)> _voiceNear = new List<(Folk, VoiceMoment)>();
 
@@ -32,6 +35,15 @@ namespace OpenVCO.World.Town
             _voiceAt = Time.time + Random.Range(10f, 20f);
             PeopleVoices.Forget();
             c.Command("TownLife Voices");
+        }
+
+        void OnVoicePlaces(string text)
+        {
+            var w = text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (w.Length < 3) return;
+            _voicePlaces.Clear();
+            _voicePlacesScene = int.Parse(w[1], CultureInfo.InvariantCulture);
+            for (int i = 3; i + 1 < w.Length; i += 2) _voicePlaces[int.Parse(w[i], CultureInfo.InvariantCulture)] = int.Parse(w[i + 1], CultureInfo.InvariantCulture);
         }
 
         void OnVoices(string text)
@@ -47,19 +59,33 @@ namespace OpenVCO.World.Town
         /// <summary>A page of a conversation opens: at the first one of a meeting the NPC greets, after the window's own sound.</summary>
         public static void GreetVoice(EntityView view, int scene)
         {
-            if (view == null || view.Entity == null || view.Entity.Kind != ObjectKind.Npc || view.Entity.IsCityGuard || !PeopleVoices.Meet(view.transform)) return;
-            (string Tongue, bool Seller) own = ("", false);
-            if (_tongueScene == scene && _tongues.TryGetValue(view.Entity.Id, out var known)) own = known;
-            PeopleVoices.Say(view.Entity.Id, EntityView.ModelOf(view.Entity), VoiceMoment.Greeting, true, own.Tongue, Hour, view.transform, 1.6f, .3f, own.Seller);
+            if (view == null || view.Entity == null || view.Entity.Kind != ObjectKind.Npc || !PeopleVoices.Meet(view.transform)) return;
+            SpeakInTalk(view, scene, false);
         }
 
-        /// <summary>Goodbye was chosen: every other time the NPC answers, in words or not at all.</summary>
+        /// <summary>
+        /// In the language of his birth, else the town's, else English (for talks only: passers-by without
+        /// words of their own stay with sounds). The watch greets like others; a chest that has a person's model does not.
+        /// </summary>
+        static void SpeakInTalk(EntityView view, int scene, bool farewell)
+        {
+            var e = view.Entity;
+            var body = VoicePeople.InTalk(EntityView.ModelOf(e));
+            if (body == VoiceBody.None && e.IsCityGuard) body = VoiceBody.Man;
+            if (body == VoiceBody.None || (e.Name ?? "").IndexOf("Chest", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            (string Tongue, bool Seller) own = ("", false);
+            if (_tongueScene == scene && _tongues.TryGetValue(e.Id, out var known)) own = known;
+            string tongue = own.Tongue.Length > 0 ? own.Tongue : _tongueScene == scene && _townTongue.Length > 0 ? _townTongue : "en";
+            int place = _voicePlacesScene == scene && _voicePlaces.TryGetValue(e.Id, out int p) ? p : -1;
+            PeopleVoices.SayInTalk(e.Id, body, farewell, tongue, Hour, view.transform, 1.6f, .3f, own.Seller, place);
+        }
+
+        /// <summary>Goodbye was chosen: the NPC answers in words, or not at all where the speaker has none.</summary>
         public static void PartVoice(EntityView view, int scene)
         {
             PeopleVoices.Part();
-            if (view == null || view.Entity == null || view.Entity.Kind != ObjectKind.Npc || view.Entity.IsCityGuard || Random.value < .5f) return;
-            if (_tongueScene == scene && _tongues.TryGetValue(view.Entity.Id, out var own))
-                PeopleVoices.Say(view.Entity.Id, EntityView.ModelOf(view.Entity), VoiceMoment.Farewell, true, own.Tongue, Hour, view.transform, 1.6f, .3f, own.Seller);
+            if (view == null || view.Entity == null || view.Entity.Kind != ObjectKind.Npc) return;
+            SpeakInTalk(view, scene, true);
         }
 
         /// <summary>A townsperson who may be heard at all, and why he or she would be; null = stays silent.</summary>

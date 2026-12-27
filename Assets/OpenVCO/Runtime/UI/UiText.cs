@@ -246,13 +246,15 @@ namespace OpenVCO.UI
             if (item == null) return "";
             if (IsProvision(item)) return "\n<color=#ffda86>" + Loc.Tr("The crew eats these automatically at sea.") + "</color>";
             if (PetPanel.Whistle(item)) return "\n<color=#ffda86>" + Loc.Tr("Right-click to add to your pet roster") + "</color>";
+            if (Str(item, "PetGear").Length > 0) return TipText.Hint("Right-click: put it on the pet at your side");
             if (MapPieces.Contains(Str(item, "Name"))) return TipText.Hint("The Treasure Hunter in Barcelona puts pieces of one kind together into a treasure map.");
             // the maps share the ship articles' item type 13
             if (Str(item, "Name").StartsWith("TreasureMap", StringComparison.Ordinal)) return TipText.Hint("Right-click: use");
             if (IsShipGear(item)) return TipText.Hint("Right-click: fit to your ship (in port)");
             if (Wearable(item)) return TipText.Hint("Right-click: equip");
             if (SlotUnlocks.Of(item) is SlotUnlocks.Entry unlock) return SlotUnlocks.Hint(unlock);
-            if (RebornTips.NotUsed(Str(item, "Name"))) return "";
+            // the server says which articles a right-click does nothing with (property NoUse, ItemUse.cs)
+            if (Int(item, "NoUse") != 0 || RebornTips.NotUsed(Str(item, "Name"))) return "";
             int type = Int(item, "ItemType");
             return type == 11 || type == 13 || type == 14 || type == 15 ? "" : TipText.Hint("Right-click: use");
         }
@@ -273,6 +275,26 @@ namespace OpenVCO.UI
             return note == null ? "" : "\n<color=#b2ad8a>" + Loc.Tr(note) + "</color>";
         }
 
+        /// <summary>What a Trader pays for goods that also drop from animals (the server's CostIn; IsOk 1: a piece without the
+        /// found mark, whose price follows the market), or any shop for high-level gear that dropped (IsOk 2), else nothing. Everybody sees it before a deal.</summary>
+        public static string TraderPays(IDictionary<string, object> item)
+        {
+            int price = item != null ? Int(item, "CostIn") : 0;
+            // at a Trader the port's own price counts: where the goods are made it is far below the list price
+            if (price > 0 && Int(item, "IsOk") == 1 && Int(item, "ShowPrice") > 0 && GameUi.Instance != null && GameUi.Instance.Panel<ShopPanel>().IsOpen)
+                return string.Format(Loc.Tr("This Trader pays {0} silver."), Money(Int(item, "ShowPrice")));
+            return price <= 0 ? "" : string.Format(Loc.Tr(Int(item, "IsOk") == 1 ? "A Trader pays the full price, about {0} silver." : Int(item, "IsOk") == 2 ? FoundGearPays : FoundPays), Money(price));
+        }
+
+        /// <summary>The line for a found piece; the booth's price box writes it too.</summary>
+        public const string FoundPays = "Found: a Trader pays {0} silver.", FoundGearPays = "Found: a shop pays {0} silver.";
+
+        static string TraderNote(IDictionary<string, object> item)
+        {
+            string pays = TraderPays(item);
+            return pays.Length == 0 ? "" : "\n<color=#ffe08a>" + pays + "</color>";
+        }
+
         /// <summary>"Rex, level 40" for a whistle with a pet in it, else nothing.</summary>
         public static string PetInside(IDictionary<string, object> item)
         {
@@ -282,6 +304,8 @@ namespace OpenVCO.UI
 
         static string PetNote(IDictionary<string, object> item)
         {
+            string gear = item != null ? PetPanel.GearText(Str(item, "PetGear")) : "";
+            if (gear.Length > 0) return "\n" + gear;
             string pet = PetInside(item);
             return pet.Length == 0 ? "" : "\n<color=#ffe08a>" + string.Format(Loc.Tr("Pet in this whistle: {0}"), pet) + "</color>";
         }
@@ -291,7 +315,7 @@ namespace OpenVCO.UI
             if (item == null) return null;
             // the 0.70 layout from suspend_goods.ini (ItemTips); the code below is the fallback without that file
             string original = ItemTips.Render(item, showPrice);
-            if (original != null) return StarterClothes.Note(SlotUnlocks.Mark(original + NamesakeNote(item) + PetNote(item), item), item);
+            if (original != null) return StarterClothes.Note(SlotUnlocks.Mark(original + OffHand.Note(item) + NamesakeNote(item) + TraderNote(item) + PetNote(item), item), item);
             var sb = new StringBuilder();
             sb.Append("<color=#ffd66e><b>").Append(ItemName(item)).Append("</b></color>");
             string type = Str(item, "GoodsType");
@@ -328,7 +352,7 @@ namespace OpenVCO.UI
             if (Int(item, "NeedShipLevel") > 0) sb.Append("\n<color=#c8a060>Needs ship level ").Append(Int(item, "NeedShipLevel")).Append("</color>");
             int price = Int(item, "ShowPrice", Int(item, "Cost"));
             if (showPrice && price > 0) sb.Append("\n<color=#ffe08a>Price ").Append(Money(price)).Append("</color>");
-            return StarterClothes.Note(SlotUnlocks.Mark(sb + PetNote(item), item), item);
+            return StarterClothes.Note(SlotUnlocks.Mark(sb + OffHand.Note(item) + TraderNote(item) + PetNote(item), item), item);
         }
     }
 }

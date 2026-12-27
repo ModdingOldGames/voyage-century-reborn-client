@@ -1,0 +1,449 @@
+{
+ "format": 1,
+ "name": "eic-istanbul",
+ "title": "Istanbul hall",
+ "room": 1990004,
+ "kind": "hall",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.27,
+   0.25,
+   0.22
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "window_glass": {
+   "glow": 0.62,
+   "daylight": true
+  }
+ },
+ "states": [
+  {
+   "name": "amira",
+   "values": [
+    "away",
+    "moved_in"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "divan_west",
+   "glb": "pieces/low-divan.glb",
+   "x": 0.55,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "divan_east",
+   "glb": "pieces/low-divan.glb",
+   "x": 9.45,
+   "y": 0.0,
+   "z": 2.9,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "sample_table",
+   "glb": "pieces/sample-table.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 6.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "yard_carpet",
+   "game": "carpet-long",
+   "x": 5.0,
+   "y": 0.01,
+   "z": 6.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "jugs",
+   "game": "jugs",
+   "x": 5.0,
+   "y": 0.46,
+   "z": 6.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "carpet_rolled",
+   "game": "cloth-rolls",
+   "x": 2.6,
+   "y": 0.0,
+   "z": 10.6,
+   "turn": 20,
+   "blocks": "box",
+   "when": {
+    "amira": "away"
+   }
+  },
+  {
+   "id": "carpet_unrolled",
+   "game": "carpet-square",
+   "x": 2.9,
+   "y": 0.01,
+   "z": 10.6,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.5,
+   "when": {
+    "amira": "moved_in"
+   }
+  },
+  {
+   "id": "company_banner",
+   "glb": "pieces/company-banner.glb",
+   "x": 5.0,
+   "y": 1.4,
+   "z": 13.9,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "seal_board",
+   "glb": "pieces/seal-board.glb",
+   "x": 7.9,
+   "y": 1.9,
+   "z": 13.95,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "ledger_shelf_w",
+   "glb": "pieces/ledger-shelf-a.glb",
+   "x": 2.9,
+   "y": 0.0,
+   "z": 13.75,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "ledger_shelf_e",
+   "glb": "pieces/ledger-shelf-b.glb",
+   "x": 7.1,
+   "y": 0.0,
+   "z": 13.75,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "keeper_desk",
+   "game": "desk-east",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 11.2,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "scales",
+   "game": "scales",
+   "x": 5.3,
+   "y": 0.91,
+   "z": 11.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "coffee_tray",
+   "glb": "pieces/coffee-tray.glb",
+   "x": 9.33,
+   "y": 0.44,
+   "z": 3.8,
+   "turn": 40,
+   "blocks": "none"
+  },
+  {
+   "id": "amira_shawl",
+   "glb": "pieces/amira-shawl.glb",
+   "x": 0.55,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "amira": "moved_in"
+   }
+  },
+  {
+   "id": "amira_case",
+   "glb": "pieces/sample-case.glb",
+   "x": 1.95,
+   "y": 0.0,
+   "z": 10.95,
+   "turn": 110,
+   "blocks": "none",
+   "when": {
+    "amira": "moved_in"
+   }
+  },
+  {
+   "id": "amira_lamp",
+   "glb": "pieces/floor-lamp.glb",
+   "x": 2.25,
+   "y": 0.0,
+   "z": 11.75,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "amira": "moved_in"
+   }
+  },
+  {
+   "id": "fire_bowl",
+   "game": "fire-bowl",
+   "x": 2.9,
+   "y": 0.0,
+   "z": 2.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lantern_e",
+   "game": "lantern-wall",
+   "x": 9.9,
+   "y": 2.2,
+   "z": 10.4,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "lantern_w",
+   "game": "lantern-wall",
+   "x": 0.1,
+   "y": 2.2,
+   "z": 11.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "sample_shelf",
+   "glb": "pieces/sample-shelf-a.glb",
+   "x": 9.7,
+   "y": 0.0,
+   "z": 11.9,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "spice_sacks",
+   "game": "spice-sacks",
+   "x": 9.3,
+   "y": 0.0,
+   "z": 9.5,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "tapestry",
+   "game": "carpet-hung",
+   "x": 0.1,
+   "y": 1.3,
+   "z": 3.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "contracts_bench",
+   "glb": "pieces/hall-bench.glb",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 9.6,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "contracts_desk",
+   "game": "desk-east",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "high_shelf",
+   "glb": "pieces/high-shelf.glb",
+   "x": 16.75,
+   "y": 1.5,
+   "z": 7.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "trade_map",
+   "glb": "pieces/trade-map.glb",
+   "x": 14.0,
+   "y": 1.1,
+   "z": 9.95,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "chest",
+   "game": "chest-round",
+   "x": 16.1,
+   "y": 0.0,
+   "z": 4.8,
+   "turn": 270,
+   "blocks": "box",
+   "scale": 0.7
+  },
+  {
+   "id": "bale_1",
+   "glb": "pieces/trade-bale.glb",
+   "x": 12.0,
+   "y": 0.0,
+   "z": 9.3,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "bale_2",
+   "glb": "pieces/trade-bale.glb",
+   "x": 12.2,
+   "y": 0.0,
+   "z": 4.7,
+   "turn": 30,
+   "blocks": "box"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 5.0,
+   "y": 0,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 5.0,
+   "y": 0,
+   "z": 0.45,
+   "facing": 180,
+   "radius": 0.7
+  },
+  {
+   "name": "keeper",
+   "x": 5.0,
+   "y": 0,
+   "z": 12.4,
+   "facing": 180
+  },
+  {
+   "name": "quest",
+   "x": 6.9,
+   "y": 0,
+   "z": 9.6,
+   "facing": 220
+  },
+  {
+   "name": "outfitter",
+   "x": 8.6,
+   "y": 0,
+   "z": 11.4,
+   "facing": 250
+  },
+  {
+   "name": "contracts",
+   "x": 14.0,
+   "y": 0,
+   "z": 6.2,
+   "facing": 180
+  },
+  {
+   "name": "banner",
+   "x": 7.2,
+   "y": 2.6,
+   "z": 12.4,
+   "facing": 0
+  },
+  {
+   "name": "fire",
+   "x": 3.7,
+   "y": 0,
+   "z": 3.2,
+   "facing": 225
+  },
+  {
+   "name": "story_amira",
+   "x": 2.9,
+   "y": 0,
+   "z": 10.0,
+   "facing": 160
+  }
+ ],
+ "lights": [
+  {
+   "name": "roof_lantern",
+   "kind": "window",
+   "x": 5.0,
+   "y": 5.7,
+   "z": 7.0,
+   "range": 12,
+   "strength": 1.0
+  },
+  {
+   "name": "fire_bowl",
+   "kind": "fire",
+   "x": 2.9,
+   "y": 0.9,
+   "z": 2.4,
+   "range": 7,
+   "strength": 1.0
+  },
+  {
+   "name": "lantern_e",
+   "kind": "lamp",
+   "x": 9.6,
+   "y": 2.3,
+   "z": 10.4,
+   "range": 6,
+   "strength": 0.9
+  },
+  {
+   "name": "lantern_w",
+   "kind": "lamp",
+   "x": 0.4,
+   "y": 2.3,
+   "z": 11.6,
+   "range": 6,
+   "strength": 0.9
+  },
+  {
+   "name": "contracts_lamp",
+   "kind": "lamp",
+   "x": 14.0,
+   "y": 3.2,
+   "z": 7.0,
+   "range": 7,
+   "strength": 0.9
+  },
+  {
+   "name": "amira_lamp",
+   "kind": "lamp",
+   "x": 2.25,
+   "y": 1.1,
+   "z": 11.75,
+   "range": 5,
+   "strength": 0.8,
+   "when": {
+    "amira": "moved_in"
+   }
+  }
+ ],
+ "triggers": [],
+ "enemies": [],
+ "sounds": []
+}

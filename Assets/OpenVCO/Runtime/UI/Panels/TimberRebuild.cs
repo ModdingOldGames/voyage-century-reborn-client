@@ -202,6 +202,7 @@ namespace OpenVCO.UI
             string words = string.Format(Loc.Tr("Rebuild your ship into a {0} for {1} silver?"), Loc.Tr(name), UiText.Money(UiText.Int(item, "ShipRebuildCost")))
                 + "\n" + Loc.Tr("She keeps her name, levels, equipment, cargo and crew.")
                 + "\n" + Loc.Tr("Used up: the materials in the list. Dyed sails become plain again.");
+            if (ShipPartText.Lines(UiText.Str(flag, "ShipParts")).Count > 0) words += "\n<color=#8f2a1e>" + Loc.Tr("Her fitted mast and helm are lost too.") + "</color>";
             if (_change.TryGetValue("Cannon", out int guns) && guns < 0 && flag != null && UiText.Int(flag, "S/NumCannonL") + UiText.Int(flag, "S/NumCannonR") > 0)
                 words += "\n<color=#8f2a1e>" + Loc.Tr("She will have fewer gun ports. Mounted cannons without a port are lost.") + "</color>";
             int index = _selected;

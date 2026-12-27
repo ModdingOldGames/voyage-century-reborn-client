@@ -240,6 +240,7 @@ namespace OpenVCO.UI
         void LateUpdate()
         {
             ItemSlot.TickHeld();
+            FitLight.Tick();
             if (!_loaded)
             {
                 try { if (VcoUi.Available) Load(); else return; }

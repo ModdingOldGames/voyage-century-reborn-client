@@ -344,7 +344,12 @@ namespace OpenVCO.UI
             string why = row == null ? "" : mine != null && string.Equals(Feeds.Text(row.Cell(6)), mine, StringComparison.OrdinalIgnoreCase) ? Loc.Tr("This is your own lot.")
                 : cost > silver ? Loc.Tr("Too little silver for this amount.")
                 : PickedLocked && Feeds.Input(Window, "inputBuyPwd").Trim() != row.Cell(5).Trim() ? Loc.Tr("This lot is locked: type its password.") : "";
-            _why.text = why;
+            // nothing in the way: what a Trader pays for the piece, before it is bought
+            string pays = why.Length == 0 && row != null ? UiText.TraderPays(ItemAt(39, _selBuy)) : "";
+            _why.text = why.Length > 0 ? why : pays;
+            _why.color = why.Length > 0 ? (Color)new Color32(142, 28, 16, 255) : Ink;
+            _why.fontSize = 15;
+            Smaller(_why, Wide - 36, 10);
             _total.text = row != null ? string.Format(Loc.Tr("Total: {0} silver"), UiText.Money(cost)) : "";
             _purse.text = string.Format(Loc.Tr("Your silver: {0}"), UiText.Money(silver));
             foreach (var t in new[] { _total, _purse }) { t.fontSize = 16; Smaller(t, Wide / 2 - 10, 11); }
@@ -395,7 +400,8 @@ namespace OpenVCO.UI
                 {
                     _consign.Set(UiData.ItemIcon(held), UiText.Int(held, "Amount", 1), held, UiText.ItemTooltip(held) + TipText.Hint("Right-click: take it out of the sale slot"));
                     _lot.text = UiText.Int(held, "Amount", 1) + " \u00d7 " + Loc.Tr(UiText.ItemName(held));
-                    _why.text = Loc.Tr("A right click takes it out again.");
+                    string pays = UiText.TraderPays(held);
+                    _why.text = pays.Length > 0 ? pays : Loc.Tr("A right click takes it out again.");
                 }
                 else
                 {

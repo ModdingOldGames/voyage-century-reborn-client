@@ -1,0 +1,28 @@
+{
+ "format": 1,
+ "name": "astrolabe_cleanerstone",
+ "title": "The cleaner stone",
+ "room": 1997013,
+ "kind": "camp",
+ "map": {
+  "scene": 1900123,
+  "x": -1,
+  "z": 43,
+  "turn": 0,
+  "radius": 2
+ },
+ "pieces": [
+  {
+   "id": "cleaner_stone",
+   "glb": "pieces/cleaner-stone.glb",
+   "x": 0,
+   "y": 0,
+   "z": 0,
+   "turn": 0,
+   "blocks": "none"
+  }
+ ],
+ "places": [],
+ "closed": [],
+ "lights": []
+}

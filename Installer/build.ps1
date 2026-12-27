@@ -72,6 +72,9 @@ foreach ($lib in 'OpenVCO.Bots','OpenVCO.Client','OpenVCO.Protocol','OpenVCO.For
 # The item models' texture packs, made from their PNGs and not in git (docs/item-models.md): the player build stops without them
 dotnet run --project "$Client/tools/ItemModelCheck" -c Release -- textures "$Client/Assets/StreamingAssets/ItemModels"
 if ($LASTEXITCODE) { throw 'Item model textures failed.' }
+# the same for the pictures our own rooms share (Rooms/pictures)
+dotnet run --project "$Client/tools/ItemModelCheck" -c Release -- textures "$Client/Assets/StreamingAssets/Rooms"
+if ($LASTEXITCODE) { throw 'Room textures failed.' }
 foreach ($rid in 'win-x64','linux-x64','osx-x64','osx-arm64') {
     $reuse = @()
     if ($rid -eq 'osx-arm64') { $reuse = @('--reuse-player') }

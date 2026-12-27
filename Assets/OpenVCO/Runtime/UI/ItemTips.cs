@@ -85,17 +85,28 @@ namespace OpenVCO.UI
             {
                 if (!showPrice && fmt.IndexOf("{ShowPrice}", StringComparison.Ordinal) >= 0) continue;
                 string l = Line(fmt, item, true);
-                if (!string.IsNullOrEmpty(l)) lines.Add(l);
+                if (string.IsNullOrEmpty(l)) continue;
+                // "Profession Requirement" of an article for another profession (Lorantes: a pirate in a guardian's armour)
+                if (fmt.IndexOf("{NeedWork}", StringComparison.Ordinal) >= 0 && ItemUsability.WrongProfession(item))
+                    l = ColourRun.Replace(l, "<color=" + WrongColour + ">");
+                lines.Add(l);
             }
             string key = UiText.Str(item, "Name");
             string instead = RebornTips.Description(key), note = RebornTips.Note(key);
             if (instead != null) lines.Add(instead);
             else if (key.Length > 0 && Only.TryGetValue(key, out var own))
+            {
+                bool told = false;
                 foreach (string fmt in own)
                 {
                     string l = Line(fmt, item, false, true);
                     if (!string.IsNullOrEmpty(l)) lines.Add(l);
+                    // "Skill: Bombardment Evading" alone told nobody what it does (Soldier96)
+                    if (told || fmt.IndexOf("Skill:", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    told = true;
+                    foreach (string line in SkillLines(key)) lines.Add("<color=" + SkillColour + ">" + line + "</color>");
                 }
+            }
             if (note != null) lines.Add(note);
             if (lines.Count == 0) return null;
             var sb = new StringBuilder();
@@ -105,6 +116,27 @@ namespace OpenVCO.UI
                 sb.Append(UiTooltip.Left).Append(l);
             }
             return sb.ToString();
+        }
+
+        const string SkillColour = "#b2ad8a", WrongColour = "#ff4a3a";
+        static readonly System.Text.RegularExpressions.Regex ColourRun = new System.Text.RegularExpressions.Regex("<color=#[0-9a-f]{6}>");
+        static Dictionary<string, string> _skills;
+
+        /// <summary>What an article's skill does and how it works, in the chosen language: made from the server's effect values
+        /// (StreamingAssets/OpenVCO/article-skills.json, copied by the server repo's tools/sync-unity.sh).</summary>
+        static List<string> SkillLines(string article)
+        {
+            if (_skills == null)
+            {
+                _skills = new Dictionary<string, string>(StringComparer.Ordinal);
+                try
+                {
+                    string path = Path.Combine(Application.streamingAssetsPath, "OpenVCO", Formats.I18n.ArticleSkill.File);
+                    if (File.Exists(path)) _skills = Formats.I18n.FlatJson.Parse(File.ReadAllText(path));
+                }
+                catch (Exception e) { Debug.LogWarning("[OpenVCO.UI] " + Formats.I18n.ArticleSkill.File + ": " + e.Message); }
+            }
+            return Formats.I18n.ArticleSkill.Of(_skills, article)?.Lines(Core.Loc.Tr) ?? new List<string>();
         }
 
         /// <summary>One line: values substituted, then colour codes turned into rich text. Null hides the line (a Common

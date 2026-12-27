@@ -91,6 +91,9 @@ namespace OpenVCO.UI
         /// <summary>A finished story chain (server ClientSession.FinishedStories): its journal lines and the 0.70 ending.</summary>
         [Serializable] sealed class Story { public int Id; public string Title, Ending; public string[] Steps; }
         [Serializable] sealed class StoryShelf { public Story[] Stories; }
+        /// <summary>A company with this captain's post and standing in it, and what the next post asks for (server ClientSession.CompaniesPage).</summary>
+        [Serializable] sealed class House { public string Key, Name, Title, Next, Hint; public int Rank, Standing; public ConversationView.Need[] Needs; }
+        [Serializable] sealed class Houses { public House[] Companies; }
 #pragma warning restore 0649
 
         static readonly Color Gold = new Color32(248, 208, 112, 255), Bone = new Color32(237, 232, 214, 255),
@@ -112,8 +115,10 @@ namespace OpenVCO.UI
         int _tab, _picked, _region, _abandon, _requests, _requestedSite;
         float _poll, _survey, _trackerHeight;
         readonly Vector3[] _historyCorners = new Vector3[4];
-        bool _expanded = true, _visible = true, _auto = true, _loaded, _exploring, _redraw, _onlyTracked, _reading;
+        bool _expanded = true, _visible = true, _auto = true, _loaded, _exploring, _redraw, _onlyTracked, _reading, _serving;
         Story[] _stories;
+        House[] _houses;
+        string _house = "";
         int _story;
         // Paragraph() links contacts and hunts of a task; a story page has none
         static readonly Mission NoLinks = new Mission { Contacts = Array.Empty<Contact>(), Hunts = Array.Empty<Hunt>(), Steps = Array.Empty<string>() };
@@ -158,6 +163,11 @@ namespace OpenVCO.UI
                     _stories = JsonUtility.FromJson<StoryShelf>(json).Stories ?? Array.Empty<Story>();
                     if (IsOpen && _reading) Refresh();
                 }
+                else if (w[0] == "Companies")
+                {
+                    _houses = JsonUtility.FromJson<Houses>(json).Companies ?? Array.Empty<House>();
+                    if (IsOpen && _serving) Refresh();
+                }
                 else if (w[0] == "Region")
                 {
                     var chart = JsonUtility.FromJson<Region>(json);
@@ -187,6 +197,7 @@ namespace OpenVCO.UI
                 _folded.Clear();
                 _offset.Clear();
                 _chart = null;
+                _houses = null;
                 _loaded = _exploring = _onlyTracked = false;
                 _picked = _abandon = _tab = _region = 0;
                 _poll = _survey = 0;
@@ -212,7 +223,7 @@ namespace OpenVCO.UI
                 {
                     _waits = waits;
                     _redraw = true;
-                    if (IsOpen && !_exploring && !_reading) Refresh();
+                    if (IsOpen && !_exploring && !_reading && !_serving) Refresh();
                 }
             }
             if (_tracker == null || _tracker.parent != hud)
@@ -439,18 +450,22 @@ namespace OpenVCO.UI
         {
             if (!IsOpen || _body == null) return;
             UiKit.Clear(_body);
-            _title.text = _exploring ? "Exploration Log" : _reading ? "Finished Stories" : "Voyage Log";
+            _title.text = _exploring ? "Exploration Log" : _reading ? "Finished Stories" : _serving ? "Companies" : "Voyage Log";
             Fill(_body, "rule", 20, 72, W - 40, 1, ScriptUi.Rule);
-            Tab(_body, "Tasks", 20, 54, 118, "Tasks (" + _tasks.Length + ")", () => { _requestedSite = 0; _exploring = _reading = false; Refresh(); }, !_exploring && !_reading);
+            Tab(_body, "Tasks", 20, 54, 118, "Tasks (" + _tasks.Length + ")", () => { _requestedSite = 0; _exploring = _reading = _serving = false; Refresh(); }, !_exploring && !_reading && !_serving);
             Tab(_body, "Discoveries", 138, 54, 118, "Discoveries", () =>
             {
-                _exploring = true; _reading = false; RequestRegion(); Refresh();
+                _exploring = true; _reading = _serving = false; RequestRegion(); Refresh();
             }, _exploring);
             Tab(_body, "Stories", 256, 54, 118, "Finished stories", () =>
             {
-                _reading = true; _exploring = false; _stories = null; Client?.Command("VoyageLog stories"); Refresh();
+                _reading = true; _exploring = _serving = false; _stories = null; Client?.Command("VoyageLog stories"); Refresh();
             }, _reading);
-            Tab(_body, "Archive", 374, 54, 100, "Archive", () => { Hide(); Ui.Panel<VoyageArchivePanel>().Show(); }, false);
+            Tab(_body, "Companies", 374, 54, 118, "Companies", () =>
+            {
+                _serving = true; _exploring = _reading = false; Client?.Command("VoyageLog companies"); Refresh();
+            }, _serving);
+            Tab(_body, "Archive", 492, 54, 100, "Archive", () => { Hide(); Ui.Panel<VoyageArchivePanel>().Show(); }, false);
             ScriptUi.Button(_body, 664, ScriptUi.BandY(H), 84, "Exit", Hide, "Exit");
             if (!_loaded && _requests >= 3)
             {
@@ -460,6 +475,7 @@ namespace OpenVCO.UI
             }
             if (_exploring) { Exploration(); return; }
             if (_reading) { FinishedStories(); return; }
+            if (_serving) { ServedCompanies(); return; }
 
             ScriptUi.Check(_body, 20, 79, 144, "Show tracker", () => _visible, value =>
             {
@@ -638,6 +654,62 @@ namespace OpenVCO.UI
             }, true);
         }
 
+        /// <summary>The companies: on the left each house with the captain's post, on the right the chosen one with his standing and
+        /// what the next post asks for.</summary>
+        void ServedCompanies()
+        {
+            var houses = _houses ?? Array.Empty<House>();
+            var active = houses.FirstOrDefault(h => h.Key == _house) ?? houses.FirstOrDefault(h => h.Rank > 0) ?? houses.FirstOrDefault();
+            _house = active?.Key ?? "";
+            PageList("Companies", 20, 84, 300, 410, content =>
+            {
+                float y = 0;
+                foreach (var h in houses)
+                {
+                    bool selected = h.Key == _house;
+                    var row = Fill(content, "Company" + h.Key, 0, y, 274, 42, selected ? new Color32(52, 74, 91, 220) : Color.clear);
+                    if (selected) Fill(row.transform, "selection", 0, 0, 2, 42, Gold);
+                    Fit(Label(row.transform, 11, 2, 255, 20, h.Name, 14, selected ? Gold : Bone), 255);
+                    Fit(Label(row.transform, 11, 21, 255, 18, h.Rank > 0 ? h.Title : "Not a member", 12, h.Rank > 0 ? Jade : Muted), 255);
+                    string key = h.Key;
+                    Click(row, () => { _house = key; Client?.Command("VoyageLog companies"); Refresh(); });
+                    y += 43;
+                }
+                if (houses.Length == 0) Label(content, 10, 10, 260, 30, "Reading your voyage log...", 13, Muted);
+                return y;
+            });
+            PageList("CompanyPage" + _house, 330, 84, 422, 410, content =>
+            {
+                if (active == null) return 0;
+                float y = Paragraph(content, 4, 1, 377, active.Name, NoLinks, false, 17);
+                void Heading(string caption)
+                {
+                    y += 12;
+                    Label(content, 4, y, 370, 19, caption, 13, Green);
+                    Fill(content, "rule", 4, y + 20, 373, 1, new Color(.36f, .25f, .11f, .3f));
+                    y += 25;
+                }
+                void Row(string name, string value, Color color)
+                {
+                    Fit(Label(content, 4, y, 255, 21, name, 14, Ink), 255);
+                    Label(content, 264, y, 113, 21, value, 14, color, TextAnchor.MiddleRight);
+                    y += 22;
+                }
+                Heading("YOUR POST");
+                if (active.Rank > 0) { Row(active.Title, "", Ink); Row("Standing", active.Standing.ToString(), Ink); }
+                else Row("Not a member", "", Ink);
+                if (!string.IsNullOrEmpty(active.Next))
+                {
+                    Heading("NEXT POST");
+                    Row(active.Next, "", Ink);
+                    foreach (var need in active.Needs ?? Array.Empty<ConversationView.Need>())
+                        Row(need.Text, need.Have + " / " + need.Want, need.Met ? Green : new Color32(138, 28, 20, 255));
+                }
+                if (!string.IsNullOrEmpty(active.Hint)) y = Paragraph(content, 4, y + 12, 377, active.Hint, NoLinks);
+                return y + 10;
+            }, true);
+        }
+
         float TrackerLines(RectTransform card, Mission t)
         {
             float y = 19;
@@ -724,7 +796,7 @@ namespace OpenVCO.UI
                     var label = Label(card, 1, 0, Width - 29, 18, title, 14, t.Ready ? Gold : Blue, TextAnchor.MiddleLeft, true);
                     Fit(label, Width - 29);
                     UiTooltip.Attach(label.rectTransform, title + (t.Ready ? "  (" + Core.Loc.Tr("Ready to turn in") + ")" : ""));
-                    Click(label, () => { _exploring = false; _picked = t.Id; _tab = t.Tab; _folded.Remove(t.Category); Show(); });
+                    Click(label, () => { _exploring = _reading = _serving = false; _picked = t.Id; _tab = t.Tab; _folded.Remove(t.Category); Show(); });
                     FoldArrow(card, 0, !folded, Fold, "Fold" + t.Id);
                     float h = folded ? 18 : TrackerLines(card, t);
                     card.sizeDelta = new Vector2(Width - 7, h);

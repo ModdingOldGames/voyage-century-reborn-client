@@ -48,6 +48,7 @@ namespace OpenVCO.ItemModelCheck
             if (info.Kind == ItemModelKind.Ship) Must(parent == "ships", "a ship lies in ships/");
             else if (info.Kind == ItemModelKind.Prop) Must(parent == "props", "a prop lies in props/");
             else if (info.Kind == ItemModelKind.Sail) Must(parent == "sails", "a sail cloth lies in sails/");
+            else if (info.Kind == ItemModelKind.Figurehead) Must(parent == "figureheads", "a figurehead lies in figureheads/");
             if (ItemModelIds.IsTest(info.Id)) Should(false, "the id is not a reserved test id", $"{info.Id} can never be released");
             Json(info);
             if (info.Kind == ItemModelKind.Sail) { Sail(info); return; }
@@ -92,6 +93,7 @@ namespace OpenVCO.ItemModelCheck
                 case ItemModelKind.Body: Body(info, glb, model, tris); break;
                 case ItemModelKind.Carried: Carried(info, model, tris); break;
                 case ItemModelKind.Ship: Ship(info, model, tris); break;
+                case ItemModelKind.Figurehead: Figurehead(info, model, tris); break;
                 default: Prop(info, model, tris); break;
             }
         }
@@ -133,6 +135,7 @@ namespace OpenVCO.ItemModelCheck
             Must(!string.IsNullOrWhiteSpace(j["author"].Text()) && j["author"].Text() != "...", "\"author\" is filled in");
             Must(j["provenance"].IsArray && j["provenance"].Count > 0 && j["provenance"].Items().All(p => !string.IsNullOrWhiteSpace(p.Text()) && !p.Text().Contains("<")), "\"provenance\" lists the references and tools");
             if (info.Kind == ItemModelKind.Carried) Must(info.Fallback == 0, "\"fallback_070_model\" is null: without the file nothing is carried", $"{info.Fallback}");
+            else if (info.Kind == ItemModelKind.Figurehead) Must(info.Fallback == 0, "\"fallback_070_model\" is null: the ship shows the figurehead fitted to it instead", $"{info.Fallback}");
             else Must(info.Fallback > 0 && !ItemModelIds.IsOurs(info.Fallback), "\"fallback_070_model\" names a 0.70 model", $"{info.Fallback}");
             if (_client != null && info.Fallback > 0) Must(FallbackIni(info) != null, "the fallback model exists in the 0.70 install", $"{info.Fallback}");
             if (_client != null && FallbackIni(info) is { } ini)
@@ -326,11 +329,18 @@ namespace OpenVCO.ItemModelCheck
 
         // ---- hat --------------------------------------------------------------------------------------------------
 
+        /// <summary>The companies' hats for their finer outfits, sets 4 to 6: the men's cuts, the women's are 500 higher.</summary>
+        static readonly (int First, int Last) CompanyHats = (4950024, 4950029);
+
+        static bool FineHat(int id) => (id >= CompanyHats.First && id <= CompanyHats.Last) || (id >= CompanyHats.First + 500 && id <= CompanyHats.Last + 500);
+
         void Hat(ItemModelInfo info, ItemModel m, int tris)
         {
             Must(m.Main.Objects.Length == 1, "one material", $"{m.Main.Objects.Length}");
-            Textures(info, m, 256, 256, 256, 3, true);
-            Triangles(info.Id, tris, 80, 350, 600);
+            bool fine = FineHat(info.Id);
+            int most = fine ? 512 : 256;
+            Textures(info, m, most, most, most, 3, true);
+            if (fine) Triangles(info.Id, tris, 600, 1200, 1500); else Triangles(info.Id, tris, 80, 350, 600);
             var (lo, hi) = Box(Points(m.Main));
             bool wraps = info.Json["wraps"].Bool();
             Must(wraps == lo.Y < -0.045f, wraps ? "a wrapping hat goes below -0.045 m" : "a brimmed hat stays above -0.045 m", $"lowest point {lo.Y:0.000} m, \"wraps\": {(wraps ? "true" : "false")}");
@@ -539,7 +549,7 @@ namespace OpenVCO.ItemModelCheck
         // ---- body -------------------------------------------------------------------------------------------------
 
         /// <summary>The outfits of the companies: smoother and finer than the 0.70 bodies (owner, December 2026).</summary>
-        static readonly (int First, int Last) CompanyBodies = (3490051, 3490068);
+        static readonly (int First, int Last) CompanyBodies = (3490051, 3490104);
 
         void Body(ItemModelInfo info, GlbFile glb, ItemModel m, int tris)
         {
@@ -628,8 +638,12 @@ namespace OpenVCO.ItemModelCheck
             var hull = m.Main;
             var (lo, hi) = Box(Points(hull));
             float length = hi.Z - lo.Z, beam = hi.X - lo.X;
-            Textures(info, m, 1024, 512, length > 60 ? 1024 : 512, 3, false);
-            if (length < 32) Triangles(info.Id, tris, 800, 2000, 2300);
+            bool company = CompanyShips.IsCompanyHull(info.Id);
+            bool flagship = company && info.Id % 10 >= 4; // the companies' grades IV and V: few in sight at once, seen close
+            Textures(info, m, 1024, flagship ? 1024 : 512, length > 60 || flagship ? 1024 : 512, 3, false);
+            if (flagship) Triangles(info.Id, tris, 3000, 8000, 8000);
+            else if (company) Triangles(info.Id, tris, 1500, 5500, 5500);
+            else if (length < 32) Triangles(info.Id, tris, 800, 2000, 2300);
             else if (length < 58) Triangles(info.Id, tris, 1500, 3200, 3500);
             else if (length < 78) Triangles(info.Id, tris, 2000, 3500, 3700);
             else Triangles(info.Id, tris, 2000, 6000, 6000);
@@ -643,11 +657,12 @@ namespace OpenVCO.ItemModelCheck
             Must(length > beam * 2, "the hull lies along Z", $"{length:0.0} x {beam:0.0} m");
             Must(lo.Y < -0.3f && hi.Y > 0.5f, "the waterline is y = 0: the keel below it, the deck above", $"y {lo.Y:0.0}..{hi.Y:0.0} m");
             Should(MathF.Abs(lo.X + hi.X) < 0.05f * beam + 0.05f, "the keel is on x = 0", $"{(lo.X + hi.X) / 2:0.00} m off");
-            Outline(hull);
+            var (stern, stem) = Outline(hull);
 
             GmLabel[] In(string group) => hull.Labels.Where(l => l.NodeName.StartsWith(group, StringComparison.OrdinalIgnoreCase)).ToArray();
             var bow = In("langhua");
-            if (Must(bow.Length > 0, "bow wave point: an empty under \"langhua\"")) Must(bow[0].Position.Z > 0.25f * length + (lo.Z + hi.Z) / 2, "the bow points to -Z of the .glb", $"langhua at z {-bow[0].Position.Z:0.0} in glTF");
+            if (Must(bow.Length > 0, "bow wave point: an empty under \"langhua\"")) // measured on the water line: beak, raked stem and bowsprit lie far ahead of it
+                 Must(bow[0].Position.Z > (stern + stem) / 2 + 0.3f * (stem - stern), "the bow points to -Z of the .glb", $"langhua at z {-bow[0].Position.Z:0.0} in glTF, the water line from {-stem:0.0} to {-stern:0.0}");
             foreach (string side in new[] { "cannonl", "cannonr" })
             {
                 var guns = In(side);
@@ -676,6 +691,20 @@ namespace OpenVCO.ItemModelCheck
             {
                 var uv = m.Sails.Buffers.SelectMany(b => b.UVs[0]).ToList();
                 Must(uv.All(t => t.X > -0.01f && t.X < 0.35f && t.Y > -0.01f && t.Y < 0.51f), "the modelled sails' UVs stay in the undamaged cell (top left of 3x2)");
+            }
+            if (company)
+            {
+                string badge = info.Json["emblem_sail"].Text("");
+                int main = m.Masts.FindIndex(x => x.Step == 2);
+                bool OnMain(string name) => main >= 0 && m.Masts[main].Yards.Select(y => y.Model).Prepend(m.Masts[main].Model).Append(hull).SelectMany(g => g.Labels).Any(l => l.Name.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase));
+                var square = sails.Where(s => s.Count() == 4).Select(s => s.Key).ToList();
+                Must(square.Contains(badge, StringComparer.OrdinalIgnoreCase) && (OnMain(badge) || !square.Any(OnMain)), "\"emblem_sail\" names one square sail, of the main mast if that has any", $"\"{badge}\"");
+                Must(hull.Labels.Count(l => l.Name.Equals("statuary", StringComparison.OrdinalIgnoreCase)) == 1, "one empty statuary for the company's figurehead");
+                double figure = hull.Labels.Where(l => l.Name.Equals("statuary", StringComparison.OrdinalIgnoreCase)).Select(l => Math.Sqrt(l.Matrix.M11 * l.Matrix.M11 + l.Matrix.M12 * l.Matrix.M12 + l.Matrix.M13 * l.Matrix.M13)).FirstOrDefault();
+                Must(figure >= 1.2 && figure <= 4, "the statuary's scale sizes the figurehead: 1.2 to 4", $"{figure:0.00}");
+                Must(In("cannonl").Length == In("cannonr").Length, "as many gun ports to port as to starboard", $"{In("cannonl").Length} and {In("cannonr").Length}");
+                // World/Town/PortShipBerths: the largest class was cleared for 132 m over all and 77 m to the masthead; the broadest 0.70 hull is 30 m
+                Must(length <= 132 && beam <= 30 && info.Json["height"].Number() <= 77, "every port has a berth for a ship of this size", $"{length:0.0} x {beam:0.0} m, {info.Json["height"].Number():0.0} m high");
             }
             var flags = rig.Where(l => l.NodeName.StartsWith("flag", StringComparison.OrdinalIgnoreCase)).ToList();
             Must(flags.GroupBy(l => l.Name.Substring(0, Math.Max(0, l.Name.LastIndexOf('_')))).Any(g => g.Count() == 4), "flag: empties fNNN_1..4 under \"flag\"");
@@ -706,8 +735,8 @@ namespace OpenVCO.ItemModelCheck
             Skip("length within 20 % of the level band's player hull", FormattableString.Invariant($"compare {length:0.0} m with the prompt's table by eye"));
         }
 
-        /// <summary>The slice at y = 0.1 the bow wave, foam and wake follow must be one closed line.</summary>
-        void Outline(GmModel hull)
+        /// <summary>The slice at y = 0.1 the bow wave, foam and wake follow must be one closed line. Its ends along Z.</summary>
+        (float Stern, float Stem) Outline(GmModel hull)
         {
             const float cut = 0.1f;
             var ends = new Dictionary<(int, int), int>();
@@ -724,18 +753,24 @@ namespace OpenVCO.ItemModelCheck
                     foreach (var h in hit) { var key = ((int)MathF.Round(h.X * 200), (int)MathF.Round(h.Y * 200)); ends[key] = (ends.TryGetValue(key, out int n) ? n : 0) + 1; all.Add(h); }
                 }
             }
-            if (!Must(all.Count > 6, "the hull crosses y = 0.1")) return;
+            if (!Must(all.Count > 6, "the hull crosses y = 0.1")) return default;
             // a point on a rounding border falls into two cells: an odd one next to an odd one is the same point
             var odd = ends.Where(e => e.Value % 2 != 0).Select(e => e.Key).ToList();
             int open = odd.Count(k => !odd.Any(q => q != k && Math.Abs(q.Item1 - k.Item1) <= 1 && Math.Abs(q.Item2 - k.Item2) <= 1));
             Must(open == 0, "the outline at y = 0.1 is closed", $"{open} loose ends");
+            return (all.Min(p => p.Y), all.Max(p => p.Y));
         }
 
         // ---- prop -------------------------------------------------------------------------------------------------
 
         void Prop(ItemModelInfo info, ItemModel m, int tris)
         {
-            foreach (var p in m.Images) Must(Math.Max(p.Value.Width, p.Value.Height) <= 512, "texture at most 512x512", $"{p.Value.Width}x{p.Value.Height}");
+            // a door is as large as a house front's ground floor and may have a step or sill below the ground
+            bool door = info.Json["door"].Exists;
+            // a door in a rock face brings the rock round it along: wider, and its edge runs into the slope behind the door
+            float into = door ? Math.Clamp(info.Json["door"]["set_into"].Float(), 0f, 1.2f) : 0f;
+            int side = !door ? 512 : into > 0 ? 2048 : 1024, texels = side * Math.Min(side, 1024);
+            foreach (var p in m.Images) Must(Math.Max(p.Value.Width, p.Value.Height) <= side && p.Value.Width * p.Value.Height <= texels, !door ? "texture at most 512x512" : into > 0 ? "texture at most 2048x1024 (door in a rock face)" : "texture at most 1024x1024 (door)", $"{p.Value.Width}x{p.Value.Height}");
             Must(m.Main.Objects.Length <= 2, "at most two materials", $"{m.Main.Objects.Length}");
             Triangles(info.Id, tris, 40, 1000, 1500);
             var (lo, hi) = Box(Points(m.Main));
@@ -744,13 +779,55 @@ namespace OpenVCO.ItemModelCheck
             if (info.Json["partner"].Exists) Must(ItemModelIds.Kind(info.Json["partner"].Int()) == ItemModelKind.Prop && info.Json["partner"].Int() != info.Id, "\"partner\" is another prop of ours", $"{info.Json["partner"].Int()}");
             if (info.Wall)
             {
-                Must(MathF.Abs(lo.Z) <= 0.02f && hi.Z > 0.02f, "the back lies on z = 0 and the front looks to -Z of the .glb", $"z {-hi.Z:0.00}..{-lo.Z:0.00} m in glTF");
-                Must(MathF.Abs(lo.Y) <= 0.02f, "the lower edge is at y = 0", $"{lo.Y:0.00} m");
+                Must(MathF.Abs(lo.Z + into) <= 0.02f && hi.Z > 0.02f, into > 0 ? $"the rock ends {into:0.00} m behind z = 0 (\"set_into\") and the front looks to -Z of the .glb" : "the back lies on z = 0 and the front looks to -Z of the .glb", $"z {-hi.Z:0.00}..{-lo.Z:0.00} m in glTF");
+                Must(MathF.Abs(lo.Y) <= 0.02f || (door && lo.Y < 0 && lo.Y >= -0.35f), door ? "the lower edge is at y = 0 or at most 0.35 m in the ground" : "the lower edge is at y = 0", $"{lo.Y:0.00} m");
                 Must(MathF.Abs(lo.X + hi.X) <= 0.1f, "the origin is the middle of the back", $"x {lo.X:0.00}..{hi.X:0.00} m");
                 return;
             }
             Must(lo.Y <= 0.02f && lo.Y >= -0.6f, "it stands on y = 0 (posts may go into the ground)", $"lowest point {lo.Y:0.00} m");
             Must(lo.X < 0.05f && hi.X > -0.05f && lo.Z < 0.05f && hi.Z > -0.05f, "the origin is its foot", $"x {lo.X:0.00}..{hi.X:0.00}, z {-hi.Z:0.00}..{-lo.Z:0.00} m in glTF");
+        }
+
+        /// <summary>A company's figurehead: its origin on the stem, looking over the bow (0.70's have 200 to 1,500 triangles and stand
+        /// 2.4 to 3.4 m high). Where it sits on each hull is the client's table (CompanyShips).</summary>
+        void Figurehead(ItemModelInfo info, ItemModel m, int tris)
+        {
+            Must(m.Main.Objects.Length == 1, "one material", $"{m.Main.Objects.Length}");
+            foreach (var p in m.Images) Must(Math.Max(p.Value.Width, p.Value.Height) <= 512, "texture at most 512x512", $"{p.Value.Width}x{p.Value.Height}");
+            Triangles(info.Id, tris, 300, 1200, 1500);
+            var (lo, hi) = Box(Points(m.Main));
+            Must(hi.Y - lo.Y >= 1.5f && hi.Y - lo.Y <= 4f, "1.5 to 4 m high", $"{hi.Y - lo.Y:0.00} m");
+            Must(MathF.Abs(lo.X + hi.X) <= 0.15f, "it stands in the middle of the ship", $"x {lo.X:0.00}..{hi.X:0.00} m");
+            Must(hi.Z > -lo.Z && lo.Z < 0.05f && lo.Y < 0.05f && hi.Y > 0, "the origin is on the stem and the figure is before it (-Z of the .glb)", $"y {lo.Y:0.00}..{hi.Y:0.00}, z {-hi.Z:0.00}..{-lo.Z:0.00} m in glTF");
+        }
+
+        /// <summary>The cloth's other two pictures: with the company's badge (textures/&lt;id&gt;_c1.png, for one sail of the ship), and
+        /// the same for the back of a triangular sail (_c2.png), the badge turned round. Cloth and holes are the plain picture's.</summary>
+        void SailBadge(ItemModelInfo info, PngImage plain)
+        {
+            const string rule = "the cloth with the badge and its back are there";
+            if (info.Json["variants"].Int(1) < 2 && !File.Exists(info.Texture(1))) { Should(false, rule, $"no textures/{info.Id}_c1.png and _c2.png: no sail shows a badge"); return; }
+            if (!Must(info.Json["variants"].Int(1) == 3 && File.Exists(info.Texture(1)) && File.Exists(info.Texture(2)), rule, $"textures/{info.Id}_c1.png, _c2.png and \"variants\": 3")) return;
+            PngImage badge, back;
+            try { badge = PngImage.Decode(File.ReadAllBytes(info.Texture(1)), false); back = PngImage.Decode(File.ReadAllBytes(info.Texture(2)), false); }
+            catch (FormatException e) { Must(false, "they can be read", $"{e.Message}"); return; }
+            if (!Must(new[] { badge, back }.All(p => p.Width == plain.Width && p.Height == plain.Height), "they are as large as the plain one")) return;
+            int width = plain.Width, squares = width * (plain.Height * 2 / 3);
+            (int Holes, int Square, int Triangle) Compare(byte[] a, byte[] b)
+            {
+                int holes = 0, square = 0, triangle = 0;
+                for (int i = 0; i < a.Length; i += 4)
+                {
+                    if (a[i + 3] >= 128 != b[i + 3] >= 128) holes++;
+                    else if (a[i + 3] >= 128 && Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 60) { if (i / 4 < squares) square++; else triangle++; }
+                }
+                return (holes, square, triangle);
+            }
+            var on = Compare(plain.Levels[0], badge.Levels[0]); var turned = Compare(badge.Levels[0], back.Levels[0]);
+            Must(on.Holes == 0 && turned.Holes == 0, "all three have the same holes", $"{on.Holes} and {turned.Holes} texels differ");
+            Must(on.Square > 0 && on.Triangle > 0, "the badge is on square and triangular sails", $"{on.Square} and {on.Triangle} texels");
+            Must(turned.Square == 0, "only the triangle cells of the back differ", $"{turned.Square} texels");
+            if (turned.Triangle == 0) Skip("the badge is turned round on the back", "it looks the same both ways round");
         }
 
         /// <summary>A sail cloth is one picture: 3 x 2 square cells of a third of the height, below them 3 x 2 triangle cells of a
@@ -792,6 +869,7 @@ namespace OpenVCO.ItemModelCheck
             bool falls = true;
             for (int c = 1; c < 6; c++) falls &= square[c] <= square[c - 1] + 0.005 && triangle[c] <= triangle[c - 1] + 0.005;
             Must(falls, "every damage state has less cloth than the one before", $"square {string.Join(" ", square.Select(s => (s * 100).ToString("0", CultureInfo.InvariantCulture)))} %, triangle {string.Join(" ", triangle.Select(s => (s * 100).ToString("0", CultureInfo.InvariantCulture)))} %");
+            SailBadge(info, img);
             Should(square[5] > 0.2 && triangle[5] > 0.15, "damage 5 still shows some cloth", $"square {square[5]:P0}, triangle {triangle[5]:P0}");
             Must(ItemModelIds.Kind(info.Fallback) == ItemModelKind.None && info.Fallback / 10000 >= 290 && info.Fallback / 10000 <= 292, "\"fallback_070_model\" is a 0.70 cloth (2900000 ...)", $"{info.Fallback}");
         }

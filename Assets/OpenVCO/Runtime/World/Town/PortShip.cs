@@ -15,8 +15,8 @@ namespace OpenVCO.World.Town
     /// riding the harbour waves with the sea-battle motion (<see cref="ShipView"/>: Storm ShipRocking heave, pitch and roll).
     /// Where it lies comes from <see cref="PortShipBerths"/> (per scene, cleared against the scenery for the largest hull);
     /// ports without a berth, and cities with no water, show nothing.
-    /// Loaded once per scene load and left alone until the next one (a ship bought, switched or rebuilt in port shows from
-    /// the next scene load on). Purely cosmetic: no colliders (clicks, pathing and the camera pass it), not on the minimap,
+    /// Built when the scene loads and again whenever her look changes in port (figurehead, armour, dye, rebuild, another
+    /// flagship), as the ship at sea does. Purely cosmetic: no colliders (clicks, pathing and the camera pass it), not on the minimap,
     /// not an entity; hidden while the player is at sea or has no ship.
     /// </summary>
     public sealed class PortShip : MonoBehaviour
@@ -34,6 +34,8 @@ namespace OpenVCO.World.Town
         GameObject _berthGo;
         ShipView _view;
         float _phase;
+        string _look = "";
+        float _nextLook;
 
         /// <summary>Seconds to wait for the fleet view after a scene load (first login: it may follow the scene).</summary>
         const float FleetWait = 10f;
@@ -70,6 +72,7 @@ namespace OpenVCO.World.Town
             if (_berthGo != null) Destroy(_berthGo);
             _berthGo = null;
             _view = null;
+            _look = "";
             _pending = false;
         }
 
@@ -81,6 +84,18 @@ namespace OpenVCO.World.Town
                 if (_sceneRoot == null || Time.time - _enteredAt > FleetWait) _pending = false;
                 else if (TrySpawn()) _pending = false;
             }
+            if (!_pending && _sceneRoot != null && Time.time >= _nextLook)
+            {
+                _nextLook = Time.time + 1f;
+                if (QaModel == 0 && !WorldController.SelfAtSea && LookChanged())
+                {
+                    var root = _sceneRoot;
+                    Clear();
+                    _sceneRoot = root;
+                    _pending = !TrySpawn();
+                    _enteredAt = Time.time;
+                }
+            }
             if (_berthGo == null) return;
             // at sea (a sea scene keeps no port berth, but a fast scene change can leave one frame): never drawn
             bool show = !WorldController.SelfAtSea;
@@ -91,6 +106,17 @@ namespace OpenVCO.World.Town
             _berthGo.transform.SetPositionAndRotation(
                 new Vector3(_berth.X, _berth.Water + Mathf.Sin(_phase * 0.7f) * 0.05f, _berth.Z),
                 Quaternion.Euler(Mathf.Sin(_phase * 0.45f) * 0.4f, _berth.Yaw, Mathf.Sin(_phase * 0.6f + 1f) * 0.8f));
+        }
+
+        /// <summary>The flagship looks other than the one drawn, and her model is ready to be built.</summary>
+        bool LookChanged()
+        {
+            if (_look.Length == 0) return false; // nothing built here yet: no berth in this scene, or no ship known
+            var item = UiData.Item(ViewId.Ship, 1);
+            int model = item == null ? 0 : UiText.Int(item, "ShipModel", UiText.Int(item, "Model"));
+            if (!ShipFactory.IsShipModel(model)) return false;
+            System.Func<string, int?> prop = n => item.ContainsKey(n) ? UiText.Int(item, n) : QaProp(model, n);
+            return ShipFactory.Key(model, prop) != _look && ShipFactory.Ready(model, prop);
         }
 
         /// <summary>Builds the ship once the fleet view is known. True when done (built, or nothing to show).</summary>
@@ -106,6 +132,7 @@ namespace OpenVCO.World.Town
             if (!ShipFactory.IsShipModel(model)) return true;
             System.Func<string, int?> prop = n => item != null && QaModel == 0 && item.ContainsKey(n) ? UiText.Int(item, n) : QaProp(model, n);
             if (!ShipFactory.Ready(model, prop)) return false; // our own model, still being read
+            _look = ShipFactory.Key(model, prop);
             GameObject ship;
             try { ship = ShipFactory.Instantiate(model, prop, null); }
             catch (System.Exception e) { Debug.LogWarning("[OpenVCO] port ship " + model + ": " + e.Message); return true; }

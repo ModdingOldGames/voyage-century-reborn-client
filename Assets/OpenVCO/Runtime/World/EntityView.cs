@@ -43,9 +43,47 @@ namespace OpenVCO.World
         float _labelHeight = 2.2f;
         float _yaw;
         int _lastMoveCount = -1;
+        /// <summary>A pet's way behind its owner as it is drawn (World/PetGlide); null for everybody else.</summary>
+        PetGlide _glide;
+        CreatureIdle _idle;
+        float _petStruckAt = -99f;
+        bool _petFights;
+
+        bool IsPet => Entity.Properties.ContainsKey("PetLevel");
+        bool IsCreature => !IsSelf && !IsShip && !Entity.IsCityGuard && (Entity.Category == EntityCategory.Monster || IsPet);
+        bool OnTheWay(double now) => _glide != null ? _glide.Moving : Entity.IsMoving(now);
+        float DrawnSpeed => _glide != null ? _glide.Speed : Entity.Speed;
+
+        /// <summary>The place a pet is drawn at: evenly along the server's legs. For an enemy it sets off at the server's own speed.</summary>
+        void Glide(ref float x, ref float z, bool snap)
+        {
+            _glide ??= new PetGlide();
+            if (snap) { _glide.Snap(x, z, Entity.MoveCount); return; }
+            if (Entity.MoveCount != _lastMoveCount)
+            {
+                // a leg that does not lead to its owner leads to an enemy
+                _petFights = Time.time - _petStruckAt < 4f;
+                var world = OpenVCO.Net.NetSession.Instance?.Client?.World;
+                var owner = world?.Find(Entity.Id - PetIdOffset) ?? world?.Self; // one's own figure has another id here
+                if (owner != null && Entity.Speed > 0f)
+                {
+                    var (ox, oz) = owner.PositionAt(GameClient.Now + 1d); // the server leads it to where he will be
+                    float from = Vector2.Distance(new Vector2(Entity.X, Entity.Z), new Vector2(ox, oz)), to = Vector2.Distance(new Vector2(Entity.DestX, Entity.DestZ), new Vector2(ox, oz));
+                    float leg = Vector2.Distance(new Vector2(Entity.X, Entity.Z), new Vector2(Entity.DestX, Entity.DestZ));
+                    if (from - to < 0.3f * leg) _petFights = true;
+                }
+            }
+            _glide.Step(Entity.MoveCount, Entity.X, Entity.Z, Entity.DestX, Entity.DestZ, Entity.Speed, _petFights, Time.deltaTime);
+            x = _glide.X;
+            z = _glide.Z;
+        }
+
+        /// <summary>A pet's object id is its owner's and this much (server ClientSession.Pets PetObjectOffset).</summary>
+        const int PetIdOffset = 100_000;
         float _actionUntil;
         bool _dying;
         float _spawnedAt;
+        int _offHandBlow;
         public string State { get; private set; } = "";
         public string LastAction { get; private set; } = "";
         public bool HasModel => _model != null;
@@ -93,6 +131,7 @@ namespace OpenVCO.World
             v.Entity = e;
             v._y = e.Y;
             v._spawnedAt = Time.time;
+            v._offHandBlow = e.Int(OffhandArm.Blow); // what it was before we came does not count
             v._collider = go.AddComponent<CapsuleCollider>();
             v._collider.center = new Vector3(0, 0.9f, 0);
             v._collider.height = 1.8f;
@@ -117,7 +156,7 @@ namespace OpenVCO.World
             if (k != ObjectKind.OceanSelf && k != ObjectKind.OceanPlayer && k != ObjectKind.OceanNpc) return 0;
             int model = ModelOf(e);
             // our own hulls have no small world-map ship: the one of the 0.70 hull they stand in for
-            if (ItemModels.ItemModelIds.IsOurs(model)) model = ItemModels.ItemModelLibrary.Fallback(model);
+            if (ItemModels.ItemModelIds.IsOurs(model)) model = ItemModels.CompanyShips.WorldMapHull(model) is int hull && hull != 0 ? hull : ItemModels.ItemModelLibrary.Fallback(model);
             int ocean = model >= 2011000 && model < 2012000 ? 6011000 + (model - 2011000)
                       : model >= 6011000 && model < 6012000 ? model : 0;
             if (ocean == 0) return 0;
@@ -127,6 +166,7 @@ namespace OpenVCO.World
         }
 
         static readonly Dictionary<int, bool> OceanModels = new Dictionary<int, bool>();
+        int _mapCloth; // the company whose cloth the small world-map ship wears; 0 a 0.70 cloth
         static readonly string[] OceanShipProperties = { "S/Flag", "S/SailTex" };
 
         void Update()
@@ -150,6 +190,9 @@ namespace OpenVCO.World
         /// default view keeps every marker's own size.</summary>
         void ShrinkNearLens()
         {
+            // a battlefield's two fighting ships keep their size in the world like the ships beside them, and so grow on the
+            // screen as the camera comes nearer (Soldier96 ARENA-03, 2026-12-26: "the arenas shrink" when zooming in)
+            if (BattlefieldDoor(ModelOf(Entity))) return;
             float size = 1f;
             if (CameraRig.OrbitCamera.MapTilted && Camera.main is Camera cam)
             {
@@ -304,7 +347,8 @@ namespace OpenVCO.World
                 // Sail folder 1 has the black versions of both ship.bmp and fan.tga, including their reflections.
                 if (Entity.Kind == ObjectKind.OceanNpc && Prop("S/SailTex") == ShipFactory.PirateBlackSailCloth)
                     oceanProps["S/SailTex"] = 1;
-                string oceanKey = "ocean|" + ocean + "|" + ActorFactory.AppearanceKey(oceanProps);
+                _mapCloth = ItemModels.CompanyShips.ClothOf(Prop("S/SailTex") ?? 0);
+                string oceanKey = "ocean|" + ocean + "|" + _mapCloth + "|" + ActorFactory.AppearanceKey(oceanProps);
                 if (!force && oceanKey == _appearance) return;
                 _appearance = oceanKey;
                 if (_ship)
@@ -487,11 +531,13 @@ namespace OpenVCO.World
             {
                 var hull = data.Recipe.Parts.Find(p => p.Visible && !string.IsNullOrEmpty(p.ModelPath)
                     && System.IO.Path.GetFileNameWithoutExtension(p.ModelPath) == model.ToString(CultureInfo.InvariantCulture));
+                if (_mapCloth > 0) ShipFactory.DressMapShip(_model, _mapCloth);
                 shrink = Sea.OceanShipSize.Factor(model, hull?.ModelPath);
                 if (shrink < 1f) _model.transform.localScale = Vector3.one * shrink;
             }
             if (ItemModels.ItemModelIds.Kind(model) == ItemModels.ItemModelKind.Prop) BakedPropLight.Apply(_model);
             _anim = _model.GetComponent<ActorAnimator>();
+            _idle = null;
             BodyData = data;
             FinishingIdle = false;
             // motive sections (port beacon, anchor ring, cargo wreck) are drawn blended by ObjectEffects, not by the recipe
@@ -499,9 +545,15 @@ namespace OpenVCO.World
                 foreach (var rr in _model.GetComponentsInChildren<Renderer>(true))
                     if (blended.Contains(rr.name)) rr.enabled = false;
             if (pack != null) PackAvatar.Attach(_model, data, pack, props);
+            OffhandArm.Follow(this, _anim, Time.time - _spawnedAt > 3f);
             if (selling) ActorFactory.Instance.AttachStall(_model.transform);
             // label positions (hit effects at s_body) and SaberArc weapon trails during attack clips (World/BladeTrails)
-            ActorPoints.Attach(_model, data);
+            var points = ActorPoints.Attach(_model, data);
+            if (_anim != null && IsCreature)
+            {
+                _anim.Curve = true;
+                _idle = new CreatureIdle(_anim, points, Entity.Id);
+            }
             BladeTrails.Attach(_model, data, () => Entity.Int("WeaponEffect"),
                 // 0.70's guns have no blade points; ours do, as the muzzle (stances 5 pistol, 6 long gun)
                 () => ItemModels.ItemModelIds.IsOurs(Entity.Int("RightHand")) && Entity.Int("ActionSet") is 5 or 6);
@@ -555,6 +607,9 @@ namespace OpenVCO.World
 
         // ---- actions ------------------------------------------------------------------------------------------------
 
+        /// <summary>A blow, a wound or a gesture is still running.</summary>
+        internal bool InAction => State == "action" && Time.time < _actionUntil && _anim != null && !_anim.CurrentStopped;
+
         static bool IsLocomotion(string code) => code == null || code == "001" || code == "002" || code == "003" || code == "104"
             || code == "108" || code == "109" || code == "110" || code == "111";
 
@@ -563,11 +618,28 @@ namespace OpenVCO.World
 
         public void PlayAction(int action, bool attack)
         {
+            if (_swiftGait) EndSwiftGait(); // an action plays at its own rate (its strike times divide by Speed)
             if (attack && IsSelf) Audio.VcoAudio.Ensure().NoteCombat();
+            // the blows of the next swing are not the running skill's any more
+            var skillHits = attack && CombatFx.Instance != null ? CombatFx.Instance.SkillHits : null;
+            skillHits?.Close(this);
             if (_anim == null || _dying) return;
             // a corpse: the server's death (101) and lying (403) actions, or anything else, only start / keep the corpse pose
             if (!IsShip && Entity.Int("Dead") != 0) { CorpseTick(true); return; }
             string code = ActGroup.Code(action);
+            // a blow or skill of the off hand: the body goes on, only that arm moves
+            int offHand = Entity.Int(OffhandArm.Blow);
+            bool other = offHand != _offHandBlow;
+            _offHandBlow = offHand;
+            if (other && TryGetComponent<OffhandArm>(out var arm) && arm.Ready)
+            {
+                string pistol = ActGroup.ClipForCode(code, 5);
+                if (pistol != null && !pistol.StartsWith("skill", System.StringComparison.OrdinalIgnoreCase)) pistol = null;
+                float[] strikes = arm.Shoot(pistol);
+                _petStruckAt = Time.time;
+                if (pistol != null) skillHits?.Begin(this, arm.Known(pistol), strikes);
+                return;
+            }
             if (IsLocomotion(code) && !attack) return;
             if (!attack && (code == "401" || code == "402") && Town.TownLife.Instance != null &&
                 Town.TownLife.Instance.ChairAction(this, code == "401")) return;
@@ -606,7 +678,16 @@ namespace OpenVCO.World
             LastAction = played.Name;
             _actionUntil = Time.time + Mathf.Clamp(played.Length, 0.2f, 6f);
             State = "action";
+            if (attack) _petStruckAt = Time.time;
+            if (skillHits != null && played.Name.StartsWith("skill", System.StringComparison.OrdinalIgnoreCase))
+                skillHits.Begin(this, played.Name, _anim.StrikeTimes(played.Name));
         }
+
+        /// <summary>That clip is still on (not broken off by a step, another action or a fall).</summary>
+        internal bool Performs(string clip) => TryGetComponent<OffhandArm>(out var arm) && arm.Performs(clip) || _anim != null && !_dying && !_corpse && string.Equals(_anim.CurrentClip, clip, System.StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Dead or on the way down.</summary>
+        internal bool Fallen => _dying || _corpse || Entity == null || Entity.Int("Dead") != 0;
 
         /// <summary>Body-language emote by its Action.ini name (wave_1, salute ...): the action set 0 animation is the name
         /// with "0" before the variant (wave0_1, salute0).</summary>
@@ -634,8 +715,9 @@ namespace OpenVCO.World
         {
             LastWound = Time.time;
             if (IsSelf) Audio.VcoAudio.Ensure().NoteCombat();
-            if (_anim == null || _dying || _corpse || Time.time < _actionUntil || Entity.IsMoving(GameClient.Now)) return;
+            if (_anim == null || _dying || _corpse || Time.time < _actionUntil || OnTheWay(GameClient.Now)) return;
             // ActGroup 304 "wound" of the entity's action set (wound1 with an axe, wound5 with a pistol ...), then the plain one
+            if (TryGetComponent<OffhandArm>(out var arm)) arm.Flinch();
             var played = _anim.PlayOnce(ActGroup.ClipForCode("304", Entity.Int("ActionSet")), "wound0", "injured0");
             if (played.Name == null) return;
             LastAction = played.Name;
@@ -765,12 +847,18 @@ namespace OpenVCO.World
         {
             if (_anim == null || _corpse) return;
             double now = GameClient.Now;
-            bool moving = Entity.IsMoving(now);
+            bool moving = OnTheWay(now);
+            if (_idle != null && State != "stand") _idle.Stop();
+            // a pet strikes where it is, even when it is drawn half a step behind
+            if (_glide != null && State == "action" && Time.time < _actionUntil) return;
             // a routed walk arrives leg by leg (the server sends the next leg as one ends): keep the run / walk clip over the
             // few milliseconds between two legs instead of blending into the standing clip and out again at every corner
             // (Soldier96 rc8 MOVE-01); a real stop shows LegGapGrace later
+            // Swift Stride's faster, longer run (SwiftGait) holds only while he runs: anything else (a stop, an action, a wound,
+            // a fall, swimming) plays at its own rate, also where this returns early below (StrikeTimes divides by Speed)
+            if (_swiftGait && !(State == "run" && (moving || now - _movingAt < LegGapGrace))) EndSwiftGait();
             if (moving) _movingAt = now;
-            else if ((State == "run" || State == "walk") && now - _movingAt < LegGapGrace) return;
+            else if ((State == "run" || State == "walk") && now - _movingAt < (_idle != null ? ChaseGapGrace : LegGapGrace)) return;
             if (State == "action" && Time.time < _actionUntil && !moving) return;
             string state;
             // a held state of the placement (0x2a action): 105 "sitting" after the 401 sitdown of AskSit (the server holds
@@ -778,6 +866,7 @@ namespace OpenVCO.World
             if (!moving && !IsShip && ActGroup.Code(Entity.Action) == "105") state = "sit";
             else if (!moving && InConversation) state = "talk";
             else if (!moving) state = "stand";
+            else if (_glide != null) state = _glide.Running ? "run" : "walk";
             else if (Entity.Action == 12) state = "walk";
             else if (Entity.Action == 14 || Entity.Speed > 3f) state = "run";
             else state = "walk";
@@ -786,10 +875,23 @@ namespace OpenVCO.World
             // matches the ground instead of the clip's own quicker march (owner rc10: patrols looked to walk at ~2 m/s)
             if (Entity.IsCityGuard)
                 _anim.Speed = state == "walk" ? Mathf.Clamp(Entity.Speed / Town.TownLife.WalkClipSpeed, 0.6f, 1.3f) : 1f;
-            else if (moving && State == "walk" && state == "walk" && StrollsInSuburb)
+            else if (Entity.Category == EntityCategory.Self || Entity.Category == EntityCategory.Player)
             {
-                _anim.Stride(Entity.Speed);
-                hop = _anim.HopLead(Entity.Speed);
+                // Swift Stride (Game/SwiftStride.cs), also as others see it: past the base run the run clip plays faster and
+                // steps further (SwiftGait); back to the clip as drawn otherwise
+                var (rate, reach) = SwiftGait(state, Entity.Speed);
+                if (rate != 1f || reach != 1f || _swiftGait)
+                {
+                    _anim.Speed = rate;
+                    _anim.Reach = reach;
+                    _swiftGait = rate != 1f || reach != 1f;
+                }
+            }
+            else if (moving && state == State && _idle != null)
+            {
+                // the paws stay on the ground: a creature's walk and run go as fast as it does
+                _anim.Stride(DrawnSpeed);
+                if (_glide != null || (state == "walk" && StrollsInSuburb)) hop = _anim.HopLead(DrawnSpeed);
             }
             // a hopping frog sits still on the ground and covers its way in the air; the place the server knows stays the even one
             if (_hop != hop)
@@ -807,6 +909,7 @@ namespace OpenVCO.World
             if (state == State && set == _locomotionSet)
             {
                 if (state == "talk" && _talkIndex >= 0 && _anim.CurrentStopped) NextTalkClip(set);
+                else if (state == "stand") _idle?.Stand(set, LastWound);
                 return;
             }
             State = state;
@@ -821,6 +924,33 @@ namespace OpenVCO.World
                 case "talk": _talkIndex = 0; NextTalkClip(set); break;
                 default: PlayStanding(_anim, set); break;
             }
+        }
+
+        bool _swiftGait;
+
+        void EndSwiftGait()
+        {
+            _anim.Speed = 1f;
+            _anim.Reach = 1f;
+            _swiftGait = false;
+        }
+
+        /// <summary>The base run the 0.70 run clips are played at as drawn (server WorldSettings.RunSpeed).</summary>
+        const float BaseRun = 4f;
+
+        /// <summary>
+        /// Run clip rate and stride reach for a player running at this speed. Measured with StrideSpeed.Measure on the 0.70
+        /// mainman / mainwoman rigs: the run clips keep their feet at 2.8 m/s (man) and 3.5 m/s (woman), 4.2 m/s with the long
+        /// gun sets 9 and 11, so at the base 4 m/s the feet already cover only 71 % / 89 % of the ground. At 8 m/s the clip plays
+        /// at most 1.5 times as fast (faster looks hurried) and the stride makes up the rest of the doubling (x 1.33): the feet
+        /// cover the same share as in the normal run, with no new animation.
+        /// </summary>
+        public static (float Rate, float Reach) SwiftGait(string state, float speed)
+        {
+            if (state != "run" || speed <= BaseRun * 1.05f) return (1f, 1f);
+            float f = speed / BaseRun;
+            float rate = Mathf.Min(1.5f, f);
+            return (rate, Mathf.Min(1.35f, f / rate));
         }
 
         // Most 0.70 townspeople have talking0 and six variations. Children and
@@ -847,6 +977,8 @@ namespace OpenVCO.World
         double _movingAt = double.MinValue;
         /// <summary>Seconds a stopped walker keeps its locomotion clip, waiting for a route's next leg.</summary>
         const double LegGapGrace = 0.12;
+        /// <summary>The same for a creature in pursuit: the server sends its legs of 0.95 s once a second, some a little late.</summary>
+        const double ChaseGapGrace = 0.3;
 
         // Both views use the original ActGroup idle for the current weapon or gathering tool.
         internal static void PlayStanding(ActorAnimator animator, int set)
@@ -892,6 +1024,7 @@ namespace OpenVCO.World
         {
             double now = GameClient.Now;
             var (x, z) = Entity.PositionAt(now);
+            if (IsPet) Glide(ref x, ref z, snap);
             var target = new Vector3(x, _y, z);
             bool ship = IsShip;
             if (BattlefieldDoor(ModelOf(Entity))) target.y = OceanWaves.Height(x, z);
@@ -920,7 +1053,8 @@ namespace OpenVCO.World
             transform.position = target;
 
             // Facing: towards the destination while moving; the server heading when a new standing placement arrives.
-            if (Entity.IsMoving(now))
+            if (_glide != null && _glide.Moving) _yaw = Mathf.Atan2(_glide.DirX, _glide.DirZ) * Mathf.Rad2Deg;
+            else if (Entity.IsMoving(now))
             {
                 float dx = Entity.DestX - x, dz = Entity.DestZ - z;
                 if (dx * dx + dz * dz > 1e-4f) _yaw = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
@@ -930,7 +1064,7 @@ namespace OpenVCO.World
             _lastMoveCount = Entity.MoveCount;
             // Keep the placement heading intact so closing the menu turns the speaker back.
             float facing = _yaw;
-            if (InConversation && !Entity.IsMoving(now))
+            if (InConversation && !OnTheWay(now))
             {
                 var (lx, lz) = Listener.PositionAt(now);
                 float dx = lx - x, dz = lz - z;
@@ -939,7 +1073,7 @@ namespace OpenVCO.World
             var want = Quaternion.Euler(0, facing, 0);
             // an article lies along the slope; level, one side of a chest would hang in the air
             if (Entity.Kind == ObjectKind.Goods) want = GroundItemLook.Tilt(_slope) * want;
-            float turn = ship ? 40f : InConversation && !IsSelf ? 210f : Entity.IsMoving(now) && StrollsInSuburb ? StrollTurn : 720f;
+            float turn = ship ? 40f : InConversation && !IsSelf ? 210f : _glide != null || (Entity.IsMoving(now) && StrollsInSuburb) ? StrollTurn : 720f;
             transform.rotation = snap ? want : Quaternion.RotateTowards(transform.rotation, want, turn * Time.deltaTime);
         }
 

@@ -1,0 +1,467 @@
+{
+ "format": 1,
+ "name": "cabin",
+ "title": "The Captain's Cabin",
+ "room": 1990012,
+ "kind": "dungeon",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.27,
+   0.26,
+   0.25
+  ],
+  "fog": false,
+  "music": "",
+  "sky": false
+ },
+ "materials": {
+  "cabin_glass": {
+   "glow": 1,
+   "daylight": true
+  },
+  "lamp_glow": {
+   "glow": 1
+  }
+ },
+ "states": [
+  {
+   "name": "dress",
+   "values": [
+    "merchant",
+    "corsair",
+    "old_captain"
+   ]
+  },
+  {
+   "name": "chart",
+   "values": [
+    "down",
+    "lifted"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "chart_table",
+   "glb": "pieces/chart-table.glb",
+   "x": 4.5,
+   "y": 0.0,
+   "z": 4.1,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_1",
+   "game": "chair-dark",
+   "x": 4.5,
+   "y": 0.0,
+   "z": 5.15,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_2",
+   "game": "chair-dark",
+   "x": 2.9,
+   "y": 0.0,
+   "z": 3.8,
+   "turn": 70,
+   "blocks": "box"
+  },
+  {
+   "id": "cold_meal_m",
+   "glb": "pieces/cold-meal.glb",
+   "x": 5.15,
+   "y": 0.95,
+   "z": 3.95,
+   "turn": 15,
+   "blocks": "none",
+   "when": {
+    "dress": "merchant"
+   }
+  },
+  {
+   "id": "cold_meal_c",
+   "glb": "pieces/cold-meal.glb",
+   "x": 5.15,
+   "y": 0.95,
+   "z": 3.95,
+   "turn": 15,
+   "blocks": "none",
+   "when": {
+    "dress": "corsair"
+   }
+  },
+  {
+   "id": "dividers",
+   "game": "dividers",
+   "x": 3.75,
+   "y": 0.95,
+   "z": 4.45,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "jugs",
+   "game": "jugs",
+   "x": 5.35,
+   "y": 0.95,
+   "z": 4.45,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "sea_chart",
+   "glb": "pieces/sea-chart.glb",
+   "x": 4.3,
+   "y": 0.95,
+   "z": 4.1,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "chart": "down"
+   }
+  },
+  {
+   "id": "sea_chart_lifted",
+   "glb": "pieces/sea-chart-lifted.glb",
+   "x": 4.3,
+   "y": 0.95,
+   "z": 4.1,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "corsair",
+    "chart": "lifted"
+   }
+  },
+  {
+   "id": "letters",
+   "glb": "pieces/letters.glb",
+   "x": 4.05,
+   "y": 0.95,
+   "z": 4.1,
+   "turn": 12,
+   "blocks": "none",
+   "when": {
+    "dress": "corsair",
+    "chart": "lifted"
+   }
+  },
+  {
+   "id": "swinging_lamp",
+   "glb": "pieces/swinging-lamp.glb",
+   "x": 4.5,
+   "y": 4.28,
+   "z": 4.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "desk",
+   "game": "desk-east",
+   "x": 0.8,
+   "y": 0.0,
+   "z": 2.4,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "scroll",
+   "game": "scroll",
+   "x": 0.8,
+   "y": 0.91,
+   "z": 2.05,
+   "turn": 30,
+   "blocks": "none"
+  },
+  {
+   "id": "freight_list",
+   "glb": "pieces/freight-list.glb",
+   "x": 0.8,
+   "y": 0.915,
+   "z": 2.7,
+   "turn": 80,
+   "blocks": "none",
+   "when": {
+    "dress": "merchant"
+   }
+  },
+  {
+   "id": "bell",
+   "glb": "pieces/ships-bell.glb",
+   "x": 6.7,
+   "y": 1.72,
+   "z": 0.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "corsair"
+   }
+  },
+  {
+   "id": "bell_o",
+   "glb": "pieces/ships-bell.glb",
+   "x": 6.7,
+   "y": 1.72,
+   "z": 0.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "old_captain"
+   }
+  },
+  {
+   "id": "bell_filed",
+   "glb": "pieces/ships-bell-filed.glb",
+   "x": 6.7,
+   "y": 1.72,
+   "z": 0.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "merchant"
+   }
+  },
+  {
+   "id": "carpenters_mark",
+   "glb": "pieces/carpenters-mark.glb",
+   "x": 0.2,
+   "y": 1.9,
+   "z": 2.966,
+   "turn": 180,
+   "blocks": "none",
+   "when": {
+    "dress": "merchant"
+   }
+  },
+  {
+   "id": "paint_patch",
+   "glb": "pieces/paint-patch.glb",
+   "x": 0.0,
+   "y": 1.2,
+   "z": 5.2,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "dress": "merchant"
+   }
+  },
+  {
+   "id": "ship_model",
+   "game": "ship-model",
+   "x": 7.7,
+   "y": 0.56,
+   "z": 6.55,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "old_captain"
+   }
+  },
+  {
+   "id": "childs_drawing",
+   "glb": "pieces/childs-drawing.glb",
+   "x": 13.0,
+   "y": 1.45,
+   "z": 3.3,
+   "turn": 270,
+   "blocks": "none",
+   "when": {
+    "dress": "old_captain"
+   }
+  },
+  {
+   "id": "curtain",
+   "glb": "pieces/cabin-curtain.glb",
+   "x": 9.5,
+   "y": 0.0,
+   "z": 3.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "bunk",
+   "glb": "pieces/bunk.glb",
+   "x": 11.9,
+   "y": 0.0,
+   "z": 4.48,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "chest",
+   "game": "chest-captain",
+   "x": 12.3,
+   "y": 0.0,
+   "z": 1.55,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "door_lantern_hook",
+   "glb": "pieces/lamp-hook.glb",
+   "x": 3.4,
+   "y": 2.28,
+   "z": 0.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "door_lantern",
+   "glb": "pieces/ship-lantern-lit.glb",
+   "x": 3.4,
+   "y": 2.5,
+   "z": 0.27,
+   "turn": 0,
+   "blocks": "none"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 5.0,
+   "y": 0,
+   "z": 1.7,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 5.0,
+   "y": 0,
+   "z": 0.45,
+   "facing": 180,
+   "radius": 0.7
+  },
+  {
+   "name": "story_table",
+   "x": 4.5,
+   "y": 0,
+   "z": 2.9,
+   "facing": 0
+  },
+  {
+   "name": "story_bell",
+   "x": 6.3,
+   "y": 0,
+   "z": 1.5,
+   "facing": 160
+  },
+  {
+   "name": "story_desk",
+   "x": 1.8,
+   "y": 0,
+   "z": 2.4,
+   "facing": 270
+  },
+  {
+   "name": "story_bunk",
+   "x": 10.9,
+   "y": 0,
+   "z": 3.0,
+   "facing": 60
+  }
+ ],
+ "lights": [
+  {
+   "name": "swinging_lamp",
+   "kind": "lamp",
+   "x": 4.58,
+   "y": 3.08,
+   "z": 4.23,
+   "range": 9,
+   "strength": 1.1
+  },
+  {
+   "name": "door_lantern",
+   "kind": "lamp",
+   "x": 3.4,
+   "y": 2.25,
+   "z": 0.27,
+   "range": 7,
+   "strength": 0.8
+  },
+  {
+   "name": "stern_windows",
+   "kind": "window",
+   "x": 4.5,
+   "y": 2.4,
+   "z": 6.1,
+   "range": 11,
+   "strength": 1.4
+  },
+  {
+   "name": "stern_windows_west",
+   "kind": "window",
+   "x": 1.8,
+   "y": 2.2,
+   "z": 5.9,
+   "range": 7,
+   "strength": 0.6
+  },
+  {
+   "name": "stern_windows_east",
+   "kind": "window",
+   "x": 7.2,
+   "y": 2.2,
+   "z": 5.9,
+   "range": 7,
+   "strength": 0.6
+  },
+  {
+   "name": "sleeping_place",
+   "kind": "lamp",
+   "x": 11.6,
+   "y": 2.3,
+   "z": 3.5,
+   "range": 6,
+   "strength": 0.75
+  }
+ ],
+ "triggers": [
+  {
+   "id": "lift_chart",
+   "kind": "lever",
+   "piece": "sea_chart",
+   "x": 4.3,
+   "y": 0,
+   "z": 3.1,
+   "radius": 1.0,
+   "when": {
+    "dress": "corsair",
+    "chart": "down"
+   },
+   "set": {
+    "chart": "lifted"
+   }
+  }
+ ],
+ "enemies": [],
+ "sounds": [
+  {
+   "name": "rudder_working",
+   "sound": "?",
+   "x": 4.5,
+   "y": 0,
+   "z": 6.8,
+   "radius": 9
+  },
+  {
+   "name": "water_along_the_hull",
+   "sound": "?",
+   "x": 4.5,
+   "y": 1.0,
+   "z": 3.5,
+   "radius": 12
+  },
+  {
+   "name": "loose_shutter",
+   "sound": "?",
+   "x": 8.6,
+   "y": 2.4,
+   "z": 6.9,
+   "radius": 6
+  }
+ ]
+}

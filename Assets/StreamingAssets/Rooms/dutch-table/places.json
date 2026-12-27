@@ -1,0 +1,706 @@
+{
+ "format": 1,
+ "name": "dutch-table",
+ "title": "The Dutch Table",
+ "room": 1990013,
+ "kind": "dungeon",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.24,
+   0.2,
+   0.17
+  ],
+  "fog": false,
+  "music": "",
+  "sky": false
+ },
+ "materials": {
+  "window_glass": {
+   "glow": 1,
+   "daylight": true
+  },
+  "glow": {
+   "glow": 1,
+   "cutout": true
+  }
+ },
+ "states": [
+  {
+   "name": "dress",
+   "values": [
+    "dinner",
+    "books"
+   ]
+  },
+  {
+   "name": "course",
+   "values": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ]
+  },
+  {
+   "name": "study",
+   "values": [
+    "shut",
+    "open"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "hall_bench",
+   "glb": "pieces/hall-bench.glb",
+   "x": 6.72,
+   "y": 0.0,
+   "z": 2.4,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "hall_cupboard",
+   "game": "cupboard-low",
+   "x": 2.55,
+   "y": 0.0,
+   "z": 3.9,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "hall_painting",
+   "game": "painting-b",
+   "x": 2.08,
+   "y": 1.7,
+   "z": 2.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "hall_candle",
+   "game": "candlestick",
+   "x": 2.55,
+   "y": 1.07,
+   "z": 3.9,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "dining_table",
+   "glb": "pieces/dining-table.glb",
+   "x": 4.5,
+   "y": 0.0,
+   "z": 12.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "navy_carpet",
+   "glb": "pieces/navy-carpet.glb",
+   "x": 4.5,
+   "y": 0.01,
+   "z": 12.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "table_silver",
+   "glb": "pieces/table-silver.glb",
+   "x": 4.5,
+   "y": 0.8,
+   "z": 12.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "id": "course_1",
+   "glb": "pieces/course-1.glb",
+   "x": 4.5,
+   "y": 0.8,
+   "z": 10.55,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner",
+    "course": [
+     "1",
+     "2",
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "course_2",
+   "glb": "pieces/course-2.glb",
+   "x": 4.5,
+   "y": 0.8,
+   "z": 13.45,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner",
+    "course": [
+     "2",
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "course_3",
+   "glb": "pieces/course-3.glb",
+   "x": 4.5,
+   "y": 0.8,
+   "z": 11.45,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner",
+    "course": [
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "account_books",
+   "glb": "pieces/account-books.glb",
+   "x": 4.5,
+   "y": 0.8,
+   "z": 12.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "books"
+   }
+  },
+  {
+   "id": "candle_south",
+   "game": "candlestick",
+   "x": 4.5,
+   "y": 0.8,
+   "z": 9.95,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "id": "candle_north",
+   "game": "candlestick",
+   "x": 4.5,
+   "y": 0.8,
+   "z": 14.1,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "host_armchair",
+   "game": "armchair",
+   "x": 4.5,
+   "y": 0.0,
+   "z": 15.25,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "guest_chair",
+   "game": "chair-ladder",
+   "x": 4.5,
+   "y": 0.0,
+   "z": 8.95,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chair_1",
+   "game": "chair-ladder",
+   "x": 3.45,
+   "y": 0.0,
+   "z": 10.6,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_2",
+   "game": "chair-ladder",
+   "x": 3.45,
+   "y": 0.0,
+   "z": 12.0,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_3",
+   "game": "chair-ladder",
+   "x": 3.45,
+   "y": 0.0,
+   "z": 13.4,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_4",
+   "game": "chair-ladder",
+   "x": 5.55,
+   "y": 0.0,
+   "z": 10.6,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_5",
+   "game": "chair-ladder",
+   "x": 5.55,
+   "y": 0.0,
+   "z": 12.0,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "chair_6",
+   "game": "chair-ladder",
+   "x": 5.55,
+   "y": 0.0,
+   "z": 13.4,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "chandelier",
+   "game": "chandelier",
+   "x": 4.5,
+   "y": 2.9,
+   "z": 12.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "fireplace",
+   "glb": "pieces/tiled-fireplace.glb",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 12.0,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "tall_clock",
+   "glb": "pieces/tall-clock.glb",
+   "x": 8.75,
+   "y": 0.0,
+   "z": 15.6,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "model_cupboard",
+   "game": "cupboard-low",
+   "x": 8.5,
+   "y": 0.0,
+   "z": 7.9,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "ship_model",
+   "game": "ship-model",
+   "x": 8.5,
+   "y": 1.07,
+   "z": 7.9,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "second_name_board",
+   "glb": "pieces/name-board.glb",
+   "x": 8.14,
+   "y": 1.12,
+   "z": 7.9,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "fire_burning",
+   "glb": "pieces/fire-burning.glb",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 12.0,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "id": "sideboard",
+   "glb": "pieces/sideboard.glb",
+   "x": 8.72,
+   "y": 0.0,
+   "z": 14.2,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "sconce_south",
+   "glb": "pieces/wall-sconce.glb",
+   "x": 0.0,
+   "y": 2.75,
+   "z": 9.3,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "sconce_north",
+   "glb": "pieces/wall-sconce.glb",
+   "x": 0.0,
+   "y": 2.75,
+   "z": 14.7,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "sea_painting",
+   "glb": "pieces/sea-painting.glb",
+   "x": 1.6,
+   "y": 2.6,
+   "z": 6.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "dusk_glass_1",
+   "glb": "pieces/dusk-glass.glb",
+   "x": 2.0,
+   "y": 1.1,
+   "z": 18.27,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "id": "dusk_glass_2",
+   "glb": "pieces/dusk-glass.glb",
+   "x": 4.5,
+   "y": 1.1,
+   "z": 18.27,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "id": "dusk_glass_3",
+   "glb": "pieces/dusk-glass.glb",
+   "x": 7.0,
+   "y": 1.1,
+   "z": 18.27,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "id": "tea_chest",
+   "glb": "pieces/tea-chest.glb",
+   "x": 1.5,
+   "y": 0.0,
+   "z": 16.6,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "painting_east",
+   "game": "painting-d",
+   "x": 8.92,
+   "y": 1.8,
+   "z": 9.9,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "study_door",
+   "glb": "pieces/study-door.glb",
+   "x": 9.5,
+   "y": 0.0,
+   "z": 12.0,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "study": "shut"
+   }
+  },
+  {
+   "id": "study_desk",
+   "game": "desk-east",
+   "x": 12.5,
+   "y": 0.0,
+   "z": 14.3,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "study_armchair",
+   "game": "armchair",
+   "x": 12.5,
+   "y": 0.0,
+   "z": 13.2,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "study_candle",
+   "game": "candlestick",
+   "x": 11.75,
+   "y": 0.91,
+   "z": 14.3,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "study_scroll",
+   "game": "scroll",
+   "x": 12.9,
+   "y": 0.91,
+   "z": 14.2,
+   "turn": 20,
+   "blocks": "none"
+  },
+  {
+   "id": "ledger_shelf_south",
+   "glb": "pieces/ledger-shelf-a.glb",
+   "x": 12.5,
+   "y": 0.0,
+   "z": 8.22,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "ledger_shelf_west",
+   "glb": "pieces/ledger-shelf-b.glb",
+   "x": 10.22,
+   "y": 0.0,
+   "z": 9.6,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "trade_map",
+   "glb": "pieces/trade-map.glb",
+   "x": 14.95,
+   "y": 1.0,
+   "z": 11.5,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "map_pin_cape",
+   "glb": "pieces/map-pin-cape.glb",
+   "x": 14.913,
+   "y": 1.504,
+   "z": 12.008,
+   "turn": 270,
+   "blocks": "none"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 4.5,
+   "y": 0,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 4.5,
+   "y": 0,
+   "z": 0.45,
+   "facing": 180,
+   "radius": 0.7
+  },
+  {
+   "name": "seat_guest",
+   "x": 4.5,
+   "y": 0,
+   "z": 8.95,
+   "facing": 0
+  },
+  {
+   "name": "story_host",
+   "x": 4.5,
+   "y": 0,
+   "z": 15.25,
+   "facing": 180
+  },
+  {
+   "name": "look_1",
+   "x": 2.4,
+   "y": 0,
+   "z": 15.9,
+   "facing": 315
+  },
+  {
+   "name": "look_2",
+   "x": 7.4,
+   "y": 0,
+   "z": 8.0,
+   "facing": 90
+  },
+  {
+   "name": "look_3",
+   "x": 13.9,
+   "y": 0,
+   "z": 11.9,
+   "facing": 90
+  },
+  {
+   "name": "story_servant",
+   "x": 1.2,
+   "y": 0,
+   "z": 8.2,
+   "facing": 60
+  }
+ ],
+ "lights": [
+  {
+   "name": "chandelier",
+   "kind": "lamp",
+   "x": 4.5,
+   "y": 3.1,
+   "z": 12.0,
+   "range": 11,
+   "strength": 1.4
+  },
+  {
+   "name": "fire",
+   "kind": "fire",
+   "x": 1.1,
+   "y": 0.7,
+   "z": 12.0,
+   "range": 8,
+   "strength": 1.2,
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "name": "dusk_windows",
+   "kind": "window",
+   "x": 4.5,
+   "y": 2.7,
+   "z": 16.6,
+   "range": 10,
+   "strength": 0.45,
+   "color": [
+    1.0,
+    0.7,
+    0.52
+   ],
+   "when": {
+    "dress": "dinner"
+   }
+  },
+  {
+   "name": "day_windows",
+   "kind": "window",
+   "x": 4.5,
+   "y": 2.7,
+   "z": 16.4,
+   "range": 12,
+   "strength": 1.1,
+   "when": {
+    "dress": "books"
+   }
+  },
+  {
+   "name": "sconce_south",
+   "kind": "lamp",
+   "x": 0.35,
+   "y": 2.95,
+   "z": 9.3,
+   "range": 5,
+   "strength": 0.5
+  },
+  {
+   "name": "sconce_north",
+   "kind": "lamp",
+   "x": 0.35,
+   "y": 2.95,
+   "z": 14.7,
+   "range": 5,
+   "strength": 0.5
+  },
+  {
+   "name": "table_candle",
+   "kind": "lamp",
+   "x": 4.5,
+   "y": 1.7,
+   "z": 14.1,
+   "range": 5,
+   "strength": 0.5
+  },
+  {
+   "name": "hall_candle",
+   "kind": "lamp",
+   "x": 2.6,
+   "y": 1.95,
+   "z": 3.9,
+   "range": 6,
+   "strength": 0.7
+  },
+  {
+   "name": "study_candle",
+   "kind": "lamp",
+   "x": 11.75,
+   "y": 1.8,
+   "z": 14.2,
+   "range": 7,
+   "strength": 0.8
+  }
+ ],
+ "triggers": [],
+ "enemies": [],
+ "sounds": [
+  {
+   "name": "fire",
+   "sound": "?",
+   "x": 0.8,
+   "y": 0.5,
+   "z": 12.0,
+   "radius": 8
+  },
+  {
+   "name": "clock",
+   "sound": "?",
+   "x": 8.7,
+   "y": 1.8,
+   "z": 15.6,
+   "radius": 7
+  },
+  {
+   "name": "cutlery",
+   "sound": "?",
+   "x": 4.5,
+   "y": 0.9,
+   "z": 12.0,
+   "radius": 5
+  },
+  {
+   "name": "rain_on_the_windows",
+   "sound": "?",
+   "x": 4.5,
+   "y": 2.6,
+   "z": 17.8,
+   "radius": 9
+  }
+ ]
+}

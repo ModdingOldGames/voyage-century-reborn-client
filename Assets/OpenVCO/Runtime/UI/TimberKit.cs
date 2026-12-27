@@ -32,7 +32,11 @@ namespace OpenVCO.UI
             var face = npc != null ? VcoUi.Sprites.Icon(npc.Int("Photo", npc.Model)) : null;
             float px = Inner + 9, py = Inner + 1;
             UiKit.Image(body, "well", px + 4, py + 4, 48, 48, UiStyle.White, new Color32(24, 18, 14, 255));
-            if (face != null) UiKit.Image(body, "portrait", px + 5, py + 5, 46, 46, face);
+            if (npc != null)
+            {
+                var portrait = UiKit.Image(body, "portrait", px + 5, py + 5, 46, 46, face, face != null ? Color.white : Color.clear);
+                CreaturePortraits.Fill(portrait, npc.Int("Photo", npc.Model), npc.Model);
+            }
             var frame = VcoUi.Sprites.Sub("part003", 4, 60, 58, 114);
             if (frame != null) UiKit.Image(body, "portraitFrame", px, py, 56, 56, frame);
             float nx = Inner + 69, nw = width - 140;
@@ -43,7 +47,7 @@ namespace OpenVCO.UI
             Outlined(name);
             string trade = npc != null && npc.NpcTitle.Trim().Length > 0 ? Loc.Tr(npc.NpcTitle.Trim()) : "";
             if (trade == name.text) trade = "";
-            var line = Write(body, nx + 14, Inner + 32, nw - 28, 16, trade.Length > 0 && place.Length > 0 ? trade + ", " + place : trade + place, 13, new Color32(236, 217, 172, 255), TextAnchor.MiddleCenter, false, "trade");
+            var line = Write(body, nx + 14, Inner + 32, nw - 28, 16, trade.Length > 0 && place.Length > 0 && trade.IndexOf(place, System.StringComparison.OrdinalIgnoreCase) < 0 ? trade + ", " + place : trade.Length > 0 ? trade : place, 13, new Color32(236, 217, 172, 255), TextAnchor.MiddleCenter, false, "trade");
             if (line.preferredWidth > nw - 28 && trade.Length > 0) line.text = trade;
             Smaller(line, nw - 28, 10);
             Outlined(line);
@@ -103,7 +107,7 @@ namespace OpenVCO.UI
 
             public void Lay(Text text, Text note, Action go)
             {
-                Answer.Set(Face, null, Words, text, note, null, Size, false, false);
+                Answer.Set(Face, null, Words, text, note, null, Size, false, Answer.Chosen); // a row is marked before its words are laid
                 Answer.Hover = on => Answer.Lit = on;
                 Answer.Go = go;
             }

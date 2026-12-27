@@ -1,0 +1,462 @@
+{
+ "format": 1,
+ "name": "astrolabe-alexandria",
+ "title": "Alexandria hall",
+ "room": 1990006,
+ "kind": "hall",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.25,
+   0.26,
+   0.27
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "alex_sky": {
+   "glow": 0.9,
+   "daylight": true
+  }
+ },
+ "states": [
+  {
+   "name": "plate",
+   "values": [
+    "none",
+    "on_table"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "instrument_wall",
+   "glb": "pieces/instrument-wall.glb",
+   "x": 0.25,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "chart_table",
+   "glb": "pieces/chart-table.glb",
+   "x": 7.3,
+   "y": 0.0,
+   "z": 9.3,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "first_plate",
+   "glb": "pieces/plate-lying.glb",
+   "x": 6.45,
+   "y": 0.93,
+   "z": 8.95,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "plate": "on_table"
+   }
+  },
+  {
+   "id": "chalk_tallies",
+   "glb": "pieces/chalk-tallies.glb",
+   "x": 9.985,
+   "y": 1.6,
+   "z": 9.3,
+   "turn": 270,
+   "blocks": "none",
+   "when": {
+    "plate": "on_table"
+   }
+  },
+  {
+   "id": "globe",
+   "glb": "pieces/globe.glb",
+   "x": 3.3,
+   "y": 0.0,
+   "z": 10.7,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "bookshelf_w",
+   "glb": "pieces/bookshelf.glb",
+   "x": 2.6,
+   "y": 0.0,
+   "z": 13.7,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "bookshelf_e",
+   "glb": "pieces/bookshelf.glb",
+   "x": 7.4,
+   "y": 0.0,
+   "z": 13.7,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "banner",
+   "glb": "pieces/banner.glb",
+   "x": 5.0,
+   "y": 2.0,
+   "z": 13.95,
+   "turn": 180,
+   "blocks": "none"
+  },
+  {
+   "id": "book_stand",
+   "glb": "pieces/book-stand.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 12.3,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "display_case",
+   "glb": "pieces/display-case-1.glb",
+   "x": 8.9,
+   "y": 0.0,
+   "z": 3.2,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "wall_board",
+   "glb": "pieces/wall-board.glb",
+   "x": 9.95,
+   "y": 1.4,
+   "z": 5.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "carpet",
+   "glb": "pieces/carpet.glb",
+   "x": 2.6,
+   "y": 0.01,
+   "z": 3.6,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "low_table",
+   "game": "table-tavern-low",
+   "x": 2.6,
+   "y": 0.0,
+   "z": 3.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "jugs",
+   "game": "jugs",
+   "x": 2.6,
+   "y": 0.89,
+   "z": 3.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "stool_w",
+   "game": "stool-round",
+   "x": 1.7,
+   "y": 0.0,
+   "z": 3.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "stool_e",
+   "game": "stool-round",
+   "x": 3.5,
+   "y": 0.0,
+   "z": 3.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "fire_bowl",
+   "game": "fire-bowl",
+   "x": 1.0,
+   "y": 0.0,
+   "z": 12.7,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lantern",
+   "game": "lantern-wall",
+   "x": 9.9,
+   "y": 2.2,
+   "z": 12.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "side_case",
+   "glb": "pieces/display-case-2.glb",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 9.4,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "side_shelf",
+   "glb": "pieces/bookshelf.glb",
+   "x": 16.7,
+   "y": 0.0,
+   "z": 7.0,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "side_desk",
+   "game": "desk-east",
+   "x": 14.0,
+   "y": 0.0,
+   "z": 4.9,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "dividers",
+   "game": "dividers",
+   "x": 14.3,
+   "y": 0.91,
+   "z": 4.9,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chest",
+   "game": "chest-wood",
+   "x": 12.0,
+   "y": 0.0,
+   "z": 9.3,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lattice_w",
+   "glb": "pieces/mashrabiya.glb",
+   "x": 0.01,
+   "y": 1.45,
+   "z": 2.4,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "lattice_s",
+   "glb": "pieces/mashrabiya.glb",
+   "x": 8.0,
+   "y": 1.45,
+   "z": 0.01,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "finds_shelf",
+   "glb": "pieces/finds-shelf.glb",
+   "x": 1.9,
+   "y": 0.0,
+   "z": 0.27,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "mat_fire",
+   "glb": "pieces/reed-mat.glb",
+   "x": 2.0,
+   "y": 0.0,
+   "z": 11.8,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "mat_door",
+   "glb": "pieces/reed-mat.glb",
+   "x": 8.0,
+   "y": 0.0,
+   "z": 1.3,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "jar_a",
+   "glb": "pieces/water-jar.glb",
+   "x": 9.5,
+   "y": 0.0,
+   "z": 0.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "jar_b",
+   "glb": "pieces/water-jar.glb",
+   "x": 9.45,
+   "y": 0.0,
+   "z": 1.2,
+   "turn": 140,
+   "blocks": "box"
+  },
+  {
+   "id": "instrument_chest",
+   "glb": "pieces/instrument-chest.glb",
+   "x": 1.9,
+   "y": 0.0,
+   "z": 6.9,
+   "turn": 70,
+   "blocks": "box"
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 5.8,
+   "y": 0,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 5.8,
+   "y": 0,
+   "z": 0.45,
+   "facing": 180,
+   "radius": 0.7
+  },
+  {
+   "name": "keeper",
+   "x": 5.0,
+   "y": 0,
+   "z": 11.4,
+   "facing": 180
+  },
+  {
+   "name": "quest",
+   "x": 6.6,
+   "y": 0,
+   "z": 7.4,
+   "facing": 30
+  },
+  {
+   "name": "outfitter",
+   "x": 8.0,
+   "y": 0,
+   "z": 4.0,
+   "facing": 60
+  },
+  {
+   "name": "contracts",
+   "x": 14.0,
+   "y": 0,
+   "z": 6.1,
+   "facing": 180
+  },
+  {
+   "name": "banner",
+   "x": 5.0,
+   "y": 2.6,
+   "z": 12.9,
+   "facing": 0
+  },
+  {
+   "name": "fire",
+   "x": 1.9,
+   "y": 0,
+   "z": 11.9,
+   "facing": 315
+  },
+  {
+   "name": "story_falaki",
+   "x": 8.6,
+   "y": 0,
+   "z": 10.3,
+   "facing": 250
+  }
+ ],
+ "lights": [
+  {
+   "name": "dome_eye",
+   "kind": "window",
+   "x": 5.0,
+   "y": 5.6,
+   "z": 7.0,
+   "range": 12,
+   "strength": 1.3
+  },
+  {
+   "name": "sun_spot",
+   "kind": "window",
+   "x": 5.0,
+   "y": 1.2,
+   "z": 8.4,
+   "range": 4,
+   "strength": 1.7
+  },
+  {
+   "name": "lattice_w",
+   "kind": "window",
+   "x": 0.7,
+   "y": 2.6,
+   "z": 2.4,
+   "range": 6,
+   "strength": 0.8
+  },
+  {
+   "name": "lattice_s",
+   "kind": "window",
+   "x": 8.0,
+   "y": 2.6,
+   "z": 0.7,
+   "range": 6,
+   "strength": 0.8
+  },
+  {
+   "name": "fire_bowl",
+   "kind": "fire",
+   "x": 1.0,
+   "y": 0.9,
+   "z": 12.7,
+   "range": 7,
+   "strength": 1.0
+  },
+  {
+   "name": "lantern",
+   "kind": "lamp",
+   "x": 9.6,
+   "y": 2.3,
+   "z": 12.0,
+   "range": 6,
+   "strength": 0.9
+  },
+  {
+   "name": "side_lamp_w",
+   "kind": "lamp",
+   "x": 12.6,
+   "y": 3.2,
+   "z": 7.0,
+   "range": 6,
+   "strength": 0.9
+  },
+  {
+   "name": "side_lamp_e",
+   "kind": "lamp",
+   "x": 15.6,
+   "y": 3.2,
+   "z": 7.0,
+   "range": 6,
+   "strength": 0.9
+  }
+ ],
+ "triggers": [],
+ "enemies": [],
+ "sounds": []
+}

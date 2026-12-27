@@ -180,7 +180,7 @@ namespace OpenVCO.Core
             {
                 foreach (string name in new[] { "strings", "names" })
                     if (File.Exists(Path.Combine(installed, "i18n", code, name + ".json"))) official.Add(Path.Combine(installed, "i18n", code, name + ".json"));
-                foreach (string name in new[] { "client-ui", "names", "system", "strings-by-english", HoverText.Table })
+                foreach (string name in new[] { "client-ui", "names", "system", "strings-by-english", "company-quests", HoverText.Table })
                     if (File.Exists(Path.Combine(installed, "i18n-own", code, name + ".json"))) own.Add(Path.Combine(installed, "i18n-own", code, name + ".json"));
             }
             official.Sort(StringComparer.Ordinal);

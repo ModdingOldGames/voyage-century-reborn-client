@@ -426,14 +426,15 @@ namespace OpenVCO.UI
         void Click(ItemSlot cell)
         {
             if (!cell.HasItem || _mode != 0) return;
-            Client?.Command(OpenVCO.Protocol.TextCommands.Select(OpenVCO.Protocol.ViewId.Booth, 0, cell.Index));
+            // the article by name: the owner may have put another one there meanwhile, and there is no question before the purchase
+            Client?.Command(ShopQuestion.Named(OpenVCO.Protocol.TextCommands.Buy(OpenVCO.Protocol.ViewId.Booth, cell.Index, 1), UiText.Str(cell.Payload as IDictionary<string, object>, "Name")));
         }
 
         /// <summary>Sell mode: one of the clicked bag article to the stall (its purchase list decides; the server answers).</summary>
         public void SellFrom(ItemSlot cell)
         {
             if (!cell.HasItem) return;
-            Client?.Command("Sell " + OpenVCO.Protocol.ViewId.Booth + " " + cell.View + " " + cell.Index + " 1");
+            Client?.Command(ShopQuestion.Named("Sell " + OpenVCO.Protocol.ViewId.Booth + " " + cell.View + " " + cell.Index + " 1", UiText.Str(cell.Payload as IDictionary<string, object>, "Name")));
         }
 
         public override void Refresh()
@@ -447,10 +448,11 @@ namespace OpenVCO.UI
                 {
                     int amount = UiText.Int(item, "Amount", 1), sold = UiText.Int(item, "AmountStall", 0);
                     cell.Set(UiData.ItemIcon(item), amount, item, UiText.ItemTooltip(item, true));
-                    _sold[i].text = sold >= amount ? "Sold" : Core.Loc.Tr($"{sold} sold");
+                    bool wanted = BoothPanel.Wanted(item);
+                    _sold[i].text = wanted ? sold >= amount ? "Bought" : "Buying" : sold >= amount ? "Sold" : Core.Loc.Tr($"{sold} sold");
                     // a translated caption can be wider than its cell: it shrinks instead of running into the next one
                     _sold[i].rectTransform.localScale = Vector3.one * Mathf.Min(1f, _sold[i].rectTransform.rect.width / Mathf.Max(1f, _sold[i].preferredWidth));
-                    _sold[i].color = sold >= amount ? new Color(0.95f, 0.25f, 0.2f) : new Color(0.45f, 0.95f, 0.45f);
+                    _sold[i].color = sold >= amount ? new Color(0.95f, 0.25f, 0.2f) : wanted ? new Color(0.5f, 0.8f, 1f) : new Color(0.45f, 0.95f, 0.45f);
                 }
                 else
                 {
@@ -478,6 +480,15 @@ namespace OpenVCO.UI
     {
         public const int StallView = 14;
         readonly List<ItemSlot> _cells = new List<ItemSlot>();
+        readonly List<Text> _marks = new List<Text>();
+        GridPager _bar;
+        int _row;
+        RectTransform _takings;
+
+        /// <summary>Places of a booth in all, for selling and buying together (the grid of 0.70: 6 x 3, two rows in sight).</summary>
+        public const int Places = 18;
+
+        internal static bool Wanted(IDictionary<string, object> item) => UiText.Int(item, "SelectState") == 255;
 
         public override bool RightSlot => true;
         protected override bool SharesSlotWith(UiPanel other) => other is InventoryPanel;
@@ -516,6 +527,14 @@ namespace OpenVCO.UI
             var grid = w.Find("grid_Booth");
             Transform parent = grid != null ? (Transform)grid : w.transform;
             float x0 = grid != null ? 3 : 42, y0 = grid != null ? 3 : 52;
+            _row = 0;
+            var bar = grid != null ? grid.Find("scrollbar") : null;
+            if (bar != null)
+            {
+                // clear of the sixth column, whose amounts it covered
+                ((RectTransform)bar).anchoredPosition += new Vector2(6, 0);
+                _bar = GridPager.Hook(w, bar, row => { _row = row; Refresh(); });
+            }
             for (int i = 0; i < 12; i++)
             {
                 var cell = UiKit.Slot(parent, x0 + (i % 6) * 45, y0 + (i / 6) * 42, 36, false, "booth" + i);
@@ -523,12 +542,30 @@ namespace OpenVCO.UI
                 cell.View = StallView;
                 cell.Draggable = false;
                 cell.RightClick = s => { if (s.HasItem) Client?.Command("CancelStallItem " + s.Index); };
-                cell.LeftClick = s => { if (!s.HasItem) (Ui.Screen as HudScreen)?.ShowPrompt(ItemSlot.Sticky ? "Pick up an article in the Item column and click here to put it on sale." : "Left-click an article in the Item column to put it on sale."); };
+                cell.LeftClick = Buy;
                 // a picked-up (or dragged) bag article clicked onto the booth goes on sale, as the bag click does
                 cell.Accepts = (target, source) => source.HasItem && source.View >= OpenVCO.Protocol.ViewId.BagEquip && source.View <= OpenVCO.Protocol.ViewId.BagItems;
                 cell.Dropped = (target, source) => { if (target.Accepts(target, source)) Offer(source); };
                 _cells.Add(cell);
+                _marks.Add(UiKit.Label(cell.transform, 1, -1, 40, 12, "", 10, new Color(0.5f, 0.8f, 1f), TextAnchor.UpperLeft, "mark"));
             }
+            if (w.Find("wnd_BoothInfo") is RectTransform running) _takings = UiKit.ScrollList(running, 48, 32, 264, 82, out _, "takings");
+            // 0.70 cuts three painted captions off ("Item Directo"): the texture holds the whole words
+            Whole(w, "imgBuyAndSell", 20, 257, 17, 340, 35);
+            Whole(w, "imgCryInfo", 38, 257, 38, 360, 52);
+            Whole(w, "imgSellInfo", 99, 257, 98, 358, 114);
+            // and gives the three lines above the shout 130 px from x 80 ("Goods to be sold earn at le.."): the room left of them is free
+            if (w.Find("wnd_SetBooth") is RectTransform setup)
+                foreach (Transform child in setup)
+                {
+                    var line = (RectTransform)child;
+                    if (Mathf.Abs(line.anchoredPosition.x - 80f) > 0.5f || !(line.GetComponentInChildren<Text>(true) is Text words)) continue;
+                    line.anchoredPosition = new Vector2(20f, line.anchoredPosition.y);
+                    line.sizeDelta = new Vector2(190f, line.sizeDelta.y);
+                    FitText.Widen(words, 188f);
+                }
+            foreach (string side in new[] { "lblSellType", "lblBuyType" })
+                if (w.Find(side) is RectTransform head) UiTooltip.Attach(head, () => Core.Loc.Tr("The booth has 18 places in all, for selling and buying together."));
             w.On("btnStart", () =>
             {
                 int.TryParse(w.GetText("inputRepair"), out int fee);
@@ -543,18 +580,52 @@ namespace OpenVCO.UI
             return w;
         }
 
+        /// <summary>Shows a wider cut of part002 in place of the one draw.ini names (whose top is oldTop), on the same
+        /// line as before and flush with the lines of text below, clear of the frame.</summary>
+        static void Whole(VcoWindow w, string control, int oldTop, int left, int top, int right, int bottom)
+        {
+            var rt = w.Find(control);
+            var image = rt != null ? rt.GetComponent<Image>() : null;
+            var sprite = image != null ? VcoUi.Sprites.Sub("part002", left, top, right, bottom) : null;
+            if (sprite == null) return;
+            image.sprite = sprite;
+            rt.anchoredPosition = new Vector2(19f, rt.anchoredPosition.y + oldTop - top);
+            rt.sizeDelta = new Vector2(right - left, bottom - top);
+        }
+
         protected override void OnShow() => BringBag(sheet: false);
 
         protected override void OnHide() => TakeBagAway();
 
         static bool Running => UiData.Self != null && UiData.Self.Text("StallInfo").Length > 0;
         bool _shownRunning;
+        int _shownSell, _shownBuy;
+        static int SellMost => UiData.Self?.Int("StallSellMax", 4) ?? 4;
+        static int BuyMost => UiData.Self?.Int("StallBuyMax", 4) ?? 4;
+
+        /// <summary>A click on a free place names an article to buy (0.70: "Left-click the empty column to activate the trading
+        /// interface"); on an article wanted, it changes its price and amount. Selling starts in the bag.</summary>
+        void Buy(ItemSlot cell)
+        {
+            var hud = Ui.Screen as HudScreen;
+            if (Running) { hud?.ShowPrompt("Vending, unable to operate."); return; }
+            if (cell.HasItem)
+            {
+                if (cell.Payload is IDictionary<string, object> old && Wanted(old)) Ui.Panel<BoothBuyPanel>().Open(cell.Index, old);
+                return;
+            }
+            int buying = 0, all = 0;
+            foreach (var pair in UiData.Items(StallView)) { all++; if (Wanted(pair.Value)) buying++; }
+            if (all >= Places) hud?.ShowPrompt("The booth has 18 places in all, for selling and buying together, and every one is taken.");
+            else if (buying >= BuyMost) hud?.ShowPrompt("Has reached the upper limit of purchased amount, cannot specify new articles to be purchased!");
+            else Ui.Panel<BoothBuyPanel>().Open(cell.Index, null);
+        }
 
         /// <summary>The booth opens and ends by a property of the player, which no item event tells: Start and End change places
         /// when it does (it had opened, and the window still offered to start it).</summary>
         public override void Tick()
         {
-            if (IsOpen && Window != null && Running != _shownRunning) Refresh();
+            if (IsOpen && Window != null && (Running != _shownRunning || SellMost != _shownSell || BuyMost != _shownBuy)) Refresh();
             if (_price != null && Time.unscaledTime >= _priceBy) AskPrice();
         }
 
@@ -599,24 +670,72 @@ namespace OpenVCO.UI
         {
             if (Window == null) return;
             var view = UiData.View(StallView);
-            foreach (var cell in _cells)
+            int selling = 0, buying = 0, last = 0;
+            long earn = 0, cost = 0;
+            if (view != null)
+                foreach (var pair in view.Items)
+                {
+                    long silver = (long)UiText.Int(pair.Value, "Amount", 1) * UiText.Int(pair.Value, "ShowPrice", UiText.Int(pair.Value, "Cost"));
+                    if (Wanted(pair.Value)) { buying++; cost += silver; }
+                    else { selling++; earn += silver; }
+                    last = Mathf.Max(last, pair.Key);
+                }
+            // the third row is there when it is needed: articles in it, or none free above it
+            int rows = last > 12 || selling + buying >= 12 ? 1 : 0;
+            _row = Mathf.Clamp(_row, 0, rows);
+            _bar?.Sync(_row, rows);
+            for (int i = 0; i < _cells.Count; i++)
             {
+                var cell = _cells[i];
+                cell.Index = _row * 6 + i + 1;
+                bool wanted = false;
                 if (view != null && view.Items.TryGetValue(cell.Index, out var item))
-                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + TipText.Hint("Right-click Trading Column to cancel the Articles Setup"));
+                {
+                    wanted = Wanted(item);
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item, true)
+                        + (wanted ? TipText.Hint("Click to change the price and the amount") : "") + TipText.Hint("Right-click Trading Column to cancel the Articles Setup"));
+                }
                 else cell.Clear();
+                Mark(_marks[i], wanted ? "Buying" : "");
             }
             bool open = _shownRunning = Running;
+            _shownSell = SellMost;
+            _shownBuy = BuyMost;
             // column headers as the original fills them ("Sell: 0/4   Purchase: 0/4"); the XML captions ran off the window
-            int selling = 0;
-            foreach (var cell in _cells) if (cell.HasItem) selling++;
-            Window.SetText("lblSellType", "Sell: " + selling + "/4");
-            Window.SetText("lblBuyType", "Purchase: 0/4");
+            Window.SetText("lblSellType", "Sell: " + selling + "/" + _shownSell);
+            Window.SetText("lblBuyType", "Purchase: " + buying + "/" + _shownBuy);
+            Window.SetText("lblProfit", UiText.Money(earn));
+            Window.SetText("lblCost", UiText.Money(cost));
+            if (open) ShowTakings(view);
             // the XML holds two halves in the same place: setting up (btnStart) and running (btnEnd); a button alone would stay
             // hidden with its half
             Window.SetVisible("wnd_SetBooth", !open);
             Window.SetVisible("wnd_BoothInfo", open);
             Window.SetVisible("btnStart", !open);
             Window.SetVisible("btnEnd", open);
+        }
+
+        /// <summary>A small caption in a cell's corner; a translated one can be wider than its cell and shrinks.</summary>
+        internal static void Mark(Text mark, string text)
+        {
+            mark.text = text;
+            mark.rectTransform.localScale = Vector3.one * Mathf.Min(1f, mark.rectTransform.rect.width / Mathf.Max(1f, mark.preferredWidth));
+        }
+
+        /// <summary>What the open booth has sold and bought so far (mlboxBuyInfo of 0.70).</summary>
+        void ShowTakings(OpenVCO.Client.World.ItemView view)
+        {
+            if (_takings == null) return;
+            UiKit.Clear(_takings);
+            if (view == null) return;
+            foreach (var pair in new SortedDictionary<int, Dictionary<string, object>>(view.Items))
+            {
+                int amount = UiText.Int(pair.Value, "Amount", 1), done = UiText.Int(pair.Value, "AmountStall");
+                bool wanted = Wanted(pair.Value);
+                string price = UiText.Money(UiText.Int(pair.Value, "ShowPrice", UiText.Int(pair.Value, "Cost")));
+                UiKit.Row(_takings, string.Format(Core.Loc.Tr(wanted ? "{0}: {1} of {2} bought, {3} silver each" : "{0}: {1} of {2} sold, {3} silver each"), Core.Loc.Tr(UiText.ItemName(pair.Value)), done, amount, price),
+                    null, done >= amount ? UiStyle.Gold : UiStyle.Text, 11, 15);
+            }
         }
     }
 }

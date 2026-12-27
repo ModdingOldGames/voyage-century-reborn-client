@@ -27,7 +27,12 @@ DirExistsWarning=no
 CloseApplications=no
 RestartApplications=no
 DisableDirPage=no
-Compression=lzma2/fast
+; the rooms, models and pictures repeat each other over long distances: a dictionary of 256 MB takes about a fifth off the
+; package. Setup needs about 256 MB of memory more while it unpacks.
+Compression=lzma2/max
+LZMADictionarySize=262144
+LZMAUseSeparateProcess=yes
+LZMANumBlockThreads=1
 SolidCompression=yes
 OutputBaseFilename=Voyage-Century-Reborn-{#Version}-win-x64
 WizardStyle=modern

@@ -12,7 +12,7 @@ from pathlib import Path
 client = Path(__file__).resolve().parents[1]
 models = client/'Assets/StreamingAssets/ItemModels'
 listing = client/'Installer/item-models.sha256'
-ROOMS = 'Rooms' # beside ItemModels: whole houses of our own, one folder with a LICENSE.txt each
+ROOMS = 'Rooms' # beside ItemModels: whole houses of our own, one folder with a LICENSE.txt each; their pictures lie once in Rooms/pictures
 
 def found(root):
     """name -> SHA-256 of every .glb below the item model folder root and the Rooms folder beside it"""
@@ -54,7 +54,7 @@ def problems(root, slim=None):
     have, want, slim = found(root), listed(), slim or {}
     def ours(n): return have[n]==want[n] or n in slim and meaning(Path(root)/n)==slim[n]
     rooms = Path(root).parent/ROOMS
-    return ([f'{ROOMS}/{r.name}: no LICENSE.txt' for r in sorted(rooms.glob('*')) if r.is_dir() and not (r/'LICENSE.txt').is_file()] +
+    return ([f'{ROOMS}/{r.name}: no LICENSE.txt' for r in sorted(rooms.glob('*')) if r.is_dir() and r.name!='pictures' and not (r/'LICENSE.txt').is_file()] +
             [f'{n}: not on Installer/item-models.sha256' for n in have if n not in want] +
             [f'{n}: differs from Installer/item-models.sha256' for n in have if n in want and not ours(n)] +
             [f'{n}: on Installer/item-models.sha256, but missing' for n in want if n not in have])

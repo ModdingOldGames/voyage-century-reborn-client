@@ -61,6 +61,7 @@ namespace OpenVCO.Rooms
                     foreach (int id in file.Pieces.Where(p => p.Item > 0).Select(p => p.Item).Distinct()) items[id] = await ItemModelLibrary.LoadAsync(id);
                     progress(0.1f);
                     var game = VcoAssets.Instance.Locator;
+                    ItemModelLibrary.Settings();
                     int most = Core.ClientConfig.Current.HdTextures ? int.MaxValue : ItemModelLibrary.SmallTexture;
                     model = await Task.Run(() => RoomModel.Load(info.Folder, game, id => items.TryGetValue(id, out var m) ? m : null, most));
                 }
@@ -100,7 +101,8 @@ namespace OpenVCO.Rooms
 
             var ground = new GameObject("walk");
             ground.transform.SetParent(root.transform, false);
-            ground.AddComponent<MeshCollider>().sharedMesh = Solid(model.Walk, "walk", false);
+            // turned: the triangles come mirrored from the file, and the ground is looked for from above
+            ground.AddComponent<MeshCollider>().sharedMesh = Solid(model.Walk, "walk", true);
             ground.AddComponent<WalkSurface>();
 
             for (int i = 0; i < model.Parts.Count; i++)

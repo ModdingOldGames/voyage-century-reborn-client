@@ -147,6 +147,10 @@ namespace OpenVCO.UI
             Add("part002 261,1,349,16")(new C("Stall"));
             Add("part002 261,20,328,34")(new C("Item Directory"));
             Add("part002 261,38,349,52")(new C("New Release Bulletin"));
+            // the booth window's wider cuts of the same words (BoothPanel): draw.ini cuts them off
+            Add("part002 257,17,340,35")(new C("Item Directory"));
+            Add("part002 257,38,360,52")(new C("New Release Bulletin"));
+            Add("part002 257,98,358,114")(new C("Information Collection"));
             Add("part002 261,57,349,72")(new C("Sell"));
             Add("part002 261,78,349,94")(new C("Purchase"));
             Add("part002 261,99,349,113")(new C("Information Collection"));

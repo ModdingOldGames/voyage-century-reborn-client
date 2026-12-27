@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using OpenVCO.Core;
 using OpenVCO.Formats.Ini;
 using UnityEngine;
 
@@ -10,7 +11,8 @@ namespace OpenVCO.UI
     /// <summary>
     /// Where the 0.70 hover texts say something this server does not do (owner 2026-12-25): the effect of the Poisoning Potion
     /// and of the High-level Carronade order (their article texts name the lower number we use), the effect Gingerbread
-    /// borrows ("DJ002071"), and the Christmas Pudding, whose promise to lose nothing on death we do not keep.
+    /// borrows ("DJ002071"), and the Christmas Pudding, whose promise to lose nothing on death we do not keep. The two Rapid
+    /// Repairs, which 0.70 gives one title, say what they mend.
     /// </summary>
     public static class RebornTips
     {
@@ -24,7 +26,18 @@ namespace OpenVCO.UI
 
         /// <summary>The first line of an effect's tip when it is not the 0.70 one, else null.</summary>
         public static string Title(string effect)
-            => effect == GingerbreadEffect ? "<color=" + UiTooltip.Yellow + ">" + UiText.Get(Gingerbread) + "</color>" : null;
+            => RapidRepair(effect) ? "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(effect) + "</color>"
+                : effect == GingerbreadEffect ? "<color=" + UiTooltip.Yellow + ">" + UiText.Get(Gingerbread) + "</color>" : null;
+
+        static bool RapidRepair(string key) => key == "US_FOUNDRY3" || key == "US_SEWING3";
+
+        /// <summary>Our own line n of a tip instead of the 0.70 one, else null.</summary>
+        public static string Own(string section, int n)
+        {
+            if (!RapidRepair(section)) return null;
+            if (n == 1) return Paint(UiTooltip.Bright, section == "US_SEWING3" ? "Repairs all clothes and hats you wear, at once." : "Repairs all weapons you wear, at once.");
+            return n == 2 ? Core.Loc.Tr("Costs 200 SP. Every level shortens the wait until the next use.") : null;
+        }
 
         /// <summary>A raw line of an effect's tip with this server's number in it.</summary>
         public static string Effect(string effect, string line)
@@ -46,7 +59,10 @@ namespace OpenVCO.UI
             => article == Pudding ? Paint(UiTooltip.Bright, "A festive treat without an effect.") : null;
 
         /// <summary>A line under an article's 0.70 description, else null.</summary>
-        public static string Note(string article) => article == Gingerbread ? PlayersNote : null;
+        public static string Note(string article) => article == Gingerbread ? PlayersNote
+            // the made Secondary Antidote has no lines of its own in 0.70, its twin says this
+            : article == "IDName00003657" ? Paint(UiTooltip.Bright, "Relieve Poisoned State")
+            : ShipPartText.Use(article) is string use ? "<color=" + UiTooltip.Bright + ">" + use.Replace("\n", "</color>\n<color=" + UiTooltip.Bright + ">") + "</color>" : null;   // the tooltip paints line by line
     }
 
     /// <summary>
@@ -103,7 +119,7 @@ namespace OpenVCO.UI
             {
                 string item = s.Get(i.ToString(CultureInfo.InvariantCulture) + ".item");
                 if (item == null) { if (i > 2) break; continue; }
-                string line = i == 0 ? RebornTips.Title(section) : null;
+                string line = i == 0 ? RebornTips.Title(section) : RebornTips.Own(section, i);
                 line = line ?? Line(RebornTips.Effect(section, item.Trim()), prop);
                 if (string.IsNullOrEmpty(line)) continue;
                 if (sb.Length > 0) sb.Append('\n');
@@ -181,21 +197,27 @@ namespace OpenVCO.UI
 
         /// <summary>
         /// Hover text of a special skill (stunt or profession skill), Soldier96 rc6 SKILL-03: its 0.70 Suspend.ini text (for a
-        /// profession skill the route window's KEY1 variant first: requirement, highest level, type, the per-level table),
+        /// profession skill the variant of the player's own profession first, KEY1-KEY5: requirement, highest level, type, the per-level table),
         /// then the player's level and, from that table, what the current and the next level do. <paramref name="level"/>
         /// -1 leaves the level lines out; <paramref name="max"/> 0 = not known.
         /// </summary>
         public static string Special(string key, int level = -1, int max = 0, string section = null)
         {
             if (string.IsNullOrEmpty(key)) return null;
-            string tip = key.StartsWith("WORK_USKILL_", StringComparison.Ordinal) ? Render(key + "1", SelfProp) : null;
+            string tip = null;
+            if (key.StartsWith("WORK_USKILL_", StringComparison.Ordinal))
+            {
+                int work = Feeds.SelfInt("WorkType");
+                if (work > 0) tip = Render(key + work.ToString(CultureInfo.InvariantCulture), SelfProp);
+                tip = tip ?? Render(key + "1", SelfProp);
+            }
             if (tip == null && !string.IsNullOrEmpty(section)) tip = Render(section, SelfProp);
             tip = tip ?? Render(key, SelfProp);
             var sb = new StringBuilder(tip ?? "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(key) + "</color>");
             if (level < 0) return sb.ToString();
             var levels = Levels(tip);
             sb.Append('\n').Append(UiTooltip.Left).Append("<color=").Append(UiTooltip.Bright).Append('>')
-              .Append(level > 0 ? "Your level: " + level + (max > 0 ? " / " + max : "") : "Not learned yet").Append("</color>");
+              .Append(level > 0 ? Loc.Tr("Your level: ") + level + (max > 0 ? " / " + max : "") : "Not learned yet").Append("</color>");
             // the 0.70 stunt texts name no numbers: the server's table of every level (StuntEffects) instead of now / next
             string table = levels.Count == 0 ? StuntTable(key, level) : null;
             if (table != null) return sb.Append('\n').Append(table).ToString();
@@ -237,7 +259,11 @@ namespace OpenVCO.UI
             for (int i = 7; i < w.Length; i++) effects.Add(OpenVCO.Protocol.ScriptText.Untoken(w[i]));
             s.Effects = effects.ToArray();
             _stunts[w[0]] = s;
+            Version++;
         }
+
+        /// <summary>Counts the usEffect lines: hover texts made before the last one are out of date.</summary>
+        public static int Version { get; private set; }
 
         static int[] Ints(string csv)
         {
@@ -265,10 +291,10 @@ namespace OpenVCO.UI
             {
                 int lv = i + 1;
                 bool mine = lv == level;
-                string need = i < s.Needs.Length && s.Needs[i] > 0 ? " <color=#8a8070>(" + (!string.IsNullOrEmpty(skill) ? UiText.Skill(skill) + " " : "skill ") + s.Needs[i] + ")</color>" : "";
+                string need = i < s.Needs.Length && s.Needs[i] > 0 ? " <color=#8a8070>(" + (!string.IsNullOrEmpty(skill) ? Loc.Tr(UiText.Skill(skill)) + " " : "skill ") + s.Needs[i] + ")</color>" : "";
                 sb.Append('\n').Append(UiTooltip.Left)
                   .Append(mine ? "<color=" + UiTooltip.Green + "><b>" : lv < level ? "<color=#b2ad8a>" : "<color=#d8d0b8>")
-                  .Append("Lv ").Append(lv).Append(mine ? "</b>" : "").Append(": ").Append(s.Effects[i]).Append("</color>").Append(need);
+                  .Append("Lv ").Append(lv).Append(": ").Append(Loc.Tr(s.Effects[i])).Append(mine ? "</b>" : "").Append("</color>").Append(need);
             }
             return sb.ToString();
         }

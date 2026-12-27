@@ -233,7 +233,7 @@ namespace OpenVCO.UI
             _sellPlank.Answer.Chosen = _sell;
             _repairPlank.Answer.Chosen = _repair;
             VcoCursor.Mode = _sell ? 16 : _repair ? 17 : (int?)null;
-            VcoCursor.ModeApplies = s => !_cells.Contains(s) && IsOwnView(s.View);
+            VcoCursor.ModeApplies = s => !_cells.Contains(s) && (IsOwnView(s.View) || IsMineCell(s) && _sell);
             _shelfPurse.text = _sell ? Loc.Tr("Click an article in your bag.") : string.Format(Loc.Tr("Your silver: {0}"), UiText.Money(silver));
             _shelfPurse.fontSize = 16;
             Smaller(_shelfPurse, 250, 11);

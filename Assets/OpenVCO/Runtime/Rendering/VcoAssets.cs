@@ -304,6 +304,22 @@ namespace OpenVCO.Rendering
             return m;
         }
 
+        /// <summary>The same actor material with another picture where it shows a sail cloth (object/sails/...); any other as it is.</summary>
+        internal Material WithCloth(Material from, Texture2D cloth)
+        {
+            if (from == null) return null;
+            if (_dyed.TryGetValue((from, cloth.name), out var made) && made) return made;
+            made = from;
+            foreach (var kv in _materials)
+                if (kv.Value == from && kv.Key.Replace('\\', '/').IndexOf("object/sails/", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    made = new Material(from) { name = from.name + " " + cloth.name };
+                    made.SetTexture("_BaseMap", cloth);
+                    break;
+                }
+            return _dyed[(from, cloth.name)] = made;
+        }
+
         readonly Dictionary<(Material, string), Material> _dyed = new Dictionary<(Material, string), Material>();
 
         /// <summary>The same actor material with the blue, violet and wine cloth of its texture in another colour (Formats ClothDye),

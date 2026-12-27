@@ -162,10 +162,13 @@ namespace OpenVCO.ItemModels
             gm.Labels = labels.Select(n =>
             {
                 var bone = boneOf != null ? glb.Up(n, a => joints.Contains(a.Index)) : null;
-                return new GmLabel { Name = n.Name, NodeName = GroupOf(glb, n, joints), Matrix = ToGm(n.World), BoneIndex = bone != null ? Math.Max(0, boneOf(bone)) : 0 };
+                return new GmLabel { Name = n.Name, NodeName = GroupOf(glb, n, joints), Matrix = IsFigure(n.Name) ? Matrix4x4.CreateScale(new Vector3(n.World.M11, n.World.M12, n.World.M13).Length()) * ToGm(n.World) : ToGm(n.World), BoneIndex = bone != null ? Math.Max(0, boneOf(bone)) : 0 };
             }).ToArray();
             return gm;
         }
+
+        /// <summary>The one empty whose size counts: how large a hull carries its company's figurehead.</summary>
+        static bool IsFigure(string label) => label.Equals("statuary", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Ends the name of a material whose glTF says doubleSided.</summary>
         const string TwoSidedMark = " (two-sided)", SoftMark = " (soft)";

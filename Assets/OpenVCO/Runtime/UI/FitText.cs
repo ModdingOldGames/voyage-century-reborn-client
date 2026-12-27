@@ -33,6 +33,16 @@ namespace OpenVCO.UI
             return f;
         }
 
+        /// <summary>Gives a caption that was made for a narrow box more room: its whole text is fitted anew.</summary>
+        public static void Widen(Text t, float width)
+        {
+            if (t == null) return;
+            var f = t.GetComponent<FitText>();
+            // the English again, so that LocSweep translates the whole caption and still knows it at a language switch
+            if (f != null && f.Truncated) t.text = Core.Loc.English(f._full);
+            Apply(t, width);
+        }
+
         void LateUpdate()
         {
             if (_text != null && _text.text != _shown) Fit();

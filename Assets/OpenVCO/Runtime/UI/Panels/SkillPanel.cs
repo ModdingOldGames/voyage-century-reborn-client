@@ -52,6 +52,16 @@ namespace OpenVCO.UI
                 var b = UiKit.Button(w.transform, 14 + i * 64, 52, 61, 19, tabs[i], () => { _tab = tab; Refresh(); }, "tab" + i);
                 if (face != null) { var img = b.GetComponent<Image>(); img.sprite = face; img.type = Image.Type.Simple; b.transition = Selectable.Transition.ColorTint; UiKit.Tint(b); }
             }
+            // the way to the profession skills, whose key Soldier96 found only by trial (2026-12-26 UI-12): Ctrl+S does the same
+            if (Client070Dialogs.Available)
+            {
+                var b = UiKit.Button(w.transform, 211, 52, 124, 19, "Profession skills", () => Ui.ToggleProfession(), "btnProfession");
+                var face = VcoUi.Sprites.Draw("BTN_OUT_SHIP");
+                if (face != null) { var img = b.GetComponent<Image>(); img.sprite = face; img.type = Image.Type.Simple; b.transition = Selectable.Transition.ColorTint; UiKit.Tint(b); }
+                var label = b.GetComponentInChildren<Text>();
+                if (label != null) FitText.Apply(label, 118);
+                UiTooltip.Attach(b, () => Loc.Tr(UiTooltip.Caption("Profession skills", "Ctrl+S")) + "\n" + Loc.Tr("Spend your profession points here."));
+            }
             UiKit.Image(w.transform, "line", 13, 71, 322, 3, VcoUi.Sprites.Draw("Other_00000687") ?? UiStyle.White);
             _list = UiKit.ScrollList(w.transform, 14, 78, 322, 340, out _, "list");
             _info = UiKit.Label(w.transform, 18, 424, 314, 76, "", 12, UiStyle.Caption, TextAnchor.UpperLeft, "info", true);

@@ -83,6 +83,10 @@ namespace OpenVCO.UI
         /// <summary>The way from press to release (screen pixels, <paramref name="scale"/> pixels per window unit) is a slip.</summary>
         public static bool IsSlip(float dx, float dy, float scale) => dx * dx + dy * dy < SlipDistance * SlipDistance * scale * scale;
 
+        /// <summary>Another article came into the cell between the press and the release (times in seconds): the hand meant the one
+        /// before it, so the click does nothing.</summary>
+        public static bool ChangedUnderHand(float changedAt, float pressedAt) => changedAt > pressedAt;
+
         /// <summary>A mouse press on the 3D world (no window under the pointer).</summary>
         public static PickupAction WorldPress(bool holding, bool left, bool right) =>
             !holding ? PickupAction.None : right ? PickupAction.Cancel : left ? PickupAction.Outside : PickupAction.Keep;

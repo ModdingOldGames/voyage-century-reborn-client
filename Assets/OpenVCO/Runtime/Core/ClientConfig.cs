@@ -35,6 +35,10 @@ namespace OpenVCO.Core
         /// /devstate ...; the server's docs/gm-commands.md). Read by the server live. Never sent to any server: a remote server's
         /// owners decide who may use GM commands there.</summary>
         public bool EnableCheats = false;
+        /// <summary>"Profession outfits in shops" (the launcher's Options, default No): the local server reads this from the same file
+        /// when it starts and then lets merchants sell the profession outfits. The game itself only keeps the value, so that
+        /// saving its settings does not drop it.</summary>
+        public bool OutfitVendors = false;
         /// <summary>Server exe for offline mode; empty = auto (see <see cref="ResolveServerExecutable"/>).</summary>
         public string ServerExecutable = "";
         [NonSerialized] public string Password = "player";
@@ -194,6 +198,9 @@ namespace OpenVCO.Core
         /// <summary>Game option "Find NPC" (Control Panel GAME FUNCTIONS): the land button / Ctrl+J that walks to an NPC of the
         /// city group and opens his dialogue, stopping on any attack (Game/NpcFinderController.cs). Off hides it and ends a walk.</summary>
         public bool FindNpc = true;
+        /// <summary>Control Panel OPERATION "Swift Stride view effect": the darker screen edge and the slightly wider view while
+        /// Swift Stride is on (Game/SwiftStride.cs). Off: neither, the status icon stays.</summary>
+        public bool SwiftStrideView = true;
         /// <summary>Game option "Drag and drop items" (Control Panel GAME FUNCTIONS): false (default) = the original's sticky
         /// item move (a left click picks an item up, its icon is the cursor, the next left click puts it down, a right click
         /// or Escape cancels; UI/ItemPickup.cs); true = drag and drop. Both send the same requests.</summary>

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Numerics;
 using OpenVCO.Formats.Models;
 using OpenVCO.ItemModels;
+using OpenVCO.Rooms;
 
 namespace OpenVCO.ItemModelCheck
 {
@@ -18,15 +19,19 @@ namespace OpenVCO.ItemModelCheck
       Exit code 0: no FAIL. 1: at least one FAIL. 2: nothing to check.
       --client: the 0.70 install's ""voyage"" folder; found by itself next to the repositories. Read only. Without it
       the rig, fist and copied-mesh rules are skipped.
-  ItemModelCheck package <delivery> <ItemModels> [--only weapon,hat,body,prop,ship,carried]
-      Copies what the game needs (.glb, .png, .json) of every model that passes, or of these kinds only, and writes
+  ItemModelCheck package <delivery> <ItemModels> [--only weapon,hat,body,prop,ship,carried,<id>...]
+      Copies what the game needs (.glb, .png, .json) of every model that passes, or of these kinds and ids only, and writes
       fallbacks.json. LICENSE.txt is copied when the folder has none, CHANGELOG.md with a whole delivery.
       Previews, .blend files and logs are never copied.
   ItemModelCheck textures <ItemModels> [--again] [--all]
       Writes <id>.textures beside every packaged model whose pictures are new or changed: the same pictures in BC7, ready
       for the graphics card. The Unity build stops without them. Prints the pictures that lost most (--all: every one);
       --again writes all of them anew. ""package"" does this too.
-  ItemModelCheck slim <ItemModels of a finished build>
+  ItemModelCheck roompictures <list.csv> <folder of rooms>...
+      Measures how finely the pictures of all rooms are laid out and says which are released at half size.
+  ItemModelCheck roomcompare <Rooms> <folder of rooms>...
+      Packaged rooms against the delivery: the same but for the pictures the list halves.
+  ItemModelCheck slim <ItemModels or Rooms of a finished build>
       Takes the PNGs out, as the Unity build does by itself: the game reads the .textures files. Not for the project.
   ItemModelCheck sail <sail_x.png> <id> <0.70 cloth> <out>
       Puts a delivered sail cloth (with its .json) into <out>/sails/<id>_x and checks it. Cloths are 2990001-2990899.
@@ -34,10 +39,12 @@ namespace OpenVCO.ItemModelCheck
       A room of ours (places.json and its .glb files) against PLACES-FORMAT.md: fields, ground, gates, ways in and out.
       A camp (camp.json) is put on its 0.70 map and checked on the ground there; that needs the install (--client).
       --out writes what the server needs to know of it. --items: where our own props are, for the size of ""item"" pieces.
-      --view <dir> [--client <voyage>] draws it as the game would, without Unity: from its places, from above, by night,
+      --view <dir> [--client <voyage>] [--camera ""x z yaw pitch distance;...""] draws it as the game would, without Unity: from its places, from above, by night,
       in every state, and the plan for the map. With 0.70 furniture in them, so for looking at here, never for delivery.
   ItemModelCheck roompackage <folder> <Rooms> [--items <ItemModels>]
       Checks a room and copies what the game needs of it to <Rooms>/<name>, nothing else.
+  ItemModelCheck doors <delivery> <out>
+      Makes wall props (4990021 ...) of the outside doors in the door/ folders of halls and places; then ""package"" <out>.
   ItemModelCheck testroom <out>
       Writes a plain grey hall and a plain grey dungeon, for tests only.
   ItemModelCheck testcamps <out>
@@ -54,6 +61,8 @@ namespace OpenVCO.ItemModelCheck
   ItemModelCheck packaged <ItemModels>
       Fails when a folder made by ""package"" holds anything else: a preview, a .blend, a log, a test model. The Unity
       build stops on the same problems.
+  ItemModelCheck leftover <ItemModels or Rooms of a finished build>
+      Fails when a picture is still there although its texture pack stands in for it. Packaging runs it on every package.
   ItemModelCheck testmodels <out> [--client <voyage>]
       Writes procedural test models, one of each kind and damaged ones.
   ItemModelCheck compare <file.GM> <file.glb> [--ship]
@@ -63,7 +72,7 @@ namespace OpenVCO.ItemModelCheck
         {
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
             var words = new List<string>();
-            string client = null, only = null, output = null, items = null, view = null;
+            string client = null, only = null, output = null, items = null, view = null, camera = null;
             bool quiet = false, all = false, again = false;
             int face = 0;
             for (int i = 0; i < args.Length; i++)
@@ -72,6 +81,7 @@ namespace OpenVCO.ItemModelCheck
                 else if (args[i] == "--out" && i + 1 < args.Length) output = args[++i];
                 else if (args[i] == "--items" && i + 1 < args.Length) items = args[++i];
                 else if (args[i] == "--view" && i + 1 < args.Length) view = args[++i];
+                else if (args[i] == "--camera" && i + 1 < args.Length) camera = args[++i];
                 else if (args[i] == "--only" && i + 1 < args.Length) only = args[++i];
                 else if (args[i] == "--face" && i + 1 < args.Length) face = int.Parse(args[++i]);
                 else if (args[i] == "--quiet") quiet = true;
@@ -86,16 +96,27 @@ namespace OpenVCO.ItemModelCheck
                 case "check" when words.Count == 2: return Check(words[1], client, quiet);
                 case "package" when words.Count == 3: return Package(words[1], words[2], client, only);
                 case "textures" when words.Count == 2: return Packs.Run(words[1], again, all);
+                case "slim" when words.Count == 2 && ItemModelInfo.Scan(words[1]).Count == 0:
+                {
+                    Console.WriteLine($"{SharedPictures.Slim(Path.GetFullPath(words[1])) / 1e6:0.0} MB of PNGs taken out");
+                    var bad = RoomPackage.Problems(Path.GetFullPath(words[1]));
+                    foreach (string b in bad) Console.WriteLine("FAIL " + b);
+                    return bad.Count > 0 ? 1 : 0;
+                }
                 case "slim" when words.Count == 2: Console.WriteLine($"{TexturePack.Slim(Path.GetFullPath(words[1])) / 1e6:0.0} MB of PNGs taken out"); return Packaged(words[1]);
                 case "sail" when words.Count == 5: return Sail(words[1], words[2], words[3], words[4]);
-                case "room" when words.Count == 2: { int bad = RoomCheck.Run(words[1], output, items, client); return bad == 0 && view != null ? RoomView.Run(words[1], view, client, items) : bad; }
+                case "room" when words.Count == 2: { int bad = RoomCheck.Run(words[1], output, items, client); return bad == 0 && view != null ? RoomView.Run(words[1], view, client, items, camera) : bad; }
                 case "roompackage" when words.Count == 3: return RoomCheck.Package(words[1], words[2], items, client);
+                case "roompictures" when words.Count >= 3: return RoomPictures.Measure(words.Skip(2), words[1], client);
+                case "roomcompare" when words.Count >= 3: return RoomPictures.Compare(words.Skip(2), words[1], client);
                 case "testcamps" when words.Count == 2: CampCheck.WriteTests(words[1]); return 0;
+                case "doors" when words.Count == 3: return Doors.Run(words[1], words[2]);
                 case "testroom" when words.Count == 2: RoomCheck.WriteTests(words[1]); return 0;
                 case "hats" when words.Count == 2: return Hats.Run(words[1], client, all);
                 case "wrist": return Wrist.Run(client);
                 case "worn" when words.Count == 3: return Worn.Run(words[1], words[2], client, face);
                 case "packaged" when words.Count == 2: return Packaged(words[1]);
+                case "leftover" when words.Count == 2: return Leftover.Run(Path.GetFullPath(words[1]));
                 case "testmodels" when words.Count == 2: TestModels.Write(words[1], client); return 0;
                 case "compare" when words.Count >= 3: return Compare(words[1], words[2]);
                 default: Console.WriteLine(Usage); return 2;
@@ -150,9 +171,11 @@ namespace OpenVCO.ItemModelCheck
         static int Package(string from, string to, string client, string only)
         {
             var kinds = new List<ItemModelKind>();
+            var ids = new List<int>();
             foreach (string k in (only ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (!Enum.TryParse(k.Trim(), true, out ItemModelKind kind) || kind == ItemModelKind.None) { Console.Error.WriteLine($"--only: \"{k}\" is not a kind"); return 2; }
+                if (int.TryParse(k, out int id)) { ids.Add(id); continue; }
+                if (!Enum.TryParse(k.Trim(), true, out ItemModelKind kind) || kind == ItemModelKind.None) { Console.Error.WriteLine($"--only: \"{k}\" is not a kind and no id"); return 2; }
                 kinds.Add(kind);
             }
             var fallbacks = ItemModelPackage.ReadFallbacks(Path.Combine(to, ItemModelPackage.FallbackFile));
@@ -160,23 +183,53 @@ namespace OpenVCO.ItemModelCheck
             Directory.CreateDirectory(to);
             foreach (var info in ItemModelInfo.Scan(from))
             {
-                if (kinds.Count > 0 && !kinds.Contains(info.Kind)) continue;
+                if (!string.IsNullOrEmpty(only) && !kinds.Contains(info.Kind) && !ids.Remove(info.Id)) continue;
                 var rules = new Rules(client) { Quiet = true };
                 rules.Check(info);
                 if (rules.Failed > 0 || ItemModelIds.IsTest(info.Id)) { refused++; Console.WriteLine("  not copied"); continue; }
-                string target = Path.Combine(to, info.Kind == ItemModelKind.Ship ? "ships" : info.Kind == ItemModelKind.Prop ? "props" : info.Kind == ItemModelKind.Sail ? "sails" : "", Path.GetFileName(info.Folder));
+                string target = Path.Combine(to, info.Kind == ItemModelKind.Ship ? "ships" : info.Kind == ItemModelKind.Prop ? "props" : info.Kind == ItemModelKind.Sail ? "sails" : info.Kind == ItemModelKind.Figurehead ? "figureheads" : "", Path.GetFileName(info.Folder));
                 Directory.CreateDirectory(Path.Combine(target, "textures"));
                 foreach (string f in ItemModelPackage.GameFiles(info)) File.Copy(f, Path.Combine(target, Path.GetRelativePath(info.Folder, f)), true);
+                OnePicture(ItemModelInfo.Read(target), to);
                 if (info.Fallback > 0) fallbacks[info.Id] = info.Fallback;
                 Console.WriteLine("  copied to " + target);
             }
+            foreach (int id in ids) { refused++; Console.WriteLine($"FAIL {id}: no such model in {from}"); }
             if (File.Exists(Path.Combine(from, "LICENSE.txt")) && !File.Exists(Path.Combine(to, "LICENSE.txt"))) File.Copy(Path.Combine(from, "LICENSE.txt"), Path.Combine(to, "LICENSE.txt"));
-            if (kinds.Count == 0 && File.Exists(Path.Combine(from, "CHANGELOG.md"))) File.Copy(Path.Combine(from, "CHANGELOG.md"), Path.Combine(to, "CHANGELOG.md"), true);
+            if (string.IsNullOrEmpty(only) && File.Exists(Path.Combine(from, "CHANGELOG.md"))) File.Copy(Path.Combine(from, "CHANGELOG.md"), Path.Combine(to, "CHANGELOG.md"), true);
             File.WriteAllText(Path.Combine(to, ItemModelPackage.FallbackFile), ItemModelPackage.WriteFallbacks(fallbacks));
             if (ItemModelInfo.Scan(to).Count > 0) Packs.Run(to, false, false);
             var bad = ItemModelPackage.Problems(to);
             foreach (string b in bad) Console.WriteLine("FAIL " + b);
             return refused > 0 || bad.Count > 0 ? 1 : 0;
+        }
+
+        /// <summary>Takes a packaged model's second copies of its pictures out of the .glb: the picture that also lies in textures/ is named
+        /// there, and what a body has besides (hands, bare skin: most bodies have the same) goes to the shared pictures.</summary>
+        static void OnePicture(ItemModelInfo info, string root)
+        {
+            if (!File.Exists(info.Glb)) return;
+            var glb = GlbFile.Read(File.ReadAllBytes(info.Glb));
+            var own = File.Exists(info.Texture(0)) ? File.ReadAllBytes(info.Texture(0)) : null;
+            bool any = false;
+            var less = glb.WithoutImages(i =>
+            {
+                var png = glb.Image(i);
+                if (png == null) return null;
+                string name = null;
+                if (own != null && png.AsSpan().SequenceEqual(own)) name = info.OwnPicture;
+                else if (info.Kind == ItemModelKind.Body)
+                {
+                    name = SharedPictures.Folder + SharedPictures.Key(png) + ".png";
+                    string to = Path.Combine(root, name);
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    if (!File.Exists(to)) File.WriteAllBytes(to, png);
+                    else if (!File.ReadAllBytes(to).AsSpan().SequenceEqual(png)) throw new FormatException(name + " is another picture");
+                }
+                any |= name != null;
+                return name;
+            });
+            if (any) File.WriteAllBytes(info.Glb, less);
         }
 
         /// <summary>The largest difference between a 0.70 model and its gm2gltf export read by the client's loader. The export

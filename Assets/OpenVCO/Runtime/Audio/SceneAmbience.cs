@@ -71,6 +71,7 @@ namespace OpenVCO.Audio
             var audio = VcoAudio.Ensure();
             audio.PeaceMusic = scene?.PeaceMusic?.Trim();
             audio.BattleMusic = scene?.BattleMusic?.Trim();
+            audio.SetPlan(OpenVCO.Formats.Audio.MusicPlan.For(sceneId));
             audio.RestartMusic();
         }
 
@@ -155,13 +156,13 @@ namespace OpenVCO.Audio
                     else if (e.Loop != null && d2 > range * range * 1.4f) { a.StopLoop(e.Loop); e.Loop = null; }
                     continue;
                 }
-                if (Time.time < e.Next) continue;
+                if (Time.time < e.Next || a.Hushed) continue;
                 float min = e.Entry.MinTime > 0 ? e.Entry.MinTime / 1000f : 10f;
                 float max = e.Entry.MaxTime > 0 ? Mathf.Min(e.Entry.MaxTime / 1000f, 300f) : 25f;
                 e.Next = Time.time + UnityEngine.Random.Range(min, Mathf.Max(min, max));
                 if (d2 < range * range) a.Play(e.Entry.Id, e.Position);
             }
-            if (_sea && Time.time >= _nextGull)
+            if (_sea && Time.time >= _nextGull && !a.Hushed)
             {
                 _nextGull = Time.time + UnityEngine.Random.Range(8f, 22f);
                 if (SceneEnvironment.Instance == null || SceneEnvironment.Instance.Darkness < 0.6f)

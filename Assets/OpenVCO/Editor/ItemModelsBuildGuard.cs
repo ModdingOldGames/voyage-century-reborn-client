@@ -17,12 +17,21 @@ namespace OpenVCO.EditorTools
         public void OnPostprocessBuild(BuildReport report)
         {
             string exe = report.summary.outputPath;
-            string root = Path.Combine(Path.GetDirectoryName(exe) ?? "", Path.GetFileNameWithoutExtension(exe) + "_Data", "StreamingAssets", "ItemModels");
-            if (!Directory.Exists(root)) { Debug.LogWarning("[OpenVCO] item models: no " + root + ", its PNGs stay"); return; }
+            // macOS builds a bundle: OpenVCO2007.app/Contents/Resources/Data, not OpenVCO2007_Data
+            string data = Path.GetExtension(exe) == ".app" ? Path.Combine(exe, "Contents", "Resources", "Data") : Path.Combine(Path.GetDirectoryName(exe) ?? "", Path.GetFileNameWithoutExtension(exe) + "_Data");
+            string root = Path.Combine(data, "StreamingAssets", "ItemModels");
+            if (!Directory.Exists(root)) throw new BuildFailedException("item models: no " + root + ", so its PNGs would stay in the build");
             long saved = TexturePack.Slim(root);
             var bad = ItemModelPackage.Problems(root);
             if (bad.Count > 0) throw new BuildFailedException("the build's item models are damaged:\n" + string.Join("\n", bad));
-            Debug.Log($"[OpenVCO] item models: {saved / 1000000} MB of PNGs taken out of the build");
+            string roomsRoot = Path.Combine(Path.GetDirectoryName(root), "Rooms");
+            if (Directory.Exists(roomsRoot))
+            {
+                saved += SharedPictures.Slim(roomsRoot);
+                var rooms = OpenVCO.Rooms.RoomPackage.Problems(roomsRoot);
+                if (rooms.Count > 0) throw new BuildFailedException("the build's rooms are damaged:\n" + string.Join("\n", rooms));
+            }
+            Debug.Log($"[OpenVCO] item models and rooms: {saved / 1000000} MB of PNGs taken out of the build");
         }
 
         public int callbackOrder => 0;

@@ -1,0 +1,40 @@
+{
+  "id": 3490100,
+  "kind": "body",
+  "name": "Flag Captain's Plate",
+  "slot": "BodyType",
+  "pair": 3490099,
+  "sex": "female",
+  "stance": null,
+  "longGun": null,
+  "edge": "none",
+  "hand": null,
+  "wraps": false,
+  "item_keys": [],
+  "fallback_070_model": 3403094,
+  "hands": {
+    "kind": "glove",
+    "material": "hand_skin",
+    "graft_070": true,
+    "glove_texture": "textures/3490100_glove.png"
+  },
+  "tris": 12876,
+  "texture": [
+    2048,
+    2048
+  ],
+  "variants": 1,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry: built by our own scripts (kit/g3_base.py, g3_parts.py, g3_boots.py, g3_bp.py) as offset layers and hanging cloth over our own dressed-body basis",
+    "breast and back plate, shoulder plates, collar, breeches and boots taken over from our own set 6 (kit/basis.py, kit/garb_ensign.py)",
+    "body shape under the clothes based on the realistic female body of Blender Studio's Human Base Meshes bundle (CC0), refitted and rebuilt with our own topology and our own skin weights",
+    "original texture: painted by our own scripts (kit/g3_paint.py, g3_mats.py) over an ambient-occlusion bake of our own mesh; ornament drawn by our own code; no photo, scan or game image",
+    "tool: OpenVCO original model kit (Python, NumPy)",
+    "tool: Blender (UV unwrap and occlusion bake)",
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
+    "design reference: generated concept picture OUTFIT-CONCEPTS/blackpennant-07-woman.png (image generator of ChatGPT), used for cut and colours only, never as a texture source",
+    "glove leather: a 64 x 64 tiling swatch made by our own formula (kit/glove_swatch.py); the client lays it over the grafted hands"
+  ]
+}

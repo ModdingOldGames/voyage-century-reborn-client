@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Text;
 
@@ -224,11 +225,13 @@ namespace OpenVCO.ItemModels
         /// (&lt;pack&gt;#&lt;name&gt;). Everything else keeps its bytes.</summary>
         public byte[] WithoutImages(string pack, string side) => WithoutImages(image => pack + "#" + side + image);
 
-        /// <summary>The same, with a name for each picture.</summary>
+        /// <summary>The same, with a name for each picture; null leaves it as it is.</summary>
         public byte[] WithoutImages(Func<int, string> name)
         {
+            var names = Enumerable.Range(0, Json["images"].Count).Select(name).ToArray();
             var gone = new HashSet<int>();
-            foreach (var i in Json["images"].Items()) if (i["bufferView"].Exists) gone.Add(i["bufferView"].Int(-1));
+            for (int i = 0; i < names.Length; i++) if (names[i] != null && Json["images"][i]["bufferView"].Exists) gone.Add(Json["images"][i]["bufferView"].Int(-1));
+            for (int i = 0; i < names.Length; i++) if (names[i] == null && gone.Contains(Json["images"][i]["bufferView"].Int(-1))) throw new FormatException("two pictures share their bytes");
             foreach (var a in Json["accessors"].Items()) if (gone.Contains(a["bufferView"].Int(-1))) throw new FormatException("a picture shares its bytes with a mesh");
             using var bin = new System.IO.MemoryStream();
             var views = new List<string>();
@@ -250,7 +253,7 @@ namespace OpenVCO.ItemModels
                 if (p == "/bufferViews") return "[" + string.Join(",", views) + "]";
                 if (p == "/buffers") return "[{\"byteLength\":" + bin.Length + "}]";
                 var s = p.Split('/');
-                if (s.Length == 3 && s[1] == "images") return "{\"uri\":\"" + name(int.Parse(s[2])) + "\"}";
+                if (s.Length == 3 && s[1] == "images" && names[int.Parse(s[2])] is string named) return "{\"uri\":\"" + named + "\"}";
                 if (s[s.Length - 1] == "bufferView")
                 {
                     var v = Json;

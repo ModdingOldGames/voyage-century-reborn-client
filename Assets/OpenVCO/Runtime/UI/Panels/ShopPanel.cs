@@ -36,8 +36,7 @@ namespace OpenVCO.UI
         readonly List<ItemSlot> _cargoCells = new List<ItemSlot>();
         readonly Dictionary<int, int> _goodsPrices = new Dictionary<int, int>();
         int _tax;
-        float _pendingSince = -1;
-        int _pendingView, _pendingIndex;
+        readonly ShopQuestion _asking = new ShopQuestion();
         BuyShipAskPanel _shipAsk;
 
         public bool SellMode => IsOpen && _sell;
@@ -69,6 +68,9 @@ namespace OpenVCO.UI
 
         /// <summary>Cells holding the player's own items: bag tabs, worn equipment, ship cargo.</summary>
         static bool IsOwnView(int view) => view == ViewId.BagEquip || view == ViewId.BagArticle || view == ViewId.BagItems || view == ViewId.Equipped || view == ViewId.Cargo;
+        /// <summary>The Ship Property mine cell: mines sell straight from it.</summary>
+        static bool IsMineCell(ItemSlot cell) => cell.View == 10 && cell.Index == 9;
+
         public int ShopView => _views.Count > 0 ? _views[Mathf.Clamp(_tab, 0, _views.Count - 1)] : 0;
 
         public void Init()
@@ -77,7 +79,7 @@ namespace OpenVCO.UI
             Ui.Script += OnScript;
             // a refusal ("not enough silver", "Purchasing Skill Level insufficient") answers the click instead of BuyInfo:
             // no local amount box then
-            Ui.SystemMessage += _ => _pendingSince = -1;
+            Ui.SystemMessage += _ => _asking.Refused();
         }
 
         static bool IsShopView(ItemView v)
@@ -173,10 +175,12 @@ namespace OpenVCO.UI
             if (cmd.Verb == "BuyInfo")
             {
                 int view = cmd.Int(0), index = cmd.Int(1), price = cmd.Int(2), max = cmd.Int(3);
-                _pendingSince = -1;
                 if (!IsOpen || TooFar() || !_views.Contains(view)) return;
                 // a trade route's captain clicks the shelf to learn how many fit (it buys by itself): no amount box
                 if (OpenVCO.Game.Captain.Instance.Mode == OpenVCO.Bots.Autopilot.AutopilotMode.TradeRoute) return;
+                // the answer names a place on the shelf only, and may come after the player went on to something else
+                var box = Ui.Panel<QuantityPanel>();
+                if (!_asking.Answers(view, index, UiText.Str(UiData.Item(view, index), "Name"), box.IsOpen, box.UntouchedFor(this))) return;
                 AskBuy(view, index, price, max);
             }
             else if (cmd.Verb == "GoodsInfo")
@@ -653,7 +657,7 @@ namespace OpenVCO.UI
             _sideShown = false;
             if (_broughtShip) Ui.Panel<FleetPanel>().Hide();
             _broughtShip = false;
-            _pendingSince = -1;
+            _asking.Forget();
             Ui.Panel<MessageBoxPanel>().CancelQuestions(this);
             Ui.Panel<QuantityPanel>().CancelFor(this);
             _shipAsk?.Hide();
@@ -734,7 +738,7 @@ namespace OpenVCO.UI
             // the original shows the mode cursor only over the cells the mode acts on (live 0.70, audit 101): Buy over the
             // shelf (empty cells too), Sell / Repair over your own items (bag, worn, cargo); elsewhere the quill
             VcoCursor.Mode = _buy ? 15 : _sell ? 16 : _repair ? 17 : (int?)null;
-            VcoCursor.ModeApplies = _buy ? (System.Func<ItemSlot, bool>)(s => _cells.Contains(s)) : s => !_cells.Contains(s) && IsOwnView(s.View);
+            VcoCursor.ModeApplies = _buy ? (System.Func<ItemSlot, bool>)(s => _cells.Contains(s)) : s => !_cells.Contains(s) && (IsOwnView(s.View) || IsMineCell(s));
             Window.SetText("btnBuy", _buy ? "<color=#ffffff>Buy</color>" : "Buy");
             Window.SetText("btnSell", _sell ? "<color=#ffffff>Sell</color>" : "Sell");
             var self = UiData.Self;
@@ -779,6 +783,10 @@ namespace OpenVCO.UI
             // outside Buy mode a click only looks at the item (tooltip); the original sells nothing on a plain click
             if (!_buy) return;
             var item = cell.Payload as IDictionary<string, object>;
+            // a new choice: the question before it is off the screen, and so is its late answer
+            _asking.Forget();
+            Ui.Panel<QuantityPanel>().CancelFor(this);
+            Ui.Panel<MessageBoxPanel>().CancelQuestions(this);
             if (item != null && (item.ContainsKey("ShipModel") || item.ContainsKey("S/MaxHP")))
             {
                 int index = cell.Index;
@@ -789,9 +797,7 @@ namespace OpenVCO.UI
                     (name, flagship) => c.BuyShip(index, flagship, name));
                 return;
             }
-            _pendingSince = Time.unscaledTime;
-            _pendingView = cell.View;
-            _pendingIndex = cell.Index;
+            _asking.Click(cell.View, cell.Index, UiText.Str(item, "Name"), Time.unscaledTime);
             c.ClickItem(cell.View, cell.Index);
         }
 
@@ -817,18 +823,18 @@ namespace OpenVCO.UI
             // (hidden rather than layered: the shop's parchment is translucent and the menu text showed through)
             if (Ui.Panel<NpcDialogPanel>().IsOpen && Window != null) Ui.Panel<NpcDialogPanel>().Hide();
             // no BuyInfo answer (some shelves): ask locally with the listed price
-            if (_pendingSince > 0 && Time.unscaledTime - _pendingSince > 0.6f)
+            var shelved = UiData.Item(_asking.View, _asking.Index);
+            if (_asking.Overdue(Time.unscaledTime, UiText.Str(shelved, "Name")))
             {
-                _pendingSince = -1;
-                var item = UiData.Item(_pendingView, _pendingIndex);
+                var item = shelved;
                 if (item != null)
                 {
-                    int price = PriceOf(_pendingView, _pendingIndex, item);
+                    int price = PriceOf(_asking.View, _asking.Index, item);
                     int money = UiData.Self?.Int("Money") ?? 0;
                     // the server refuses a purchase the silver cannot cover ("not enough silver"): no amount box then
                     if (price > money) return;
                     int most = UiText.Str(item, "Name") == ProvisionKey ? SuppliesAtOnce : 99;
-                    AskBuy(_pendingView, _pendingIndex, price, price > 0 ? Mathf.Clamp(money / price, 1, most) : most);
+                    AskBuy(_asking.View, _asking.Index, price, price > 0 ? Mathf.Clamp(money / price, 1, most) : most);
                 }
             }
         }
@@ -846,14 +852,28 @@ namespace OpenVCO.UI
             return words == null ? "" : string.Format(Core.Loc.Tr(words), UiText.Money(max));
         }
 
+        /// <summary>The shipyard window's ammunition shelf (server SeaPackets.YardAmmunitionView).</summary>
+        const int YardAmmunitionView = 20;
+
         void AskBuy(int view, int index, int price, int max)
         {
             var item = UiData.Item(view, index);
-            string name = item != null ? UiText.ItemName(item) : "item";
+            string name = item != null ? UiText.ItemName(item) : "item", key = UiText.Str(item, "Name");
             var c = Client;
+            // The shipyard's balls are sold by the lot ("10 × Quality Armor Piercing Ball", the server's AskShipyard /
+            // ShipyardBuy): the number typed counts lots, so the box says so and shows the rounds while typing (Soldier96
+            // 2026-12-26 typed 400 for rounds and got 4,000)
+            int lot = view == YardAmmunitionView && item != null ? UiText.Int(item, "Amount", 1) : 1;
+            if (lot > 1)
+            {
+                Ui.Panel<QuantityPanel>().Ask(string.Format(Core.Loc.Tr("How many lots of {0} rounds of {1} do you want to buy (1-{2})?"), lot, Core.Loc.Tr(name), Mathf.Max(1, max)), Limit(item, price, max), 1, Mathf.Max(1, max), price,
+                    n => c?.Command(ShopQuestion.Named(TextCommands.Buy(view, index, n), key)), live: n => n < 1 || n > max ? string.Format(Core.Loc.Tr("At most {0} lots in one purchase."), UiText.Money(max))
+                        : string.Format(Core.Loc.Tr("{0} × {1} = {2} rounds, {3} silver"), UiText.Money(n), lot, UiText.Money((long)n * lot), UiText.Money((long)n * price)), owner: this);
+                return;
+            }
             // 1.21 audit (15-buy-qty): "Please enter the amount 1-99 of the item Provision you want to buy."
             Ui.Panel<QuantityPanel>().Ask(string.Format(Core.Loc.Tr("Please enter the amount 1-{0} of the item {1} you want to buy."), Mathf.Max(1, max), Core.Loc.Tr(name)), Limit(item, price, max), 1, Mathf.Max(1, max), price,
-                n => c?.BuyItem(view, index, n), owner: this);
+                n => c?.Command(ShopQuestion.Named(TextCommands.Buy(view, index, n), key)), owner: this);
         }
 
         /// <summary>An own item (bag tab or cargo, not worn) moved onto the shop's cells: sold as in Sell mode.</summary>
@@ -868,19 +888,22 @@ namespace OpenVCO.UI
             int shop = ShopView;
             int amount = UiText.Int(item, "Amount", 1);
             int index = cell.Index;
-            string name = UiText.ItemName(item);
+            string name = UiText.ItemName(item), key = UiText.Str(item, "Name");
+            _asking.Forget();
+            Ui.Panel<QuantityPanel>().CancelFor(this);
+            void Sell(int n) => c?.Command(ShopQuestion.Named(TextCommands.Sell(shop, view, index, n), key));
             // 0.70 formatstring [SellInfoOnly] "Sell one X, you will obtain N Silver Coin." and, in dlgSell, [SellInfo]
             // "Please enter the quantity of X (1~n) to be sold." over server_text [sellmoney] "Sell n, you will obtain N
             // Silver Coin.": the price is the ShowPrice the server puts on own items while a shop is open (Cod rc8: selling
             // "felt off", the dialogs named no price). No ShowPrice (an older server, or nothing sent yet) asks as before.
             int unit = UiText.Int(item, "ShowPrice");
             // no shop pays for the starter clothes: the server says so, there is nothing to ask first
-            if (StarterClothes.Is(UiText.Str(item, "Name"))) c?.SellItem(shop, view, index, 1);
+            if (StarterClothes.Is(UiText.Str(item, "Name"))) Sell(1);
             else if (amount <= 1)
                 Ui.Panel<MessageBoxPanel>().Ask(unit > 0 ? string.Format(Core.Loc.Tr("Sell {0}: you receive {1} silver."), Core.Loc.Tr(name), UiText.Money(unit)) : "Sell " + name + "?",
-                    () => c?.SellItem(shop, view, index, 1), owner: this);
+                    () => Sell(1), owner: this);
             else
-                Ui.Panel<QuantityPanel>().Ask(string.Format(Core.Loc.Tr("Please enter the quantity of {0} (1~{1}) to be sold."), Core.Loc.Tr(name), amount), "", 1, amount, 0, n => c?.SellItem(shop, view, index, n), "dlgSell",
+                Ui.Panel<QuantityPanel>().Ask(string.Format(Core.Loc.Tr("Please enter the quantity of {0} (1~{1}) to be sold."), Core.Loc.Tr(name), amount), "", 1, amount, 0, Sell, "dlgSell",
                     live: unit > 0 ? (System.Func<int, string>)(n => n >= 1 && n <= amount ? string.Format(Core.Loc.Tr("Sell {0}: you receive {1} silver."), n, UiText.Money((long)n * unit)) : "You have " + amount + ".") : null,
                     owner: this, emptyIsAll: true);
         }

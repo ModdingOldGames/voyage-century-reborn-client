@@ -1,0 +1,1793 @@
+{
+ "format": 1,
+ "name": "weighhouse",
+ "title": "The Weigh-house",
+ "room": 1990010,
+ "kind": "dungeon",
+ "shell": "hall.glb",
+ "look": {
+  "ambient": [
+   0.2,
+   0.18,
+   0.16
+  ],
+  "fog": false,
+  "music": ""
+ },
+ "materials": {
+  "window_glass": {
+   "glow": 1,
+   "daylight": true
+  },
+  "iron_chain": {
+   "cutout": true
+  },
+  "brick_dark": {
+   "tint": [
+    0.4,
+    0.35,
+    0.32
+   ]
+  }
+ },
+ "states": [
+  {
+   "name": "dress",
+   "values": [
+    "first",
+    "open",
+    "watched",
+    "low_tide"
+   ]
+  },
+  {
+   "name": "gate",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "vault_door",
+   "values": [
+    "shut",
+    "open"
+   ]
+  },
+  {
+   "name": "vault_lamp",
+   "values": [
+    "off",
+    "on"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "id": "scale_frame",
+   "glb": "pieces/scale-frame.glb",
+   "x": 8.0,
+   "y": 0.0,
+   "z": 10.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "scale_arm_level",
+   "glb": "pieces/scale-arm-level.glb",
+   "x": 8.0,
+   "y": 0.0,
+   "z": 10.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "first"
+   }
+  },
+  {
+   "id": "scale_arm_down",
+   "glb": "pieces/scale-arm-down.glb",
+   "x": 8.0,
+   "y": 0.0,
+   "z": 10.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": [
+     "open",
+     "watched",
+     "low_tide"
+    ]
+   }
+  },
+  {
+   "id": "rack_chain",
+   "glb": "pieces/rack-chain.glb",
+   "x": 5.38,
+   "y": 0.0,
+   "z": 10.95,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chain_run",
+   "glb": "pieces/chain-run.glb",
+   "x": 5.4,
+   "y": 0.0,
+   "z": 14.2,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "lifting_drum",
+   "glb": "pieces/lifting-drum.glb",
+   "x": 6.5,
+   "y": 0.0,
+   "z": 17.45,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "rack_down",
+   "glb": "pieces/barrel-rack.glb",
+   "x": 6.5,
+   "y": 0.0,
+   "z": 17.45,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "first"
+   }
+  },
+  {
+   "id": "rack_up",
+   "glb": "pieces/barrel-rack.glb",
+   "x": 6.5,
+   "y": 3.0,
+   "z": 17.45,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": [
+     "open",
+     "watched",
+     "low_tide"
+    ]
+   }
+  },
+  {
+   "id": "counterweight_up",
+   "glb": "pieces/counterweight.glb",
+   "x": 9.0,
+   "y": 3.6,
+   "z": 17.7,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "first"
+   }
+  },
+  {
+   "id": "counterweight_down",
+   "glb": "pieces/counterweight.glb",
+   "x": 9.0,
+   "y": 0.0,
+   "z": 17.7,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "open",
+     "watched",
+     "low_tide"
+    ]
+   }
+  },
+  {
+   "id": "weight_bench",
+   "glb": "pieces/weight-bench.glb",
+   "x": 5.0,
+   "y": 0.0,
+   "z": 7.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "weight_1",
+   "glb": "pieces/brass-weight.glb",
+   "x": 4.4,
+   "y": 0.75,
+   "z": 7.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "weight_2",
+   "glb": "pieces/brass-weight.glb",
+   "x": 4.8,
+   "y": 0.75,
+   "z": 7.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "weight_3_bench",
+   "glb": "pieces/brass-weight.glb",
+   "x": 5.2,
+   "y": 0.75,
+   "z": 7.4,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "first"
+   }
+  },
+  {
+   "id": "weight_3_pan",
+   "glb": "pieces/brass-weight.glb",
+   "x": 5.38,
+   "y": 0.35,
+   "z": 10.1,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": [
+     "open",
+     "watched",
+     "low_tide"
+    ]
+   }
+  },
+  {
+   "id": "weight_4_bench",
+   "glb": "pieces/brass-weight.glb",
+   "x": 5.6,
+   "y": 0.75,
+   "z": 7.4,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "first"
+   }
+  },
+  {
+   "id": "weight_4_pan",
+   "glb": "pieces/brass-weight.glb",
+   "x": 5.82,
+   "y": 0.35,
+   "z": 10.1,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": [
+     "open",
+     "watched",
+     "low_tide"
+    ]
+   }
+  },
+  {
+   "id": "tally_wall",
+   "glb": "pieces/tally-wall.glb",
+   "x": 0.0,
+   "y": 0.6,
+   "z": 14.0,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "bracket_west",
+   "glb": "pieces/lamp-bracket.glb",
+   "x": 0.0,
+   "y": 2.6,
+   "z": 9.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "bracket_east",
+   "glb": "pieces/lamp-bracket.glb",
+   "x": 14.0,
+   "y": 2.6,
+   "z": 13.0,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "long_counter",
+   "glb": "pieces/long-counter.glb",
+   "x": 1.3,
+   "y": 0.0,
+   "z": 6.5,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "samples_1",
+   "glb": "pieces/sample-shelf-a.glb",
+   "x": 13.6,
+   "y": 0.0,
+   "z": 10.5,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "samples_2",
+   "glb": "pieces/sample-shelf-a.glb",
+   "x": 13.6,
+   "y": 0.0,
+   "z": 15.2,
+   "turn": 270,
+   "blocks": "box"
+  },
+  {
+   "id": "great_lamp",
+   "game": "lantern-iron",
+   "x": 8.0,
+   "y": 6.17,
+   "z": 8.0,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.6
+  },
+  {
+   "id": "lantern_west",
+   "game": "lantern-iron",
+   "x": 0.5,
+   "y": 2.25,
+   "z": 9.5,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.6
+  },
+  {
+   "id": "lantern_east",
+   "game": "lantern-iron",
+   "x": 13.5,
+   "y": 2.25,
+   "z": 13.0,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.6
+  },
+  {
+   "id": "bales_1",
+   "game": "bales",
+   "x": 2.3,
+   "y": 0.0,
+   "z": 17.3,
+   "turn": 10,
+   "blocks": "box"
+  },
+  {
+   "id": "bales_2",
+   "game": "bales",
+   "x": 11.2,
+   "y": 0.0,
+   "z": 16.7,
+   "turn": 95,
+   "blocks": "box"
+  },
+  {
+   "id": "barrels",
+   "game": "barrels-stack",
+   "x": 12.6,
+   "y": 0.0,
+   "z": 1.6,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "sacks_1",
+   "game": "sacks-two",
+   "x": 11.0,
+   "y": 0.0,
+   "z": 1.0,
+   "turn": 345,
+   "blocks": "box"
+  },
+  {
+   "id": "sacks_2",
+   "game": "sacks-two",
+   "x": 4.6,
+   "y": 0.0,
+   "z": 1.0,
+   "turn": 30,
+   "blocks": "box"
+  },
+  {
+   "id": "crates",
+   "game": "crates-old",
+   "x": 3.1,
+   "y": 0.0,
+   "z": 11.2,
+   "turn": 8,
+   "blocks": "box"
+  },
+  {
+   "id": "rope",
+   "game": "rope-coil",
+   "x": 3.6,
+   "y": 0.0,
+   "z": 17.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "desk",
+   "game": "desk-panelled-narrow",
+   "x": 18.3,
+   "y": 0.0,
+   "z": 5.5,
+   "turn": 90,
+   "blocks": "box",
+   "scale": 0.5
+  },
+  {
+   "id": "chair",
+   "game": "chair-ladder",
+   "x": 19.2,
+   "y": 0.0,
+   "z": 5.5,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "brass_scales",
+   "game": "scales",
+   "x": 18.3,
+   "y": 0.9,
+   "z": 4.8,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "weigh_book",
+   "glb": "pieces/weigh-book.glb",
+   "x": 18.3,
+   "y": 0.9,
+   "z": 5.8,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "candlestick",
+   "game": "candlestick",
+   "x": 19.3,
+   "y": 0.0,
+   "z": 3.9,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "pigeon_holes",
+   "game": "shelves-pigeon",
+   "x": 17.5,
+   "y": 0.9,
+   "z": 8.75,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "ledgers",
+   "glb": "pieces/ledger-shelf-a.glb",
+   "x": 17.5,
+   "y": 0.0,
+   "z": 2.3,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "old_chest",
+   "game": "chest-old",
+   "x": 15.7,
+   "y": 0.0,
+   "z": 8.3,
+   "turn": 45,
+   "blocks": "box"
+  },
+  {
+   "id": "pillar_1",
+   "glb": "pieces/brick-pillar.glb",
+   "x": 4.0,
+   "y": -3.0,
+   "z": 33.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "pillar_2",
+   "glb": "pieces/brick-pillar.glb",
+   "x": 10.0,
+   "y": -3.0,
+   "z": 33.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "pillar_3",
+   "glb": "pieces/brick-pillar.glb",
+   "x": 16.0,
+   "y": -3.0,
+   "z": 33.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "pillar_4",
+   "glb": "pieces/brick-pillar.glb",
+   "x": 4.0,
+   "y": -3.0,
+   "z": 38.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "pillar_5",
+   "glb": "pieces/brick-pillar.glb",
+   "x": 10.0,
+   "y": -3.0,
+   "z": 38.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "pillar_6",
+   "glb": "pieces/brick-pillar.glb",
+   "x": 16.0,
+   "y": -3.0,
+   "z": 38.5,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "water",
+   "glb": "pieces/dark-water.glb",
+   "x": 10.0,
+   "y": -3.0,
+   "z": 35.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": [
+     "first",
+     "open",
+     "watched"
+    ]
+   }
+  },
+  {
+   "id": "mud",
+   "glb": "pieces/tide-mud.glb",
+   "x": 10.0,
+   "y": -3.0,
+   "z": 35.0,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "niche_wall",
+   "glb": "pieces/niche-wall.glb",
+   "x": 4.5,
+   "y": -3.0,
+   "z": 41.15,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open",
+     "watched"
+    ]
+   }
+  },
+  {
+   "id": "gate_shut",
+   "glb": "pieces/water-gate-shut.glb",
+   "x": 20.5,
+   "y": -3.0,
+   "z": 34.5,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "gate": "shut"
+   }
+  },
+  {
+   "id": "gate_open",
+   "glb": "pieces/water-gate-open.glb",
+   "x": 20.5,
+   "y": -3.0,
+   "z": 34.5,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "gate": "open"
+   }
+  },
+  {
+   "id": "stolen_bales_1",
+   "game": "bales",
+   "x": 1.6,
+   "y": -3.0,
+   "z": 31.0,
+   "turn": 5,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_bales_2",
+   "game": "bales",
+   "x": 1.6,
+   "y": -3.0,
+   "z": 35.9,
+   "turn": 352,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_bales_3",
+   "game": "bales",
+   "x": 7.0,
+   "y": -3.0,
+   "z": 33.4,
+   "turn": 4,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_bales_4",
+   "game": "bales",
+   "x": 13.0,
+   "y": -3.0,
+   "z": 33.4,
+   "turn": 357,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_bales_5",
+   "game": "bales",
+   "x": 13.4,
+   "y": -3.0,
+   "z": 38.9,
+   "turn": 355,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_bales_6",
+   "game": "bales",
+   "x": 7.4,
+   "y": -3.0,
+   "z": 39.6,
+   "turn": 88,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_crates_1",
+   "game": "crates-old",
+   "x": 17.14,
+   "y": -3.0,
+   "z": 33.3,
+   "turn": 90,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_crates_2",
+   "game": "crates-old",
+   "x": 18.9,
+   "y": -3.0,
+   "z": 40.0,
+   "turn": 350,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "thief_sack",
+   "game": "sacks-two",
+   "x": 17.1,
+   "y": -3.0,
+   "z": 34.5,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_sacks_1",
+   "game": "sacks-two",
+   "x": 10.6,
+   "y": -3.0,
+   "z": 39.8,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_sacks_2",
+   "game": "sacks-two",
+   "x": 3.3,
+   "y": -3.0,
+   "z": 39.9,
+   "turn": 40,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "stolen_barrels",
+   "game": "barrels-stack",
+   "x": 1.5,
+   "y": -3.0,
+   "z": 39.4,
+   "turn": 15,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "keg",
+   "game": "keg",
+   "x": 16.6,
+   "y": -3.0,
+   "z": 40.3,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "strongbox",
+   "game": "strongbox",
+   "x": 16.6,
+   "y": -3.0,
+   "z": 29.7,
+   "turn": 180,
+   "blocks": "box"
+  },
+  {
+   "id": "hook_1",
+   "glb": "pieces/lamp-bracket.glb",
+   "x": 10.3,
+   "y": 0.75,
+   "z": 33.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "hook_2",
+   "glb": "pieces/lamp-bracket.glb",
+   "x": 15.7,
+   "y": 0.75,
+   "z": 38.5,
+   "turn": 270,
+   "blocks": "none"
+  },
+  {
+   "id": "cellar_lantern_1",
+   "game": "lantern-iron",
+   "x": 10.8,
+   "y": 0.3,
+   "z": 33.5,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.6
+  },
+  {
+   "id": "cellar_lantern_2",
+   "game": "lantern-iron",
+   "x": 15.2,
+   "y": 0.3,
+   "z": 38.5,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.6
+  },
+  {
+   "id": "arch_rope",
+   "game": "rope-coil",
+   "x": 22.3,
+   "y": -3.0,
+   "z": 36.2,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "hook_3",
+   "glb": "pieces/lamp-bracket.glb",
+   "x": 4.3,
+   "y": 0.75,
+   "z": 38.5,
+   "turn": 90,
+   "blocks": "none"
+  },
+  {
+   "id": "cellar_lantern_3",
+   "game": "lantern-iron",
+   "x": 4.8,
+   "y": 0.3,
+   "z": 38.5,
+   "turn": 0,
+   "blocks": "none",
+   "scale": 0.6
+  },
+  {
+   "id": "chalk_marks",
+   "glb": "pieces/chalk-marks.glb",
+   "x": 2.648,
+   "y": -3.0,
+   "z": 36.047,
+   "turn": 82,
+   "blocks": "none",
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "skiff",
+   "glb": "pieces/skiff.glb",
+   "x": 26.9,
+   "y": -3.36,
+   "z": 34.75,
+   "turn": 84,
+   "blocks": "none"
+  },
+  {
+   "id": "low_door_shut",
+   "glb": "pieces/low-door-shut.glb",
+   "x": 4.5,
+   "y": -3.0,
+   "z": 41.5,
+   "turn": 0,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide",
+    "vault_door": "shut"
+   }
+  },
+  {
+   "id": "low_door_open",
+   "glb": "pieces/low-door-open.glb",
+   "x": 4.5,
+   "y": -3.0,
+   "z": 41.5,
+   "turn": 0,
+   "blocks": "none",
+   "when": {
+    "dress": "low_tide",
+    "vault_door": "open"
+   }
+  },
+  {
+   "id": "vault_pillar",
+   "glb": "pieces/vault-pillar.glb",
+   "x": 6.0,
+   "y": -5.0,
+   "z": 55.0,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "vault_lamp",
+   "glb": "pieces/vault-lamp.glb",
+   "x": 6.9,
+   "y": -3.4,
+   "z": 50.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "chest_1",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 1.0,
+   "y": -5.0,
+   "z": 59.3,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_2",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 3.6,
+   "y": -5.0,
+   "z": 59.3,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_3",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 4.9,
+   "y": -5.0,
+   "z": 59.3,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_4",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 6.2,
+   "y": -5.0,
+   "z": 59.3,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_5",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 7.5,
+   "y": -5.0,
+   "z": 59.3,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_6",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 8.8,
+   "y": -5.0,
+   "z": 59.3,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_7",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 10.1,
+   "y": -5.0,
+   "z": 59.3,
+   "turn": 180,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_8",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 11.3,
+   "y": -5.0,
+   "z": 52.0,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_9",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 11.3,
+   "y": -5.0,
+   "z": 53.4,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_10",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 11.3,
+   "y": -5.0,
+   "z": 54.8,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_11",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 11.3,
+   "y": -5.0,
+   "z": 56.2,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_12",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 11.3,
+   "y": -5.0,
+   "z": 57.6,
+   "turn": 270,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_13",
+   "glb": "pieces/open-chest.glb",
+   "x": 1.6,
+   "y": -5.0,
+   "z": 55.6,
+   "turn": 151,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_14",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 3.0,
+   "y": -5.0,
+   "z": 56.5,
+   "turn": 165,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_15",
+   "glb": "pieces/open-chest.glb",
+   "x": 8.9,
+   "y": -5.0,
+   "z": 56.9,
+   "turn": 205,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "chest_16",
+   "glb": "pieces/sealed-chest.glb",
+   "x": 7.9,
+   "y": -5.0,
+   "z": 58.0,
+   "turn": 188,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "silver_1",
+   "glb": "pieces/silver-stack.glb",
+   "x": 2.7,
+   "y": -5.0,
+   "z": 53.2,
+   "turn": 20,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "silver_2",
+   "glb": "pieces/silver-stack.glb",
+   "x": 8.6,
+   "y": -5.0,
+   "z": 52.2,
+   "turn": 80,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "silver_3",
+   "glb": "pieces/silver-stack.glb",
+   "x": 9.2,
+   "y": -5.0,
+   "z": 54.7,
+   "turn": 100,
+   "blocks": "box",
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "vault_webs",
+   "glb": "pieces/vault-webs.glb",
+   "x": 0.0,
+   "y": -5.0,
+   "z": 50.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "vault_ribs",
+   "glb": "pieces/vault-ribs.glb",
+   "x": 0.0,
+   "y": -5.0,
+   "z": 50.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "vault_wet",
+   "glb": "pieces/vault-wet.glb",
+   "x": 0.0,
+   "y": -5.0,
+   "z": 50.0,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "puddle_1",
+   "glb": "pieces/puddle.glb",
+   "x": 5.0,
+   "y": -5.0,
+   "z": 51.5,
+   "turn": 30,
+   "blocks": "none"
+  },
+  {
+   "id": "puddle_2",
+   "glb": "pieces/puddle.glb",
+   "x": 7.9,
+   "y": -5.0,
+   "z": 55.3,
+   "turn": 115,
+   "blocks": "none"
+  },
+  {
+   "id": "vault_count",
+   "glb": "pieces/chalk-marks.glb",
+   "x": 0.035,
+   "y": -3.9,
+   "z": 52.6,
+   "turn": 90,
+   "blocks": "none",
+   "when": {
+    "dress": "low_tide"
+   }
+  }
+ ],
+ "places": [
+  {
+   "name": "entrance",
+   "x": 8.0,
+   "y": 0,
+   "z": 1.6,
+   "facing": 0
+  },
+  {
+   "name": "exit",
+   "x": 8.0,
+   "y": 0,
+   "z": -0.4,
+   "facing": 180,
+   "radius": 0.9
+  },
+  {
+   "name": "weigh_book",
+   "x": 17.3,
+   "y": 0,
+   "z": 5.6,
+   "facing": 90
+  },
+  {
+   "name": "ramp_foot",
+   "x": 6.5,
+   "y": -3,
+   "z": 28.6,
+   "facing": 0
+  },
+  {
+   "name": "strongbox",
+   "x": 16.6,
+   "y": -3,
+   "z": 31.0,
+   "facing": 180
+  },
+  {
+   "name": "water_gate",
+   "x": 19.3,
+   "y": -3,
+   "z": 34.5,
+   "facing": 90
+  },
+  {
+   "name": "exit_boat",
+   "x": 23.6,
+   "y": -3,
+   "z": 34.5,
+   "facing": 90,
+   "radius": 1.0
+  },
+  {
+   "name": "vault_door",
+   "x": 4.5,
+   "y": -3,
+   "z": 40.2,
+   "facing": 0
+  },
+  {
+   "name": "whitlock",
+   "x": 5.9,
+   "y": -3,
+   "z": 39.8,
+   "facing": 315
+  },
+  {
+   "name": "vault",
+   "x": 6.0,
+   "y": -5,
+   "z": 53.0,
+   "facing": 0
+  },
+  {
+   "name": "whitlock_vault",
+   "x": 4.4,
+   "y": -5,
+   "z": 52.3,
+   "facing": 315
+  },
+  {
+   "name": "silver",
+   "x": 3.4,
+   "y": -5,
+   "z": 52.2,
+   "facing": 315
+  },
+  {
+   "name": "story_guard_1",
+   "x": 8.0,
+   "y": 0,
+   "z": 4.0,
+   "facing": 180
+  },
+  {
+   "name": "story_guard_2",
+   "x": 5.0,
+   "y": 0,
+   "z": 12.5,
+   "facing": 90
+  },
+  {
+   "name": "story_tally_clerk",
+   "x": 11.5,
+   "y": 0,
+   "z": 9.0,
+   "facing": 270
+  },
+  {
+   "name": "scale",
+   "x": 8.0,
+   "y": 0,
+   "z": 7.4,
+   "facing": 0
+  },
+  {
+   "name": "weights",
+   "x": 5.0,
+   "y": 0,
+   "z": 6.5,
+   "facing": 0
+  },
+  {
+   "name": "tally",
+   "x": 1.8,
+   "y": 0,
+   "z": 14.0,
+   "facing": 270
+  },
+  {
+   "name": "rack",
+   "x": 6.5,
+   "y": 0,
+   "z": 15.6,
+   "facing": 0
+  }
+ ],
+ "lights": [
+  {
+   "name": "great_lamp",
+   "kind": "lamp",
+   "x": 8.0,
+   "y": 6.35,
+   "z": 8.0,
+   "range": 12,
+   "strength": 1.5
+  },
+  {
+   "name": "lantern_west",
+   "kind": "lamp",
+   "x": 0.55,
+   "y": 2.5,
+   "z": 9.5,
+   "range": 8,
+   "strength": 1.0
+  },
+  {
+   "name": "lantern_east",
+   "kind": "lamp",
+   "x": 13.45,
+   "y": 2.5,
+   "z": 13.0,
+   "range": 8,
+   "strength": 1.0
+  },
+  {
+   "name": "window_west",
+   "kind": "window",
+   "x": 0.6,
+   "y": 5.45,
+   "z": 9.0,
+   "range": 12,
+   "strength": 1.1
+  },
+  {
+   "name": "office_candle",
+   "kind": "candle",
+   "x": 19.3,
+   "y": 1.15,
+   "z": 3.9,
+   "range": 7,
+   "strength": 1.0
+  },
+  {
+   "name": "way_below",
+   "kind": "lamp",
+   "x": 6.5,
+   "y": -0.4,
+   "z": 22.5,
+   "range": 8,
+   "strength": 0.5,
+   "color": [
+    1.0,
+    0.7,
+    0.4
+   ],
+   "when": {
+    "dress": [
+     "open",
+     "watched",
+     "low_tide"
+    ]
+   }
+  },
+  {
+   "name": "cellar_lantern_1",
+   "kind": "lamp",
+   "x": 10.8,
+   "y": 0.5,
+   "z": 33.5,
+   "range": 11,
+   "strength": 1.2
+  },
+  {
+   "name": "cellar_lantern_2",
+   "kind": "lamp",
+   "x": 15.2,
+   "y": 0.5,
+   "z": 38.5,
+   "range": 11,
+   "strength": 1.2
+  },
+  {
+   "name": "cellar_lantern_3",
+   "kind": "lamp",
+   "x": 4.8,
+   "y": 0.5,
+   "z": 38.5,
+   "range": 11,
+   "strength": 1.2
+  },
+  {
+   "name": "moon_river",
+   "kind": "window",
+   "x": 22.0,
+   "y": -0.8,
+   "z": 34.5,
+   "range": 11,
+   "strength": 1.0,
+   "color": [
+    0.55,
+    0.66,
+    0.9
+   ]
+  },
+  {
+   "name": "moon_on_the_water",
+   "kind": "window",
+   "x": 27.2,
+   "y": -1.6,
+   "z": 34.6,
+   "range": 6,
+   "strength": 0.7,
+   "color": [
+    0.55,
+    0.66,
+    0.9
+   ]
+  },
+  {
+   "name": "low_door",
+   "kind": "lamp",
+   "x": 4.5,
+   "y": -0.9,
+   "z": 40.2,
+   "range": 5,
+   "strength": 0.6,
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "name": "vault_lamp",
+   "kind": "lamp",
+   "x": 6.9,
+   "y": -2.9,
+   "z": 50.9,
+   "range": 12,
+   "strength": 1.9,
+   "when": {
+    "vault_lamp": "on"
+   }
+  }
+ ],
+ "triggers": [
+  {
+   "id": "read_tally",
+   "kind": "look",
+   "piece": "tally_wall",
+   "x": 1.8,
+   "y": 0,
+   "z": 14.0
+  },
+  {
+   "id": "read_weigh_book",
+   "kind": "look",
+   "piece": "weigh_book",
+   "x": 17.3,
+   "y": 0,
+   "z": 5.6
+  },
+  {
+   "id": "lift_weight_1",
+   "kind": "look",
+   "piece": "weight_1",
+   "x": 4.4,
+   "y": 0,
+   "z": 6.6,
+   "radius": 1.0
+  },
+  {
+   "id": "lift_weight_2",
+   "kind": "look",
+   "piece": "weight_2",
+   "x": 4.8,
+   "y": 0,
+   "z": 6.6,
+   "radius": 1.0
+  },
+  {
+   "id": "lift_weight_3",
+   "kind": "look",
+   "piece": "weight_3_bench",
+   "x": 5.2,
+   "y": 0,
+   "z": 6.6,
+   "radius": 1.0,
+   "when": {
+    "dress": "first"
+   }
+  },
+  {
+   "id": "lift_weight_4",
+   "kind": "look",
+   "piece": "weight_4_bench",
+   "x": 5.6,
+   "y": 0,
+   "z": 6.6,
+   "radius": 1.0,
+   "when": {
+    "dress": "first"
+   }
+  },
+  {
+   "id": "load_scale",
+   "kind": "lever",
+   "piece": "scale_frame",
+   "x": 8.0,
+   "y": 0,
+   "z": 8.3,
+   "when": {
+    "dress": "first"
+   },
+   "set": {
+    "dress": "open"
+   }
+  },
+  {
+   "id": "read_chalk",
+   "kind": "look",
+   "piece": "chalk_marks",
+   "x": 3.7,
+   "y": -3,
+   "z": 35.9,
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "open_strongbox",
+   "kind": "chest",
+   "piece": "strongbox",
+   "x": 16.6,
+   "y": -3,
+   "z": 31.0
+  },
+  {
+   "id": "unbar_gate",
+   "kind": "lever",
+   "piece": "gate_shut",
+   "x": 19.3,
+   "y": -3,
+   "z": 34.5,
+   "when": {
+    "gate": "shut"
+   },
+   "set": {
+    "gate": "open"
+   }
+  },
+  {
+   "id": "open_low_door",
+   "kind": "door",
+   "piece": "low_door_shut",
+   "x": 4.5,
+   "y": -3,
+   "z": 40.2,
+   "when": {
+    "dress": "low_tide",
+    "vault_door": "shut"
+   },
+   "set": {
+    "vault_door": "open"
+   }
+  },
+  {
+   "id": "light_vault_lamp",
+   "kind": "lever",
+   "piece": "vault_lamp",
+   "x": 6.9,
+   "y": -5,
+   "z": 51.2,
+   "when": {
+    "vault_lamp": "off"
+   },
+   "set": {
+    "vault_lamp": "on"
+   }
+  },
+  {
+   "id": "open_sealed_chest",
+   "kind": "chest",
+   "piece": "chest_14",
+   "x": 3.3,
+   "y": -5,
+   "z": 55.6,
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "read_seal",
+   "kind": "look",
+   "piece": "chest_16",
+   "x": 7.7,
+   "y": -5,
+   "z": 57.0,
+   "when": {
+    "dress": "low_tide"
+   }
+  },
+  {
+   "id": "count_silver",
+   "kind": "look",
+   "piece": "silver_1",
+   "x": 3.4,
+   "y": -5,
+   "z": 52.2,
+   "when": {
+    "dress": "low_tide"
+   }
+  }
+ ],
+ "enemies": [
+  {
+   "id": "thief_round",
+   "monster": "?",
+   "x": 11.5,
+   "y": -3,
+   "z": 35.6,
+   "facing": 0,
+   "sight": 9,
+   "view": 120,
+   "path": [
+    {
+     "x": 11.5,
+     "z": 35.6,
+     "wait": 4
+    },
+    {
+     "x": 11.5,
+     "z": 36.9,
+     "wait": 0
+    },
+    {
+     "x": 18.3,
+     "z": 36.9,
+     "wait": 4
+    },
+    {
+     "x": 18.3,
+     "z": 35.6,
+     "wait": 0
+    }
+   ],
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "thief_dozing",
+   "monster": "?",
+   "x": 17.1,
+   "y": -3,
+   "z": 34.9,
+   "facing": 0,
+   "sight": 4,
+   "view": 90,
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  },
+  {
+   "id": "thief_gate",
+   "monster": "?",
+   "x": 19.2,
+   "y": -3,
+   "z": 36.8,
+   "facing": 270,
+   "sight": 9,
+   "view": 120,
+   "path": [
+    {
+     "x": 19.2,
+     "z": 36.8,
+     "wait": 25
+    },
+    {
+     "x": 16.6,
+     "z": 39.6,
+     "wait": 8
+    }
+   ],
+   "when": {
+    "dress": [
+     "first",
+     "open"
+    ]
+   }
+  }
+ ],
+ "sounds": [
+  {
+   "name": "river",
+   "sound": "?",
+   "x": 21.0,
+   "y": -3,
+   "z": 34.5,
+   "radius": 24
+  },
+  {
+   "name": "far_bell",
+   "sound": "?",
+   "x": 8.0,
+   "y": 6,
+   "z": 1.0,
+   "radius": 30
+  }
+ ]
+}

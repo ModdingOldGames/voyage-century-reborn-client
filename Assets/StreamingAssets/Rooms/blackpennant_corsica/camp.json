@@ -1,0 +1,399 @@
+{
+ "format": 1,
+ "name": "blackpennant_corsica",
+ "title": "Coast watch",
+ "room": 1997003,
+ "kind": "camp",
+ "map": {
+  "scene": 1504999,
+  "x": 38.1,
+  "z": 99.4,
+  "turn": 210,
+  "radius": 10
+ },
+ "pieces": [
+  {
+   "id": "lookout_post_with_steps",
+   "glb": "pieces/lookout-post.glb",
+   "x": 5,
+   "y": 0,
+   "z": 4.6,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "signal_flags",
+   "glb": "pieces/signal-mast.glb",
+   "x": 2.3,
+   "y": 0,
+   "z": 7.9,
+   "turn": 90,
+   "blocks": "mesh"
+  },
+  {
+   "id": "coil_of_rope_1",
+   "game": "rope-coil",
+   "x": 2.7,
+   "y": 0,
+   "z": 5.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "coil_of_rope_2",
+   "game": "rope-coil",
+   "x": -6.3,
+   "y": 0,
+   "z": 5.2,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "fire_ring_of_stones_logs",
+   "glb": "pieces/fire-embers.glb",
+   "x": 0,
+   "y": 0,
+   "z": -0.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "tripod_with_pot",
+   "glb": "pieces/tripod-pot.glb",
+   "x": 0,
+   "y": 0,
+   "z": -0.4,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "bench_1",
+   "game": "bench-trestle",
+   "x": -2,
+   "y": 0,
+   "z": -0.4,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "bench_2",
+   "game": "bench-trestle",
+   "x": 2,
+   "y": 0,
+   "z": -0.4,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "bench_3",
+   "game": "bench-trestle",
+   "x": -6.2,
+   "y": 0,
+   "z": 1.2,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "wood_pile",
+   "glb": "pieces/wood-pile.glb",
+   "x": 2.9,
+   "y": 0,
+   "z": -3.4,
+   "turn": 340,
+   "blocks": "mesh"
+  },
+  {
+   "id": "lantern_on_a_pole_1",
+   "game": "lantern-iron-pole",
+   "x": -3.2,
+   "y": 0,
+   "z": -1.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lantern_on_a_pole_2",
+   "game": "lantern-iron-pole",
+   "x": 2.9,
+   "y": 0,
+   "z": 2.6,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "lantern_on_a_pole_3",
+   "game": "lantern-iron-pole",
+   "x": 3.2,
+   "y": 0,
+   "z": -6.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "upturned_boat_as_a_roof",
+   "glb": "pieces/boat-roof.glb",
+   "x": -6,
+   "y": 0,
+   "z": 1.2,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "bedroll_1",
+   "glb": "pieces/bedroll.glb",
+   "x": -6.5,
+   "y": 0,
+   "z": -0.6,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "bedroll_2",
+   "glb": "pieces/bedroll.glb",
+   "x": -6.5,
+   "y": 0,
+   "z": 3,
+   "turn": 0,
+   "blocks": "none"
+  },
+  {
+   "id": "guns_and_a_sword_leaning",
+   "game": "arms-leaning",
+   "x": -4.85,
+   "y": 0,
+   "z": 3.5,
+   "turn": 90,
+   "blocks": "box"
+  },
+  {
+   "id": "lean_to",
+   "glb": "pieces/lean-to.glb",
+   "x": -4.4,
+   "y": 0,
+   "z": -5.6,
+   "turn": 315,
+   "blocks": "mesh"
+  },
+  {
+   "id": "two_barrels",
+   "game": "barrels-two",
+   "x": -2.2,
+   "y": 0,
+   "z": -6.9,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "water_butt",
+   "glb": "pieces/water-butt.glb",
+   "x": -5.9,
+   "y": 0,
+   "z": -3.4,
+   "turn": 0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "field_desk",
+   "glb": "pieces/field-desk.glb",
+   "x": -2.9,
+   "y": 0,
+   "z": 5.9,
+   "turn": 20,
+   "blocks": "mesh"
+  },
+  {
+   "id": "banner_pole",
+   "glb": "pieces/banner-pole-blackpennant.glb",
+   "x": 2.3,
+   "y": 0,
+   "z": -8.3,
+   "turn": 180,
+   "blocks": "mesh"
+  }
+ ],
+ "places": [
+  {
+   "name": "fire",
+   "x": 0.9,
+   "y": 0,
+   "z": -1.7,
+   "facing": 330
+  },
+  {
+   "name": "keeper",
+   "x": -2.5,
+   "y": 0,
+   "z": 4.9,
+   "facing": 160
+  },
+  {
+   "name": "quest",
+   "x": 3.4,
+   "y": 0,
+   "z": 3.3,
+   "facing": 225
+  },
+  {
+   "name": "outfitter",
+   "x": -1.6,
+   "y": 0,
+   "z": -5.6,
+   "facing": 30
+  },
+  {
+   "name": "banner",
+   "x": 1.5,
+   "y": 4,
+   "z": -7.7,
+   "facing": 0
+  },
+  {
+   "name": "story_basket",
+   "x": 6.9,
+   "y": 0,
+   "z": 0.9,
+   "facing": 90
+  }
+ ],
+ "closed": [
+  {
+   "x": 7.4,
+   "z": -2.6,
+   "width": 1.2,
+   "depth": 1.2,
+   "turn": 0
+  },
+  {
+   "x": 0,
+   "z": -0.4,
+   "width": 1.7,
+   "depth": 1.7,
+   "turn": 0
+  },
+  {
+   "x": 8,
+   "z": 0.6,
+   "width": 0.9,
+   "depth": 0.9,
+   "turn": 0
+  }
+ ],
+ "lights": [
+  {
+   "name": "fire",
+   "kind": "fire",
+   "x": 0,
+   "y": 0.15,
+   "z": -0.4,
+   "range": 8,
+   "strength": 1
+  },
+  {
+   "name": "lantern_1",
+   "kind": "lamp",
+   "x": -3.2,
+   "y": 1.1,
+   "z": -1.6,
+   "range": 5,
+   "strength": 1
+  },
+  {
+   "name": "lantern_2",
+   "kind": "lamp",
+   "x": 2.9,
+   "y": 1.1,
+   "z": 2.6,
+   "range": 5,
+   "strength": 1
+  },
+  {
+   "name": "lantern_3",
+   "kind": "lamp",
+   "x": 3.2,
+   "y": 1.1,
+   "z": -6.4,
+   "range": 5,
+   "strength": 1
+  },
+  {
+   "name": "basket_1",
+   "kind": "fire",
+   "x": 8,
+   "y": 4,
+   "z": 0.6,
+   "range": 12,
+   "strength": 1.5,
+   "when": {
+    "basket": [
+     "1",
+     "2"
+    ]
+   }
+  },
+  {
+   "name": "basket_2",
+   "kind": "fire",
+   "x": 7.4,
+   "y": 4,
+   "z": -2.6,
+   "range": 12,
+   "strength": 1.5,
+   "when": {
+    "basket": "2"
+   }
+  }
+ ],
+ "stories": [
+  {
+   "name": "basket",
+   "place": "story_basket",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": [
+      {
+       "id": "basket_cold",
+       "glb": "pieces/fire-basket.glb",
+       "x": 8,
+       "y": 0,
+       "z": 0.6,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ]
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "basket_lit",
+       "glb": "pieces/fire-basket-lit.glb",
+       "x": 8,
+       "y": 0,
+       "z": 0.6,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ],
+     "hide": [
+      "basket_cold"
+     ]
+    },
+    {
+     "step": 2,
+     "pieces": [
+      {
+       "id": "second_fire_basket",
+       "glb": "pieces/fire-basket-lit.glb",
+       "x": 7.4,
+       "y": 0,
+       "z": -2.6,
+       "turn": 0,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -28,19 +28,19 @@
   {
    "id": "globe",
    "glb": "pieces/globe.glb",
-   "x": 0.0,
-   "y": 0.0,
+   "x": 0,
+   "y": 0,
    "z": 15.24,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "box"
   },
   {
    "id": "chart_table",
    "glb": "pieces/chart-table.glb",
    "x": -3.6,
-   "y": 0.0,
+   "y": 0,
    "z": 14.04,
-   "turn": 315.0,
+   "turn": 315,
    "blocks": "box"
   },
   {
@@ -49,7 +49,7 @@
    "x": -3.39,
    "y": 0.93,
    "z": 14.61,
-   "turn": 345.0,
+   "turn": 345,
    "scale": 0.7,
    "blocks": "none"
   },
@@ -59,7 +59,7 @@
    "x": -3.71,
    "y": 0.93,
    "z": 13.3,
-   "turn": 315.0,
+   "turn": 315,
    "blocks": "none"
   },
   {
@@ -68,7 +68,7 @@
    "x": -2.54,
    "y": 0.93,
    "z": 14.46,
-   "turn": 315.0,
+   "turn": 315,
    "scale": 0.5,
    "blocks": "none"
   },
@@ -78,16 +78,16 @@
    "x": -3.11,
    "y": 0.93,
    "z": 13.83,
-   "turn": 335.0,
+   "turn": 335,
    "blocks": "none"
   },
   {
    "id": "keeper_desk",
    "game": "desk-panelled",
    "x": 5.92,
-   "y": 0.0,
+   "y": 0,
    "z": 8.3,
-   "turn": 315.0,
+   "turn": 315,
    "scale": 0.5,
    "blocks": "box"
   },
@@ -97,7 +97,7 @@
    "x": 5.64,
    "y": 0.9,
    "z": 8.02,
-   "turn": 330.0,
+   "turn": 330,
    "blocks": "none"
   },
   {
@@ -106,7 +106,7 @@
    "x": 6.34,
    "y": 0.9,
    "z": 8.58,
-   "turn": 315.0,
+   "turn": 315,
    "scale": 0.5,
    "blocks": "none"
   },
@@ -114,18 +114,27 @@
    "id": "notice_board",
    "glb": "pieces/wall-board.glb",
    "x": 4.98,
-   "y": 1.0,
+   "y": 1,
    "z": 6.76,
-   "turn": 315.0,
+   "turn": 315,
+   "blocks": "none"
+  },
+  {
+   "id": "name_board",
+   "glb": "pieces/lisbon-name-board.glb",
+   "x": 6.33,
+   "y": 1.3,
+   "z": 7.83,
+   "turn": 315,
    "blocks": "none"
   },
   {
    "id": "contract_desk",
    "game": "desk-panelled",
    "x": -5.92,
-   "y": 0.0,
+   "y": 0,
    "z": 8.3,
-   "turn": 45.0,
+   "turn": 45,
    "scale": 0.5,
    "blocks": "box"
   },
@@ -135,7 +144,7 @@
    "x": -5.64,
    "y": 0.9,
    "z": 8.02,
-   "turn": 45.0,
+   "turn": 45,
    "blocks": "none"
   },
   {
@@ -144,34 +153,34 @@
    "x": -6.17,
    "y": 0.9,
    "z": 8.62,
-   "turn": 35.0,
+   "turn": 35,
    "blocks": "none"
   },
   {
    "id": "contract_pigeonholes",
    "game": "shelves-pigeon",
    "x": -3.71,
-   "y": 0.0,
+   "y": 0,
    "z": 5.63,
-   "turn": 45.0,
+   "turn": 45,
    "blocks": "box"
   },
   {
    "id": "shipwright_stand",
    "glb": "pieces/shipwright-stand.glb",
    "x": 4.8,
-   "y": 0.0,
+   "y": 0,
    "z": 16.55,
-   "turn": 225.0,
+   "turn": 225,
    "blocks": "box"
   },
   {
    "id": "shipwright_rope",
    "game": "rope-coil",
    "x": 3.32,
-   "y": 0.0,
+   "y": 0,
    "z": 18.03,
-   "turn": 225.0,
+   "turn": 225,
    "scale": 0.5,
    "blocks": "box"
   },
@@ -179,27 +188,27 @@
    "id": "bookshelf_1",
    "glb": "pieces/bookshelf.glb",
    "x": -3.67,
-   "y": 0.0,
+   "y": 0,
    "z": 17.89,
-   "turn": 135.0,
+   "turn": 135,
    "blocks": "box"
   },
   {
    "id": "bookshelf_2",
    "glb": "pieces/bookshelf.glb",
    "x": -6.15,
-   "y": 0.0,
+   "y": 0,
    "z": 15.41,
-   "turn": 135.0,
+   "turn": 135,
    "blocks": "box"
   },
   {
    "id": "reading_carpet",
    "glb": "pieces/carpet.glb",
    "x": -3.99,
-   "y": 0.0,
+   "y": 0,
    "z": 15.73,
-   "turn": 135.0,
+   "turn": 135,
    "scale": 1.25,
    "blocks": "none"
   },
@@ -207,9 +216,9 @@
    "id": "reading_chair_1",
    "game": "armchair",
    "x": -3.74,
-   "y": 0.0,
+   "y": 0,
    "z": 16.48,
-   "turn": 153.0,
+   "turn": 153,
    "scale": 0.9,
    "blocks": "box"
   },
@@ -217,9 +226,9 @@
    "id": "reading_chair_2",
    "game": "armchair",
    "x": -4.73,
-   "y": 0.0,
+   "y": 0,
    "z": 15.49,
-   "turn": 117.0,
+   "turn": 117,
    "scale": 0.9,
    "blocks": "box"
   },
@@ -227,9 +236,9 @@
    "id": "reading_table",
    "game": "table-old-square",
    "x": -4.73,
-   "y": 0.0,
+   "y": 0,
    "z": 16.48,
-   "turn": 135.0,
+   "turn": 135,
    "scale": 0.8,
    "blocks": "box"
   },
@@ -239,7 +248,7 @@
    "x": -4.73,
    "y": 0.55,
    "z": 16.48,
-   "turn": 135.0,
+   "turn": 135,
    "scale": 0.55,
    "blocks": "none"
   },
@@ -249,25 +258,25 @@
    "x": -4.78,
    "y": 0.55,
    "z": 16.22,
-   "turn": 160.0,
+   "turn": 160,
    "blocks": "none"
   },
   {
    "id": "leader_seat",
    "glb": "pieces/leader-seat.glb",
    "x": -2.15,
-   "y": 0.0,
+   "y": 0,
    "z": 18.29,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "box"
   },
   {
    "id": "book_stand",
    "glb": "pieces/book-stand.glb",
    "x": 2.15,
-   "y": 0.0,
+   "y": 0,
    "z": 18.34,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "box"
   },
   {
@@ -276,7 +285,7 @@
    "x": -2.15,
    "y": 2.35,
    "z": 18.97,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "none"
   },
   {
@@ -285,7 +294,7 @@
    "x": 2.15,
    "y": 2.35,
    "z": 18.97,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "none"
   },
   {
@@ -321,61 +330,61 @@
    "x": -1.67,
    "y": 2.6,
    "z": 2.6,
-   "turn": 90.0,
+   "turn": 90,
    "blocks": "none"
   },
   {
    "id": "vest_runner",
    "glb": "pieces/carpet.glb",
-   "x": 0.0,
-   "y": 0.0,
-   "z": 2.0,
-   "turn": 90.0,
+   "x": 0,
+   "y": 0,
+   "z": 2,
+   "turn": 90,
    "blocks": "none"
   },
   {
    "id": "vest_bench",
    "game": "bench-dark",
    "x": -1.72,
-   "y": 0.0,
+   "y": 0,
    "z": 1.6,
-   "turn": 90.0,
+   "turn": 90,
    "blocks": "box"
   },
   {
    "id": "case_1",
    "glb": "pieces/display-case-1.glb",
    "x": 9.44,
-   "y": 0.0,
+   "y": 0,
    "z": 14.19,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "box"
   },
   {
    "id": "case_2",
    "glb": "pieces/display-case-2.glb",
    "x": 11.94,
-   "y": 0.0,
+   "y": 0,
    "z": 14.19,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "box"
   },
   {
    "id": "case_3",
    "glb": "pieces/display-case-3.glb",
    "x": 13.19,
-   "y": 0.0,
+   "y": 0,
    "z": 11.54,
-   "turn": 270.0,
+   "turn": 270,
    "blocks": "box"
   },
   {
    "id": "finds_table",
    "game": "table-cross",
    "x": 11.34,
-   "y": 0.0,
+   "y": 0,
    "z": 9.54,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "box"
   },
   {
@@ -384,7 +393,7 @@
    "x": 10.64,
    "y": 0.9,
    "z": 9.54,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "none"
   },
   {
@@ -393,7 +402,7 @@
    "x": 11.44,
    "y": 0.9,
    "z": 9.64,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "none"
   },
   {
@@ -402,7 +411,7 @@
    "x": 12.09,
    "y": 0.9,
    "z": 9.49,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "none"
   },
   {
@@ -411,16 +420,16 @@
    "x": 11.14,
    "y": 0.9,
    "z": 9.24,
-   "turn": 20.0,
+   "turn": 20,
    "blocks": "none"
   },
   {
    "id": "outfit_chest",
    "game": "chest-captain",
    "x": 8.74,
-   "y": 0.0,
+   "y": 0,
    "z": 9.34,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "box"
   },
   {
@@ -429,7 +438,7 @@
    "x": 10.74,
    "y": 2.2,
    "z": 14.7,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "none"
   },
   {
@@ -438,7 +447,7 @@
    "x": 11.34,
    "y": 1.3,
    "z": 8.77,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "none"
   },
   {
@@ -447,16 +456,16 @@
    "x": 10.74,
    "y": 2.95,
    "z": 11.74,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "none"
   },
   {
    "id": "work_table",
    "game": "table-plank",
    "x": -12.64,
-   "y": 0.0,
+   "y": 0,
    "z": 11.74,
-   "turn": 90.0,
+   "turn": 90,
    "blocks": "box"
   },
   {
@@ -465,7 +474,7 @@
    "x": -12.64,
    "y": 0.97,
    "z": 11.74,
-   "turn": 180.0,
+   "turn": 180,
    "scale": 0.8,
    "blocks": "none"
   },
@@ -473,9 +482,9 @@
    "id": "work_rope",
    "game": "rope-coil",
    "x": -9.34,
-   "y": 0.0,
+   "y": 0,
    "z": 13.94,
-   "turn": 0.0,
+   "turn": 0,
    "scale": 0.7,
    "blocks": "box"
   },
@@ -483,117 +492,126 @@
    "id": "work_shovels",
    "game": "box-shovels",
    "x": -11.14,
-   "y": 0.0,
+   "y": 0,
    "z": 14.09,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "box"
   },
   {
    "id": "work_crates",
    "game": "barrel-large",
    "x": -12.74,
-   "y": 0.0,
+   "y": 0,
    "z": 9.54,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "box"
   },
   {
    "id": "work_barrel",
    "game": "barrel-large",
    "x": -11.34,
-   "y": 0.0,
+   "y": 0,
    "z": 9.34,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "box"
   },
   {
    "id": "work_bucket",
    "game": "bucket",
    "x": -9.24,
-   "y": 0.0,
+   "y": 0,
    "z": 9.34,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "box"
   },
   {
    "id": "work_wheel",
    "game": "ship-wheel",
    "x": -10.04,
-   "y": 0.0,
+   "y": 0,
    "z": 8.94,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "box"
   },
   {
    "id": "work_cloth",
    "game": "cloth-rolls",
    "x": -12.34,
-   "y": 0.0,
+   "y": 0,
    "z": 14.24,
-   "turn": 180.0,
+   "turn": 180,
    "blocks": "box"
   },
   {
    "id": "work_lamp",
    "game": "lantern-iron-chain",
    "x": -10.74,
-   "y": 2.0,
+   "y": 2,
    "z": 11.74,
-   "turn": 0.0,
+   "turn": 0,
    "blocks": "none"
   },
   {
    "id": "lecture_lectern",
    "game": "lectern",
    "x": 2.15,
-   "y": 0.0,
+   "y": 0,
    "z": 24.24,
-   "turn": 205.0,
+   "turn": 205,
    "blocks": "box"
   },
   {
    "id": "lecture_pew_1",
    "game": "settle-pew",
-   "x": -1.4,
-   "y": 0.0,
-   "z": 22.14,
-   "turn": 0.0,
+   "x": -1.95,
+   "y": 0,
+   "z": 21.7,
+   "turn": 0,
    "blocks": "box"
   },
   {
    "id": "lecture_pew_2",
    "game": "settle-pew",
-   "x": 1.4,
-   "y": 0.0,
-   "z": 22.14,
-   "turn": 0.0,
+   "x": 1.95,
+   "y": 0,
+   "z": 21.7,
+   "turn": 0,
    "blocks": "box"
   },
   {
    "id": "lecture_pew_3",
    "game": "settle-pew",
-   "x": -1.4,
-   "y": 0.0,
-   "z": 20.84,
-   "turn": 0.0,
+   "x": -1.95,
+   "y": 0,
+   "z": 20.4,
+   "turn": 0,
    "blocks": "box"
   },
   {
    "id": "lecture_pew_4",
    "game": "settle-pew",
-   "x": 1.4,
-   "y": 0.0,
-   "z": 20.84,
-   "turn": 0.0,
+   "x": 1.95,
+   "y": 0,
+   "z": 20.4,
+   "turn": 0,
+   "blocks": "box"
+  },
+  {
+   "id": "great_astrolabe",
+   "glb": "pieces/great-astrolabe-frame.glb",
+   "x": 0,
+   "y": 0,
+   "z": 24.98,
+   "turn": 180,
    "blocks": "box"
   },
   {
    "id": "lecture_board",
    "glb": "pieces/wall-board.glb",
    "x": 2.96,
-   "y": 1.0,
+   "y": 1,
    "z": 22.69,
-   "turn": 270.0,
+   "turn": 270,
    "blocks": "none"
   },
   {
@@ -602,88 +620,88 @@
    "x": -2.95,
    "y": 1.9,
    "z": 22.69,
-   "turn": 90.0,
+   "turn": 90,
    "blocks": "none"
   }
  ],
  "places": [
   {
    "name": "entrance",
-   "x": 0.0,
+   "x": 0,
    "y": 0,
    "z": 2.4,
-   "facing": 0.0
+   "facing": 0
   },
   {
    "name": "exit",
-   "x": 0.0,
+   "x": 0,
    "y": 0,
    "z": 0.7,
-   "facing": 180.0,
-   "radius": 1.0
+   "facing": 180,
+   "radius": 1
   },
   {
    "name": "quest",
-   "x": 2.0,
+   "x": 2,
    "y": 0,
    "z": 14.84,
-   "facing": 205.0
+   "facing": 205
   },
   {
    "name": "keeper",
    "x": 4.41,
    "y": 0,
    "z": 7.33,
-   "facing": 315.0
+   "facing": 315
   },
   {
    "name": "contracts",
    "x": -4.41,
    "y": 0,
    "z": 7.33,
-   "facing": 45.0
+   "facing": 45
   },
   {
    "name": "shipwright",
    "x": 3.92,
    "y": 0,
    "z": 15.66,
-   "facing": 225.0
+   "facing": 225
   },
   {
    "name": "leader_seat",
    "x": -2.15,
    "y": 0,
    "z": 17.34,
-   "facing": 180.0
+   "facing": 180
   },
   {
    "name": "book",
    "x": 2.15,
    "y": 0,
    "z": 17.44,
-   "facing": 180.0
+   "facing": 180
   },
   {
    "name": "banner",
    "x": -2.15,
    "y": 0,
    "z": 18.89,
-   "facing": 180.0
+   "facing": 180
   },
   {
    "name": "outfitter",
    "x": 9.04,
    "y": 0,
    "z": 10.54,
-   "facing": 285.0
+   "facing": 285
   },
   {
-   "name": "story_five_plates",
-   "x": 0.0,
+   "name": "story_great_astrolabe",
+   "x": 0,
    "y": 0,
-   "z": 24.19,
-   "facing": 0.0
+   "z": 23.3,
+   "facing": 0
   }
  ],
  "lights": [
@@ -777,7 +795,7 @@
   {
    "name": "vestibule_lamp",
    "kind": "lamp",
-   "x": -1.0,
+   "x": -1,
    "y": 2.8,
    "z": 2.6,
    "range": 4.5,
@@ -809,17 +827,26 @@
   {
    "name": "window_lecture",
    "kind": "window",
-   "x": 0.0,
+   "x": 0,
    "y": 3.2,
    "z": 24.99,
    "range": 8,
    "strength": 1.3
+  },
+  {
+   "name": "great_astrolabe",
+   "kind": "window",
+   "x": 0,
+   "y": 3.3,
+   "z": 22.3,
+   "range": 5,
+   "strength": 0.8
   }
  ],
  "stories": [
   {
-   "name": "five_plates",
-   "place": "story_five_plates",
+   "name": "great_astrolabe",
+   "place": "story_great_astrolabe",
    "steps": [
     {
      "step": 0,
@@ -829,11 +856,11 @@
      "step": 1,
      "pieces": [
       {
-       "id": "plate_1",
-       "glb": "pieces/plate-1.glb",
-       "x": -2.4,
-       "y": 1.25,
-       "z": 25.48,
+       "id": "astrolabe_plate_1",
+       "glb": "pieces/astrolabe-plate-1.glb",
+       "x": 0,
+       "y": 0,
+       "z": 24.98,
        "turn": 180,
        "blocks": "none"
       }
@@ -843,11 +870,11 @@
      "step": 2,
      "pieces": [
       {
-       "id": "plate_2",
-       "glb": "pieces/plate-2.glb",
-       "x": -1.2,
-       "y": 1.25,
-       "z": 25.48,
+       "id": "astrolabe_plate_2",
+       "glb": "pieces/astrolabe-plate-2.glb",
+       "x": 0,
+       "y": 0,
+       "z": 24.98,
        "turn": 180,
        "blocks": "none"
       }
@@ -857,11 +884,11 @@
      "step": 3,
      "pieces": [
       {
-       "id": "plate_3",
-       "glb": "pieces/plate-3.glb",
-       "x": 0.0,
-       "y": 1.25,
-       "z": 25.48,
+       "id": "astrolabe_plate_3",
+       "glb": "pieces/astrolabe-rubbing-3.glb",
+       "x": 0,
+       "y": 0,
+       "z": 24.98,
        "turn": 180,
        "blocks": "none"
       }
@@ -871,11 +898,11 @@
      "step": 4,
      "pieces": [
       {
-       "id": "plate_4",
-       "glb": "pieces/plate-4.glb",
-       "x": 1.2,
-       "y": 1.25,
-       "z": 25.48,
+       "id": "astrolabe_plate_4",
+       "glb": "pieces/astrolabe-plate-4.glb",
+       "x": 0,
+       "y": 0,
+       "z": 24.98,
        "turn": 180,
        "blocks": "none"
       }
@@ -885,12 +912,36 @@
      "step": 5,
      "pieces": [
       {
-       "id": "plate_5",
-       "glb": "pieces/plate-5.glb",
-       "x": 2.4,
-       "y": 1.25,
-       "z": 25.48,
+       "id": "astrolabe_plate_5",
+       "glb": "pieces/astrolabe-plate-5.glb",
+       "x": 0,
+       "y": 0,
+       "z": 24.98,
        "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "names",
+   "place": "keeper",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "name_new",
+       "glb": "pieces/lisbon-name-new.glb",
+       "x": 6.33,
+       "y": 1.3,
+       "z": 7.83,
+       "turn": 315,
        "blocks": "none"
       }
      ]

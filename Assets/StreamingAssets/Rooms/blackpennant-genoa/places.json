@@ -71,7 +71,7 @@
    "glb": "pieces/mess-a.glb",
    "x": 3.7,
    "y": 0.905,
-   "z": 9.0,
+   "z": 9,
    "turn": 90,
    "blocks": "none"
   },
@@ -200,7 +200,7 @@
    "glb": "pieces/fire-settle.glb",
    "x": -4.3,
    "y": 0,
-   "z": 9.0,
+   "z": 9,
    "turn": 162,
    "blocks": "box"
   },
@@ -311,7 +311,7 @@
    "id": "north_cloth_1",
    "glb": "pieces/crimson-cloth.glb",
    "x": -6.05,
-   "y": 2.0,
+   "y": 2,
    "z": 19.98,
    "turn": 180,
    "blocks": "none",
@@ -321,7 +321,7 @@
    "id": "north_cloth_2",
    "glb": "pieces/crimson-cloth.glb",
    "x": 6.05,
-   "y": 2.0,
+   "y": 2,
    "z": 19.98,
    "turn": 180,
    "blocks": "none",
@@ -368,8 +368,8 @@
   {
    "id": "pennant_rail",
    "glb": "pieces/pennant-rail.glb",
-   "x": -4.0,
-   "y": 3.0,
+   "x": -4,
+   "y": 3,
    "z": 19.98,
    "turn": 180,
    "blocks": "none"
@@ -541,7 +541,7 @@
    "glb": "pieces/lamp-ring.glb",
    "x": 3.3,
    "y": 3.53,
-   "z": 6.0,
+   "z": 6,
    "turn": 0,
    "blocks": "none"
   },
@@ -584,7 +584,7 @@
   {
    "id": "store_shelf",
    "game": "shelves-goods",
-   "x": 12.0,
+   "x": 12,
    "y": 0,
    "z": 9.62,
    "turn": 180,
@@ -701,7 +701,7 @@
    "glb": "pieces/practice-rack.glb",
    "x": -15.22,
    "y": 0,
-   "z": 14.0,
+   "z": 14,
    "turn": 90,
    "blocks": "box"
   },
@@ -727,12 +727,22 @@
   {
    "id": "practice_bucket",
    "game": "bucket",
-   "x": -8.0,
+   "x": -8,
    "y": 0,
    "z": 10.45,
    "turn": 0,
    "blocks": "box",
    "scale": 0.8
+  },
+  {
+   "id": "name_board",
+   "glb": "pieces/genoa-name-board.glb",
+   "x": 9.72,
+   "y": 0.99,
+   "z": 9.915,
+   "turn": 180,
+   "blocks": "none",
+   "scale": 0.78
   }
  ],
  "places": [
@@ -749,7 +759,7 @@
    "y": 0,
    "z": 0.7,
    "facing": 180,
-   "radius": 1.0
+   "radius": 1
   },
   {
    "name": "keeper",
@@ -760,7 +770,7 @@
   },
   {
    "name": "quest",
-   "x": 1.0,
+   "x": 1,
    "y": 0,
    "z": 10.2,
    "facing": 200
@@ -774,7 +784,7 @@
   },
   {
    "name": "contracts",
-   "x": 6.0,
+   "x": 6,
    "y": 0,
    "z": 15.4,
    "facing": 270
@@ -790,7 +800,7 @@
    "name": "leader_seat",
    "x": 0,
    "y": 0.3,
-   "z": 18.0,
+   "z": 18,
    "facing": 180
   },
   {
@@ -803,7 +813,7 @@
   {
    "name": "banner",
    "x": 0,
-   "y": 2.0,
+   "y": 2,
    "z": 19.8,
    "facing": 180
   },
@@ -872,7 +882,7 @@
       {
        "id": "pennant_3",
        "glb": "pieces/won-pennant-3.glb",
-       "x": -4.0,
+       "x": -4,
        "y": 1.627,
        "z": 19.82,
        "turn": 180,
@@ -904,6 +914,55 @@
        "y": 1.627,
        "z": 19.82,
        "turn": 180,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "names",
+   "place": "outfitter",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "name_scraped",
+       "glb": "pieces/genoa-name-scraped.glb",
+       "x": 9.72,
+       "y": 0.99,
+       "z": 9.915,
+       "turn": 180,
+       "blocks": "none",
+       "scale": 0.78
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "cushion",
+   "place": "leader_seat",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "cushion",
+       "glb": "pieces/sewn-cushion.glb",
+       "x": 0,
+       "y": 0.885,
+       "z": 18.87,
+       "turn": 176,
        "blocks": "none"
       }
      ]
@@ -978,27 +1037,27 @@
   {
    "name": "window_store",
    "kind": "window",
-   "x": 13.0,
+   "x": 13,
    "y": 3.02,
-   "z": 7.0,
+   "z": 7,
    "range": 8,
-   "strength": 1.0
+   "strength": 1
   },
   {
    "name": "window_practice_1",
    "kind": "window",
-   "x": -15.0,
+   "x": -15,
    "y": 3.05,
-   "z": 12.0,
+   "z": 12,
    "range": 9,
    "strength": 0.95
   },
   {
    "name": "window_practice_2",
    "kind": "window",
-   "x": -15.0,
+   "x": -15,
    "y": 3.05,
-   "z": 16.0,
+   "z": 16,
    "range": 9,
    "strength": 0.95
   },
@@ -1021,7 +1080,7 @@
    "kind": "candle",
    "x": 3.3,
    "y": 3.95,
-   "z": 6.0,
+   "z": 6,
    "range": 12,
    "strength": 1.05,
    "color": [
@@ -1033,9 +1092,9 @@
   {
    "name": "banner_lamps",
    "kind": "lamp",
-   "x": 1.0,
-   "y": 3.0,
-   "z": 17.0,
+   "x": 1,
+   "y": 3,
+   "z": 17,
    "range": 11,
    "strength": 1.25,
    "color": [
@@ -1075,11 +1134,11 @@
   {
    "name": "store_lamp",
    "kind": "lamp",
-   "x": 8.9,
-   "y": 2.2,
-   "z": 9.2,
+   "x": 9.25,
+   "y": 2.15,
+   "z": 8.6,
    "range": 8,
-   "strength": 0.85,
+   "strength": 0.6,
    "color": [
     1,
     0.79,

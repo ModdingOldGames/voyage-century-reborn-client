@@ -433,7 +433,7 @@ namespace OpenVCO.Game
             Flush(true);
             File.WriteAllText(Path.Combine(_out, "done.txt"), summary + "\n");
             Debug.Log("[OpenVCO] item capture done: " + summary);
-            if (!Application.isEditor) Application.Quit(summary.StartsWith("error") ? 1 : 0);
+            if (!Application.isEditor) { QuitReason.Mark("item capture finished"); Application.Quit(summary.StartsWith("error") ? 1 : 0); }
         }
 
         static string Hash(string s)

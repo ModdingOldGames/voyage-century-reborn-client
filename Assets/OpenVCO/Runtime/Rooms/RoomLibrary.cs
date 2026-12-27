@@ -91,8 +91,11 @@ namespace OpenVCO.Rooms
 
         internal static void Enter(RoomModel model, byte[] plan)
         {
-            Leave(_model);
+            var old = _model;
             _model = model;
+            // what both rooms use stays
+            Forget(old);
+            ForgetPlan();
             var tex = new Texture2D(RoomPlan.Size, RoomPlan.Size, TextureFormat.RGBA32, false) { name = "plan " + model.File.Name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             tex.SetPixelData(Flipped(plan, RoomPlan.Size * 4), 0);
             tex.Apply(false, true);
@@ -106,10 +109,16 @@ namespace OpenVCO.Rooms
         internal static void Leave(RoomModel model)
         {
             if (model == null || model != _model) return;
+            _model = null;
             Forget(model);
-            if (_plan) { UnityEngine.Object.Destroy(_plan.texture); UnityEngine.Object.Destroy(_plan); }
-            _plan = null; _map = null; _model = null;
+            ForgetPlan();
             Version++;
+        }
+
+        static void ForgetPlan()
+        {
+            if (_plan) { UnityEngine.Object.Destroy(_plan.texture); UnityEngine.Object.Destroy(_plan); }
+            _plan = null; _map = null;
         }
 
         // ---- the camps on the map one is on ------------------------------------------------------------------------
@@ -120,19 +129,20 @@ namespace OpenVCO.Rooms
 
         internal static void LeaveCamp(RoomModel model)
         {
-            // the same map built anew: the new camp uses the pictures of the old one
-            if (model != null && Camps.Remove(model) && !Camps.Exists(c => c.File.Name == model.File.Name)) Forget(model);
+            if (model != null && Camps.Remove(model)) Forget(model);
         }
 
+        /// <summary>The pictures of a model that is gone, but those the room one is in or a camp still uses.</summary>
         static void Forget(RoomModel model)
         {
-            string own = RoomModel.Prefix + model.File.Name + "/";
-            foreach (string key in Textures.Keys.Where(k => k.StartsWith(own, StringComparison.Ordinal)).ToList())
+            if (model == null) return;
+            foreach (string key in model.Images.Keys.Where(IsKey).ToList())
             {
-                if (Textures[key]) UnityEngine.Object.Destroy(Textures[key]);
+                if (_model?.Images.ContainsKey(key) == true || Camps.Exists(c => c.Images.ContainsKey(key))) continue;
+                if (Textures.TryGetValue(key, out var t) && t) UnityEngine.Object.Destroy(t);
                 Textures.Remove(key);
+                VcoAssets.Instance.Forget(key);
             }
-            VcoAssets.Instance.Forget(own);
         }
 
         /// <summary>The map's picture and its ini, as 0.70 has them under interface/map and ini/window/map; null until the room stands.</summary>

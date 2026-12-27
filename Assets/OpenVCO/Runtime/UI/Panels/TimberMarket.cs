@@ -68,7 +68,7 @@ namespace OpenVCO.UI
             for (int i = 0; i < crates; i++, y += RowH) GoodsRow("cabin" + i, y, true);
             if (crates == 0)
             {
-                Outlined(Write(_timberBody, RowAt + 14, y, RowWide - 28, RowH, Loc.Tr("Your hold is empty."), 15, Quiet, TextAnchor.MiddleLeft));
+                Outlined(Write(_timberBody, RowAt + 14, y, RowWide - 28, RowH, Loc.Tr(GoodsInBag() ? "Click trade goods in your bag to sell them." : "Your hold is empty."), 15, Quiet, TextAnchor.MiddleLeft));
                 y += RowH;
             }
             y += 9;
@@ -100,6 +100,13 @@ namespace OpenVCO.UI
             if (Mathf.Abs(_market.anchoredPosition.x - ConversationView.X) < 0.5f)
                 _market.anchoredPosition = new Vector2(ConversationView.X, -Mathf.Clamp(592 - y, 24f, ConversationView.Y));
             UiDragHandle.Clamp(_market);
+        }
+
+        /// <summary>Trade goods in the bag, which the hold list does not show.</summary>
+        static bool GoodsInBag()
+        {
+            foreach (var pair in UiData.Items(ViewId.BagItems)) if (UiText.Int(pair.Value, "ItemType") == 14) return true;
+            return false;
         }
 
         /// <summary>The line over a list: what it is, and what its two prices are. Returns the y below it.</summary>

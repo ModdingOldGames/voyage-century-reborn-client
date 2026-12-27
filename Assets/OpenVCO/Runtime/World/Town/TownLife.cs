@@ -393,6 +393,7 @@ namespace OpenVCO.World.Town
                 else if (m.Command == "TownZones") OnZones(m.Text);
                 else if (m.Command == "TownProps") OnProps(m.Text);
                 else if (m.Command == "TownDevout") OnDevout(m.Text);
+                else if (m.Command == "TownVoicePlaces") OnVoicePlaces(m.Text);
                 else if (m.Command == "TownVoices") OnVoices(m.Text);
             }
             catch (Exception e) { Debug.LogWarning("[OpenVCO] town life: " + m.Command + ": " + e.Message); }

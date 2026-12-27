@@ -34,7 +34,7 @@ namespace OpenVCO.Rendering
                 + "|" + string.Join(",", EffectProperties.Select(p => (prop(p) ?? 0).ToString()))
                 + "|" + string.Join(",", FlagProperties.Select(p => (prop(p) ?? 0).ToString()))
                 + "|" + (prop(WorldFlagProperty)?.ToString() ?? "-") + "|" + (prop(ArmorProperty) ?? 0)
-                + "|c" + (prop(ColorProperty) ?? 0) + (npc ? "|npc" : "");
+                + "|c" + (prop(ColorProperty) ?? 0) + (npc ? "|npc" : "") + "|k" + CompanyShips.Company(prop(CompanyShips.Property)) + "|";
         }
 
         /// <summary>The hull's colour: its texture folder (TEX2 = object\ship\%d\, TP2ADJUST), or the dye of one of our own.</summary>
@@ -63,7 +63,8 @@ namespace OpenVCO.Rendering
         {
             ItemModel ours = null;
             if (ItemModelIds.IsOurs(model) && (ours = ItemModelLibrary.LoadNow(model, prop(ColorProperty) ?? 0)) == null) model = ItemModelLibrary.Fallback(model);
-            if (OurSail(prop) is int sail && ItemModelLibrary.LoadNow(sail) == null)
+            if (Figurehead(prop) is int figure) ItemModelLibrary.LoadNow(figure);
+            if (OurSail(prop) is int sail && (ItemModelLibrary.LoadNow(sail, SailBadge) == null || ItemModelLibrary.LoadNow(sail, SailBadgeBack) == null))
             {
                 var asked = prop;
                 int cloth = ItemModelLibrary.Fallback(sail);
@@ -85,19 +86,26 @@ namespace OpenVCO.Rendering
 
         /// <summary>True when <see cref="Instantiate"/> has all it needs in memory: always for a 0.70 ship, for one of our own
         /// once its files are read (the first call starts that). Callers that ask every frame keep what they show until then.</summary>
-        public static bool Ready(int model, Func<string, int?> prop) => (!ItemModelIds.IsOurs(model) && OurSail(prop) == null) || PrepareAsync(model, prop).IsCompleted;
+        public static bool Ready(int model, Func<string, int?> prop) => (!ItemModelIds.IsOurs(model) && OurSail(prop) == null && Figurehead(prop) == null) || PrepareAsync(model, prop).IsCompleted;
 
         public static System.Threading.Tasks.Task PrepareAsync(int model, Func<string, int?> prop)
         {
             var hull = ItemModelIds.IsOurs(model) ? ItemModelLibrary.LoadAsync(model, prop(ColorProperty) ?? 0) : null;
-            var sail = OurSail(prop) is int s ? ItemModelLibrary.LoadAsync(s) : null;
-            return hull == null ? sail ?? System.Threading.Tasks.Task.CompletedTask : sail == null ? hull : (System.Threading.Tasks.Task)System.Threading.Tasks.Task.WhenAll(hull, sail);
+            var sail = OurSail(prop) is int s ? ItemModelLibrary.LoadAsync(s, SailBadge) : null;
+            var back = sail != null ? ItemModelLibrary.LoadAsync(OurSail(prop).Value, SailBadgeBack) : null;
+            var figure = Figurehead(prop) is int f ? ItemModelLibrary.LoadAsync(f) : null;
+            var all = new System.Threading.Tasks.Task[] { hull, sail, back, figure }.Where(t => t != null).ToArray();
+            return all.Length == 0 ? System.Threading.Tasks.Task.CompletedTask : all.Length == 1 ? all[0] : System.Threading.Tasks.Task.WhenAll(all);
         }
 
-        /// <summary>Drops the prototypes of one of our ships or sail cloths (ItemModelLibrary, at a scene change).</summary>
+        /// <summary>The company's figurehead for this ship, or null for a ship of no company.</summary>
+        static int? Figurehead(Func<string, int?> prop) => CompanyShips.Company(prop(CompanyShips.Property)) is int c && c > 0 ? CompanyShips.Figurehead(c) : (int?)null;
+
+        /// <summary>Drops the prototypes of one of our ships, sail cloths or figureheads (ItemModelLibrary, at a scene change).</summary>
         internal static void Forget(int itemModel)
         {
-            foreach (string k in Prototypes.Keys.Where(k => k.StartsWith(itemModel + "|", StringComparison.Ordinal) || k.Contains("," + itemModel + ",")).ToList())
+            string company = ItemModelIds.Kind(itemModel) == ItemModelKind.Figurehead ? "|k" + itemModel % 1000 + "|" : null;
+            foreach (string k in Prototypes.Keys.Where(k => k.StartsWith(itemModel + "|", StringComparison.Ordinal) || k.Contains("," + itemModel + ",") || (company != null && k.Contains(company))).ToList())
             {
                 if (Prototypes[k] != null) UnityEngine.Object.Destroy(Prototypes[k]);
                 Prototypes.Remove(k);
@@ -259,7 +267,8 @@ namespace OpenVCO.Rendering
         static GameObject Finish(GameObject root, int model, int stock, Part hull, List<Part> parts, IniFile ini, ItemModel ours, Func<string, int?> prop, bool npc)
         {
             var info = root.AddComponent<ShipModel>();
-            if (ini != null) BuildEffects(ini, prop, hull, stock);
+            bool carved = BuildFigurehead(model, ours, prop, hull);
+            if (ini != null) BuildEffects(ini, carved ? n => n == "S/ArmStatuary" ? 0 : prop(n) : prop, hull, stock);
             BuildArmor(prop, hull);
             BuildHaloAnchor(model, hull, info);
             if (ours != null) info.ShipSize = Mathf.Clamp(ours.Info.Json["ShipSize"].Float(1f), 0.5f, 2f);
@@ -267,13 +276,20 @@ namespace OpenVCO.Rendering
 
             // Collect labels in ship space.
             var labels = new List<(string Node, string Name, Vector3 Pos)>();
-            foreach (var p in parts)
+            var owners = new List<int>(); // the part each label belongs to (SailGroups)
+            for (int pi = 0; pi < parts.Count; pi++)
             {
+                var p = parts[pi];
                 var m = root.transform.worldToLocalMatrix * p.Transform.localToWorldMatrix;
-                foreach (var l in p.Model.Labels) labels.Add((l.NodeName, l.Name, m.MultiplyPoint3x4(new Vector3(l.Position.X, l.Position.Y, l.Position.Z))));
+                foreach (var l in p.Model.Labels)
+                {
+                    labels.Add((l.NodeName, l.Name, m.MultiplyPoint3x4(new Vector3(l.Position.X, l.Position.Y, l.Position.Z))));
+                    owners.Add(pi);
+                }
             }
 
-            BuildSails(root.transform, labels, prop, npc, ours?.Sails);
+            Badge = (parts.Select(StepOf).ToArray(), ours?.Info.Json["emblem_sail"].Text(""));
+            BuildSails(root.transform, labels, prop, npc, ours?.Sails, owners);
             BuildFlags(root.transform, labels, prop);
             ShipRigging.Build(root.transform, labels);
 
@@ -296,6 +312,30 @@ namespace OpenVCO.Rendering
             if (info.RightGuns.Count == 0) info.RightGuns.Add(new Vector3(hb.max.x, hb.center.y, hb.center.z));
             root.name = $"ship {model} ({parts.Count} parts)";
             return root;
+        }
+
+        /// <summary>A company's own figurehead. On a 0.70 hull at its "statuary" label, upright and sized by our table whatever the
+        /// label's own turn and scale. On a hull of our own as its "statuary" label says (place, turn, size); without that label the
+        /// figure is part of the hull. False: none is drawn, and the fitted 0.70 one shows.</summary>
+        static bool BuildFigurehead(int model, ItemModel ours, Func<string, int?> prop, Part hull)
+        {
+            if (!(Figurehead(prop) is int id)) return false;
+            var label = hull.Model.Labels.FirstOrDefault(l => string.Equals(l.Name, "statuary", StringComparison.OrdinalIgnoreCase));
+            if (ours != null && label == null) return true;
+            if (label == null || !(ItemModelLibrary.Ready(id) is ItemModel m)) return false;
+            if (ours != null)
+            {
+                var own = MakePart("figurehead", m.Main, id.ToString(), t => t, hull.Transform).Transform;
+                Place(own, label);
+                own.localScale *= CompanyShips.OwnFigureSize;
+                return true;
+            }
+            if (!CompanyShips.TryPlace(model, out var place)) return false;
+            var part = MakePart("figurehead", m.Main, id.ToString(), t => t, hull.Transform);
+            part.Transform.localPosition = new Vector3(label.Position.X, label.Position.Y + place.Up, label.Position.Z + place.Forward);
+            part.Transform.localRotation = Quaternion.Euler(-place.Tilt, 0f, 0f);
+            part.Transform.localScale = Vector3.one * (place.Height / m.Main.BoundsSize.Y);
+            return true;
         }
 
         /// <summary>
@@ -613,15 +653,24 @@ namespace OpenVCO.Rendering
 
         // ---- sails ------------------------------------------------------------------------------------------------
 
-        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop, bool npc, GmModel modelled = null)
+        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop, bool npc, GmModel modelled = null, List<int> owners = null)
         {
             var groups = new Dictionary<string, SortedDictionary<int, Vector3>>();
-            foreach (var l in labels)
+            var sailLabels = new List<(int Part, string Name)>();
+            var sailIndex = new List<int>();
+            for (int i = 0; i < labels.Count; i++)
+                if (labels[i].Node.StartsWith("sail", StringComparison.OrdinalIgnoreCase))
+                {
+                    sailLabels.Add((owners != null && i < owners.Count ? owners[i] : 0, labels[i].Name));
+                    sailIndex.Add(i);
+                }
+            string[] keys = SailGroups.Keys(sailLabels);
+            for (int s = 0; s < sailIndex.Count; s++)
             {
-                if (!l.Node.StartsWith("sail", StringComparison.OrdinalIgnoreCase)) continue;
+                var l = labels[sailIndex[s]];
                 int us = l.Name.LastIndexOf('_');
-                if (us < 2 || !int.TryParse(l.Name.Substring(us + 1), out int corner)) continue;
-                string key = l.Name.Substring(0, us);
+                if (keys[s] == null || !int.TryParse(l.Name.Substring(us + 1), out int corner)) continue;
+                string key = keys[s];
                 if (!groups.TryGetValue(key, out var g)) groups[key] = g = new SortedDictionary<int, Vector3>();
                 g[corner] = l.Pos;
             }
@@ -639,11 +688,20 @@ namespace OpenVCO.Rendering
             var mat = VcoAssets.Instance.ActorMaterial(texPath, pearlWhite ? 1.55f : 0f);
             int damage = SailDamage(prop("RatioSailHP") ?? 100);
             bool junk = JunkCloth(tex);
-            if (modelled != null) ModelledSails(root, modelled, mat, damage, junk);
+            if (modelled != null) ModelledSails(root, modelled, mat, damage, junk, CompanyShips.PlainField(tex));
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
             var cloth = new List<Vector4>(); // SailFlutter data per vertex (column, weight, square, height)
-            foreach (var g in groups)
+            string badge = ItemModelIds.IsOurs(tex) ? BadgeSail(groups, labels, owners) : null;
+            int badgeFrom = 0; // the sail with the badge comes last: its triangles start here
+            foreach (var g in groups.OrderBy(g => g.Key == badge))
             {
+                if (g.Key == badge) badgeFrom = t.Count;
+                // 2011009 counts the corners of its sails from the foot up: our cloths have a top
+                if (ItemModelIds.IsOurs(tex) && g.Value.Count == 4 && g.Value.ContainsKey(1) && g.Value.ContainsKey(2) && g.Value.ContainsKey(3) && g.Value.ContainsKey(4) && g.Value[1].y + g.Value[2].y < g.Value[3].y + g.Value[4].y)
+                {
+                    Square(g.Value[4], g.Value[3], g.Value[2], g.Value[1], damage, junk, v, uv, t, cloth);
+                    continue;
+                }
                 if (g.Value.Count >= 4 && g.Value.ContainsKey(1) && g.Value.ContainsKey(2) && g.Value.ContainsKey(3) && g.Value.ContainsKey(4))
                     Square(g.Value[1], g.Value[2], g.Value[3], g.Value[4], damage, junk, v, uv, t, cloth);
                 else if (g.Value.Count == 3 && g.Value.ContainsKey(1) && g.Value.ContainsKey(2) && g.Value.ContainsKey(3))
@@ -652,24 +710,101 @@ namespace OpenVCO.Rendering
             if (t.Count == 0) return;
             var mesh = new Mesh { name = "sails" };
             mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetUVs(2, cloth); mesh.SetTriangles(t, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            if (badge != null) BadgeFaces(mesh, v, uv, t, cloth, damage, badgeFrom);
             var go = new GameObject("sails");
             go.transform.SetParent(root, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<SailFlutter>();
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
+            if (badge != null) mr.sharedMaterials = new[] { mat, VcoAssets.Instance.ActorMaterial(ItemModelLibrary.Ready(tex)?.Dyed(texPath, SailBadge), 0f, false, -1f, true), VcoAssets.Instance.ActorMaterial(ItemModelLibrary.Ready(tex)?.Dyed(texPath, SailBadgeBack), 0f, false, -1f, true) };
+            else mr.sharedMaterial = mat;
             OpenVCO.World.LitShadows.Register(mr);
+        }
+
+        /// <summary>The pictures of one of our cloths besides the plain one: with the company's badge (textures/&lt;id&gt;_c1.png), and
+        /// the same for the back of a triangular sail (_c2.png).</summary>
+        const int SailBadge = 1, SailBadgeBack = 2;
+
+        /// <summary>For the ship being put together: the mast step of each part (0: none), and the sail its .json names for the
+        /// badge ("emblem_sail": "sf401").</summary>
+        static (int[] Steps, string Sail) Badge;
+
+        /// <summary>The mast step a part stands on: its own model's number 2211KNN or that of the mast it hangs on; 0 for the hull.</summary>
+        static int StepOf(Part part)
+        {
+            for (var t = part.Transform; t != null; t = t.parent)
+            {
+                int at = t.name.LastIndexOf(':');
+                string n = at >= 0 ? t.name.Substring(at + 1) : t.name;
+                if (MastStep(n) is int s && s > 0) return s;
+                n = t.name.Split(':')[0]; // one of our own ships: the part carries the mast's name, the mesh the ship's
+                if (MastStep(n) is int o && o > 0) return o;
+            }
+            return 0;
+        }
+
+        /// <summary>The one sail of a ship that carries the badge (<see cref="CompanyShips.EmblemSail"/>), or null.</summary>
+        static string BadgeSail(Dictionary<string, SortedDictionary<int, Vector3>> groups, List<(string Node, string Name, Vector3 Pos)> labels, List<int> owners)
+        {
+            if (!string.IsNullOrEmpty(Badge.Sail) && groups.ContainsKey(Badge.Sail)) return Badge.Sail;
+            var step = new Dictionary<string, int>();
+            for (int i = 0; owners != null && i < labels.Count; i++)
+                if (labels[i].Node.StartsWith("sail", StringComparison.OrdinalIgnoreCase) && labels[i].Name.LastIndexOf('_') is int us && us > 1)
+                {
+                    string name = labels[i].Name.Substring(0, us), split = owners[i] + "/" + name; // SailGroups: a name two parts share
+                    step[groups.ContainsKey(split) ? split : name] = Badge.Steps[owners[i]];
+                }
+            var sails = new List<EmblemSail>(); var keys = new List<string>();
+            foreach (var g in groups)
+            {
+                var c = g.Value;
+                if (!c.ContainsKey(1) || !c.ContainsKey(2) || !c.ContainsKey(3) || (c.Count > 3 && !c.ContainsKey(4))) continue;
+                float area = Vector3.Cross(c[2] - c[1], c[3] - c[1]).magnitude * 0.5f + (c.Count > 3 ? Vector3.Cross(c[3] - c[1], c[4] - c[1]).magnitude * 0.5f : 0f);
+                sails.Add(new EmblemSail(c.Count > 3, step.TryGetValue(g.Key, out int s) ? s : 0, area)); keys.Add(g.Key);
+            }
+            int best = CompanyShips.EmblemSail(sails);
+            return best < 0 ? null : keys[best];
+        }
+
+        /// <summary>
+        /// A badge must read the right way round from both sides; a 0.70 cloth is one sheet seen from behind. The sail with the badge
+        /// gets a face for each side: a square one turns its cell round for the back, a triangular one takes the second picture (same
+        /// cloth and holes, the badge turned round), because its cell has only one half. Both faces keep the normals of the one sheet,
+        /// so light and flutter stay those of any other sail. Submesh 0 is the plain sails, 1 the badge, 2 its triangular back.
+        /// </summary>
+        static void BadgeFaces(Mesh mesh, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector4> cloth, int damage, int from)
+        {
+            var normals = new List<Vector3>(mesh.normals);
+            float turn = (damage % 3 * 2 + 1) / 3f; // u of the cell's two edges added up
+            int first = t.Skip(from).DefaultIfEmpty(v.Count).Min(), n = v.Count - first;
+            bool square = n > 0 && cloth[first].z > 0.5f;
+            for (int i = first; i < first + n; i++)
+            {
+                v.Add(v[i]); normals.Add(normals[i]); cloth.Add(cloth[i]);
+                uv.Add(square ? new Vector2(turn - uv[i].x, uv[i].y) : uv[i]);
+            }
+            var face = new List<int>(); var back = new List<int>();
+            for (int i = from; i < t.Count; i += 3)
+            {
+                int a = t[i], b = t[i + 1], c = t[i + 2];
+                // Square's corners run clockwise in the picture, Triangle's the other way
+                if (square) { face.Add(a); face.Add(b); face.Add(c); face.Add(a + n); face.Add(c + n); face.Add(b + n); }
+                else { face.Add(a); face.Add(c); face.Add(b); back.Add(a + n); back.Add(b + n); back.Add(c + n); }
+            }
+            mesh.SetVertices(v); mesh.SetNormals(normals); mesh.SetUVs(0, uv); mesh.SetUVs(2, cloth);
+            mesh.subMeshCount = 3;
+            mesh.SetTriangles(t.GetRange(0, from), 0); mesh.SetTriangles(face, 1); mesh.SetTriangles(back, 2);
         }
 
         /// <summary>Sails one of our ships brings as meshes (gaff and battened shapes the corner labels cannot describe). Their UVs
         /// lie in the undamaged cell of a 3 x 2 sheet (u 0..1/3, v 0..1/2) and move to the damage state's cell; on a European
         /// cloth, whose square sails take a third of the height a row, v is squeezed to fit.</summary>
-        static void ModelledSails(Transform root, GmModel gm, Material mat, int damage, bool junk)
+        static void ModelledSails(Transform root, GmModel gm, Material mat, int damage, bool junk, (float From, float To) field)
         {
             var mesh = VcoAssets.BuildMesh(gm, "modelled sails", out var parts, false);
             float rowH = junk ? 0.5f : 1f / 3f;
             var uv = mesh.uv;
-            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(uv[i].x + damage % 3 / 3f, 1f - ((1f - uv[i].y) * rowH * 2f + damage / 3 * rowH));
+            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2((Mathf.Lerp(field.From, field.To, uv[i].x * 3f) + damage % 3) / 3f, 1f - ((1f - uv[i].y) * rowH * 2f + damage / 3 * rowH));
             mesh.uv = uv;
             var go = new GameObject("modelled sails");
             go.transform.SetParent(root, false);
@@ -785,6 +920,90 @@ namespace OpenVCO.Rendering
         /// textures every flag of the rig with object\flags\flags\&lt;S/Flag&gt;.tga; 0 is a flag too, the red cross on white).</summary>
         public const string WorldFlagProperty = "S/Flag";
 
+        static readonly Dictionary<string, Material> CompanyFlags = new Dictionary<string, Material>();
+        static readonly string[] CompanyKeys = { "", "eic", "astrolabe", "blackpennant" };
+
+        /// <summary>The company's cloth on the sails of 0.70's small world-map ship and of its mirror image.</summary>
+        internal static void DressMapShip(GameObject ship, int company)
+        {
+            var cloth = Resources.Load<Texture2D>("OpenVCO/Companies/map_" + CompanyKeys[company]);
+            if (cloth == null) return;
+            foreach (var r in ship.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = VcoAssets.Instance.WithCloth(mats[i], cloth);
+                r.sharedMaterials = mats;
+            }
+        }
+
+        /// <summary>Where a pennant's swallow tail is cut, along its length; the same number as in tools/company-art/make_flags.py.</summary>
+        const float TailCut = 0.68f;
+
+        /// <summary>
+        /// A company's flag (ours; 0.70 has none such) at one label group of the rig: a squat one, as on a stern, is the flag with
+        /// the emblem, which reads right from both sides; a long one is a pennant, longer than the label's, narrowing to a
+        /// swallow tail. It hangs from the same pole and moves by the same FlagWave as a 0.70 flag.
+        /// </summary>
+        static void CompanyFlag(Transform root, string key, Vector3 foot, Vector3 head, Vector3 flyHead, Vector3 flyFoot, int company)
+        {
+            Vector3 pole = head - foot, along = ((flyFoot - foot) + (flyHead - head)) / 2f;
+            float high = pole.magnitude, len = along.magnitude;
+            if (high < 0.01f || len < 0.01f) return;
+            bool pennant = len > high * 2.2f;
+            if (pennant) { along *= Mathf.Max(1f, Mathf.Clamp(len * 1.6f, high * 5f, high * 9f) / len); len = along.magnitude; }
+            string name = (pennant ? "pennant_" : "flag_") + CompanyKeys[company];
+            if (!CompanyFlags.TryGetValue(name, out var mat) || !mat)
+            {
+                var tex = Resources.Load<Texture2D>("OpenVCO/Companies/" + name);
+                if (tex == null) return;
+                mat = new Material(VcoAssets.Instance.ActorMaterial(null, 0f, true, -1f, true)) { name = "company " + name };
+                mat.SetTexture("_BaseMap", tex);
+                CompanyFlags[name] = mat;
+            }
+            var side = Vector3.Cross(pole, along).normalized;
+            var middle = (foot + head) / 2f;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var fly = new List<Vector4>(); var normals = new List<Vector3>(); var t = new List<int>();
+            // one strip of cloth from the pole to the fly, drawn on both faces; low and top run from -1 to 1 over its height
+            void Strip(float from, Func<float, float> low, Func<float, float> top)
+            {
+                const int n = 18;
+                foreach (bool back in new[] { false, true })
+                {
+                    int first = v.Count;
+                    for (int x = 0; x <= n; x++)
+                        foreach (var edge in new[] { low, top })
+                        {
+                            float a = Mathf.Lerp(from, 1f, x / (float)n), e = edge(a), wide = pennant ? 1f - 0.62f * a : 1f;
+                            v.Add(middle + along * a + pole * (e * wide / 2f) + side * (Mathf.Sin(a * Mathf.PI * (pennant ? 4f : 2.2f)) * 0.03f * len * a));
+                            uv.Add(new Vector2(back && !pennant ? 1f - a : a, (e + 1f) / 2f));
+                            fly.Add(new Vector4(a, len, 0, 0));
+                            normals.Add(side); // both faces: FlagWave moves the cloth along it
+                        }
+                    for (int x = 0; x < n; x++)
+                    {
+                        int i = first + x * 2;
+                        t.AddRange(back ? new[] { i, i + 2, i + 1, i + 2, i + 3, i + 1 } : new[] { i, i + 1, i + 2, i + 2, i + 1, i + 3 });
+                    }
+                }
+            }
+            if (!pennant) Strip(0f, a => -1f, a => 1f);
+            else
+            {
+                float Notch(float a) => Mathf.Clamp01((a - TailCut) / (1f - TailCut)) * 0.8f;
+                Strip(0f, a => Notch(a), a => 1f);
+                Strip(0f, a => -1f, a => -Notch(a));
+            }
+            var mesh = new Mesh { name = "flag " + key };
+            mesh.SetVertices(v); mesh.SetNormals(normals); mesh.SetUVs(0, uv); mesh.SetUVs(2, fly); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
+            var go = new GameObject("flag " + key + " " + name);
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<FlagWave>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
         /// <summary>
         /// Flags on the rig's flag/fNNN_1..4 labels (1 pole foot, 2 pole head, 3 fly head, 4 fly foot: the pairs 1-2 share
         /// the mast's z). Flag k of the ship's list goes to the k-th label group in name order, wrapping [assumed]; a group
@@ -794,6 +1013,8 @@ namespace OpenVCO.Rendering
         {
             var ids = FlagProperties.Select(p => prop(p) ?? 0).Where(id => id > 0).ToList();
             if (ids.Count == 0 && prop(WorldFlagProperty) is int world && world >= 0) ids.Add(world);
+            int company = CompanyShips.Company(prop(CompanyShips.Property));
+            if (company > 0) ids = new List<int> { 0 };
             if (ids.Count == 0) return;
             var groups = new SortedDictionary<string, SortedDictionary<int, Vector3>>(StringComparer.OrdinalIgnoreCase);
             foreach (var l in labels)
@@ -813,6 +1034,7 @@ namespace OpenVCO.Rendering
                 var c = g.Value;
                 if (!(c.ContainsKey(1) && c.ContainsKey(2) && c.ContainsKey(3) && c.ContainsKey(4))) continue;
                 if (c.Values.Any(p => Mathf.Abs(p.x) > 30f)) continue;
+                if (company > 0) { CompanyFlag(root, g.Key, c[1], c[2], c[3], c[4], company); continue; }
                 int id = ids[k++ % ids.Count];
                 string texPath = loc.Find($"TEXTURES/object/flags/flags/{id}.tga.tx");
                 if (texPath == null) continue;

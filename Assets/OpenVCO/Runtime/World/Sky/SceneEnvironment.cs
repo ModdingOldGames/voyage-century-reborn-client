@@ -21,6 +21,12 @@ namespace OpenVCO.World
         int _sceneId;
         SkyDome _sky;
         bool _ownRoom;
+        /// <summary>The two lower floors of the Crete maze, all dark walls: the far end of a corridor fades into the dark, not into the
+        /// grey haze of the day outside. Their fog has this share of the light the scene gives itself (AMBIENT). The third floor
+        /// and the Pyramid Passage have lighter walls and keep the haze [OpenVCO, owner 2026-12-26; docs/client-values.csv].</summary>
+        const float DarkFloorFog = 0.12f;
+        static bool DarkFloor(int sceneId) => sceneId == 1505005 || sceneId == 1505006;
+        Color? _darkFog;
         Light _sun;
         int _hour = -1, _weather = -1;
         float _wind = -1;
@@ -121,6 +127,13 @@ namespace OpenVCO.World
             if (_sky == null) _sky = SkyDome.Create(transform);
             // a room of our own carries its light in its colours; a sky only if it is open above
             _ownRoom = OpenVCO.Formats.Scenes.RoomFile.IsRoom(sceneId);
+            _darkFog = null;
+            if (scene != null && DarkFloor(sceneId))
+            {
+                Color dark = VcoIni.Rgb(scene.Header, "AMBIENT", Color.black) * DarkFloorFog;
+                dark.a = 1f;
+                _darkFog = dark;
+            }
             _sky.gameObject.SetActive(!_ownRoom || Rooms.RoomLibrary.Of(sceneId)?.Sky == true);
             bool sea = scene != null && (scene.IsSea || sceneId / 1000 == 1000);
             SeaScene = sea;
@@ -346,7 +359,9 @@ namespace OpenVCO.World
             // baked geometry keeps the COL set of the hour it was loaded with: scale it by how far the scene sun moved since
             // (brightness only: per-channel ratios of the hourly sun colours tint the baked COL colours unnaturally)
             float k = Mathf.Clamp(Ratio(Lum(w.SceneSunColor), Lum(_bakedSun)), 0.55f, 1.35f);
-            if (_ownRoom) k = 1f;
+            // under a roof the hour changes nothing: the light of the walls is painted, and the sun that moved is outside
+            bool roofed = _ownRoom || Profile != null && Profile.Indoors;
+            if (roofed) k = 1f;
             // rain and storms dim the scene (the cloudy/hcloudy hour files carry the grey skies)
             float wet = map ? Mathf.Lerp(1f, 0.72f, storm) : Profile != null && Profile.Rain ? (Profile.Storm ? 0.72f : 0.85f) : 1f;
             // clouds and rain of the city, and its lightning (indoors a glimmer through the windows)
@@ -365,9 +380,10 @@ namespace OpenVCO.World
             Shader.SetGlobalColor("_VcoBakedTint", r);
             Shader.SetGlobalFloat("_VcoBakedSet", 1f);
 
+            Color fogColor = _darkFog ?? w.FogColor;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = w.FogColor;
+            RenderSettings.fogColor = fogColor;
             // The client's fog distances are for its own camera; keep the near part of town clear.
             RenderSettings.fogStartDistance = Mathf.Max(40f, Profile.FogStart * 0.5f);
             RenderSettings.fogEndDistance = Mathf.Clamp(Profile.FogEnd, 400f, 6000f);
@@ -394,7 +410,7 @@ namespace OpenVCO.World
             if (cam != null)
             {
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = _ownRoom ? new Color(0.02f, 0.02f, 0.025f, 1f) : w.FogColor;
+                cam.backgroundColor = _ownRoom ? new Color(0.02f, 0.02f, 0.025f, 1f) : fogColor;
                 cam.farClipPlane = Mathf.Clamp(RenderSettings.fogEndDistance * 1.05f * DisplayOptions.FarScale, 250f, 6500f);
             }
 
@@ -421,7 +437,7 @@ namespace OpenVCO.World
                 // the URP main light is the shadow caster: aim it along the key light (the moon at night). Not on the world map
                 // (1000xxx): the only receiver under its toy ships is the painted seabed 2.5-100 units below the ripple sheet, so
                 // a ship's shadow landed far from the hull (and long dark streaks crossed the sea); 0.70 draws no ship shadow at sea
-                _shadowsOn = DisplayOptions.Lighting && _sceneId / 1000 != 1000 && !_ownRoom;
+                _shadowsOn = DisplayOptions.Lighting && _sceneId / 1000 != 1000 && !roofed;
                 if (_shadowsOn)
                 {
                     // URP's main light (the shadow caster) is RenderSettings.sun when set: this light, not a scene's stray one

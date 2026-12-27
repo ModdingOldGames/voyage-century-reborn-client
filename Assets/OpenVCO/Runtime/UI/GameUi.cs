@@ -565,6 +565,8 @@ namespace OpenVCO.UI
                 // OpenVCO: Autopilot settings (P) and trade routes (R), both free in hotkey.ini
                 if (kb.pKey.wasPressedThisFrame) Panel<AutopilotPanel>().Toggle();
                 if (kb.rKey.wasPressedThisFrame) Panel<TradeRoutesPanel>().Toggle();
+                // OpenVCO: Swift Stride (D is free in hotkey.ini; ours, Game/SwiftStride.cs)
+                if (kb.dKey.wasPressedThisFrame) OpenVCO.Game.SwiftStride.Toggle();
                 if (kb.digit2Key.wasPressedThisFrame) hud.ChatMode(2);
                 if (kb.digit3Key.wasPressedThisFrame) hud.ChatMode(3);
                 if (kb.digit4Key.wasPressedThisFrame) hud.ChatMode(4);

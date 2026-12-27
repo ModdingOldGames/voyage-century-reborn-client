@@ -147,45 +147,17 @@ namespace OpenVCO.Rooms
             return m;
         }
 
-        /// <summary>Where a released room keeps its pictures, one file for each: most pieces share them.</summary>
-        public const string Pictures = "pictures/";
-
-        /// <summary>The name of a picture by what is in it.</summary>
-        public static string PictureKey(byte[] bytes)
-        {
-            uint h = 2166136261, k = 5381;
-            foreach (byte b in bytes) { h = (h ^ b) * 16777619; k = k * 33 + b; }
-            return h.ToString("x8") + k.ToString("x8");
-        }
-
-        /// <summary>The file of a picture the .glb only names ("pictures/&lt;key&gt;.png"), or null.</summary>
-        public static string PictureFile(GlbFile glb, int image)
-        {
-            string uri = glb.Json["images"][image]["uri"].Text("");
-            return uri.Length == Pictures.Length + 20 && uri.StartsWith(Pictures, StringComparison.Ordinal) && uri.EndsWith(".png", StringComparison.Ordinal)
-                && uri.Skip(Pictures.Length).Take(16).All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f') ? uri : null;
-        }
-
-        /// <summary>The bytes of a picture, out of the .glb or out of the room's own folder of pictures.</summary>
-        static byte[] Picture(string folder, GlbFile glb, int image)
-        {
-            if (glb.Image(image) is byte[] inside) return inside;
-            string file = PictureFile(glb, image) ?? throw new FormatException("a picture is neither in the file nor in " + Pictures);
-            try { return System.IO.File.ReadAllBytes(Path.Combine(folder, file)); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { throw new FormatException(file + ": " + e.Message); }
-        }
+        /// <summary>The file of a shared picture: released rooms keep theirs together, beside the rooms' folders.</summary>
+        public static string PicturePath(string folder, string named) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(folder).TrimEnd('/', '\\')), named);
 
         GmModel Read(GlbFile glb, string file, IEnumerable<GlbNode> nodes, int maxTexture) => GlbModels.Convert(glb, nodes, Array.Empty<GlbNode>(), image =>
         {
-            byte[] bytes;
-            // the same picture in several files is held once
-            string key;
-            if (PictureFile(glb, image) is string named && Images.ContainsKey(key = Prefix + File.Name + "/" + named.Substring(Pictures.Length, 16))) return key;
-            try { bytes = Picture(Folder, glb, image); }
-            catch (FormatException e) { throw new FormatException(file + ": " + e.Message); }
-            key = Prefix + File.Name + "/" + PictureKey(bytes);
+            // the same picture in several files, rooms and camps is held once: its key says nothing of the room
+            string named = SharedPictures.Named(glb, image);
+            var bytes = named == null ? glb.Image(image) ?? throw new FormatException(file + ": a picture is neither in the file nor in " + SharedPictures.Folder) : null;
+            string key = Prefix + (named != null ? SharedPictures.KeyOf(named) : SharedPictures.Key(bytes));
             if (!Images.ContainsKey(key))
-                try { Images[key] = PngImage.Decode(bytes).Fit(maxTexture); }
+                try { Images[key] = named != null ? SharedPictures.Read(PicturePath(Folder, named), maxTexture) : PngImage.Decode(bytes).Fit(maxTexture); }
                 catch (FormatException e) { throw new FormatException(file + ": " + e.Message); }
             return key;
         });

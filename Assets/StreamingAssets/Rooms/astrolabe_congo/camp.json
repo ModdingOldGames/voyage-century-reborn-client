@@ -1,0 +1,332 @@
+{
+ "format": 1,
+ "name": "astrolabe_congo",
+ "title": "Cardoso's camp",
+ "room": 1997005,
+ "kind": "camp",
+ "map": {
+  "scene": 1040999,
+  "x": -48.1,
+  "z": 2.4,
+  "turn": 331,
+  "radius": 8
+ },
+ "pieces": [
+  {
+   "id": "raised_sleeping_platform",
+   "glb": "pieces/sleeping-platform.glb",
+   "x": -3.0,
+   "y": 0.0,
+   "z": 3.8,
+   "turn": 350,
+   "blocks": "mesh"
+  },
+  {
+   "id": "mosquito_net",
+   "glb": "pieces/mosquito-net.glb",
+   "x": -3.0,
+   "y": 0.75,
+   "z": 3.8,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "bedroll_1",
+   "glb": "pieces/bedroll.glb",
+   "x": -3.0,
+   "y": 0.72,
+   "z": 3.8,
+   "turn": 350,
+   "blocks": "none"
+  },
+  {
+   "id": "map_board_on_two_poles",
+   "glb": "pieces/map-board-poles.glb",
+   "x": 2.6,
+   "y": 0.0,
+   "z": 4.6,
+   "turn": 200,
+   "blocks": "mesh"
+  },
+  {
+   "id": "plank_table",
+   "game": "table-plank",
+   "x": 1.8,
+   "y": -0.07,
+   "z": 2.2,
+   "turn": 20,
+   "blocks": "box"
+  },
+  {
+   "id": "scroll",
+   "game": "scroll",
+   "x": 1.5,
+   "y": 0.9,
+   "z": 2.2,
+   "turn": 0.0,
+   "blocks": "none",
+   "on": "plank_table"
+  },
+  {
+   "id": "dividers",
+   "game": "dividers",
+   "x": 2.2,
+   "y": 0.9,
+   "z": 2.3,
+   "turn": 0.0,
+   "blocks": "none",
+   "on": "plank_table"
+  },
+  {
+   "id": "round_lantern",
+   "game": "lantern-round",
+   "x": 2.5,
+   "y": 0.9,
+   "z": 1.9,
+   "turn": 0.0,
+   "blocks": "none",
+   "on": "plank_table"
+  },
+  {
+   "id": "drying_line_for_plant_sheets",
+   "glb": "pieces/drying-line.glb",
+   "x": 4.6,
+   "y": 0.0,
+   "z": -0.6,
+   "turn": 15,
+   "blocks": "mesh"
+  },
+  {
+   "id": "chest",
+   "game": "chest-wood",
+   "x": 3.4,
+   "y": 0.0,
+   "z": 3.6,
+   "turn": 290,
+   "blocks": "box"
+  },
+  {
+   "id": "bucket",
+   "game": "bucket",
+   "x": -0.7,
+   "y": 0.0,
+   "z": 5.0,
+   "turn": 0.0,
+   "blocks": "box"
+  },
+  {
+   "id": "fire",
+   "glb": "pieces/fire.glb",
+   "x": 0.2,
+   "y": 0.0,
+   "z": -0.4,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "tripod_with_pot",
+   "glb": "pieces/tripod-pot.glb",
+   "x": 0.2,
+   "y": 0.0,
+   "z": -0.4,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "guides_tent_empty_1",
+   "glb": "pieces/ridge-tent.glb",
+   "x": -3.6,
+   "y": 0.0,
+   "z": -3.6,
+   "turn": 60,
+   "blocks": "mesh"
+  },
+  {
+   "id": "guides_tent_empty_2",
+   "glb": "pieces/ridge-tent.glb",
+   "x": -5.6,
+   "y": 0.0,
+   "z": -0.3,
+   "turn": 150,
+   "blocks": "mesh"
+  },
+  {
+   "id": "banner_pole",
+   "glb": "pieces/banner-pole-astrolabe.glb",
+   "x": 3.9,
+   "y": 0.0,
+   "z": -5.6,
+   "turn": 135,
+   "blocks": "mesh"
+  },
+  {
+   "id": "lamp_on_a_stake",
+   "glb": "pieces/lamp-stake.glb",
+   "x": -1.6,
+   "y": 0.0,
+   "z": 1.2,
+   "turn": 0.0,
+   "blocks": "none"
+  },
+  {
+   "id": "water_butt",
+   "glb": "pieces/water-butt.glb",
+   "x": -0.9,
+   "y": 0.0,
+   "z": 5.9,
+   "turn": 0.0,
+   "blocks": "mesh"
+  },
+  {
+   "id": "wood_pile",
+   "glb": "pieces/wood-pile.glb",
+   "x": 2.8,
+   "y": 0.0,
+   "z": 0.3,
+   "turn": 300,
+   "blocks": "mesh"
+  },
+  {
+   "id": "congo_plate_post",
+   "glb": "pieces/congo-plate-post.glb",
+   "x": 0.6,
+   "y": 0,
+   "z": -4.6,
+   "turn": 0,
+   "blocks": "mesh"
+  }
+ ],
+ "places": [
+  {
+   "name": "fire",
+   "x": 1.2,
+   "y": 0,
+   "z": -1.3,
+   "facing": 315
+  },
+  {
+   "name": "keeper",
+   "x": 1.9,
+   "y": 0,
+   "z": 3.4,
+   "facing": 200
+  },
+  {
+   "name": "quest",
+   "x": -0.438,
+   "y": 0,
+   "z": 1.809,
+   "facing": 152
+  },
+  {
+   "name": "outfitter",
+   "x": 4.2,
+   "y": 0,
+   "z": 2.6,
+   "facing": 250
+  },
+  {
+   "name": "banner",
+   "x": 3.3,
+   "y": 4,
+   "z": -4.9,
+   "facing": 140
+  },
+  {
+   "name": "story_guides",
+   "x": -1.5,
+   "y": 0,
+   "z": -2.6,
+   "facing": 320
+  }
+ ],
+ "closed": [
+  {
+   "x": 0.2,
+   "z": -0.4,
+   "width": 1.7,
+   "depth": 1.7,
+   "turn": 0.0
+  },
+  {
+   "x": -2.6,
+   "z": -1.5,
+   "width": 1.4,
+   "depth": 1.1,
+   "turn": 0.0
+  }
+ ],
+ "lights": [
+  {
+   "name": "lamp_0",
+   "kind": "lamp",
+   "x": -1.6,
+   "y": 1.5,
+   "z": 1.2,
+   "range": 5,
+   "strength": 1
+  },
+  {
+   "name": "fire",
+   "kind": "fire",
+   "x": 0.2,
+   "y": 0.15,
+   "z": -0.4,
+   "range": 8,
+   "strength": 1
+  },
+  {
+   "name": "table_lantern",
+   "kind": "lamp",
+   "x": 2.5,
+   "y": 1.1,
+   "z": 1.9,
+   "range": 4,
+   "strength": 0.8
+  }
+ ],
+ "stories": [
+  {
+   "name": "guides",
+   "place": "story_guides",
+   "steps": [
+    {
+     "step": 0,
+     "pieces": []
+    },
+    {
+     "step": 1,
+     "pieces": [
+      {
+       "id": "bedroll_2",
+       "glb": "pieces/bedroll.glb",
+       "x": -3.6,
+       "y": 0.0,
+       "z": -3.6,
+       "turn": 60,
+       "blocks": "none"
+      },
+      {
+       "id": "bedroll_3",
+       "glb": "pieces/bedroll.glb",
+       "x": -5.6,
+       "y": 0.0,
+       "z": -0.3,
+       "turn": 150,
+       "blocks": "none"
+      },
+      {
+       "id": "guides_bundles_and_spears",
+       "glb": "pieces/guides-bundles.glb",
+       "x": -2.6,
+       "y": 0.0,
+       "z": -1.5,
+       "turn": 0.0,
+       "blocks": "none"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -115,8 +115,12 @@ namespace OpenVCO.UI
 
         static bool IsStance(string name) => name != null && name.StartsWith("US_", StringComparison.Ordinal);
 
+        /// <summary>OpenVCO addition: the pistol in the off hand, its own picture, grey with the seconds left while it is loaded.</summary>
+        const string Pistol = "OffHandPistol";
+
         internal static Sprite Icon(string name)
         {
+            if (name == Pistol) return UiData.ItemIcon(OffHand.Weapon);
             if (Icons.TryGetValue(name, out var s)) return s;
             string image = SectionOf(name)?.Get("image")?.Trim();
             s = string.IsNullOrEmpty(image) ? null : VcoUi.Sprites.File("TEXTURES/" + image.Replace('\\', '/'));
@@ -168,10 +172,13 @@ namespace OpenVCO.UI
             // OpenVCO addition: the own ship's sea stance (see the class summary)
             if (self != null && Stances.TryGetValue(OpenVCO.World.ShipStrategyFx.Strategy(self.Properties), out var stance) && Icon(stance.Stunt) != null)
                 on.Add(stance.Stunt);
+            OffHand.Follow(self);
+            var pistol = self != null && !UiData.AtSea ? OffHand.Weapon : null;
+            if (pistol != null && Icon(Pistol) != null) on.Add(Pistol);
             float now = Time.unscaledTime;
             foreach (string s in on) if (!_since.ContainsKey(s)) _since[s] = now;
             foreach (string s in new List<string>(_since.Keys)) if (!on.Contains(s)) _since.Remove(s);
-            string sig = (provisionsShown ? "P|" : "|") + string.Join(";", on);
+            string sig = (provisionsShown ? "P|" : "|") + string.Join(";", on) + "|" + (pistol != null ? UiText.Str(pistol, "Name") : "");
             if (sig != _sig)
             {
                 _sig = sig;
@@ -192,11 +199,12 @@ namespace OpenVCO.UI
                 }
             }
             for (int i = 0; i < _times.Count; i++)
-                _times[i].text = i < _shown.Count && IsStance(_shown[i]) ? BuffInfo.Clock(StanceLeft(_shown[i])) : "";
+                _times[i].text = i >= _shown.Count ? "" : IsStance(_shown[i]) ? BuffInfo.Clock(StanceLeft(_shown[i]))
+                    : _shown[i] == Pistol && OffHand.Loading > 0f ? BuffInfo.Clock(OffHand.Loading) : "";
             for (int i = 0; i < _shown.Count && i < _slots.Count; i++)
             {
                 float age = _since.TryGetValue(_shown[i], out float b) ? now - b : _fadeSeconds;
-                var c = _slots[i].Icon.color;
+                var c = _shown[i] == Pistol && OffHand.Loading > 0f ? new Color(0.4f, 0.4f, 0.4f) : Color.white;
                 c.a = _fadeSeconds > 0 ? Mathf.Clamp01(age / _fadeSeconds) : 1f;
                 _slots[i].Icon.color = c;
             }
@@ -207,7 +215,7 @@ namespace OpenVCO.UI
             var img = UiKit.Image(_root, "state" + index, 0, 0, 32, 32, null, Color.white, true);
             img.type = Image.Type.Simple;
             int slot = index;
-            UiTooltip.Attach(img, () => slot < _shown.Count ? (IsStance(_shown[slot]) ? StanceTip(_shown[slot]) : Tip(_shown[slot])) : null);
+            UiTooltip.Attach(img, () => slot < _shown.Count ? (IsStance(_shown[slot]) ? StanceTip(_shown[slot]) : _shown[slot] == Pistol ? OffHand.StateTip() : Tip(_shown[slot])) : null);
             // seconds left under the addition icons (sea stances); empty for the 0.70 property icons
             _times.Add(UiKit.Label(img.transform, -8, 32, 48, 14, "", 12, new Color32(255, 255, 255, 255), TextAnchor.UpperCenter, "time"));
             return img;

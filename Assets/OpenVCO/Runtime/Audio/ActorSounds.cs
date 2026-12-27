@@ -65,6 +65,9 @@ namespace OpenVCO.Audio
             return "grass";
         }
 
+        /// <summary>An event of a clip that another part of the figure plays (World/OffhandArm).</summary>
+        internal void Play(AnimationEvent e) => OnEvent(e);
+
         void OnEvent(AnimationEvent e)
         {
             string name = e.Name?.Trim();

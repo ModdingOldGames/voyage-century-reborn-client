@@ -30,7 +30,7 @@ string Name(string id) => data.NameOf(id).Replace('\u0003',' ').Trim();
 string Scene(int id) => Name(data.SceneNameKeyOf(id)) is { Length: >0 } s ? $"{s} · {id}" : id.ToString();
 
 // Quest book, NPC pages and the quest side of item pages, with provenance markers (Quests.cs, Provenance.cs, ../README.md).
-var book = HandbookQuests.Build(data, quests, GeneratedContent.Folder(settings), Name);
+var book = HandbookQuests.Build(data, quests, GeneratedContent.Folder(settings), CompanyBook.For(settings), Name);
 foreach (var hidden in data.Npcs.Values.Where(n => !codex.NpcShown(n)).Select(n => n.Id.ToString()).ToList())
     if (book.Npcs.TryGetValue(hidden, out var page) && page.GetType().GetProperty("quests")?.GetValue(page) is Array { Length: 0 }) book.Npcs.Remove(hidden);
 var tables = new List<object>();

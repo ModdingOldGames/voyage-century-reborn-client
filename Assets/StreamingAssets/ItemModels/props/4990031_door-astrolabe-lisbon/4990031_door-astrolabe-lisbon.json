@@ -1,0 +1,53 @@
+{
+  "id": 4990031,
+  "kind": "prop",
+  "name": "Door of the Astrolabe Society's House, Lisbon",
+  "mount": "wall",
+  "fallback_070_model": 4000254,
+  "tris": 837,
+  "door": {
+    "scene": 1011001,
+    "place": {
+      "x": 20.98,
+      "y": 11.86,
+      "z": 11.05,
+      "looks": 90,
+      "note": "given by the client side: plain wall 5.2 m wide, 5.8 m high"
+    },
+    "solid_note": "metres; x to the right as one stands before the door, y up from the ground, z out of the wall",
+    "solid": [
+      {
+        "min": [
+          -1.58,
+          -0.3,
+          0
+        ],
+        "max": [
+          1.58,
+          0.14,
+          0.5
+        ]
+      },
+      {
+        "min": [
+          -1.47,
+          0.14,
+          0
+        ],
+        "max": [
+          1.47,
+          3.95,
+          0.32
+        ]
+      }
+    ]
+  },
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry and picture, made by our own scripts door_town.py and story_kit.py (numpy, scipy, PIL): no photo, scan or game image is read or sampled",
+    "form: two plank leaves under a round arch of two stones, twisted columns, half a compass star above the leaves, our emblem on a plaque, from general knowledge of the type; no image used",
+    "the badge is our own emblem (organisations/), stamped by door_town.py",
+    "no 0.70 geometry was opened"
+  ]
+}

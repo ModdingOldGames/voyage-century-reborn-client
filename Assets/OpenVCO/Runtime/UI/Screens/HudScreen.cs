@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using OpenVCO.Client;
 using OpenVCO.Client.World;
 using OpenVCO.Formats.Ini;
@@ -375,7 +376,7 @@ namespace OpenVCO.UI
                 }
                 var b = tb != null ? UiKit.IconButton(rt, 0, 0, 47, 45, tb, ReturnToPort, "btnTeleportBack")
                     : UiKit.Button(rt, 0, 0, 108, 24, "Return to Homeland", ReturnToPort, "btnTeleportBack");
-                UiTooltip.Attach(b, "Click to return to Homeland (the last port you visited).");
+                UiTooltip.Attach(b, () => Core.Loc.Tr(GameWindows.Arrested ? "To the prison" : "Click to return to Homeland (the last port you visited)."));
                 var over = VcoUi.Sprites.Draw("Other_00000552");
                 if (over != null)
                 {
@@ -722,7 +723,7 @@ namespace OpenVCO.UI
                 if (sprite == null) continue;
                 float w = rect[2] - rect[0], h = rect[3] - rect[1];
                 var img = Centred(_marksRoot, "mark" + i, sprite, w, h, Color.white);
-                string name = UiText.Get(g.Get("mark" + i + ".name") ?? "");
+                string name = UiText.Get(MapGates.NameKey(_mapScene, g.Get("mark" + i + ".name")));
                 if (!string.IsNullOrEmpty(name))
                 {
                     img.raycastTarget = true;
@@ -1461,7 +1462,7 @@ namespace OpenVCO.UI
                 string prefix = Core.Loc.Tr(KindText("config", kind) ?? "[System]");
                 var kindColour = KindColour(kind) ?? new Color32(255, 255, 0, 255);
                 AddEntry("<color=" + Hex(kindColour) + ">" + prefix + Escape(m.Text) + "</color>", -1, 10);
-                if (effects && KindInBox(kind))
+                if (effects && KindInBox(kind) && !Workshop.Quiet)
                 {
                     if (_notices != null) _notices.Push(kind, prefix, m.Text, kindColour);
                     else ShowPrompt(m.Text, 3f, kindColour);
@@ -1487,8 +1488,11 @@ namespace OpenVCO.UI
             if (v070 && m.Kind == SystemMessageKind.System && !info && !prompt) ShowAnnouncement(m.Text);
             // losing the ship: the System Broadcast parchment in 1.21 (second audit section 18); 0.70 announces it
             if (!v070 && text.IndexOf("was sunk by", StringComparison.Ordinal) >= 0) Ui.Panel<SystemBroadcast>().Push(Core.Loc.Tr("[System] ") + m.Text);
-            else if (m.Kind == SystemMessageKind.Prompt) ShowPrompt(m.Text);
+            else if (m.Kind == SystemMessageKind.Prompt && !Workshop.Speaks) ShowPrompt(m.Text);
         }
+
+        /// <summary>No gain box is left (a window that opens where they stand).</summary>
+        internal void ClearNotices() => _notices?.Clear();
 
         public void AddLine(string rich) => AddEntry(rich, -1, 10);
 
@@ -1593,6 +1597,10 @@ namespace OpenVCO.UI
                 slot.ClickUses = true;
                 slot.LeftClick = s => UseHot(s.Index);
                 slot.RightClick = s => RemoveHotAbs(s.Tag);
+                // a quick second click uses it again: ItemSlot turns a left double click into the right click when no
+                // DoubleClick is set, which removed the shortcut (Soldier96 2026-12-26: the Greek Fire Thrower's button vanished
+                // from F10, and a third click took the next cell's too)
+                slot.DoubleClick = s => UseHot(s.Index);
                 slot.Accepts = HotAccepts;
                 slot.Dropped = OnHotDrop;
                 slot.DroppedOutside = s => RemoveHotAbs(s.Tag);
@@ -1714,7 +1722,11 @@ namespace OpenVCO.UI
                 {
                     slot.View = kind;
                     // the 0.70 Suspend.ini text with the level's effect (SKILL-03)
-                    slot.Set(UiData.SkillIcon(name), 0, name, SuspendTips.Special(name, SkillPanel.SpecialLevel(name)) + HotHint);
+                    string refused = OffHand.Refusal(name);
+                    slot.Set(UiData.SkillIcon(name), 0, name, SuspendTips.Special(name, SkillPanel.SpecialLevel(name))
+                        + (refused == null ? "" : "\n" + UiTooltip.Left + "<color=" + SlotUnlocks.BadColor + ">" + refused + "</color>") + HotHint);
+                    // grey while no weapon in either hand is of its kind
+                    if (refused != null) slot.IconColor = new Color(0.42f, 0.42f, 0.42f, 1f);
                 }
                 else if (kind == UiData.EmoteKind)
                 {
@@ -1732,12 +1744,30 @@ namespace OpenVCO.UI
                     slot.View = kind;
                     slot.Set(VcoUi.Sprites.PetPortrait(3320205), 0, name, "Pet management" + HotHint);
                 }
+                else if (kind == UiData.CommandKind && name == Workshop.Function)
+                {
+                    slot.View = kind;
+                    slot.Set(Workshop.Icon(), 0, name, Workshop.Tooltip() + HotHint);
+                }
                 else if (kind == UiData.CommandKind && name == OpenVCO.World.MineAim.Function)
                 {
                     // Lay mine (BBO-derived sea action): the loaded mine's picture and count
                     slot.View = kind;
                     slot.Set(OpenVCO.World.MineAim.Icon(), OpenVCO.World.MineAim.MineCount, name, OpenVCO.World.MineAim.Tooltip() + HotHint);
                     slot.IconColor = CommandPanel.FunctionTint(name);
+                }
+                else if (kind == UiData.CommandKind && name == OpenVCO.Game.SwiftStride.Function)
+                {
+                    // Swift Stride (ours): its boot, lit while it is on
+                    slot.View = kind;
+                    slot.Set(OpenVCO.Game.SwiftStride.Icon(), 0, name, OpenVCO.Game.SwiftStride.Tooltip(false) + HotHint);
+                    if (slot.Icon != null) slot.Icon.color = OpenVCO.Game.SwiftStride.On ? Color.white : new Color(0.78f, 0.78f, 0.78f, 1f);
+                }
+                else if (kind == UiData.CommandKind && name == OpenVCO.World.FishAction.Function)
+                {
+                    // Fish (ours): 0.70's Fishing skill picture
+                    slot.View = kind;
+                    slot.Set(OpenVCO.World.FishAction.Icon(), 0, name, OpenVCO.World.FishAction.Tooltip() + HotHint);
                 }
                 else if (kind == UiData.CommandKind && name == OpenVCO.World.ShipThrowerAction.Function)
                 {
@@ -1777,9 +1807,12 @@ namespace OpenVCO.UI
             if (kind == UiData.EmoteKind) { CommandPanel.PlayEmote(name); return; }
             if (kind == PetPanel.Head) { Feeds.Send("PetRoster call " + name.Split(':')[0]); return; }
             if (kind == UiData.CommandKind && name == "PetWindow") { Feeds.Send("PetWindow"); return; }
+            if (kind == UiData.CommandKind && name == Workshop.Function) { Ui.Panel<WorkshopPanel>().Use(); return; }
             if (kind == UiData.CommandKind && name == CommandFunctions.Discovery) { CommandPanel.AskExplore(Ui); return; }
             if (kind == UiData.CommandKind && name == OpenVCO.World.MineAim.Function) { OpenVCO.World.MineAim.Toggle(); return; }
             if (kind == UiData.CommandKind && name == OpenVCO.World.ShipThrowerAction.Function) { OpenVCO.World.ShipThrowerAction.Use(); return; }
+            if (kind == UiData.CommandKind && name == OpenVCO.World.FishAction.Function) { OpenVCO.World.FishAction.Use(); return; }
+            if (kind == UiData.CommandKind && name == OpenVCO.Game.SwiftStride.Function) { OpenVCO.Game.SwiftStride.Toggle(); return; }
             if (kind == UiData.CommandKind) { CommandPanel.UseFunction(Ui, name); return; }
             if (kind == UiData.SkillKind)
             {
@@ -1835,7 +1868,7 @@ namespace OpenVCO.UI
         }
 
         /// <summary>The hover line under a shortcut: use, move, remove.</summary>
-        static string HotHint => "\n<color=#8a8070>Click / F key: use. Drag: move, or off the bar to remove. Right-click: remove.</color>";
+        static string HotHint => "\n<color=#8a8070>" + OpenVCO.Core.Loc.Tr("Click / F key: use. Drag: move, or off the bar to remove. Right-click: remove.") + "</color>";
 
         void RemoveHotAbs(int abs)
         {
@@ -1851,12 +1884,17 @@ namespace OpenVCO.UI
         void OnTable(ClientTable t)
         {
             if (t.Name == "Shortcut") RefreshHotbar();
+            else if (t.Name == "UniqueSkill") _hotTips = -1; // a level more: its hover text (the table comes before its effects)
         }
+
+        /// <summary>SuspendTips.Version of the shown hover texts; -1: a special skill's level changed.</summary>
+        int _hotTips;
 
         void OnItems(ItemView v)
         {
             // 10: the ship window, whose mine cell feeds the Lay mine action's count
-            if (v.Id >= 1 && v.Id <= 3 || v.Id == 9 || v.Id == 10) RefreshHotbar();
+            // the weapons in the hands decide which special skills are grey
+            if (v.Id >= 1 && v.Id <= 3 || v.Id == 9 || v.Id == 10 || v.Id == ViewId.Equipped) RefreshHotbar();
         }
 
         float _nextHotTint;
@@ -1866,7 +1904,7 @@ namespace OpenVCO.UI
             float now = Time.unscaledTime;
             int page = Page;
             // a page change from the server (login, another client of the account) redraws the bar too
-            if (page != _shownPage) { RefreshHotbar(); page = Page; }
+            if (page != _shownPage || _hotTips != SuspendTips.Version) { _hotTips = SuspendTips.Version; RefreshHotbar(); page = Page; }
             // a function that can not be used now is red here as in the Command window [RE wn_3dwnd ToolsBar: the button takes
             // the function's enabled state]; target, team and scene change it at any time
             if (now >= _nextHotTint)
@@ -1882,6 +1920,8 @@ namespace OpenVCO.UI
                 float f = 0;
                 string name = slot.Payload as string;
                 if (name != null && _cooldowns.TryGetValue("s:" + name, out var cd)) f = Mathf.Max(f, Remaining(cd, now));
+                // the thrower is thrown by the Grappling stunt (the server's UseShipThrower): its wait is US_HOOK's
+                if (name == OpenVCO.World.ShipThrowerAction.Function && _cooldowns.TryGetValue("s:US_HOOK", out var hook)) f = Mathf.Max(f, Remaining(hook, now));
                 if (name != null && slot.View != UiData.SkillKind)
                 {
                     int index = UiData.FindItem(slot.View, name);
@@ -2101,7 +2141,7 @@ namespace OpenVCO.UI
             UiTooltip.Attach(_provisions, "<color=" + UiTooltip.Yellow + ">Provision Insufficient</color>, please replenish as soon as possible...");
             // own buff icons: one row right of the minimap (RoleState.ini position -300,64, lineitem 8 left to right; the 0.70
             // captures put the first icon at x 186, y 64 of 1024x768, the countdown under each icon - audit 72 / 74.5)
-            _selfBuffs = new BuffBar(Place("buffsSelf", 486, 0, 1, 1), "RoleState", 0, 0, "bar") { Owner = ProtocolConstants.SelfObjectId };
+            _selfBuffs = new BuffBar(Place("buffsSelf", 486, 0, 1, 1), "RoleState", 0, 0, "bar") { Owner = ProtocolConstants.SelfObjectId, OwnStride = true };
             // property state icons (objstate.ini statelist + the HP/SP recovery, poison, excite, PK slots): right to left from
             // the provisions icon's place, x = right edge - 104 - 35 n, y 3 (wn_3dwnd FUN_100f81f0)
             _stateIcons = new StateIconBar(Place("stateIcons", 1024, 0, 1, 1, true), 0);
@@ -2153,6 +2193,10 @@ namespace OpenVCO.UI
             string ammoTip = "<color=" + UiTooltip.Yellow + ">Cannon balls in use</color>\nLeft-click to choose another kind you have aboard";
             UiTooltip.Attach(_ammoIconL, ammoTip);
             UiTooltip.Attach(_ammoIconR, ammoTip);
+            // the click the tip promises (Soldier96 2026-12-26: it did nothing): the next kind aboard on that side, the server's
+            // NextAmmo L|R <kind> (ClientSession.SelectAmmunitionSide)
+            _ammoIconL.gameObject.AddComponent<Button>().onClick.AddListener(() => NextAmmo(true));
+            _ammoIconR.gameObject.AddComponent<Button>().onClick.AddListener(() => NextAmmo(false));
             UiTooltip.Attach(_reloadL, () => _reloadLEnd > Time.unscaledTime ? "Cannon Loading..." : "Cannon Loading Completed");
             UiTooltip.Attach(_reloadR, () => _reloadREnd > Time.unscaledTime ? "Cannon Loading..." : "Cannon Loading Completed");
         }
@@ -3130,7 +3174,12 @@ namespace OpenVCO.UI
             if (c == null) return;
             var list = new List<Entity>();
             foreach (var e in c.World.Entities.Values)
-                if (e.Category == EntityCategory.Monster || e.Category == EntityCategory.Npc || e.Category == EntityCategory.Ship || e.Category == EntityCategory.Player) list.Add(e);
+                if (e.Category == EntityCategory.Monster || e.Category == EntityCategory.Npc || e.Category == EntityCategory.Ship || e.Category == EntityCategory.Player)
+                {
+                    // Tab at sea skips an ally or a protected ship of a quest battle (the friendly arrow, SelectState 28)
+                    if (e.Category == EntityCategory.Ship && e.Int("SelectState", 3) == WorldController.FriendlySelectState) continue;
+                    list.Add(e);
+                }
             if (list.Count == 0) return;
             var (x, z) = c.World.Self.PositionAt(GameClient.Now);
             list.Sort((a, b) =>
@@ -3193,6 +3242,7 @@ namespace OpenVCO.UI
             if (_w.transform.GetSiblingIndex() != 0) _w.transform.SetAsFirstSibling();
             var self = c.World.Self;
             if (_teleportBack != null) _teleportBack.SetActive(self.Int("Dead") != 0);
+            if (self.Int("Dead") == 0) GameWindows.ArrestOver(Ui);
             if (_leaveGroup != null)
                 _leaveGroup.gameObject.SetActive(_leaveState != 0 && c.World.SceneId == _leaveScene && self.Int("Dead") == 0);
             TickMinimap(c);
@@ -3316,14 +3366,22 @@ namespace OpenVCO.UI
                 _targetHpFrame.gameObject.SetActive(land && hasHp);
                 for (int i = 0; i < 3; i++) _targetSeaFrames[i].gameObject.SetActive(!land);
                 _targetWin.anchoredPosition = new Vector2(0, hasHp ? -12 : 0);
-                // the photo: a player's face (Photo), an NPC's portrait, a ship's interface/icon/2001nn picture
-                int key = !land ? -2 - (EntityView.ModelOf(target) % 1000) : target.Int("Photo", target.Model);
+                // the photo: a player's face (Photo), an NPC's portrait, a ship's interface/icon/2001nn picture; a player's ship at
+                // sea shows its captain's face, an NPC ship its ship picture (Soldier96 UI-10, decision 2026-12-26)
+                bool captain = !land && target.Category == EntityCategory.Player && target.Int("Photo", 0) > 0;
+                int key = !land && !captain ? -2 - (EntityView.ModelOf(target) % 1000) : target.Int("Photo", target.Model);
                 if (key != _targetPhotoKey)
                 {
                     _targetPhotoKey = key;
                     Sprite pic = key >= 0 ? VcoUi.Sprites.Icon(key) : VcoUi.Sprites.File("TEXTURES/interface/icon/" + (200100 + (-2 - key)) + ".tga");
                     _targetPhoto.sprite = pic;
                     _targetPhoto.color = pic != null ? Color.white : new Color(0, 0, 0, 0);
+                }
+                // no 0.70 picture of this creature: its own model's portrait, a few frames later
+                if (land && _targetPhoto.sprite == null && target.Category != EntityCategory.Player && CreaturePortraits.Of(EntityView.ModelOf(target)) is Sprite drawn)
+                {
+                    _targetPhoto.sprite = drawn;
+                    _targetPhoto.color = Color.white;
                 }
             }
             // buffs: own row, the selected object's (0.70 asks with csBuffTable on every new selection), team mates'
@@ -3382,6 +3440,25 @@ namespace OpenVCO.UI
             rt.anchorMax = new Vector2(right, rt.anchorMax.y);
             line.horizontalOverflow = TalkStage.On ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
             line.verticalOverflow = VerticalWrapMode.Overflow;
+        }
+
+        /// <summary>Loads the next kind of cannon ball aboard (the magazine, view 9, by the server's kind index) on one side; says
+        /// so when there is no other kind.</summary>
+        void NextAmmo(bool left)
+        {
+            var self = Client?.World.Self;
+            if (self == null) return;
+            int current = self.Int(left ? "AmmoIndexL" : "AmmoIndexR", -1);
+            var aboard = UiData.Items(9).Where(p => p.Value != null && UiText.Int(p.Value, "Amount", 0) > 0).Select(p => p.Key).OrderBy(k => k).ToList();
+            int next = aboard.FirstOrDefault(k => k > current);
+            if (next == 0) next = aboard.FirstOrDefault();
+            if (next == 0 || next == current)
+            {
+                ShowPrompt(Core.Loc.Tr("You have no other kind of cannon ball aboard."), 4f);
+                return;
+            }
+            Audio.VcoAudio.Click("SE3018");
+            Client.Command("NextAmmo " + (left ? "L " : "R ") + next.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         void TickAmmo(Entity self)

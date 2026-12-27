@@ -47,6 +47,7 @@ namespace OpenVCO.Rooms
                     var items = new Dictionary<int, ItemModel>();
                     foreach (int id in file.Pieces.Where(p => p.Item > 0).Select(p => p.Item).Distinct()) items[id] = await ItemModelLibrary.LoadAsync(id);
                     var game = VcoAssets.Instance.Locator;
+                    ItemModelLibrary.Settings();
                     int most = Core.ClientConfig.Current.HdTextures ? int.MaxValue : ItemModelLibrary.SmallTexture;
                     model = await Task.Run(() => RoomModel.Load(info.Folder, game, id => items.TryGetValue(id, out var m) ? m : null, most));
                 }

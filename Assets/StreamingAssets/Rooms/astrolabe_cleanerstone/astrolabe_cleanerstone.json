@@ -1,0 +1,17 @@
+{
+ "name": "astrolabe_cleanerstone",
+ "kind": "camp",
+ "room": 1997013,
+ "tris": 54,
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "provenance": [
+  "original geometry and pictures, made by our own scripts (story_sites.py, story_kit.py; numpy, scipy, PIL, Blender): no photo, scan or game image is read or sampled",
+  "a paving stone brushed cleaner than the others, loosened sand round it",
+  "no image used",
+  "no 0.70 geometry was opened"
+ ],
+ "notes": [
+  "a small site of a story, no camp: nobody lives here"
+ ]
+}

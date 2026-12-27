@@ -16,9 +16,11 @@ namespace OpenVCO.ItemModelCheck
         {
             var one = ItemModelInfo.Read(Path.GetFullPath(folder));
             var infos = (one != null ? new List<ItemModelInfo> { one } : ItemModelInfo.Scan(folder)).Where(i => File.Exists(i.Glb) || i.Kind == ItemModelKind.Sail).ToList();
-            if (infos.Count == 0) { Console.Error.WriteLine("no model folder in " + folder); return 2; }
+            bool shared = Directory.Exists(Path.Combine(folder, "pictures"));
+            if (infos.Count == 0 && !shared) { Console.Error.WriteLine("no model folder in " + folder); return 2; }
             var notes = new List<(double Db, string Line)>();
             var failed = new List<string>();
+            if (shared) Shared(folder, again, infos.Count == 0, notes, failed);
             int made = 0;
             foreach (var info in infos)
             {
@@ -26,11 +28,16 @@ namespace OpenVCO.ItemModelCheck
                 {
                     if (!again && TexturePack.Problem(info) == null) continue;
                     var entries = new List<TexturePack.Entry>();
+                    TexturePack before = null;
+                    if (!again) try { before = TexturePack.Open(info.Pack); } catch (FormatException) { }
                     foreach (var (name, png) in TexturePack.Sources(info))
                     {
                         ulong hash = TexturePack.Hash(png);
                         var twin = entries.Find(x => x.SourceHash == hash && x.SourceLength == png.Length);
                         if (twin != null) { entries.Add(new TexturePack.Entry { Name = name, SourceLength = twin.SourceLength, SourceHash = hash, Width = twin.Width, Height = twin.Height, Levels = twin.Levels, HasCutout = twin.HasCutout, Blocks = twin.Blocks }); continue; }
+                        // the same picture as last time: its blocks are kept
+                        var old = before?.Entries.Find(x => x.SourceHash == hash && x.SourceLength == png.Length);
+                        if (old != null) { entries.Add(new TexturePack.Entry { Name = name, SourceLength = old.SourceLength, SourceHash = hash, Width = old.Width, Height = old.Height, Levels = old.Levels, HasCutout = old.HasCutout, Blocks = before.Read(old.Name, -1, int.MaxValue).Blocks }); continue; }
                         var img = PngImage.Decode(png);
                         if (!TexturePack.CanPack(img.Width, img.Height)) continue;
                         var (blocks, db, worst, flips) = Encode(img);
@@ -46,6 +53,44 @@ namespace OpenVCO.ItemModelCheck
             foreach (string f in failed) Console.WriteLine("FAIL " + f);
             Console.WriteLine($"{infos.Count} model(s): {made} pack(s) written, {infos.Count - made - failed.Count} up to date, {infos.Sum(i => File.Exists(i.Pack) ? new FileInfo(i.Pack).Length : 0) / 1e6:0.0} MB");
             return failed.Count == 0 ? 0 : 1;
+        }
+
+        /// <summary>A pack beside every shared picture. In rooms, one that lies softly over the wall (glTF alphaMode BLEND) keeps its
+        /// alpha as it is.</summary>
+        static void Shared(string folder, bool again, bool rooms, List<(double Db, string Line)> notes, List<string> failed)
+        {
+            var soft = new HashSet<string>();
+            if (rooms)
+                foreach (string file in Directory.GetFiles(folder, "*.glb", SearchOption.AllDirectories))
+                {
+                    var glb = GlbFile.Read(File.ReadAllBytes(file));
+                    for (int m = 0; m < glb.Json["materials"].Count; m++)
+                        if (glb.Json["materials"][m]["alphaMode"].Text("") == "BLEND" && glb.BaseImage(m) is int i && i >= 0 && SharedPictures.Named(glb, i) is string name) soft.Add(name);
+                }
+            int made = 0, all = 0; long bytes = 0;
+            foreach (string png in Directory.GetFiles(Path.Combine(folder, "pictures"), "*.png"))
+            {
+                string pack = Path.ChangeExtension(png, TexturePack.Extension), called = SharedPictures.Folder + Path.GetFileName(png);
+                all++;
+                try
+                {
+                    if (again || SharedPictures.PackProblem(png) != null)
+                    {
+                        var source = File.ReadAllBytes(png);
+                        var img = PngImage.Decode(source);
+                        if (!TexturePack.CanPack(img.Width, img.Height)) continue;
+                        bool cutout = img.HasCutout;
+                        if (soft.Contains(called)) img.HasCutout = false; // for the encoder: no texel is all or nothing
+                        var (blocks, db, worst, flips) = Encode(img);
+                        TexturePack.Write(pack, new List<TexturePack.Entry> { new TexturePack.Entry { Name = "0", SourceLength = source.Length, SourceHash = TexturePack.Hash(source), Width = img.Width, Height = img.Height, Levels = img.Levels.Count, HasCutout = cutout, Blocks = blocks } });
+                        notes.Add((db, $"{called}: {img.Width}x{img.Height}, {db:0.0} dB, worst block {worst:0.0} levels off, {flips} texels change between drawn and cut out"));
+                        made++;
+                    }
+                    bytes += new FileInfo(pack).Length;
+                }
+                catch (Exception e) when (e is FormatException || e is IOException) { failed.Add(called + ": " + e.Message); }
+            }
+            Console.WriteLine($"{all} shared picture(s), {soft.Count} soft: {made} pack(s) written, {bytes / 1e6:0.0} MB");
         }
 
         /// <summary>Texels that are never drawn take the mean colour of the drawn ones of their block, so the block spends

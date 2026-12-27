@@ -14,6 +14,9 @@ namespace OpenVCO.UI
         Action<int> _ok;
         UiPanel _owner;
 
+        /// <summary>This owner's question is open and nothing is typed yet.</summary>
+        internal bool UntouchedFor(UiPanel owner) => IsOpen && _owner == owner && _input != null && _input.text.Trim().Length == 0;
+
         internal void CancelFor(UiPanel owner)
         {
             if (_owner != owner) return;

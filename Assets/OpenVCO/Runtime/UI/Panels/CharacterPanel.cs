@@ -443,9 +443,10 @@ namespace OpenVCO.UI
             var role = UiText.IniOf("interface_main.ini")?.GetSection("Role");
             for (int i = 0; i < 16; i++)
             {
-                string draw = role?.Get("RoleEquip" + i)?.Trim();
+                string draw = role?.Get("RoleEquip" + Picture(i))?.Trim();
                 if (string.IsNullOrEmpty(draw)) break;
-                float x = RoleNum(role, "RoleEquip" + i + ".x", 3), y = RoleNum(role, "RoleEquip" + i + ".y", 12);
+                int at = Place(role, i);
+                float x = RoleNum(role, "RoleEquip" + at + ".x", 3), y = RoleNum(role, "RoleEquip" + at + ".y", 12);
                 var pic = D(draw);
                 var cell = UiKit.Slot(box, x, y, 37, true, "RoleEquip" + i);
                 if (pic != null) { cell.Frame.sprite = pic; cell.Frame.type = Image.Type.Simple; cell.Frame.color = Color.white; }
@@ -453,6 +454,31 @@ namespace OpenVCO.UI
             }
         }
 
+
+        /// <summary>The off hand lies opposite the weapon and wears the weapon cell's picture; the second badge cell, which 0.70 has
+        /// there, takes the place of the unused one it was drawn on (RoleEquip9, "belief"). Server cells stay as they are.</summary>
+        static int Place(Formats.Ini.IniSection role, int i)
+        {
+            const int off = ViewId.OffHandSlot - 1, badge = off - 1;
+            if (string.IsNullOrEmpty(role?.Get("RoleEquip" + off))) return i;
+            return i == off ? badge : i == badge ? off : i;
+        }
+
+        static int Picture(int i) => i == ViewId.OffHandSlot - 1 ? 0 : i;
+
+        GameObject _offHandLock;
+
+        /// <summary>The empty off-hand cell says what goes in, or why nothing can now (a padlock then).</summary>
+        void OffHandCell(ItemSlot cell)
+        {
+            if (_offHandLock == null)
+            {
+                _offHandLock = InventoryPanel.LockedMark((RectTransform)cell.transform, ((RectTransform)cell.transform).rect.width);
+                foreach (var g in _offHandLock.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+            }
+            _offHandLock.SetActive(!cell.HasItem && OffHand.Closed() != null);
+            if (!cell.HasItem) cell.Tooltip = OffHand.CellTip();
+        }
 
         void WireEquip(ItemSlot cell, int i)
         {
@@ -470,6 +496,7 @@ namespace OpenVCO.UI
             };
             cell.DroppedOutside = s => { if (s.HasItem) Client?.Unequip(s.Index); };
             _equip.Add(cell);
+            FitLight.Watch(cell);
         }
 
         void BuildBasic070(RectTransform p)
@@ -832,8 +859,9 @@ namespace OpenVCO.UI
             float minY = float.MaxValue, maxY = float.MinValue;
             for (int i = 0; i < count; i++)
             {
-                xs[i] = role?.GetFloat("RoleEquip" + i + ".x", i < 4 ? 3 : 120) ?? (i < 4 ? 3 : 120);
-                ys[i] = role?.GetFloat("RoleEquip" + i + ".y", 12 + (i % 4) * 60) ?? 12 + (i % 4) * 60;
+                int at = Place(role, i);
+                xs[i] = role?.GetFloat("RoleEquip" + at + ".x", i < 4 ? 3 : 120) ?? (i < 4 ? 3 : 120);
+                ys[i] = role?.GetFloat("RoleEquip" + at + ".y", 12 + (i % 4) * 60) ?? 12 + (i % 4) * 60;
                 minY = Mathf.Min(minY, ys[i]); maxY = Mathf.Max(maxY, ys[i]);
             }
             float midX = 0;
@@ -841,7 +869,7 @@ namespace OpenVCO.UI
             midX /= count;
             for (int i = 0; i < count; i++)
             {
-                string draw = role?.Get("RoleEquip" + i)?.Trim();
+                string draw = role?.Get("RoleEquip" + Picture(i))?.Trim();
                 float x = raw ? Mathf.Clamp(xs[i], 0, 108) : xs[i] < midX ? 4 : 104;
                 float y = raw ? Mathf.Clamp(ys[i] - 4, 0, 230) : 8 + (maxY > minY ? (ys[i] - minY) / (maxY - minY) : i / 7f) * 218;
                 var cell = UiKit.Slot(area, x, y, 36, true, "RoleEquip" + i);
@@ -862,6 +890,7 @@ namespace OpenVCO.UI
                 };
                 cell.DroppedOutside = s => { if (s.HasItem) Client?.Unequip(s.Index); };
                 _equip.Add(cell);
+                FitLight.Watch(cell);
             }
         }
 
@@ -1012,6 +1041,7 @@ namespace OpenVCO.UI
                 if (eq != null && eq.Items.TryGetValue(cell.Index, out var item))
                     cell.Set(UiData.ItemIcon(item), 0, item, UiText.ItemTooltip(item) + TipText.Hint("Right-click: take off"));
                 else cell.Clear();
+                if (cell.Index == ViewId.OffHandSlot) OffHandCell(cell);
             }
             if (_v070) { Refresh070(self); return; }
             string[] v =
@@ -1226,6 +1256,7 @@ namespace OpenVCO.UI
                 if (_model != null) Destroy(_model);
                 _model = ActorFactory.Instance.Instantiate(data, transform);
                 if (loaded != null) PackAvatar.Attach(_model, data, loaded, props);
+                OffhandArm.Rest(_model, data);
                 _model.transform.localPosition = Vector3.zero;
                 foreach (var t in _model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
                 _stance = -1;

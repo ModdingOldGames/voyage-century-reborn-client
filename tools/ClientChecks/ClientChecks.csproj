@@ -20,10 +20,15 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownDay.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/LampClock.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/HeadCloth.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/LoopClip.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/PetGlide.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownHandItems.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/ItemModels/*.cs" Exclude="../../Assets/OpenVCO/Runtime/ItemModels/ItemModelLibrary.cs;../../Assets/OpenVCO/Runtime/ItemModels/OwnItemIcons.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/UiInputs.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/OptionTip.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/SailGroups.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/ShopQuestion.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/ItemPickup.cs" LinkBase="Client" />
     <Reference Include="../../Assets/Plugins/OpenVCO/*.dll" />
   </ItemGroup>
 
