@@ -202,6 +202,19 @@
             <summary>The server watches this process and, when it is gone, saves and stops by itself (<see cref="P:OpenVCO.Client.Hosting.ServerProcess.WatchesParent"/>
             says whether the server knows how).</summary>
         </member>
+        <member name="P:OpenVCO.Client.Hosting.ServerProcessOptions.WaitsForFile">
+            <summary>Told the name of a save file that another program has locked, each time the starting server says that it waits
+            for it, and null when the start goes on (on a thread-pool thread).</summary>
+        </member>
+        <member name="T:OpenVCO.Client.Hosting.SaveFileStartException">
+            <summary>The server did not start because of one of its save files. Nothing was changed.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.Hosting.SaveFileStartException.File">
+            <summary>Full path of the file.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.Hosting.SaveFileStartException.Damaged">
+            <summary>False: another program holds it. True: the file with the characters is broken.</summary>
+        </member>
         <member name="T:OpenVCO.Client.Hosting.ServerProcess">
             <summary>
             Runs the emulator as a child process (the offline-play path for hosts that cannot load the net9 server in-process,

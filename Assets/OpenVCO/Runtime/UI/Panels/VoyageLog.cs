@@ -246,7 +246,8 @@ namespace OpenVCO.UI
             float right = canvas.rect.xMax - 14, top = canvas.rect.yMax - 187;
             float room = Mathf.Min(300, top - canvas.rect.yMin - 198);
             var history = Ui.Panel<SysHistoryPanel>();
-            if (history.IsOpen)
+            // an empty history draws nothing (SysHistoryPanel.ShowChrome): the tracker keeps its place
+            if (history.Drawn)
             {
                 ((RectTransform)history.Window.transform).GetWorldCorners(_historyCorners);
                 var bottomLeft = canvas.InverseTransformPoint(_historyCorners[0]);

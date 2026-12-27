@@ -68,7 +68,7 @@ namespace OpenVCO.Game
             {
                 Debug.LogWarning("[OpenVCO] " + busy + " failed: " + e.Message);
                 _error = Describe(e);
-                // the local server is not up yet: the error box offers Retry (same step) once Start-Server.cmd runs
+                // the local server is not up yet, or a save file was locked: the error box offers Retry (same step)
                 if (IsServerNotRunning(e)) { var previous = Previous; RetryStep = () => { State = previous; Run(busy, step); }; }
                 State = FlowState.Error;
             }
@@ -78,7 +78,7 @@ namespace OpenVCO.Game
         public Action RetryStep { get; private set; }
 
         static bool IsServerNotRunning(Exception e)
-            => e is LocalServerNotRunningException || (e is AggregateException ae && ae.InnerException is LocalServerNotRunningException);
+            => e is LocalServerNotRunningException || e.InnerException is OpenVCO.Client.Hosting.SaveFileStartException { Damaged: false } || (e is AggregateException ae && ae.InnerException is LocalServerNotRunningException);
 
         static string Describe(Exception e)
         {

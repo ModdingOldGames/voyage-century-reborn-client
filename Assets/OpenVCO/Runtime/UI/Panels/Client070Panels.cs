@@ -503,7 +503,7 @@ namespace OpenVCO.UI
         RectTransform _root, _view, _rows, _stop, _clear, _end, _grip;
         ScrollRect _scroll;
         bool _frozen, _closedByPlayer, _quiet, _hover;
-        Image _back;
+        Image _back, _viewBack;
         float _height = DefaultHeight, _autoHideAt = -1f;
 
         protected override string OpenSound => _quiet ? null : base.OpenSound;
@@ -543,6 +543,19 @@ namespace OpenVCO.UI
             try { Hide(); } finally { _quiet = false; }
         }
 
+        /// <summary>The list has lines, so the window is drawn (the hover alone does not count): the quest tracker makes
+        /// room for it only then.</summary>
+        public bool Drawn => IsOpen && _lines.Count > 0;
+
+        /// <summary>Esc closes it as the player's choice, like btnSysHistory, when it had lines the player could see: the
+        /// next HUD start leaves it closed. An Esc that hides the empty, undrawn window counts for nothing.</summary>
+        internal override void Dismiss()
+        {
+            _autoHideAt = -1f;
+            if (_lines.Count > 0) _closedByPlayer = true;
+            base.Dismiss();
+        }
+
         /// <summary>btnSysHistory: open / close by the player.</summary>
         public void PlayerToggle()
         {
@@ -574,7 +587,7 @@ namespace OpenVCO.UI
 
             _view = UiKit.Node(_root, "list", 0, 0, ListWidth, _height);
             _view.gameObject.AddComponent<RectMask2D>();
-            UiKit.Paint(_view.gameObject, UiStyle.White, new Color(0, 0, 0, 0), true);
+            _viewBack = UiKit.Paint(_view.gameObject, UiStyle.White, new Color(0, 0, 0, 0), true);
             _rows = UiKit.Node(_view, "content", 0, 0, ListWidth, 10);
             _rows.anchorMin = new Vector2(0, 0); _rows.anchorMax = new Vector2(1, 0); _rows.pivot = new Vector2(0, 0);
             _rows.anchoredPosition = Vector2.zero;
@@ -655,6 +668,10 @@ namespace OpenVCO.UI
             if (_back == null) return;
             bool on = _hover || _lines.Count > 0;
             var c = _back.color; c.a = on ? 0.61f : 0f; _back.color = c;
+            // an empty window that draws nothing does not catch the pointer either: the quest tracker under it stays
+            // clickable, and the pointer passing over it does not light it up
+            _back.raycastTarget = on;
+            if (_viewBack != null) _viewBack.raycastTarget = on;
             _clear.gameObject.SetActive(on);
             _stop.gameObject.SetActive(on);
             _grip.gameObject.SetActive(on);

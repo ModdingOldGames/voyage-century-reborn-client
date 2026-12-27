@@ -53,6 +53,7 @@ namespace OpenVCO.Net
                     LocalServer = await ServerProcess.StartAsync(new ServerProcessOptions
                     {
                         ServerPath = exe,
+                        WaitsForFile = file => Status = file == null ? "starting local server..." : $"waiting for a save file that another program has locked: {file}",
                         ListPort = cfg.ListPort,
                         StopWithParent = true,
                         ClientPath = cfg.ClientPath,
@@ -67,7 +68,8 @@ namespace OpenVCO.Net
                 {
                     // somebody else's server came up on this world meanwhile (a second game, Start-Server.cmd): play on that one
                     if (await ProbeAsync("127.0.0.1", cfg.ListPort, 1500)) { LocalServerSeen = true; return cfg.ListPort; }
-                    throw new InvalidOperationException(DescribeStartFailure(exe, e), e);
+                    string failure = DescribeStartFailure(exe, e);
+                    throw new InvalidOperationException(e is SaveFileStartException save ? DescribeSaveFile(save) : failure, e);
                 }
                 LocalServer.Output += line => Debug.Log("[server] " + line);
                 // The job object ends the server on the spot, without a save: only for a server too old to watch this process.
@@ -75,6 +77,12 @@ namespace OpenVCO.Net
             }
             return LocalServer.ListPort;
         }
+
+        /// <summary>The server left the save files as they are and did not start: which file, and what to do.</summary>
+        static string DescribeSaveFile(SaveFileStartException save)
+            => save.Damaged
+                ? $"The game could not start: the save file with your characters is damaged.\n{save.File}\nIt was left as it is. Copy its folder to a safe place, then put back accounts.json from a backup."
+                : $"The game could not start: another program has locked a save file.\n{save.File}\nNothing was changed or lost. Close the program that uses it (backup, virus scanner, cloud folder, editor) or restart the computer, then try again.";
 
         /// <summary>A short, readable reason for a failed server start (the full output goes to server-start.log).</summary>
         static string DescribeStartFailure(string exe, Exception e)
