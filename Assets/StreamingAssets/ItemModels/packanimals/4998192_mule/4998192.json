@@ -1,0 +1,21 @@
+{
+ "id": 4998192,
+ "name": "Pack mule",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "packs": 4998300,
+ "clips": {
+  "walk": {
+   "speed": 1.43
+  },
+  "trot": {
+   "speed": 3.52
+  },
+  "gallop": {
+   "speed": 6.87
+  }
+ },
+ "triangles": 2664,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/ass_*.py), after our own horse 4998193. Nothing from 0.70."
+}

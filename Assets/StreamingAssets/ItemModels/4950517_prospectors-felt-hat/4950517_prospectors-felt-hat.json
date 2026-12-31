@@ -19,7 +19,7 @@
     256,
     256
   ],
-  "variants": 3,
+  "variants": 7,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -28,5 +28,14 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "form: low wide-brimmed felt hat, 16th c. (general knowledge of the type; no image used)"
+  ],
+  "colours": [
+    "",
+    "",
+    "",
+    "dark brown felt, sticky with resin, dull yellow band",
+    "grey felt with a rim of salt",
+    "dark grey-brown felt",
+    "dark felt, brown cord"
   ]
 }

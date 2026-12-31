@@ -25,7 +25,7 @@
     512,
     512
   ],
-  "variants": 4,
+  "variants": 5,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -34,5 +34,12 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry"
+  ],
+  "colours": [
+    "",
+    "",
+    "",
+    "",
+    "dark blue, almost black, ash-grey collar"
   ]
 }

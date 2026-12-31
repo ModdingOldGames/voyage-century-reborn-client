@@ -21,28 +21,47 @@ namespace OpenVCO.ItemModels
         public string JsonError;
         /// <summary>The 0.70 model drawn when this one cannot be ("fallback_070_model"), 0 when the .json names none.</summary>
         public int Fallback;
+        /// <summary>The empty sheath of an off-hand blade: it hangs at the belt, only beside its blade, and has no 0.70 stand-in.</summary>
+        public bool IsSheath => Kind == ItemModelKind.Weapon && Json["slot"].Text("") == "Belt";
         /// <summary>A prop that hangs on a wall ("mount": "wall"): its origin is the middle of its back at the lower edge, and it
         /// stays at the height the server gives instead of standing on the ground.</summary>
         public bool Wall => Kind == ItemModelKind.Prop && Json["mount"].Text("") == "wall";
 
         static readonly Regex FolderName = new Regex(@"^(\d{7})(_.*)?$");
 
-        /// <summary>The model folders of a delivery or of StreamingAssets/ItemModels: directly inside, in ships/, props/, sails/ and figureheads/.</summary>
+        /// <summary>The model folders of a delivery or of StreamingAssets/ItemModels: directly inside, in ships/, props/, sails/, figureheads/ and packanimals/.
+        /// Animals may also come as a delivery sorts them, in animals/ or packanimals/: one folder per model there or one level deeper
+        /// (animals/packs/&lt;id&gt;_&lt;slug&gt;/), or the files of several models flat in one folder (packanimals/packs/&lt;id&gt;.glb).</summary>
         public static List<ItemModelInfo> Scan(string root)
         {
             var list = new List<ItemModelInfo>();
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return list;
-            foreach (string parent in new[] { root, Path.Combine(root, "ships"), Path.Combine(root, "props"), Path.Combine(root, "sails"), Path.Combine(root, "figureheads") })
+            foreach (string parent in new[] { root, Path.Combine(root, "ships"), Path.Combine(root, "props"), Path.Combine(root, "sails"), Path.Combine(root, "figureheads"), Path.Combine(root, "packanimals") })
                 if (Directory.Exists(parent))
                     foreach (string dir in Directory.GetDirectories(parent).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
                         if (Read(dir) is ItemModelInfo info) list.Add(info);
+            foreach (string parent in new[] { Path.Combine(root, "animals"), Path.Combine(root, "packanimals") })
+                if (Directory.Exists(parent))
+                    foreach (string dir in Directory.GetDirectories(parent).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+                        if (Read(dir) is ItemModelInfo own) { if (Path.GetFileName(parent) == "animals") list.Add(own); }
+                        else
+                        {
+                            foreach (string deeper in Directory.GetDirectories(dir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+                                if (Read(deeper) is ItemModelInfo info) list.Add(info);
+                            foreach (string glb in Directory.GetFiles(dir, "*.glb").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                                if (Read(dir, Path.GetFileNameWithoutExtension(glb)) is ItemModelInfo info) list.Add(info);
+                        }
             return list;
         }
 
         /// <summary>One folder, or null when its name does not start with one of our ids.</summary>
         public static ItemModelInfo Read(string dir)
         {
-            string name = Path.GetFileName(dir.TrimEnd('/', '\\'));
+            return Read(dir, Path.GetFileName(dir.TrimEnd('/', '\\')));
+        }
+
+        static ItemModelInfo Read(string dir, string name)
+        {
             var match = FolderName.Match(name);
             if (!match.Success) return null;
             int id = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
@@ -54,6 +73,18 @@ namespace OpenVCO.ItemModels
             catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException) { info.JsonError = Path.GetFileName(info.JsonFile) + ": " + e.Message; }
             info.Fallback = info.Json["fallback_070_model"].Int();
             return info;
+        }
+
+        /// <summary>"&lt;id&gt;_&lt;slug&gt;": the folder's name, or for a model that lies flat beside others one made from its .json's name.</summary>
+        public string Name
+        {
+            get
+            {
+                string name = Path.GetFileName(Folder.TrimEnd('/', '\\'));
+                if (FolderName.IsMatch(name)) return name;
+                var words = Regex.Matches(Json["name"].Text("").ToLowerInvariant(), "[a-z0-9]+").Cast<Match>().Select(m => m.Value).Take(5).ToArray();
+                return Id + "_" + (words.Length > 0 ? string.Join("-", words) : "model");
+            }
         }
 
         static string First(string dir, string a, string b)
@@ -98,7 +129,7 @@ namespace OpenVCO.ItemModels
         /// <summary>Weapon, hat, body or prop mesh, or the ship's hull.</summary>
         public GmModel Main;
         /// <summary>A hat's crown, for the hair under it; null for anything else and for a hat that wants the hair left alone
-        /// ("tuck_hair": false).</summary>
+        /// ("tuck_hair": false). With "hide_hair": true no hair comes out of it at all, for a closed hood.</summary>
         public HairTuck Tuck;
         /// <summary>A body without its own hands, when the wearer's 0.70 hands are to be drawn instead ("graft_070", see
         /// <see cref="HandGraft"/>); null when it keeps its own. <see cref="Main"/> always has them.</summary>
@@ -108,6 +139,11 @@ namespace OpenVCO.ItemModels
         public float ForearmTop;
         /// <summary>A weapon's separate additive glow mesh (node "effect"), or null.</summary>
         public GmModel Effect;
+        /// <summary>A pack animal's things by the bone each part hangs on (nodes "bone_33" ...), in the bind space of its 0.70 body;
+        /// Joint is the name of the node where it is no number ("back", "chest"): a joint of an animal of our own.</summary>
+        public readonly List<(int Bone, string Joint, GmModel Model)> Pieces = new List<(int, string, GmModel)>();
+        /// <summary>The skeleton and clips of an animal of our own, else null.</summary>
+        public OwnRig Rig;
         public readonly List<ShipMast> Masts = new List<ShipMast>();
         /// <summary>Sails the modeller built as meshes (nodes "sail..."), drawn with the ship's sail cloth, or null.</summary>
         public GmModel Sails;
@@ -164,11 +200,21 @@ namespace OpenVCO.ItemModels
                 bool body = info.Kind == ItemModelKind.Body;
                 var glow = info.Kind == ItemModelKind.Weapon ? meshes.Where(n => glb.Up(n, a => a.Name.Equals("effect", StringComparison.OrdinalIgnoreCase)) != null).ToList() : new List<GlbNode>();
                 if (body && meshes.Any(n => n.Skin < 0)) throw new FormatException("mesh " + meshes.First(n => n.Skin < 0).Name + " is not skinned to the rig");
-                m.Main = GlbModels.Convert(glb, meshes.Except(glow), labels, name, body ? n => { int b = GlbModels.BoneOf(n.Name); return b < 26 ? b : -1; } : (Func<GlbNode, int>)null);
+                if (info.Kind == ItemModelKind.Pack && OwnRig.Is(info))
+                {
+                    if (meshes.Any(n => n.Skin < 0)) throw new FormatException("mesh " + meshes.First(n => n.Skin < 0).Name + " is not skinned to the skeleton");
+                    m.Rig = OwnRig.Read(glb, info.Json);
+                    var bones = OwnRig.JointsOf(glb);
+                    m.Main = GlbModels.Convert(glb, meshes, labels, name, n => bones.IndexOf(n));
+                }
+                else m.Main = GlbModels.Convert(glb, meshes.Except(glow), labels, name, body ? n => { int b = GlbModels.BoneOf(n.Name); return b < 26 ? b : -1; } : (Func<GlbNode, int>)null);
+                if (info.Kind == ItemModelKind.Pack && m.Rig == null)
+                    foreach (var part in meshes.GroupBy(n => GlbModels.BoneOf(n.Name.Replace("_", "")) is int b && b >= 0 ? (b, "") : info.Json["bone"].IsNumber ? (info.Json["bone"].Int(), "") : (0, n.Name)))
+                        m.Pieces.Add((part.Key.Item1, part.Key.Item2, GlbModels.Convert(glb, part, Array.Empty<GlbNode>(), name)));
                 if (glow.Count > 0) m.Effect = GlbModels.Convert(glb, glow, Array.Empty<GlbNode>(), name);
             }
             m.CheckSize();
-            if (info.Kind == ItemModelKind.Hat && info.Json["tuck_hair"].Bool(true)) m.Tuck = new HairTuck(m.Main, info.Json["band"].IsNumber ? info.Json["band"].Float() : (float?)null);
+            if (info.Kind == ItemModelKind.Hat && (info.Json["tuck_hair"].Bool(true) || info.Json["hide_hair"].Bool())) m.Tuck = new HairTuck(m.Main, info.Json["band"].IsNumber ? info.Json["band"].Float() : (float?)null, info.Json["hide_hair"].Bool());
             if (info.Kind == ItemModelKind.Body && info.Json["hands"]["graft_070"].Bool()) m.Handless = WithoutHands(m.Main, info.Json["hands"]["material"].Text(""));
             if (m.Handless != null && info.Json["hands"]["forearm_070"].Bool() && info.Glove(0) == null)
                 m.ForearmTop = Math.Min(HandGraft.ArmTop(info.Id), m.Main.Objects.Except(m.Handless.Objects).Max(o => m.Main.ObjectTriangles(o).Max(t => { var p = m.Main.Buffers[o.BufferIndex].Positions; return Math.Max(p[t.Item1].Y, Math.Max(p[t.Item2].Y, p[t.Item3].Y)); })));
@@ -232,7 +278,7 @@ namespace OpenVCO.ItemModels
             var s = Main.BoundsSize;
             float size = Math.Max(s.X, Math.Max(s.Y, s.Z));
             var (lo, hi) = Info.Kind == ItemModelKind.Weapon ? (0.15f, 4f) : Info.Kind == ItemModelKind.Hat ? (0.08f, 1.5f) : Info.Kind == ItemModelKind.Carried ? (0.3f, 2.5f)
-                : Info.Kind == ItemModelKind.Body ? (1.2f, 2.6f) : Info.Kind == ItemModelKind.Ship ? (4f, 150f) : Info.Kind == ItemModelKind.Figurehead ? (0.8f, 5f) : (0.1f, 40f);
+                : Info.Kind == ItemModelKind.Body ? (1.2f, 2.6f) : Info.Kind == ItemModelKind.Ship ? (4f, 150f) : Info.Kind == ItemModelKind.Figurehead ? (0.8f, 5f) : Info.Kind == ItemModelKind.Pack ? (0.1f, 3f) : (0.1f, 40f);
             if (size < lo || size > hi) throw new FormatException(FormattableString.Invariant($"it is {size:0.###} m long, which cannot be a {Info.Kind.ToString().ToLowerInvariant()}: check the export scale"));
         }
 
@@ -295,7 +341,12 @@ namespace OpenVCO.ItemModels
             }
         }
 
-        string Shared(string name) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Info.Folder).TrimEnd('/', '\\')), name);
+        /// <summary>The pictures lie beside the model folders; a pack of an animal lies one folder deeper (packanimals/).</summary>
+        string Shared(string name)
+        {
+            string root = Path.GetDirectoryName(Path.GetFullPath(Info.Folder).TrimEnd('/', '\\'));
+            return Path.Combine(Info.Kind == ItemModelKind.Pack && Path.GetFileName(root) == "packanimals" ? Path.GetDirectoryName(root) : root, name);
+        }
 
         /// <summary>A picture from the pack when that was made from this PNG, else from the PNG. Throws a FormatException that
         /// names the file when neither can be read (a finished build has no PNGs).</summary>

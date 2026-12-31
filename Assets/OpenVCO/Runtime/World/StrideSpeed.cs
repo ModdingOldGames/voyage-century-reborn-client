@@ -18,6 +18,9 @@ namespace OpenVCO.World
 
         static readonly ConditionalWeakTable<Skeleton, Dictionary<string, float>> Known = new ConditionalWeakTable<Skeleton, Dictionary<string, float>>();
 
+        /// <summary>The pace a clip of our own was drawn for, as its modeller gives it: nothing is measured then.</summary>
+        public static void Set(Skeleton skeleton, string clip, float pace) => Known.GetOrCreateValue(skeleton)[clip] = pace;
+
         /// <summary>Playback rate of the clip at that speed over ground.</summary>
         public static float Rate(Skeleton skeleton, AnimationClip clip, float speed)
         {

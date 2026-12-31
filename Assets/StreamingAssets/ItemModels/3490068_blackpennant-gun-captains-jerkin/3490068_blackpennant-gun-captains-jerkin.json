@@ -34,6 +34,7 @@
     "tool: Blender (UV unwrap and occlusion bake)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
     "hands are not part of this garment mesh's own work: the client grafts them at run time (hands.graft_070)",
-    "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/blackpennant-03-woman.png (AI image generator, used for shape and colour only; nothing projected, cut out or traced)"
+    "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/blackpennant-03-woman.png (AI image generator, used for shape and colour only; nothing projected, cut out or traced)",
+    "repair 2026-12-28: belt buckle set against the belt (our own script kit/pk_fix6_fix.py)"
   ]
 }

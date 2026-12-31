@@ -225,12 +225,14 @@ namespace OpenVCO.UI
             var page = _coming;
             _coming = null;
             // A delayed reply may arrive after the player has already walked away.
-            if (!InRange(m.ObjectId)) return;
+            bool here = page != null && page.Npc == m.ObjectId && page.Here && Client?.World.Find(m.ObjectId) != null;
+            if (!here && !InRange(m.ObjectId)) return;
             // Never over the loading picture: nothing of the player's talks to an NPC while a scene loads (the automatic
             // drivers wait for SceneGate), so a menu arriving then answers a click from the scene before (stale).
             if (!OpenVCO.Game.SceneGate.Shown(Client)) return;
             _dialogue = m;
             _page = page != null && page.Npc == m.ObjectId ? page : null;
+            _stood = here ? Client.World.Self.PositionAt(OpenVCO.Client.GameClient.Now) : ((float, float)?)null;
             var world = Game.WorldController.Instance;
             World.Town.TownLife.GreetVoice(world != null ? world.ViewOf(m.ObjectId) : null, Client.World.SceneId);
             Show();
@@ -375,13 +377,23 @@ namespace OpenVCO.UI
             var now = OpenVCO.Client.GameClient.Now;
             var (x, z) = c.World.Self.PositionAt(now);
             var (nx, nz) = npc.PositionAt(now);
-            float range = AutoPilot.IsDialogueNpc(npc) ? NpcFinder.TalkDistance : 30f;
+            var captain = Captain.Instance;
+            float range = AutoPilot.IsDialogueNpc(npc) ? NpcFinder.WindowReach(captain.Running && !captain.Paused) : 30f;
             return (nx - x) * (nx - x) + (nz - z) * (nz - z) <= range * range;
+        }
+
+        /// <summary>Where the player stood when a page came that belongs to the place (Page.Here); null for a talk with the NPC beside him.</summary>
+        (float X, float Z)? _stood;
+
+        bool StillAt((float X, float Z) at)
+        {
+            var (x, z) = Client.World.Self.PositionAt(OpenVCO.Client.GameClient.Now);
+            return (x - at.X) * (x - at.X) + (z - at.Z) * (z - at.Z) <= 9f;
         }
 
         public override void Tick()
         {
-            if (_dialogue == null || !InRange(NpcId)) { Hide(); return; }
+            if (_dialogue == null || !(_stood is { } at ? StillAt(at) : InRange(NpcId))) { Hide(); return; }
             // A new page can replace the NPC without closing the window. A view can also
             // arrive late or be rebuilt while this menu is still open.
             var world = Game.WorldController.Instance;

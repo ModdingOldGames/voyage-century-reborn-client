@@ -8,8 +8,19 @@ namespace OpenVCO.UI
     /// What takes the mouse in the original windows (VcoUiBuilder), without Unity, so that tools/ClientChecks can go through
     /// every window: a box one types into must take the click itself, and nothing drawn after it may lie over it.
     /// </summary>
+    /// <summary>One movement of silver on the timber bank: the box, "All of it" and the board that does it, from the window's inner edge.</summary>
+    public static class MoneyRow
+    {
+        public const float Edge = 21, BoxX = 4, BoxW = 150, AllX = 162, AllW = 74, GoX = 240, High = 30, Pitch = 38;
+        public static float GoWidth(float window) => window - 2 * Edge - GoX;
+    }
+
     public static class UiInputs
     {
+        /// <summary>Where a point of a window lies on a screen: the canvas is 768 high at every size and as wide as the screen's shape makes it
+        /// (VcoUi: MatchWidthOrHeight 1), so a window keeps its place at the left and its size against the height.</summary>
+        public static (float X, float Y) OnScreen(float x, float y, int screenHeight) => (x * screenHeight / 768f, y * screenHeight / 768f);
+
         public static bool IsInput(UiElement e) => e.Kind == UiControlKind.InputBox || e.Kind == UiControlKind.Edit;
 
         /// <summary>A box for typing, not one that only shows a text (readonly: a letter received, the guild's notice).</summary>

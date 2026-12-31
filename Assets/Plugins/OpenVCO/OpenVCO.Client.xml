@@ -65,6 +65,18 @@
         <member name="P:OpenVCO.Client.GameClient.Problems">
             <summary>Messages this client could not parse or does not model (id, reason).</summary>
         </member>
+        <member name="P:OpenVCO.Client.GameClient.ToEnglish">
+            <summary>The server sends its lines and dialogues in the player's language. Code that knows a line by its English
+            words (autopilot, Auto Navigate, Find NPC) reads it through this; the game client sets it to its own tables
+            (Loc.ToEnglish). Bots are sent English.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.English(System.String)">
+            <summary>The English of a text the server sent; the text itself without a table or an entry.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.Notice(System.String)">
+            <summary>The English of a notice of the server, for code that acts on its words; empty for a line that begins with a bracket
+            ("[Whisper] Marco: pirates, he engages you!"): what people say is no event.</summary>
+        </member>
         <member name="E:OpenVCO.Client.GameClient.StatsChanged">
             <summary>The player's own properties changed (HP, SP, Money, Level...); argument holds only the changed values.</summary>
         </member>
@@ -91,6 +103,9 @@
         </member>
         <member name="M:OpenVCO.Client.GameClient.MoveTo(System.Single,System.Single)">
             <summary>Walk/run (or sail) to a ground position.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.GameClient.FollowPath(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single}})">
+            <summary>Sail (or run) by these points, at most 31: the server takes the corners in one course, without a stop at each.</summary>
         </member>
         <member name="M:OpenVCO.Client.GameClient.Stop">
             <summary>Stop where the player is now ("3DST x z").</summary>
@@ -326,12 +341,28 @@
         <member name="P:OpenVCO.Client.World.Entity.Label">
             <summary>One line: "Nico, Skill Tutor" (the shown name alone without a title).</summary>
         </member>
+        <member name="F:OpenVCO.Client.World.Entity.HostileSelectState">
+            <summary>SelectState of whoever may be fought (the server's word: ClientSession.HostileSelectState). An own sailor on a boarding deck has 28,
+            the people of the towns 23.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.Entity.IsFoe">
+            <summary>
+            A monster to fight, by the server's word (SelectState 1) and not by its look: many monsters wear people's models (the tigers and
+            cavemen of Madagascar, the skeletons of Crete, Vikings, pirates ashore), so <see cref="P:OpenVCO.Client.World.Entity.Category"/>, which goes by the model and tells how a
+            figure is drawn, calls them people. Never a city guard, a pet or one of the own sailors. It says nothing about who begins the fight.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.Entity.IsGuardPost(System.Int32)">
+            <summary>The guards' own numbers: from 895000 on come the enemies of our rooms (RoomCatalog.FirstEnemy), who are fought.</summary>
+        </member>
         <member name="P:OpenVCO.Client.World.Entity.IsCityGuard">
-            <summary>A city guard of the server (vco-server-emulator CityGuards: object ids 890000-899999). It wears a people model
+            <summary>A city guard of the server (vco-server-emulator CityGuards: object ids 890000 up; from 897000 on they are the
+            people of our own rooms and of the companies, RoomCatalog.FirstPerson). It wears a people model
             and so counts as an NPC here; an honest captain talks to it, a marked one fights it.</summary>
         </member>
         <member name="M:OpenVCO.Client.World.Entity.IsMonsterModel(System.Int32)">
-            <summary>Heuristic: creature models are numbered 33xxxxx (people 32xxxxx, player roles 30xxxxx).</summary>
+            <summary>Heuristic: creature models are numbered 33xxxxx (people 32xxxxx, player roles 30xxxxx); our own wild ones
+            4998901 to 4998999 (VoyageCentury.Core OwnAnimals), without 4998903, the macaque, who is only looked at: no target for anybody.</summary>
         </member>
         <member name="P:OpenVCO.Client.World.Entity.X">
             <summary>Position at <see cref="P:OpenVCO.Client.World.Entity.MoveStartTime"/>.</summary>
@@ -355,11 +386,92 @@
         <member name="P:OpenVCO.Client.World.Entity.Action">
             <summary>Animation/action id sent with the last placement (14 run, 12 walk, 0 idle/sail).</summary>
         </member>
+        <member name="P:OpenVCO.Client.World.Entity.Track">
+            <summary>A full-size ship's movement as one unbroken track (null for everything else and on the world map).</summary>
+        </member>
         <member name="P:OpenVCO.Client.World.Entity.MoveCount">
             <summary>Number of placement updates received (spawn included).</summary>
         </member>
         <member name="M:OpenVCO.Client.World.Entity.PositionAt(System.Double)">
             <summary>Extrapolated (x, z) at clock time now, assuming a straight line at constant speed.</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.ShipHelm">
+            <summary>
+            The drawn motion of a full-size ship (own, enemies, convoys): she follows the server's track (<see cref="T:OpenVCO.Client.World.ShipTrack"/>)
+            as a ship does. Her bow has a rate of turn that builds up and dies away (the longer the hull, the slower she answers),
+            her way likewise, and she sails along her bow. Guns, rams and collisions stay with the server's position; the drawn
+            ship is steered back onto it and never further off than <see cref="F:OpenVCO.Client.World.ShipHelm.MaxDeviation"/>.
+            Computed in steps of 1/120 s whatever the picture rate and drawn between two of them, so 30 and 144 pictures a second
+            show the same course.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipHelm.MaxDeviation">
+            <summary>Furthest the drawn ship may be from the server's (units).</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipHelm.HeelMax">
+            <summary>The original's heel limit (0.15 rad) and its rates of building up and righting (0.1 / 0.2 rad/s), degrees.</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipHelm.HeelBuild">
+            <summary>The original's heel limit (0.15 rad) and its rates of building up and righting (0.1 / 0.2 rad/s), degrees.</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipHelm.HeelRight">
+            <summary>The original's heel limit (0.15 rad) and its rates of building up and righting (0.1 / 0.2 rad/s), degrees.</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipHelm.LongestCatchUp">
+            <summary>A pause longer than this (a loading hitch) is not sailed through step by step.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.ShipHelm.Yaw">
+            <summary>Degrees clockwise from +Z, not wrapped (it runs on past 360).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.ShipHelm.Rate">
+            <summary>Degrees a second, + to starboard.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.ShipHelm.Heel">
+            <summary>Degrees, + with the rate of turn: a starboard turn lists her to port.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.ShipHelm.RudderLag">
+            <summary>Seconds her rudder takes to bite: 0.25 for a boat of 8 m up to 0.6 for a hull of 40 m and more.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.ShipHelm.Snap(OpenVCO.Client.World.ShipTrack,System.Double)">
+            <summary>Puts her down on the track without sailing there.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.ShipHelm.Advance(OpenVCO.Client.World.ShipTrack,System.Double)">
+            <summary>Sails her on to now (the clock of <see cref="P:OpenVCO.Client.GameClient.Now"/>).</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.ChartHelm">
+            <summary>The bow of a toy ship on the world map. There the server turns every ship at once (as BBO's: 3,600 tenths of
+            a degree a second) and her position runs along the new course from the first moment; only the drawn bow comes round
+            softly, in about half a second for a right angle.</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.ShipSample">
+            <summary>Where the server's ship is at a moment of her track (units, degrees clockwise from +Z, degrees and units a second).</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipSample.AlongBow">
+            <summary>She sails along her bow; false on a leg at an angle to it (hauled by grapples, backing off).</summary>
+        </member>
+        <member name="T:OpenVCO.Client.World.ShipTrack">
+            <summary>
+            The server's ship movement (0x2a chords, docs/protocol.md "Ship movement") put together again to one unbroken track.
+            The server sends each chord 0.1 s before the one under way ends: drawn from its arrival, the ship jumps ahead by that
+            much at an order's first chord and stands or jumps by the timer's error at every later one. Here a chord that goes on
+            from the last one starts when that one ends, the arc between its two headings is drawn as an arc, and the heading
+            runs evenly from the first to the second.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipTrack.FadeSeconds">
+            <summary>Seconds over which her way is taken to die once a leg has run out with no other behind it.</summary>
+        </member>
+        <member name="F:OpenVCO.Client.World.ShipTrack.JumpDistance">
+            <summary>A placement this far from where the track has her is no sailing (teleport, new scene).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.ShipTrack.Jumps">
+            <summary>Counts placements she did not sail to: the drawn ship is set there.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.ShipTrack.TopRate">
+            <summary>Highest rate of turn (degrees a second) of the last legs: her helm, as far as this client has seen it.</summary>
+        </member>
+        <member name="M:OpenVCO.Client.World.ShipTrack.Wrap(System.Single)">
+            <summary>An angle in degrees brought to -180..180 (so 179 to -179 is 2 degrees, not 358).</summary>
         </member>
         <member name="T:OpenVCO.Client.World.TextRow">
             <summary>One row of a wn_3dwnd text table (docs/protocol.md section 14): cells after the table id, column 0 = key.</summary>
@@ -425,6 +537,12 @@
         </member>
         <member name="P:OpenVCO.Client.World.WorldState.Chat">
             <summary>Recent chat (newest last, bounded by <see cref="P:OpenVCO.Client.World.WorldState.ChatHistoryLimit"/>).</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.Monsters">
+            <summary>Those with a creature's model; for everybody one may fight see <see cref="P:OpenVCO.Client.World.WorldState.Foes"/>.</summary>
+        </member>
+        <member name="P:OpenVCO.Client.World.WorldState.Foes">
+            <summary>Every monster to fight, whatever it looks like (<see cref="P:OpenVCO.Client.World.Entity.IsFoe"/>).</summary>
         </member>
         <member name="M:OpenVCO.Client.World.WorldState.Nearest(OpenVCO.Client.World.EntityCategory,System.Double)">
             <summary>Nearest entity of a category to the player's current position.</summary>

@@ -21,7 +21,7 @@ namespace OpenVCO.Rooms
     /// </summary>
     public sealed class RoomView : MonoBehaviour
     {
-        const string StatesTable = "Room_States";
+        internal const string StatesTable = "Room_States";
 
         sealed class Drawn { public Mesh Mesh; public MeshRenderer Renderer; public RoomPart Part; public Color32[] Colors; }
 
@@ -188,9 +188,11 @@ namespace OpenVCO.Rooms
 
         /// <summary>What one can click: the pieces of the "use" triggers, and a ring on the ground where a trigger has no piece.</summary>
         /// <param name="prefix">What the server calls this place: "" in a room, "digcamp/" for a camp on a map.</param>
-        internal static void Clickable(Transform under, PlacesFile file, Func<string, MeshRenderer> piece, Func<RoomWhen, bool> holds, string prefix)
+        internal static void Clickable(Transform under, PlacesFile file, Func<string, MeshRenderer> piece, Func<RoomWhen, bool> holds, string prefix) => Clickable(under, file.Triggers, file.Clicked, piece, holds, prefix);
+
+        internal static void Clickable(Transform under, List<RoomTrigger> triggers, Dictionary<string, string> clicked, Func<string, MeshRenderer> piece, Func<RoomWhen, bool> holds, string prefix, float tall = 0)
         {
-            foreach (var g in file.Triggers.Where(t => t.On == "use").GroupBy(t => file.Clicked.TryGetValue(t.Id, out string p) ? p : "\n" + t.Id))
+            foreach (var g in triggers.Where(t => t.On == "use").GroupBy(t => clicked.TryGetValue(t.Id, out string p) ? p : "\n" + t.Id))
             {
                 var part = piece(g.Key);
                 var go = part != null ? part.gameObject : new GameObject("use " + g.First().Id);
@@ -211,6 +213,17 @@ namespace OpenVCO.Rooms
                 click.Prefix = prefix;
                 click.Triggers = g.ToList();
                 click.Ring = part == null ? go.GetComponent<MeshRenderer>() : null;
+                if (part != null || tall <= 0) continue;
+                // outdoors the ring lies at the foot of the thing it belongs to: the thing itself is clicked as well
+                var above = new GameObject("above");
+                above.transform.SetParent(go.transform, false);
+                var reach = above.AddComponent<BoxCollider>();
+                reach.isTrigger = true;
+                float wide = Mathf.Clamp(g.First().Radius * 1.3f, 1f, 2f);
+                reach.center = new Vector3(0, tall * 0.5f, 0);
+                reach.size = new Vector3(wide, tall, wide);
+                var over = above.AddComponent<RoomClick>();
+                over.Holds = holds; over.Prefix = prefix; over.Triggers = click.Triggers; over.Above = true;
             }
         }
 
@@ -328,12 +341,15 @@ namespace OpenVCO.Rooms
         internal string Prefix = "";
         internal List<RoomTrigger> Triggers;
         internal MeshRenderer Ring;
+        /// <summary>The space over a ring: whoever stands in or behind it is clicked first.</summary>
+        internal bool Above;
 
         /// <summary>What a click does now, or null.</summary>
         public RoomTrigger Now => Triggers.Find(t => Holds(t.When));
 
         internal void Refresh()
         {
+            if (Above) return;
             if (Ring) Ring.enabled = Now != null;
             // a piece that is not there is not clicked either
             else if (TryGetComponent<BoxCollider>(out var box)) box.enabled = GetComponent<MeshRenderer>().enabled;

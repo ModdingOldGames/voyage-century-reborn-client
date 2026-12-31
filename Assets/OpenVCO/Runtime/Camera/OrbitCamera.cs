@@ -160,6 +160,23 @@ namespace OpenVCO.CameraRig
             return best;
         }
 
+        /// <summary>Mazes and passages: instead of coming close when a wall is behind it, the camera rises and looks down more
+        /// steeply, as far as the ceiling or the open top leaves room.</summary>
+        public static bool RiseAtWalls = true;
+        /// <summary>Degrees the view is raised at the moment, eased; the player's own Pitch stays.</summary>
+        public float WallRise { get; private set; }
+        readonly WallRise _rise = new WallRise();
+        float _riseSpeed;
+
+        void TickRise(Vector3 focus, float pitch, float d, float dt)
+        {
+            bool on = RiseAtWalls && CameraPatches.Passages && Target != null && CameraPatches.Count > 0;
+            if (!on && _rise.To == 0f && WallRise == 0f) return;
+            float to = _rise.Tick(on, (p, length) => CameraPatches.Clamp(focus, focus - Quaternion.Euler(p, Yaw + _talkSide, 0f) * Vector3.forward * length), pitch, d, Time.unscaledTime);
+            WallRise = Mathf.SmoothDamp(WallRise, to, ref _riseSpeed, 0.4f, 90f, Mathf.Max(dt, 1e-4f));
+            if (to == 0f && WallRise < 0.02f) WallRise = _riseSpeed = 0f;
+        }
+
         float _dist = -1f;
         float _yawHold, _transHold, _clear = 1000f, _manualAt = -10f, _holdUntil;
         /// <summary>Fastest the collision lets the camera move back out (m/s); pulling in is never limited.</summary>
@@ -324,6 +341,8 @@ namespace OpenVCO.CameraRig
                 if (FeetOrbitNear > 1f) h *= Mathf.Clamp01((d - 1f) / (FeetOrbitNear - 1f));
                 viewPitch = Mathf.Atan2(d * Mathf.Sin(Pitch * Mathf.Deg2Rad) - h, d * Mathf.Cos(Pitch * Mathf.Deg2Rad)) * Mathf.Rad2Deg;
             }
+            TickRise(focus, viewPitch, d, dt);
+            viewPitch += WallRise;
             var rot = Quaternion.Euler(viewPitch, Yaw + _talkSide, 0);
             var pos = focus - rot * Vector3.forward * d;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -358,7 +377,7 @@ namespace OpenVCO.CameraRig
                 // a wider sphere sees walls coming before the camera reaches them: the camera glides in towards that (fast),
                 // and the real sphere is a hard limit (never a frame inside a wall: a wall that cuts in at once pulls the
                 // camera in at once); it eases back out slowly, so a passing corner does not make it pop
-                float soft = Mathf.Min(clear, CameraPatches.Clamp(focus, pos, CameraPatches.CurrentRadius + CameraPatches.SoftMargin));
+                float soft = Mathf.Min(clear, CameraPatches.Clamp(focus, pos, CameraPatches.CurrentRadius + CameraPatches.SoftMargin * CameraRig.WallRise.SoftShare(WallRise, viewPitch)));
                 CameraPatches.LastLength = len; CameraPatches.LastClear = clear;
                 if (_clear > len) _clear = soft;
                 else if (soft < _clear - 0.01f) { _clear = Mathf.Lerp(_clear, soft, 1f - Mathf.Exp(-14f * dt)); _holdUntil = Time.unscaledTime + 0.35f; }

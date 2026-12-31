@@ -27,8 +27,8 @@ namespace OpenVCO.World
     {
         public static MineAim Instance { get; private set; }
 
-        /// <summary>The own ship's mine cell (server ClientSession.MineSlot, ship window view 10).</summary>
-        public const int MineView = 10, MineCell = 9;
+        /// <summary>Where a server that names no kinds of auxiliary articles keeps the mines (ship window view 10).</summary>
+        public const int MineCell = 9;
         /// <summary>The sea bar action "Lay mine" (server ClientSession.LayMineFunction; a BBO-derived addition after BBO's Torpedo
         /// shortcut, 0.70 has none): SetupTorpedo as the mine cell's right-click, again while aiming cancels.</summary>
         public const string Function = "LayMine";
@@ -179,8 +179,8 @@ namespace OpenVCO.World
 
         static Sprite MineIcon() => Icon();
 
-        /// <summary>The mine cell's article (view 10 cell 9), null when empty.</summary>
-        public static System.Collections.Generic.Dictionary<string, object> CellItem => UI.UiData.Item(MineView, MineCell);
+        /// <summary>The mines fitted to the ship, in whichever auxiliary cell they lie; null without any.</summary>
+        public static System.Collections.Generic.Dictionary<string, object> CellItem => UI.ShipCells.Find(UI.ShipCells.Mine, MineCell);
 
         /// <summary>Mines left in the cell.</summary>
         public static int MineCount
@@ -205,7 +205,7 @@ namespace OpenVCO.World
         public static string Unusable()
         {
             if (!UI.UiData.AtSea) return "Mines are laid at sea.";
-            if (MineCount <= 0) return "The ship's mine cell is empty: load mines into it in port.";
+            if (MineCount <= 0) return "Your ship carries no mines: put some into an auxiliary slot of the ship window in port.";
             return null;
         }
 

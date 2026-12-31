@@ -466,7 +466,9 @@ namespace OpenVCO.UI
 
         static int Picture(int i) => i == ViewId.OffHandSlot - 1 ? 0 : i;
 
-        GameObject _offHandLock;
+        static bool FromBag(ItemSlot source) => source.HasItem && source.View >= 1 && source.View <= 3 && UiText.Wearable(source.Payload as IDictionary<string, object>);
+
+        GameObject _offHandLock, _swapHands;
 
         /// <summary>The empty off-hand cell says what goes in, or why nothing can now (a padlock then).</summary>
         void OffHandCell(ItemSlot cell)
@@ -476,6 +478,14 @@ namespace OpenVCO.UI
                 _offHandLock = InventoryPanel.LockedMark((RectTransform)cell.transform, ((RectTransform)cell.transform).rect.width);
                 foreach (var g in _offHandLock.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
             }
+            if (_swapHands == null)
+            {
+                // on the off hand's own cell, only while both hands hold a weapon
+                var swap = UiKit.Button(cell.transform, ((RectTransform)cell.transform).rect.width - 20, -4, 24, 16, "<>", () => OffHand.Swap(Client), "swapHands");
+                UiTooltip.Attach(swap, OffHand.SwapTip);
+                _swapHands = swap.gameObject;
+            }
+            _swapHands.SetActive(OffHand.CanSwap);
             _offHandLock.SetActive(!cell.HasItem && OffHand.Closed() != null);
             if (!cell.HasItem) cell.Tooltip = OffHand.CellTip();
         }
@@ -489,10 +499,10 @@ namespace OpenVCO.UI
             cell.ClickFirst = s => ShopPanel.RepairClick(Ui, s);
             cell.LeftClick = s => ShopPanel.RepairClick(Ui, s);
             cell.DoubleClick = cell.RightClick;
-            cell.Accepts = (target, source) => source.HasItem && source.View >= 1 && source.View <= 3 && UiText.Wearable(source.Payload as IDictionary<string, object>);
+            cell.Accepts = (target, source) => FromBag(source) || OffHand.Swaps(target, source);
             cell.Dropped = (target, source) =>
             {
-                if (source.HasItem && source.View >= 1 && source.View <= 3 && UiText.Wearable(source.Payload as IDictionary<string, object>)) Client?.UseItem(source.View, source.Index);
+                if (FromBag(source) || OffHand.Swaps(target, source)) OffHand.Wear(Client, target, source);
             };
             cell.DroppedOutside = s => { if (s.HasItem) Client?.Unequip(s.Index); };
             _equip.Add(cell);
@@ -532,7 +542,7 @@ namespace OpenVCO.UI
                 }
                 else cap = Cap(back.transform, 23, 8, cw + 1, shown, capColor, "caption");
                 cap.raycastTarget = false;
-                UiTooltip.Attach(back, () => full);
+                UiTooltip.Attach(back, () => full + GearShare(expr));
                 var v = UiKit.Label(back.transform, 23 + cw + 4, 8, bw - (23 + cw + 4) - 2, 14, "", 12, valColor, TextAnchor.UpperLeft, "value");
                 v.horizontalOverflow = HorizontalWrapMode.Overflow;
                 v.raycastTarget = false;
@@ -580,7 +590,9 @@ namespace OpenVCO.UI
             // the two-column grid is three rows longer than the original one: points and bar share a line, so that the cells stay
             // above the bag
             float middle = 160 + (W070 - 164) / 2f, barX = W070 - 6 - tw, pointsW = barX - 166;
-            _specialPoints = UiKit.Label(p, 162, bottom + 4, pointsW, 14, RoleText(3, "Special Skill Point:0"), 12, UiStyle.Caption, TextAnchor.UpperLeft, "special");
+            _specialPoints = UiKit.Label(p, 162, bottom + 4, pointsW, 14, "", 12, UiStyle.Caption, TextAnchor.UpperLeft, "special", false);
+            _specialPoints.raycastTarget = true;
+            UiTooltip.Attach(_specialPoints, () => Core.Loc.Tr("Stunt Points of the picked skill: free / earned.\nA skill gives 1 when it is learned and 1 more every 4 levels.\nA Skill Tutor teaches special skills for them."));
             FitText.Apply(_specialPoints, pointsW);
             var bar = UiKit.Image(p, "track_skill", barX, bottom + 2, tw, th, trough ?? UiStyle.Slot, Color.white, true);
             var fill = VcoUi.Sprites.Sub("part2", 284, 378, 388, 392);
@@ -611,7 +623,7 @@ namespace OpenVCO.UI
         {
             if (_skillPick == null && _skillKeys070.Count > 0) _skillPick = _skillKeys070[0];
             for (int i = 0; i < _skills070.Count; i++) _skills070[i].Name.color = _skillKeys070[i] == _skillPick ? (Color)PickedColor : normal;
-            int points = 0;
+            int points = 0, spent = 0;
             float share = 0;
             var t = UiData.Table("Skill");
             if (t != null)
@@ -622,7 +634,6 @@ namespace OpenVCO.UI
                         int max = UiData.CellInt(row, t, "ExpMax");
                         share = max > 0 ? Mathf.Clamp01((float)UiData.CellInt(row, t, "Exp") / max) : 0;
                     }
-            if (_specialPoints != null) _specialPoints.text = RoleText(3, "Special Skill Point:0").Replace(":0", ":" + points);
             if (_skillExp != null) _skillExp.fillAmount = share;
             int used = 0;
             var stunts = UiData.Table("UniqueSkill");
@@ -640,6 +651,10 @@ namespace OpenVCO.UI
                         : "<color=" + UiTooltip.Green + ">Click: use it. Drag it onto the shortcut bar (F1-F12).</color>"));
                     slot.LeftClick = slot.RightClick = passive ? (System.Action<ItemSlot>)null : s => Ui.CastSkill(index);
                 }
+            if (stunts != null)
+                foreach (var row in stunts.Rows)
+                    if (UiData.Cell(row, stunts, "Skill") == _skillPick) spent += UiData.CellInt(row, stunts, "Level");
+            if (_specialPoints != null) _specialPoints.text = Core.Loc.Tr("Stunt Points") + ": " + points + " / " + (points + spent);
             for (int i = used; i < _stunts070.Count; i++)
             {
                 _stunts070[i].Clear();
@@ -734,8 +749,17 @@ namespace OpenVCO.UI
             }
         }
 
+        /// <summary>What worn gear takes off every blow (the server's GearReduction). Beside an axe's Block the Damage Reduction row shows
+        /// the Block's share, so the row's tooltip names the gear's.</summary>
+        int _gearReduction;
+
+        string GearShare(string expr)
+            => _gearReduction > 0 && expr.IndexOf("AddDamageSco0_", System.StringComparison.Ordinal) >= 0
+                ? "\n" + string.Format(Loc.Tr("Your gear takes {0} % off every blow against you."), _gearReduction) : "";
+
         void Refresh070(Entity self)
         {
+            _gearReduction = self.Int("GearReduction");
             // the 0.70 sheet shows the first property of an "HP / MaxHP" pair only ("HP 110", "SP 100" in the capture)
             foreach (var a in _attribs) a.Value.text = AttribValue(self, a.Expr.Split('/')[0]);
             int work = self.Int("WorkType");
@@ -883,10 +907,10 @@ namespace OpenVCO.UI
                 cell.DoubleClick = cell.RightClick;
                 // a bag item (picked up or dragged) onto an equipment cell is worn (the server swaps what was there);
                 // only gear: a potion or a material dropped there used to be drunk or taken from the bag
-                cell.Accepts = (target, source) => source.HasItem && source.View >= 1 && source.View <= 3 && UiText.Wearable(source.Payload as IDictionary<string, object>);
+                cell.Accepts = (target, source) => FromBag(source) || OffHand.Swaps(target, source);
                 cell.Dropped = (target, source) =>
                 {
-                    if (source.HasItem && source.View >= 1 && source.View <= 3 && UiText.Wearable(source.Payload as IDictionary<string, object>)) Client?.UseItem(source.View, source.Index);
+                    if (FromBag(source) || OffHand.Swaps(target, source)) OffHand.Wear(Client, target, source);
                 };
                 cell.DroppedOutside = s => { if (s.HasItem) Client?.Unequip(s.Index); };
                 _equip.Add(cell);
@@ -1003,7 +1027,7 @@ namespace OpenVCO.UI
                     FitText.Apply(name, 40);
                     _skillCells.Add(name);
                 }
-            _specialPoints = UiKit.Label(p, 0, 176, 196, 16, "Special Skill Point:0", 12, UiStyle.Text, TextAnchor.UpperCenter, "special");
+            _specialPoints = UiKit.Label(p, 0, 176, 196, 16, "", 12, UiStyle.Text, TextAnchor.UpperCenter, "special");
             UiKit.Image(p, "specialBar", 38, 194, 120, 12, UiStyle.Slot, null);
             for (int i = 0; i < 4; i++) UiKit.Slot(p, 8 + i * 46, 212, 36, true, "uskill" + i);
         }
@@ -1048,7 +1072,7 @@ namespace OpenVCO.UI
             {
                 self.Int("HP") + "/" + self.Int("MaxHP"), self.Int("SP") + "/" + self.Int("MaxSP"), self.Int("AT").ToString(),
                 self.Int("DF").ToString(), self.Int("HitRatio").ToString(), self.Int("DodgeRatio").ToString(),
-                self.Int("Load") + ".00/" + self.Int("LoadMax") + ".00",
+                UiText.Load(UiText.Float(self.Properties, "Load")) + "/" + UiText.Load(UiText.Float(self.Properties, "LoadMax")),
             };
             for (int i = 0; i < _values.Count && i < v.Length; i++) _values[i].text = v[i];
             foreach (var a in _attribs) a.Value.text = AttribValue(self, a.Expr);
@@ -1073,7 +1097,7 @@ namespace OpenVCO.UI
                     n++;
                 }
             }
-            _specialPoints.text = "Special Skill Point:" + self.Int("SkillPoint");
+            _specialPoints.text = Core.Loc.Tr("Stunt Points") + ": " + self.Int("SkillPoint");
             _nation.text = self.Text("CountryName");
             _reputation.text = self.Int("Credit").ToString();
             _rank.text = self.Int("Rank").ToString();

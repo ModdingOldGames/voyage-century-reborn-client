@@ -89,6 +89,8 @@ namespace OpenVCO.UI
         public static Sprite SkillIcon(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
+            // a skill itself: window/skill.ini names its picture SKILL_..._icon (draw.ini)
+            if (key.StartsWith("SKILL_", StringComparison.Ordinal)) return VcoUi.Sprites.Draw(key + "_icon");
             string file = UiText.IniOf("skilllphoto.ini")?.Global.Get(key)?.Trim();
             if (string.IsNullOrEmpty(file))
             {
@@ -100,6 +102,8 @@ namespace OpenVCO.UI
             }
             if (string.IsNullOrEmpty(file)) return ItemSkillIcon(key);
             if (SkillMarks.Sewing(key) && VcoUi.Sprites.WithNeedle("TEXTURES/interface/unique_skill/" + file + ".tga") is Sprite marked) return marked;
+            if (SkillMarks.Corner(key) is string skill && (VcoUi.Sprites.WithCorner("TEXTURES/interface/unique_skill/" + file + ".tga", skill + "_icon")
+                ?? VcoUi.Sprites.WithCorner("TEXTURES/interface/skillitem/" + file + ".tga", skill + "_icon")) is Sprite own) return own;
             return VcoUi.Sprites.File("TEXTURES/interface/unique_skill/" + file + ".tga") ?? VcoUi.Sprites.File("TEXTURES/interface/skillitem/" + file + ".tga");
         }
 

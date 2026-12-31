@@ -22,7 +22,7 @@
     "graft_070": true,
     "glove_texture": null
   },
-  "tris": 1674,
+  "tris": 1714,
   "texture": [
     512,
     512
@@ -36,6 +36,8 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "form: officer's buff coat with gorget, sash and bucket boots, mid 17th c. (general knowledge of the type; no image used)"
+    "form: officer's buff coat with gorget, sash and bucket boots, mid 17th c. (general knowledge of the type; no image used)",
+    "repair 2026-12-28: new bone weights for the coat skirt and the sash ends, solved by our own script (kit/pk_fix2_fit.py), and 40 added triangles for the outside of the turned-down boot cuffs (kit/pk_fix2_mesh.py); texture unchanged",
+    "repair (packet step1): the back of the coat skirt follows the legs in the walk and the run (new weights) and the hidden back of the breeches under it is slightly slimmer; own script, own numbers"
   ]
 }

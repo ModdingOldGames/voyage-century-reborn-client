@@ -17,6 +17,10 @@ Code: `Assets/OpenVCO/Runtime/ItemModels/` (reading, checking, cache), `ActorFac
 | hats | 4950001-4989999 | `<id>_<slug>/` |
 | props (notice boards, doors) | 4990001-4994999 | `props/<id>_<slug>/` |
 | carried by NPCs for looks (parasols) | 4995001-4995999, colours 1 and 2 at 4996001 and 4997001 | `<id>_<slug>/` |
+| pack animals: packs and coats | 4998001-4998999: packs 4998FPG (F 1 donkey and mule, 2 horse; P 1 saddle, 2 side packs, 3 top roll; G grade), coats 4998191 donkey, 4998192 mule and 4998193 pack horse | `packanimals/<id>_<slug>/` (in a delivery also `animals/<id>_<slug>/`, one level deeper, or flat as `packanimals/packs/<id>.glb`) |
+| | A pack animal comes in either form: a coat for a 0.70 body (parts on nodes `bone_N`), or an animal of our own with `"rig": "own"` (one skinned .glb with skeleton and clips). Its .json may give `"walk"`: `scale`, `ahead`, `behind`, `in_line`, `left`, `let_pass` (metres); and `"packs": 4998300` when it has a set of packs of its own | |
+| | The numbers 4998191 to 4998199 (tame) and 4998901 to 4998999 (wild) are creatures (the server's `OwnAnimals`). One can stand anywhere as an NPC or fight as a monster by its number (`Model`), without an owner; `PackLoad` 0 to 4 hangs the three packs of that grade on a tame one. A new creature needs its files and no code. Without its files the 0.70 model of its `fallback_070_model` stands there (else a zebra or, for a wild one, a wolf), and the log says so once | |
+| | Clips of a creature: `stand` and `walk` always; `stand_1` to `stand_3` now and then while it stands; `run` (or `gallop`), `attack`, `attack_2`, `wound` and `death` for one that fights; `lie` for one that rests (the pose `sit`), and with `lie_down` and `get_up`, each played once between the first keys of `stand` and `lie`, it rests by itself after standing a while; `trot` and `gallop` for donkey, mule and horse. In the .json: `"clips": {"run": {"speed": 3.5}, "attack": {"sound": 46, "at": 0.2}}` (`sound`: a number of the installed Soundeffect.ini, at `at` seconds, for a blow else when it lands; several in a list, `"sounds": [{"sound": 206, "at": 0.1}, {"sound": 170, "at": 0.55}]`), and for a blow `hit`, the seconds after its start at which it lands: its number and the flinch are shown then (0.35 without it, at most 0.8), `label` (metres, height of the name), `shadow` (metres, radius). Joints by name: `chest` (a hit is shown there), `head`, and `back` for one that carries | |
 | bodies | 3490001-3499999, odd = male, even = female | `<id>_<slug>/` |
 | ships | 2019001-2019999 | `ships/<id>_<slug>/` |
 | sail cloths (`S/SailTex`) | 2990001-2990899 | `sails/<id>_<slug>/` |
@@ -48,6 +52,12 @@ through that export gives the original vertices, normals, UVs, joints and weight
   empty (`paticles_equip`, `sail`, `flag`, `vant`, `geometry`, `cannonl` ...) or, when there is none, from the name.
 - **Weapon:** origin at the grip. The optional glow is a mesh node named `effect`. On a gun `blade1_e` must sit at the muzzle:
   the flash and smoke of a shot start there (0.70's guns have a label `gun1` for it). Guns draw no swing trail.
+- **Blade for the off hand** (`"slot": "LeftHand"`, `"offHand": "s_weapon2"`): origin at the grip, `"move"` is `cut` or `thrust`, `"sheath"`
+  the number of its empty sheath (`"slot": "Belt"`, `"pair"` the blade), which has the same origin and axes, and neither stance nor 0.70 stand-in. At rest both hang at the
+  belt; `"beltTurn"` (degrees, 0 when left out) turns both about the weapon's Z there, for a guard too broad to lie flat on the cloth.
+- **Put-away weapons and drawing** (`StreamingAssets/OpenVCO/wear*.json`, `offhand_*.json`): places at hip and back and the arms' own movements, from the
+  model collection's `animations` (OpenVCO contributors, modelled with Claude Code, CC-BY-SA-4.0; no 0.70 clip in them). Which weapon takes which place
+  follows from its stance and length; `wear_newaxes_models.json` names the axes whose shaft leans so that both fists close round it.
 - **Carried** (`"kind": "carried"`): held in the right hand like a one-hand blade, origin at the grip, shaft along -Z, but no
   weapon: no stance, edge, trail or attack labels and no 0.70 stand-in (`"fallback_070_model": null`). Without a usable file the
   hand stays empty. The server puts it on an NPC with the `RightHand` property and `ActionSet` 0; the colour is part of the id:
@@ -56,6 +66,17 @@ through that export gives the original vertices, normals, UVs, joints and weight
   still stick out is tucked in, see "Hair under hats". `sex` and `pair` tell a man's and a woman's version of one hat apart: two
   models, on the article as `WearModel` and `WearModelF`. At most 600 triangles (aim for 80-350) and a 256 x 256 texture; the
   companies' hats for the higher ranks (4950024-029, women's cuts 4950524-529) at most 1,500 (aim for 600-1,200) and up to 512 x 512.
+- **Rare single articles** (ours, December 2026) have budgets of their own; everything else is as for their kind. One colour is
+  enough. The checker keeps them in one place, `tools/ItemModelCheck/RareArticles.cs`:
+
+  | Articles | Ids | Triangles, at most | Texture, at most |
+  |---|---|---|---|
+  | Hats and masks | 4950030-038, women's cuts 4950530-538 | 1,600 | 512 x 512 |
+  | The Silver Miner's Hood (covers the whole head) | 4950033, 4950533 | 1,700 | 512 x 512 |
+  | Left-hand blades (tip 0.30-0.75 m from the grip, told by `slot` and `offHand`; other blades 0.6-1.5 m) | 4900035-040 | 1,100 | 512 x 512 |
+  | Their sheaths | 4900041-046 | 600 | 512 x 512 |
+  | Weapons | 4900047-064 | 1,200 | 512 x 512 |
+  | Outfits | 3490105-122 | 14,000 | 2048 x 2048 |
 - **Body:** skinned to the 26 joints of the player rig. Joints are matched by name, in any order; up to four
   influences a vertex count (0.70 files have two; two or fewer are fine). The renderer of a body that uses more than two asks for
   four; the player build always runs the quality level "PC", which allows four. The hands' material needs `hand` or `skin` in its name, so that a dye leaves it alone.
@@ -94,12 +115,27 @@ through that export gives the original vertices, normals, UVs, joints and weight
   its place only. The client looks for the hat's **band**, the lowest height where the crown's wall is closed on 90 % of the
   way round within 17 cm of its middle, and draws every point of the head that lies outside the wall, seen from the middle,
   in to 4 mm inside it. Triangles across the wall are divided first. What the wall does not cover stays: the hair below the
-  band, ears, beard, tails, and the face below the brows (4.5 cm above the tip of the nose), however low the hat is worn. The
+  band, ears, beard, tails, and the face below the brows (4.5 cm above the tip of the nose), however low the hat is worn. In
+  the 3 cm above the brows the pull in front grows bit by bit, so a lock over the temple is not torn at that line. The
   tucked points follow the head bone alone, like the hat, so it holds in every pose. Made once for each head and hat on the
   loading thread (3-17 ms) and dropped with the hat. On a character pack its hair meshes are treated the same way
   (`PackAvatar.TuckHair`, kept with the pack), and the hat sits on the pack's bare head: the part of the pack's `hatOffset`
   that only made room for hair is left out. The 0.70 hats and the heads under them are unchanged.
-  In the .json, both optional: `"band"` (metres above `s_cap`, when the found one is wrong), `"tuck_hair": false`.
+  Faces 3101024, 3101026 and 3101028 with `Hair` 2 have a head without hair at the back, made for a closed helmet; under our
+  hats they get head/1 of the same hair and colour (`HairTuck.HeadUnder`).
+  In the .json, all optional: `"band"` (metres above `s_cap`, when the found one is wrong), `"tuck_hair": false`,
+  `"hide_hair": true`.
+- **Closed hoods** (`"hide_hair": true`, default false): no hair shows, neither outside the hood nor beside the face in its
+  open front. The strands of the 0.70 heads are sheets of their own that no edge joins to the head at the same place in the
+  texture; they are left out, and face, ears and neck stay. What is painted on the skull is tucked in as above. Four women and a man (3101004,
+  3102002, 3102004, 3102006, 3101007) have no nape under their hair, so theirs is laid on the neck. Hair inside follows the
+  head bone alone, so it cannot swing out through the cloth. Every face wears head/1 under such a hood (or its own head/0),
+  because head/2 often has no nape. On a character pack only meshes and materials named like hair are cut.
+  Not yet seen on any pack: before a build with such hats goes out, look at them on every character pack (`World/PackAvatar`).
+  The front may be open, before the face and the throat. Sides and back must reach 8 cm below `s_cap` or lower; `check`
+  refuses others. Aim at 10 cm or lower: the necks end 11 to 14.5 cm below `s_cap`, where the clothes begin. `hats` counts all
+  hair that shows outside, also below the hem, and looks at the neck from all sides, level and from below, for holes. It does not
+  judge the strands in the open front: look at pictures for those. Without the hat the head is the untouched 0.70 one.
   `ItemModelCheck hats <folder>` lists every hat on every head it can meet with the hair that still comes through.
 - **Light of a prop:** objects are drawn with one brightness for the whole scene, houses with the light baked into them
   (.COL). `World/BakedPropLight` gives our props the baked light of the surfaces around them, by direction, and follows the
@@ -399,6 +435,15 @@ or [man's, woman's]. `OwnItemIcons` shows them in the bag, the shop, the tooltip
 looks. The package check accepts only pictures that `icons.json` names for a model in the folder.
 Two articles without a model show a drawing of ours as well, because 0.70 has no fitting picture: the squid and the yellow
 stone golem's fragments. `tools/item-icons/draw_icons.py` builds them from numbers; their files begin with `drawn_`.
+
+## The woman's right hand on an axe
+
+0.70's clips of weapon stance 1 (axes, halberds, hammers, spades) leave the woman's right hand beside the shaft: 8 cm off when she runs, 11 to 14 cm in the
+blows (up to 17 in the newer set). `World/ShaftHand.cs` corrects this while the game runs, for 0.70's weapons and ours. **The correction is ours, not 0.70's**; no original file is changed. The weapon moves
+exactly as before. Only the right arm bends, and the fingers close. Should a shaft swing beyond her reach, the shoulder comes forward by
+up to 22 degrees and the hand lies less in line; in the captains' own clips it never misses the shaft. Skills that take the hand away on purpose are left as they are, and so are the man, great swords and great falchions.
+
+A new weapon needs nothing for it: the shaft is measured on the model. To compare, take item pictures with and without `-itemCaptureClipHands`, which shows the clips as 0.70 has them.
 
 ## Test models
 

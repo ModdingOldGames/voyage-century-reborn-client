@@ -23,7 +23,7 @@
     1024,
     1024
   ],
-  "variants": 1,
+  "variants": 2,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -33,5 +33,9 @@
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
     "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/eic-03-man.png and eic-03-woman.png (AI image generator, used for shape and colour only; textures painted by the kit); form: merchant company officer's wool coat with a shoulder cape, c. 1650 (general knowledge of the type; no image used)"
+  ],
+  "colours": [
+    "",
+    "fog-grey wool, dark lining"
   ]
 }

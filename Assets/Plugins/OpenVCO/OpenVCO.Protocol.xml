@@ -255,6 +255,16 @@
         <member name="M:OpenVCO.Protocol.WireText.CutLength(System.Byte[],System.Int32)">
             <summary>The bytes of a text cut to at most <paramref name="max"/> bytes without splitting a UTF-8 sequence.</summary>
         </member>
+        <member name="T:OpenVCO.Protocol.MapPieces">
+            <summary>The pieces of treasure maps by their article keys (namelist cbtsp1-5), for the server and the scripts alike; whole maps
+            are other articles.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.MapPieces.Any(System.String)">
+            <summary>A piece of any of the five kinds, those of the open sea (cbtsp5) too.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.MapPieces.OfTreasureMaps(System.String)">
+            <summary>One of the four kinds that make treasure maps: Metal Board, Slate, Old scroll and Parchment (cbtsp1-4).</summary>
+        </member>
         <member name="T:OpenVCO.Protocol.MessageFramer">
             <summary>
             Stream framing used in both directions: every 0xEE byte inside a message body is followed by 0x00,
@@ -387,6 +397,9 @@
         <member name="F:OpenVCO.Protocol.DialogueAction.SharedStorage">
             <summary>The account's shared storage at a banker (server feature).</summary>
         </member>
+        <member name="F:OpenVCO.Protocol.DialogueAction.Stable">
+            <summary>The Stable Keeper's animals (server feature, docs/design/packanimal.md).</summary>
+        </member>
         <member name="T:OpenVCO.Protocol.ChatChannel">
             <summary>Channels of the "c &lt;channel&gt; ..." script line (see <see cref="T:OpenVCO.Protocol.ScriptText"/>).</summary>
         </member>
@@ -396,6 +409,9 @@
         <member name="F:OpenVCO.Protocol.ViewId.ShipEquip">
             <summary>The ship's own Equipment page (Ship Property "Equip" tab, 0.70 dlgShipGoods grid_Arms): gear stowed aboard.
             [inference: the unused id between Hand and the ship's Article page; Soldier96 rc6 SHIP-02]</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ViewId.PackGoods">
+            <summary>What lies on the pack animal, and the packs it wears (1 saddle, 2 side packs, 3 top roll) [server feature].</summary>
         </member>
         <member name="F:OpenVCO.Protocol.ViewId.BagBaseSlots">
             <summary>Slots of a bag tab (Equipment, Articles, Items) of a new character; what a character has now is
@@ -408,7 +424,11 @@
             <summary>The ship's Article page before any ship chest, and with all three.</summary>
         </member>
         <member name="F:OpenVCO.Protocol.ViewId.EquippedSlots">
-            <summary>Cells of the 0.70 paperdoll the server uses: RoleEquip0-8 (interface_main.ini [Role]).</summary>
+            <summary>Cells of the 0.70 paperdoll the server uses: RoleEquip0-9 (interface_main.ini [Role]).</summary>
+        </member>
+        <member name="F:OpenVCO.Protocol.ViewId.OffHandSlot">
+            <summary>The off hand (docs/design/dual-wielding.md): RoleEquip9, the cell 0.70 calls "belief" and this server left
+            unused. Its article is held in the left hand and gives no stats of its own.</summary>
         </member>
         <member name="F:OpenVCO.Protocol.ViewId.ShipEquipSlots">
             <summary>The ship's Equipment page: the 9 x 4 page of 0.70 dlgShipGoods grid_Arms.</summary>
@@ -480,6 +500,10 @@
         </member>
         <member name="M:OpenVCO.Protocol.ServerMessages.ServerList(System.Byte[])">
             <summary>u32 count, then per server: name[32], u32 (1, assumed status/line count), address[16], u32 port.</summary>
+        </member>
+        <member name="M:OpenVCO.Protocol.ServerMessages.WholeName(System.String)">
+            <summary>The packet has 16 letters for a property's name (0.70): a longer one arrives cut and gets its end back here, or the
+            client finds no such property ("Needs Eloquence 1" for an article that asks for 91).</summary>
         </member>
         <member name="M:OpenVCO.Protocol.ServerMessages.Properties(System.Byte[],OpenVCO.Protocol.PropertySchema)">
             <summary>0x0b own properties (object id reported as <see cref="F:OpenVCO.Protocol.ProtocolConstants.SelfObjectId"/>), 0x0d object properties, 0x0c scene state (object id 0).</summary>

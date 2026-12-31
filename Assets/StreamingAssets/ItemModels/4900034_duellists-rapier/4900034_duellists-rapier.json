@@ -13,14 +13,15 @@
   "item_keys": [],
   "fallback_070_model": 4002135,
   "colours": [
-    "bright steel, gilt hilt, blue silk grip with gold wire"
+    "bright steel, gilt hilt, blue silk grip with gold wire",
+    "plain steel, grip grey-yellow like old bone"
   ],
   "tris": 596,
   "texture": [
     512,
     512
   ],
-  "variants": 1,
+  "variants": 2,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [

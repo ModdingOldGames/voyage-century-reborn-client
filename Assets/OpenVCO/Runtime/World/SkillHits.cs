@@ -29,14 +29,15 @@ namespace OpenVCO.World
 
         sealed class Move
         {
-            public EntityView Actor; public string Clip; public float Begun; public float[] Strikes; public bool Open = true, Timed;
+            public EntityView Actor; public string Clip; public float Begun; public float[] Strikes; public bool Open = true, Timed, Creature;
             public readonly List<Blow> Blows = new List<Blow>();
         }
 
         readonly List<Move> _moves = new List<Move>();
 
-        /// <summary>An actor begins a skill's movement. One without a strike (a stance) holds nothing back.</summary>
-        public void Begin(EntityView actor, string clip, float[] strikes)
+        /// <summary>An actor begins a skill's movement. One without a strike (a stance) holds nothing back. creature: the plain blow of
+        /// a creature of our own, whose file says when it lands (ItemModels/OwnRig).</summary>
+        public void Begin(EntityView actor, string clip, float[] strikes, bool creature = false)
         {
             for (int i = _moves.Count - 1; i >= 0; i--)
             {
@@ -44,7 +45,7 @@ namespace OpenVCO.World
                 ShowAll(_moves[i]);
                 _moves.RemoveAt(i);
             }
-            if (strikes.Length > 0) _moves.Add(new Move { Actor = actor, Clip = clip, Begun = Time.time, Strikes = strikes });
+            if (strikes.Length > 0) _moves.Add(new Move { Actor = actor, Clip = clip, Begun = Time.time, Strikes = strikes, Creature = creature });
         }
 
         /// <summary>The actor swings again: what comes now is that swing's.</summary>
@@ -53,10 +54,13 @@ namespace OpenVCO.World
             foreach (var move in _moves) if (move.Actor == actor) move.Open = false;
         }
 
-        /// <summary>Keeps a blow back when it belongs to a skill under way. What strikes the player himself is never kept back.</summary>
+        /// <summary>Keeps a blow back when it belongs to a skill under way, or to the blow of a creature of ours. Nothing else that
+        /// strikes the player himself is kept back.</summary>
         public bool Hold(EntityView victim, string info, Color colour, string effect, Vector3? from)
         {
-            if (_moves.Count == 0 || victim.IsSelf || victim.Fallen) return false;
+            if (_moves.Count == 0 || victim.Fallen) return false;
+            if (HoldCreatures(victim, info, colour, effect, from)) return true;
+            if (victim.IsSelf) return false;
             bool miss = info == "Miss";
             if (!miss && effect != "wound" && effect != "ward") return false;
             // a number is the player's own blow, a wound without one is somebody else's
@@ -64,13 +68,33 @@ namespace OpenVCO.World
             if (own && !miss && !SameColour(colour, SkillColour)) return false;
             foreach (var move in _moves)
             {
-                if (!move.Open || Time.time - move.Begun > Gather || !move.Actor || move.Actor == victim || move.Actor.IsSelf != own) continue;
+                if (move.Creature || !move.Open || Time.time - move.Begun > Gather || !move.Actor || move.Actor == victim || move.Actor.IsSelf != own) continue;
                 if ((victim.transform.position - move.Actor.transform.position).sqrMagnitude > Reach * Reach) continue;
                 move.Blows.Add(new Blow { Victim = victim, Head = HeadOf(victim), Info = info, Colour = colour, Effect = effect, From = from });
                 return true;
             }
             return false;
         }
+
+        /// <summary>The server sends a creature's blow right behind its swing, so it belongs to the swing that began last.</summary>
+        bool HoldCreatures(EntityView victim, string info, Color colour, string effect, Vector3? from)
+        {
+            if (info != "Miss" && info != "Absorb" && effect != "wound" && effect != "ward") return false;
+            if (!victim.IsSelf && victim.IsPrey) return false; // struck by a person, not by another creature
+            for (int i = _moves.Count - 1; i >= 0; i--)
+            {
+                var move = _moves[i];
+                if (!move.Creature || !move.Open || Time.time - move.Begun > Gather || !move.Actor || move.Actor == victim) continue;
+                if ((victim.transform.position - move.Actor.transform.position).sqrMagnitude > Reach * Reach) continue;
+                if (from is { } at && !Near(at, move.Actor.transform.position)) continue;
+                move.Open = false; // one blow each
+                move.Blows.Add(new Blow { Victim = victim, Head = HeadOf(victim), Info = info, Colour = colour, Effect = effect, From = from });
+                return true;
+            }
+            return false;
+        }
+
+        static bool Near(Vector3 a, Vector3 b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) < 4f;
 
         public void Tick(float now)
         {

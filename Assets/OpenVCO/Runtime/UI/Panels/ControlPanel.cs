@@ -48,9 +48,10 @@ namespace OpenVCO.UI
             Click(root, "wnd_main/btnOk", Hide);
             foreach (var p in Pages)
                 if (p != "wnd_main") Click(root, p + "/btnOk", () => { Apply(); ShowPage(Page.Main); });
-            Click(root, "btnReturn", () => { if (_page == Page.Main) Hide(); else ShowPage(Page.Main); });
-            var close = root.Find("btnCloseWindow");
-            if (close != null) close.gameObject.SetActive(false);
+            // the X closes the window on every page (the window's own close button); the arrow, which its definition puts on the
+            // same spot, stands left of it and leads from a page back to the menu
+            Click(root, "btnReturn", () => ShowPage(Page.Main));
+            if (root.Find("btnReturn") is RectTransform arrow) arrow.anchoredPosition -= new Vector2(25f, 0f);
             FitLabels(root);
             BuildDisplay(root);
             BuildSound(root);
@@ -106,15 +107,15 @@ namespace OpenVCO.UI
                 var t = _w.transform.Find(Pages[i]);
                 if (t != null) t.gameObject.SetActive(i == (int)page);
             }
-            var back = _w.transform.Find("btnReturn");
-            if (back != null) back.SetAsLastSibling();
+            foreach (var n in new[] { "btnReturn", "btnCloseWindow" }) _w.transform.Find(n)?.SetAsLastSibling();
+            _w.transform.Find("btnReturn")?.gameObject.SetActive(page != Page.Main);
             Lengthen(page == Page.Game ? _gameExtra : page == Page.Display ? DisplayExtra : 0f);
             foreach (var l in _load) l();
         }
 
         // ---- the longer GAME FUNCTIONS page ------------------------------------------------------------------------
 
-        const float DisplayExtra = 120f;
+        const float DisplayExtra = 81f;
         float _gameExtra;
         readonly Dictionary<RectTransform, float> _baseHeights = new Dictionary<RectTransform, float>();
 
@@ -412,16 +413,17 @@ namespace OpenVCO.UI
             Check(r, "wnd_displayset/cbWaterShadnow", () => c.WaterReflection, v => c.WaterReflection = v);
             Check(r, "wnd_displayset/cbBump", () => c.WaterBubbles, v => c.WaterBubbles = v);
             Check(r, "wnd_displayset/cbShipTrail", () => c.WaterRipple, v => c.WaterRipple = v);
-            Slider(r, "wnd_displayset/sbTex", 100, () => c.FxTextures, v => c.FxTextures = v);
             Slider(r, "wnd_displayset/sbPaticles", 100, () => c.FxParticles, v => c.FxParticles = v);
             Slider(r, "wnd_displayset/sbSpecialEffectCount", 100, () => c.FxOthers, v => c.FxOthers = v);
             Slider(r, "wnd_displayset/sbShipShadnow", 100, () => c.ReflectionAmount, v => c.ReflectionAmount = v);
-            Slider(r, "wnd_displayset/sbSeaShipQuality", 100, () => c.DetailShips, v => c.DetailShips = v);
             Slider(r, "wnd_displayset/sbRoleShdnow", 100, () => c.RoleShadow, v => c.RoleShadow = v);
             Slider(r, "wnd_displayset/sbMaxVisibleSceneObjectCount", 100, () => c.ModelDistance, v => c.ModelDistance = v);
             WaterQualityRow(r);
             HdTexturesRow(r);
             DisplayRows(r.Find("wnd_displayset"));
+            // "the number of detailed ships" and "Effects of textures": every ship and texture is drawn in full
+            Drop(r.Find("wnd_displayset"), 303f, 320f);
+            Drop(r.Find("wnd_displayset"), 160f, 182f);
             string[] modes = { "display_highspeed", "display_normal", "display_highpicture", "display_custom" };
             Radio(r, new[] { "wnd_displayset/rbtn_highspeed", "wnd_displayset/rbtn_normal", "wnd_displayset/rbtn_highdisplay", "wnd_displayset/rbtn_custom" },
                 () => Math.Max(0, Array.IndexOf(modes, c.DisplayType)), v => c.DisplayType = modes[v], v => Preset(modes[v]));
@@ -437,7 +439,7 @@ namespace OpenVCO.UI
             int value = c.WaterQuality;
             var label = UiKit.Label(page, 196, 233, 150, 16, "", 12, new Color32(240, 200, 40, 255), TextAnchor.MiddleLeft, "lblWaterQuality");
             label.raycastTarget = true;
-            void Show() => label.text = "Water: " + World.WaterQuality.Names[Mathf.Clamp(value, 0, 2)];
+            void Show() => label.text = Core.Loc.Tr("Water: ") + Core.Loc.Tr(World.WaterQuality.Names[Mathf.Clamp(value, 0, 2)]);
             var b = label.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             b.onClick.AddListener(() => { value = (value + 1) % 3; Show(); });
@@ -458,7 +460,7 @@ namespace OpenVCO.UI
             if (generator) UiKit.Button(page, 256, 248, 86, 21, "Generate HD", () => Ui.Panel<HdGeneratorPanel>().Show(), "btnGenerateHD");
             var label = UiKit.Label(page, 196, 251, generator ? 59 : 150, 16, "", 12, new Color32(240, 200, 40, 255), TextAnchor.MiddleLeft, "lblHdTextures");
             label.raycastTarget = true;
-            void Show() => label.text = (generator ? "HD: " : "HD textures: ") + (value ? "Yes" : "No");
+            void Show() => label.text = (generator ? "HD: " : Core.Loc.Tr("HD textures: ")) + Core.Loc.Tr(value ? "Yes" : "No");
             var b = label.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             b.onClick.AddListener(() => { value = !value; Show(); });
@@ -486,9 +488,9 @@ namespace OpenVCO.UI
             bool On(string k, bool d) => s != null ? (s.GetInt(k) ?? (d ? 1 : 0)) != 0 : d;
             switch (section)
             {
-                case "display_highspeed": c.DynamicLight = On("DynamicLight", false); c.SceneShadow = On("SceneShadow", false); c.WaterReflection = On("WaterShadow", false); c.WaterRipple = On("ShipTrail", false); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", false); c.FxTextures = 0; c.FxParticles = 0; c.RoleShadow = 0; c.ModelDistance = 25; c.WeatherEffects = 1; break;
-                case "display_normal": c.DynamicLight = On("DynamicLight", true); c.SceneShadow = On("SceneShadow", true); c.WaterReflection = On("WaterShadow", true); c.WaterRipple = On("ShipTrail", true); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", true); c.FxTextures = 100; c.FxParticles = 100; c.RoleShadow = 25; c.ModelDistance = 50; c.WeatherEffects = 2; break;
-                case "display_highpicture": c.DynamicLight = true; c.SceneShadow = true; c.WaterReflection = true; c.WaterRipple = true; c.WaterBubbles = true; c.FxPlayer = true; c.FxTextures = 100; c.FxParticles = 100; c.RoleShadow = 100; c.ModelDistance = 100; c.WeatherEffects = 2; break;
+                case "display_highspeed": c.DynamicLight = On("DynamicLight", false); c.SceneShadow = On("SceneShadow", false); c.WaterReflection = On("WaterShadow", false); c.WaterRipple = On("ShipTrail", false); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", false); c.FxParticles = 0; c.RoleShadow = 0; c.ModelDistance = 25; c.WeatherEffects = 1; break;
+                case "display_normal": c.DynamicLight = On("DynamicLight", true); c.SceneShadow = On("SceneShadow", true); c.WaterReflection = On("WaterShadow", true); c.WaterRipple = On("ShipTrail", true); c.WaterBubbles = On("Bump", false); c.FxPlayer = On("UseStatusEffect", true); c.FxParticles = 100; c.RoleShadow = 25; c.ModelDistance = 50; c.WeatherEffects = 2; break;
+                case "display_highpicture": c.DynamicLight = true; c.SceneShadow = true; c.WaterReflection = true; c.WaterRipple = true; c.WaterBubbles = true; c.FxPlayer = true; c.FxParticles = 100; c.RoleShadow = 100; c.ModelDistance = 100; c.WeatherEffects = 2; break;
                 default: return;
             }
             c.DisplayType = section;
@@ -528,22 +530,139 @@ namespace OpenVCO.UI
             drag.Changed = byHand => { touched |= byHand; value.text = drag.Value == 0 ? "Off" : drag.Value + " %"; };
         }
 
+        /// <summary>Takes rows without anything behind them out of a page of 0.70 (their boxes stood there as empty rectangles) and moves what
+        /// is below them up.</summary>
+        static void Drop(Transform page, float from, float to)
+        {
+            if (page == null) return;
+            foreach (Transform t in page)
+            {
+                if (!(t is RectTransform rt) || t.name == "btnOk") continue;
+                float y = -rt.anchoredPosition.y;
+                if (y >= to) rt.anchoredPosition += new Vector2(0f, to - from);
+                else if (y >= from) t.gameObject.SetActive(false);
+            }
+        }
+
+        static readonly string[] ChatKinds = { "Normal", "Private", "Public", "Team", "Cities", "Guild" };
+
+        /// <summary>"Adjust Chat Info color": the box chooses the kind of line, the tick its own colour, R / G / B the colour.</summary>
+        void ChatColours(Transform page, ClientConfig c)
+        {
+            var box = page.Find("cbxSelectChat") as RectTransform;
+            var tick = page.Find("btnCheck");
+            if (box == null || tick == null) return;
+            box.sizeDelta = new Vector2(67, 20);
+            box.Find("listbox")?.gameObject.SetActive(false);
+            foreach (var old in box.GetComponentsInChildren<Text>(true)) old.text = "";
+            var hit = UiKit.Image(box, "hit", 0, 0, 67, 20, UiStyle.White, new Color(0, 0, 0, 0), true);
+            var caption = UiKit.Label(hit.transform, 5, 3, 46, 14, "", 12, Color.white, TextAnchor.UpperLeft, "value");
+            var sliders = new SliderDrag[3];
+            string[] names = { "sbColorRed", "sbColorGreen", "sbColorBlue" };
+            int kind = 0;
+            var chosen = new int[ChatKinds.Length]; // 0xRRGGBB, -1 = the game's own colour
+            var filling = false;
+            void Show()
+            {
+                filling = true;
+                Color32 now = chosen[kind] < 0 ? HudScreen.GameChatColor(kind) : HudScreen.ColorOf(chosen[kind]);
+                caption.text = ChatKinds[kind];
+                caption.color = now;
+                Interact.Select(tick, chosen[kind] >= 0);
+                int[] parts = { now.r, now.g, now.b };
+                for (int i = 0; i < 3; i++) sliders[i]?.Set(parts[i]);
+                filling = false;
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                Slider(page, names[i], 255, () => 0, _ => { });
+                sliders[i] = page.Find(names[i])?.GetComponent<SliderDrag>();
+                if (sliders[i] == null) return;
+                sliders[i].Changed = byHand =>
+                {
+                    if (filling || !byHand) return;
+                    chosen[kind] = sliders[0].Value << 16 | sliders[1].Value << 8 | sliders[2].Value; // moving a slider is choosing
+                    Show();
+                };
+            }
+            hit.gameObject.AddComponent<Button>().onClick.AddListener(() => { kind = (kind + 1) % ChatKinds.Length; Show(); });
+            if (tick.GetComponent<Button>() is { } b)
+            {
+                b.transition = Selectable.Transition.None;
+                b.onClick.AddListener(() =>
+                {
+                    Color32 own = HudScreen.GameChatColor(kind);
+                    chosen[kind] = chosen[kind] >= 0 ? -1 : own.r << 16 | own.g << 8 | own.b;
+                    Show();
+                });
+            }
+            _load.Add(() => { for (int i = 0; i < chosen.Length; i++) chosen[i] = c.ChatColorOf(i); Show(); });
+            _save.Add(() => c.ChatColors = (int[])chosen.Clone());
+        }
+
+        /// <summary>"Hide list": the players on the blacklist, five at a time; a click chooses one for "Cancel Shield".</summary>
+        void ShieldList(Transform page)
+        {
+            var list = page.Find("mlistPlayer");
+            if (list == null) return;
+            const int shown = 5;
+            var names = new List<string>();
+            var rows = new Text[shown];
+            string picked = null;
+            int top = 0;
+            void Show()
+            {
+                names.Clear();
+                if (UiData.Table("Blacklist") is { } t) foreach (var row in t.Rows) names.Add(UiData.Cell(row, t, "Name"));
+                top = Mathf.Clamp(top, 0, Mathf.Max(0, names.Count - shown));
+                for (int i = 0; i < shown; i++)
+                {
+                    string name = top + i < names.Count ? names[top + i] : "";
+                    rows[i].text = name;
+                    rows[i].color = name.Length > 0 && name == picked ? (Color)UiStyle.Gold : UiStyle.Text;
+                }
+                list.Find("scrollbar")?.gameObject.SetActive(names.Count > shown);
+            }
+            for (int i = 0; i < shown; i++)
+            {
+                int row = i;
+                var hit = UiKit.Image(list, "row" + i, 4, 2 + i * 15, 230, 15, UiStyle.White, new Color(0, 0, 0, 0), true);
+                rows[i] = UiKit.Label(hit.transform, 2, 0, 226, 15, "", 12, UiStyle.Text, TextAnchor.MiddleLeft, "name");
+                hit.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (top + row < names.Count) picked = names[top + row]; Show(); });
+            }
+            Click(list, "scrollbar/btn_sub", () => { top--; Show(); });
+            Click(list, "scrollbar/btn_add", () => { top++; Show(); });
+            Click(page, "btnDelPlayer", () => { if (picked != null) Client?.RemoveFriend(picked, true); picked = null; });
+            Click(page, "btnClearPlayer", () => { foreach (var n in names) Client?.RemoveFriend(n, true); picked = null; });
+            Ui.Table += t => { if (t.Name == "Blacklist" && IsOpen) Show(); };
+            _load.Add(Show);
+        }
+
         void BuildChat(Transform r)
         {
             var c = ClientConfig.Current;
+            var page = r.Find("wnd_chatset");
+            if (page == null) return;
+            // popular, Fleet and Merchant Alliance information: this game sends no such lines
+            Drop(page, 172f, 238f);
+            ChatColours(page, c);
+            ShieldList(page);
             YesNo(r, "wnd_chatset/cbxNormalChat", () => c.ChatNormal, v => c.ChatNormal = v);
             YesNo(r, "wnd_chatset/cbxPrivateChat", () => c.ChatPrivate, v => c.ChatPrivate = v);
             YesNo(r, "wnd_chatset/cbxPubicChat", () => c.ChatPublic, v => c.ChatPublic = v);
+            // [chat] team stands among the kinds of chat: the lines of the party. 0.70's English calls it a party request, which has its own row in Game Functions
+            if (CaptionAt(page, 133f) is { } team) team.text = "Whether to receive party chat";
             YesNo(r, "wnd_chatset/cbxTeam", () => c.ChatTeam, v => c.ChatTeam = v);
             YesNo(r, "wnd_chatset/cbxFight", () => c.ChatFight, v => c.ChatFight = v);
             Slider(r, "wnd_chatset/sbChatBkColor", 100, () => c.ChatBackground, v => c.ChatBackground = v);
-            var sel = r.Find("wnd_chatset/cbxSelectChat");
-            if (sel != null) { var l = sel.Find("listbox"); if (l != null) l.gameObject.SetActive(false); }
         }
 
         void BuildGame(Transform r)
         {
             var c = ClientConfig.Current;
+            // "Hide names" (guild, fleet, profession: no plate shows them), then "sorting overlapped models"
+            Drop(r.Find("wnd_gamefun"), 308f, 368f);
+            Drop(r.Find("wnd_gamefun"), 248f, 278f);
             AutoNavigateRow(r);
             FindNpcRow(r);
             DragItemsRow(r);
@@ -554,18 +673,43 @@ namespace OpenVCO.UI
             LanguageRow(r);
             YesNo(r, "wnd_gamefun/cbxTeamAsk", () => c.AllowTeam, v => c.AllowTeam = v);
             YesNo(r, "wnd_gamefun/cbxBuyAsk", () => c.AllowTrade, v => c.AllowTrade = v);
-            YesNo(r, "wnd_gamefun/cbxRetort", () => c.CounterAttack, v => c.CounterAttack = v);
             YesNo(r, "wnd_gamefun/cboxLookName", () => c.ShowPlayerNames, v => c.ShowPlayerNames = v);
             YesNo(r, "wnd_gamefun/cbxShowMapBack", () => c.SmallMapBack, v => c.SmallMapBack = v);
-            YesNo(r, "wnd_gamefun/cbxFindPath", () => c.AutoRoute, v => c.AutoRoute = v);
             YesNo(r, "wnd_gamefun/cbxShowMapName", () => c.BigMapNames, v => c.BigMapNames = v);
-            YesNo(r, "wnd_gamefun/cbxShowBaleName", () => c.GoodsNames, v => c.GoodsNames = v);
+            CounterAttackRow(r);
+            YesNo(r, "wnd_gamefun/cbxPromptMessage", () => c.InformationWindow, v => c.InformationWindow = v);
+            YesNo(r, "wnd_gamefun/cbxTabPlayer", () => c.TabPlayers, v => c.TabPlayers = v);
             // 0.70: "OldAction" Yes = the old action set; models spawned after the change use the chosen set
             YesNo(r, "wnd_gamefun/cbxOldAction", () => !Rendering.VcoAssets.Instance.Locator.NewActions, v =>
             {
                 c.OldAction = v ? 1 : 0;
                 var loc = Rendering.VcoAssets.Instance.Locator;
                 if (loc.HasNewActionSet) loc.NewActions = !v;
+            });
+        }
+
+        /// <summary>The caption of 0.70's row at this height of a page.</summary>
+        static Text CaptionAt(Transform page, float y)
+        {
+            foreach (Transform t in page)
+                if (t is RectTransform rt && Mathf.Abs(-rt.anchoredPosition.y - y) < 1f && rt.anchoredPosition.x < 30f && t.GetComponentInChildren<Text>(true) is { } text) return text;
+            return null;
+        }
+
+        /// <summary>The automatic counter-attack (0.70's "Switch Retort", which has no box in its window) in the box of "the names of the goods in the
+        /// exchange": our markets always name their goods. One setting with Passive Attack of the Autopilot window, kept per character.</summary>
+        void CounterAttackRow(Transform r)
+        {
+            var page = r.Find("wnd_gamefun");
+            if (page == null || page.Find("cbxShowBaleName") == null || !(CaptionAt(page, 224f) is { } caption)) return;
+            caption.text = "Automatic counter-attack";
+            caption.raycastTarget = true;
+            UiTooltip.Attach(caption, "<color=" + UiTooltip.Yellow + ">Automatic counter-attack</color>\nOn land, when a monster attacks you while you stand idle, you strike back.\nNot while you walk, gather, craft, trade or talk.");
+            YesNo(r, "wnd_gamefun/cbxShowBaleName", () => Game.Captain.Instance?.Profile?.PassiveAttack ?? false, v =>
+            {
+                if (Game.Captain.Instance?.Profile is not { } profile || profile.PassiveAttack == v) return;
+                profile.PassiveAttack = v;
+                Game.Captain.Instance.Touch();
             });
         }
 

@@ -84,6 +84,14 @@ namespace OpenVCO.UI
             foreach (string fmt in Common)
             {
                 if (!showPrice && fmt.IndexOf("{ShowPrice}", StringComparison.Ordinal) >= 0) continue;
+                // a telescope's needs stand together, red when missing (ItemUsability.ShipNeeds)
+                if (fmt.IndexOf("{NeedShipLevel}", StringComparison.Ordinal) >= 0 && UiText.Int(item, "NeedShipMove") > 0) continue;
+                // where the original names the skills: the second one, the noble rank and the sex follow the first (ItemDemands)
+                if (fmt.IndexOf("{NeedSkillEx}", StringComparison.Ordinal) >= 0)
+                {
+                    string more = SkillChoice.Line(item, true);
+                    if (more.Length > 0) lines.Add(more.Substring(1));
+                }
                 string l = Line(fmt, item, true);
                 if (string.IsNullOrEmpty(l)) continue;
                 // "Profession Requirement" of an article for another profession (Lorantes: a pirate in a guardian's armour)
@@ -177,6 +185,7 @@ namespace OpenVCO.UI
                 bool zero = IsZero(v);
                 if (!zero) nonZero++;
                 string text = Value(code, prop, v, out bool hide);
+                if (UiText.IsPlainRing(item, v)) text = Core.Loc.Tr("Ring");
                 if (hide && common) return null;
                 sb.Append(text);
             }

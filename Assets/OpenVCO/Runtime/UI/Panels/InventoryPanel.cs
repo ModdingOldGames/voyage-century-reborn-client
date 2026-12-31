@@ -22,7 +22,7 @@ namespace OpenVCO.UI
         public override bool RightSlot => true;
         internal void BringToFront() => Window?.BringToFront();
         protected override bool SharesSlotWith(UiPanel other) => other is CharacterPanel || other is BoothPanel;
-        static readonly string[] Tabs = { "option0", "option1", "option2" };
+        static readonly string[] Tabs = { "option0", "option1", "option2", "option3" };
         readonly List<ItemSlot> _cells = new List<ItemSlot>();
         readonly List<GameObject> _locks = new List<GameObject>();
         int _tab = 2;
@@ -30,19 +30,55 @@ namespace OpenVCO.UI
         /// <summary>0.70 tab lefts: wn_3dwnd's DlgRole builder creates the bag tabs (Other_00000254_Other_00000393, part3 61 x 19,
         /// CommonUse 2 / 11 / 4) at x 16 / 60 / 104, y 2 of the bag page, overlapping, the selected one on top; the XML's
         /// 108 / 173 / 238 are not used (live capture 91-v070-visual/11-outfits).</summary>
-        static readonly float[] TabX070 = { 16, 60, 104 };
+        static readonly float[] TabX070 = { 16, 60, 104, 148 };
+        /// <summary>The fourth page is ours: what the pack animal carries. Its tab is there while the player has an animal.</summary>
+        const int AnimalTab = 3;
+        Button _manage;
         const float TabW070 = 61;
         /// <summary>The tab captions in the other languages: about 40 px, and "Article" and "Item" are the same word in most.</summary>
-        static readonly string[] TabWords070 = { "Gear tab", "Material tab", "Item tab" };
+        static readonly string[] TabWords070 = { "Gear tab", "Material tab", "Item tab", "Animal tab" };
         Image _loadFill;
 
         public void Init()
         {
             Ui.Items += v => { if (IsOpen && (v.Id == View || v.Id == ViewId.Equipped)) Refresh(); };
             Ui.Stats += s => { if (IsOpen && (s.ContainsKey("Money") || s.ContainsKey("Load"))) Refresh(); };
+            // an authentication reaches the open bag after the proof has left it: the other proofs of that discovery get their line
+            Ui.Table += t => { if (IsOpen && t.Name == "task_finding") Refresh(); };
         }
 
-        int View => _tab + 1;
+        int View => _tab == AnimalTab ? ViewId.PackGoods : _tab + 1;
+
+        /// <summary>Opens the bag on what the animal carries.</summary>
+        public void ShowAnimal() { if (!PackTrain.Has) return; _tab = AnimalTab; if (IsOpen) Refresh(); else Show(); }
+
+        /// <summary>The animal, its load or its packs changed (scPackTrain).</summary>
+        internal void AnimalChanged()
+        {
+            if (!PackTrain.Has && _tab == AnimalTab) { _tab = 2; _capacity = 0; }
+            if (Window != null && _v070) PlaceTabs070(Window);
+            if (IsOpen) Refresh();
+        }
+
+        /// <summary>The fourth tab, made after the third (0.70's own window has three).</summary>
+        void AddAnimalTab(VcoWindow w)
+        {
+            var third = w.Find(Tabs[2]);
+            if (third == null) return;
+            var tab = (RectTransform)Object.Instantiate(third.gameObject, third.parent, false).transform;
+            tab.name = Tabs[AnimalTab];
+            if (!_v070) tab.anchoredPosition += new Vector2(65, 0);
+            foreach (var t in tab.GetComponentsInChildren<Text>(true))
+            {
+                var fit = t.GetComponent<FitText>();
+                if (fit != null) Object.DestroyImmediate(fit);
+                t.text = "Animal";
+            }
+            w.Add(Tabs[AnimalTab], tab);
+            var press = tab.GetComponentInChildren<Button>(true);
+            if (press != null) { press.onClick.RemoveAllListeners(); press.onClick.AddListener(() => { _tab = AnimalTab; Refresh(); }); }
+            else w.On(Tabs[AnimalTab], () => { _tab = AnimalTab; Refresh(); });
+        }
         /// <summary>Slots of the bag as last seen (the view is gone for a moment while it grows).</summary>
         int _capacity;
         bool _half;
@@ -73,6 +109,8 @@ namespace OpenVCO.UI
                 int tab = i;
                 w.On(Tabs[i], () => { _tab = tab; Refresh(); });
             }
+            _v070 = Client070Dialogs.Available;
+            AddAnimalTab(w);
             // 2007: 6 x 3 cells as painted on part3 (110,33) pitch 39 x 42. 0.70: the 9 x 4 grid of the page art
             // (window_template control.ini RectGrid 19,31,344,181; live capture: 34 px cells, 36 x 37.5 apart); cells past
             // the bag's size (the server's 18 per tab) are drawn locked, as the 0.70 client draws them.
@@ -91,11 +129,11 @@ namespace OpenVCO.UI
                     cell.DroppedOutside = Discard;
                     // equipment -> bag unequips, warehouse -> bag takes out (both modes); another cell of the tab moves it there
                     // ... and a stack from the ship's Equip / Article page (Ship Property) is taken off the ship (SHIP-03)
-                    cell.Accepts = (target, source) => source.HasItem && (source.View == ViewId.Equipped || source.View == PetPanel.Head || WarehousePanel.IsStore(source.View)
+                    cell.Accepts = (target, source) => target.View == ViewId.PackGoods ? PackTrain.Takes(target, source) : source.HasItem && (source.View == ViewId.PackGoods || source.View == ViewId.PackWorn || source.View == ViewId.Equipped || source.View == PetPanel.Head || WarehousePanel.IsStore(source.View)
                         || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle || source.View == ShipGearView || SlotMoves.Accepts(target, source));
                     cell.Dropped = (target, source) =>
                     {
-                        if (!source.HasItem || SlotMoves.Send(target, source)) return;
+                        if (!source.HasItem || PackTrain.Drop(Ui, target, source) || SlotMoves.Send(target, source)) return;
                         if (source.View == PetPanel.Head) Feeds.Send("PetRoster take " + PetPanel.Id(source));
                         else if (source.View == ViewId.Equipped) Client?.Unequip(source.Index);
                         else if (WarehousePanel.IsStore(source.View)) Ui.Panel<WarehousePanel>().Take(source);
@@ -107,7 +145,8 @@ namespace OpenVCO.UI
                     cell.ClickFirst = ClickActs;
                     _cells.Add(cell);
                     var locked = LockedMark((RectTransform)cell.transform, size);
-                    LockedTip(locked, false);
+                    if (locked.GetComponent<Graphic>() == null) UiKit.Paint(locked, UiStyle.White, new Color(0, 0, 0, 0.001f), true);
+                    UiTooltip.Attach((RectTransform)locked.transform, () => _tab == AnimalTab ? "Better packs on the animal give more room." : SlotUnlocks.LockedTip(false));
                     _locks.Add(locked);
                 }
             // the beta's 6 x 3 window shows half of a grown bag at a time
@@ -129,6 +168,10 @@ namespace OpenVCO.UI
             if (!_v070) UiKit.IconButton(w.transform, 323, 162, 22, 21, VcoUi.Sprites.Draw("BTN_OUT_CLOSEWINDOW") ?? UiStyle.Close, () => w.RequestClose(), "btnClose");
             // 0.70: "1 Key Wardrobe" right of the bag tabs (control.ini [btnChangeArm], created by wn_3dwnd in code) opens the
             // one-key outfit window dlgChangeArm (audit 72, 11-outfits)
+            _manage = UiKit.Button(w.transform, _v070 ? 265 : 270, 2, 75, 17, "Manage", () => Ui.Panel<PackAnimalPanel>().Toggle(), "btnPackAnimal");
+            if (_manage.GetComponentInChildren<Text>() is Text manage) manage.fontSize = 10;
+            w.Add("btnPackAnimal", (RectTransform)_manage.transform);
+            UiTooltip.Attach(_manage, "Your pack animal: its packs, its name and what it does");
             if (Client070Dialogs.Available)
             {
                 var wardrobe = VcoUi.Sprites.Draw("btnSetChangeArm_Normal");
@@ -162,7 +205,11 @@ namespace OpenVCO.UI
         public override void Refresh()
         {
             if (Window == null) return;
-            for (int i = 0; i < 3; i++)
+            bool animal = _tab == AnimalTab;
+            if (_manage != null) _manage.gameObject.SetActive(animal);
+            Window.Find("btnChangeArm")?.gameObject.SetActive(!animal);
+            Window.Find(Tabs[AnimalTab])?.gameObject.SetActive(PackTrain.Has);
+            for (int i = 0; i < Tabs.Length; i++)
             {
                 var b = Window.Find(Tabs[i]);
                 var img = b != null ? b.GetComponent<Image>() : null;
@@ -170,7 +217,7 @@ namespace OpenVCO.UI
             }
             if (_v070) StackTabs070();
             var view = UiData.View(View);
-            int capacity = view != null && view.Capacity > 0 ? view.Capacity : _capacity > 0 ? _capacity : ViewId.BagBaseSlots;
+            int capacity = view != null && view.Capacity > 0 ? view.Capacity : animal ? PackTrain.Slots : _capacity > 0 ? _capacity : ViewId.BagBaseSlots;
             if (_more != null)
             {
                 _more.gameObject.SetActive(capacity > _cells.Count);
@@ -179,7 +226,7 @@ namespace OpenVCO.UI
                 if (label != null) label.text = _half ? "2/2" : "1/2";
             }
             for (int k = 0; k < _cells.Count; k++) _cells[k].Index = k + 1 + (_half ? _cells.Count : 0);
-            if (view != null && capacity != _capacity) _capacity = Grown(_cells, _capacity, capacity);
+            if (view != null && !animal && capacity != _capacity) _capacity = Grown(_cells, _capacity, capacity);
             for (int k = 0; k < _cells.Count; k++)
             {
                 var cell = _cells[k];
@@ -190,14 +237,15 @@ namespace OpenVCO.UI
                 cell.enabled = !locked;
                 if (locked) { cell.Clear(); continue; }
                 if (view != null && view.Items.TryGetValue(cell.Index, out var item))
-                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item, Ui.Panel<ShopPanel>().SellMode) + UiText.RightClickHint(item) + (SlotUnlocks.Drops && !Ui.Panel<ShopPanel>().SellMode ? PutDownHint : ""));
+                    cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item, Ui.Panel<ShopPanel>().SellMode) + (animal ? PackTrain.TakeHint : UiText.RightClickHint(item) + PackTrain.PutHint(item)));
                 else cell.Clear();
             }
             var self = UiData.Self;
             if (self != null)
             {
                 Window.SetText("lblMoney", UiText.Money(self.Int("Money")));
-                if (_loadFill != null) _loadFill.fillAmount = self.Int("LoadMax") > 0 ? Mathf.Clamp01((float)self.Int("Load") / self.Int("LoadMax")) : 0;
+                if (_loadFill != null && animal) _loadFill.fillAmount = PackTrain.LoadMax > 0 ? Mathf.Clamp01(PackTrain.Load / PackTrain.LoadMax) : 0;
+                else if (_loadFill != null) _loadFill.fillAmount = self.Int("LoadMax") > 0 ? Mathf.Clamp01(UiText.Float(self.Properties, "Load") / self.Int("LoadMax")) : 0;
             }
         }
 
@@ -230,7 +278,8 @@ namespace OpenVCO.UI
                 UiTooltip.Attach(t, () =>
                 {
                     var self = UiData.Self;
-                    return self == null ? null : "<color=" + UiTooltip.Yellow + ">Load</color>\n" + self.Int("Load") + " / " + self.Int("LoadMax");
+                    if (_tab == AnimalTab) return "<color=" + UiTooltip.Yellow + ">" + Core.Loc.Tr("Load of the animal") + "</color>\n" + PackTrain.LoadText;
+                    return self == null ? null : "<color=" + UiTooltip.Yellow + ">" + Core.Loc.Tr("Load of the bag") + "</color>\n" + UiText.Load(UiText.Float(self.Properties, "Load")) + " / " + UiText.Load(UiText.Float(self.Properties, "LoadMax"));
                 });
             }
         }
@@ -245,7 +294,7 @@ namespace OpenVCO.UI
                 var rt = w.Find(Tabs[i]);
                 if (rt == null) continue;
                 // other languages have longer words: the tabs stand 18 further apart, up to the wardrobe button's free side
-                float wider = Core.Loc.IsEnglish ? 0 : 18;
+                float wider = Core.Loc.IsEnglish ? 0 : PackTrain.Has ? 13 : 18;
                 rt.anchoredPosition = new Vector2(TabX070[i] + i * wider, rt.anchoredPosition.y);
                 rt.sizeDelta = new Vector2(TabW070 + wider, rt.sizeDelta.y);
                 foreach (var t in rt.GetComponentsInChildren<Text>(true))
@@ -316,6 +365,7 @@ namespace OpenVCO.UI
             if (!cell.HasItem) return;
             var c = Client;
             if (c == null) return;
+            if (cell.View == ViewId.PackGoods) { ClickActs(cell); return; }
             if (ShopPanel.RepairClick(Ui, cell)) return;
             if (Ui.Panel<ShopPanel>().SellMode || Ui.Panel<ShopPanel>().TraderTakes(cell)) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return; }
             if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return; }
@@ -331,6 +381,13 @@ namespace OpenVCO.UI
         bool ClickActs(ItemSlot cell)
         {
             if (!cell.HasItem) return false;
+            // the animal's goods are sold in a shop as the bag's are; letters and booths take from the bag only
+            if (cell.View == ViewId.PackGoods)
+            {
+                if (!Ui.Panel<ShopPanel>().SellMode) return false;
+                Ui.Panel<ShopPanel>().SellFrom(cell.View, cell);
+                return true;
+            }
             if (ShopPanel.RepairClick(Ui, cell)) return true;
             if (Ui.Panel<ShopPanel>().SellMode || Ui.Panel<ShopPanel>().TraderTakes(cell)) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return true; }
             if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return true; }
@@ -340,6 +397,8 @@ namespace OpenVCO.UI
 
         void Use(ItemSlot cell)
         {
+            if (cell.HasItem && cell.View == ViewId.PackGoods) { PackTrain.Take(Ui, cell); return; }
+            if (cell.HasItem && PackTrain.Has && Core.VcoInput.Ctrl(Core.VcoInput.Keys)) { PackTrain.Put(Ui, cell); return; }
             if (!cell.HasItem || UiText.IsProvision(cell.Payload as IDictionary<string, object>)) return;
             // letter paper: right-click opens the "Message" scroll (second audit section 20)
             if (cell.Payload is IDictionary<string, object> item && MailPanel.IsPaper(item)) { Ui.Panel<MailPanel>().Compose(""); return; }
@@ -351,9 +410,10 @@ namespace OpenVCO.UI
             Client?.UseItem(cell.View, cell.Index);
         }
 
-        /// <summary>Said in the tip because nothing else does: players looked for a way to drop things and found none (ITEM-01).</summary>
-        static readonly string PutDownHint = TipText.Hint("Drag it onto the ground to drop or destroy it");
-
-        void Discard(ItemSlot cell) => PutAway.Ask(Ui, Client, cell);
+        void Discard(ItemSlot cell)
+        {
+            if (cell.View == ViewId.PackGoods) PackTrain.Throw(Ui, cell);
+            else PutAway.Ask(Ui, Client, cell);
+        }
     }
 }

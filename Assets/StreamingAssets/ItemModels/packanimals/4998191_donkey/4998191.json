@@ -1,0 +1,20 @@
+{
+ "id": 4998191,
+ "name": "Pack donkey",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "clips": {
+  "walk": {
+   "speed": 1.16
+  },
+  "trot": {
+   "speed": 3.0
+  },
+  "gallop": {
+   "speed": 5.6
+  }
+ },
+ "triangles": 2664,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/ass_*.py), after our own horse 4998193. Nothing from 0.70."
+}

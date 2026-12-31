@@ -182,8 +182,8 @@ namespace OpenVCO.UI
             if (_detail == null) return;
             if (_selected == null) { _detail.text = "Choose a port, or click one on the World Map."; return; }
             string info = Info(_selected, out bool reachable);
-            _detail.text = "<color=#f0d060>" + _selected.Name + "</color>  (" + _selected.Region + ")\n"
-                + (reachable ? string.Format(Core.Loc.Tr("Distance {0} left  - berth beside the Docker"), info.Replace("  ~", ", ~")) : "No known route from here.");
+            _detail.text = "<color=#f0d060>" + Core.Loc.Tr(_selected.Name) + "</color>  (" + Core.Loc.Tr(_selected.Region) + ")\n"
+                + (reachable ? string.Format(Core.Loc.Tr("Distance {0} left  - berth beside the Docker"), info.Replace("  ~", ", ~")) : Core.Loc.Tr("No known route from here."));
         }
 
         void PickOnMap()

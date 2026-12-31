@@ -202,6 +202,7 @@ namespace OpenVCO.UI
                 var s = Live[i];
                 if (s == null) { Live.RemoveAt(i); continue; }
                 s.RefreshUnusable();
+                s.Tooltip = ItemUsability.Renewed(s.Tooltip, s.Payload as System.Collections.Generic.IDictionary<string, object>);
             }
         }
 

@@ -14,7 +14,7 @@ namespace OpenVCO.CameraRig
     /// cine fly &lt;s&gt; &lt;x,y,z&gt; &lt;x,y,z&gt; &lt;look0&gt; &lt;look1&gt; [fov0 fov1 [ease]]
     /// cine off | cine hud 0|1 | cine where
     /// </code>
-    /// focus / look: "self", an entity id, or "x,y,z" (an entity is followed while it moves, smoothed). Yaw and pitch in
+    /// focus / look: "self", "pack" (the player's own pack animal), an entity id, or "x,y,z" (an entity is followed while it moves, smoothed). Yaw and pitch in
     /// degrees as OrbitCamera (pitch &gt; 0 looks down). ease: io (default, smooth start and stop), lin, in, out.
     /// "cine hud 0" hides the game windows and HUD (VcoUi.HudHidden: the VcoUi canvas with its pop-ups, the level-up texts,
     /// the firing arcs, name plates with their bars, speech bubbles, damage and EXP numbers, target rings and move-order marks)
@@ -115,6 +115,12 @@ namespace OpenVCO.CameraRig
             at = default;
             if (string.IsNullOrEmpty(what)) return false;
             if (what.IndexOf(',') >= 0) return TryPoint(what, out at);
+            if (what == "pack")
+            {
+                if (!World.PackAnimals.Instance || !World.PackAnimals.Instance.All.TryGetValue(global::OpenVCO.Protocol.ProtocolConstants.SelfObjectId, out var own) || !own.View) return false;
+                at = own.View.transform.position;
+                return true;
+            }
             int id;
             if (what == "self")
             {

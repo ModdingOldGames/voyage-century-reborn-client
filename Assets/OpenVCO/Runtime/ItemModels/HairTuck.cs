@@ -19,6 +19,8 @@ namespace OpenVCO.ItemModels
         /// <summary>A wall further from the middle than this is a brim or a plume, not the crown.</summary>
         const float WallReach = 0.17f;
         const float ShortestEdge = 0.004f;
+        /// <summary>How far above the brows the front of the head goes from staying as it is to being tucked in whole.</summary>
+        const float Ease = 0.03f;
         const int Passes = 7, Around = 48;
 
         readonly Vector3[] _a, _ab, _ac;
@@ -34,9 +36,13 @@ namespace OpenVCO.ItemModels
         /// <summary>False: the hat has no closed wall (a ribbon, a hairpin), nothing is tucked.</summary>
         public readonly bool Covers;
 
+        /// <summary>A closed hood ("hide_hair"): what the wall does not hold is left out, but for the neck.</summary>
+        public readonly bool Hides;
+
         /// <param name="band">The .json's "band" (metres above s_cap), or null to find it in the mesh.</param>
-        public HairTuck(GmModel hat, float? band = null)
+        public HairTuck(GmModel hat, float? band = null, bool hides = false)
         {
+            Hides = hides;
             var a = new List<Vector3>(); var ab = new List<Vector3>(); var ac = new List<Vector3>();
             float lo = float.MaxValue, hi = float.MinValue;
             foreach (var o in hat.Objects)
@@ -65,7 +71,8 @@ namespace OpenVCO.ItemModels
             _sector = Sort();
             float found = float.NaN;
             for (float y = lo + 0.0025f; y < hi && float.IsNaN(found); y += 0.005f)
-                if (Ring(x, y, z, out _, out _) >= Around * 9 / 10) found = y;
+                // a hood may be open before the face and the throat; its sides and back count
+                if (Ring(x, y, z, out _, out _) >= (hides ? Around * 6 / 10 : Around * 9 / 10)) found = y;
             Band = band ?? found;
             if (float.IsNaN(Band)) return;
             float up = Hit(new Vector3(X, Band, Z), Vector3.UnitY);
@@ -82,6 +89,7 @@ namespace OpenVCO.ItemModels
         public bool Apply(Vector3[] points, bool[] moved, float brows)
         {
             if (!Covers) return false;
+            if (Hides) brows = float.NegativeInfinity;
             int any = 0;
             System.Threading.Tasks.Parallel.For(0, points.Length, i =>
             {
@@ -198,6 +206,11 @@ namespace OpenVCO.ItemModels
             return y + 0.045f;
         }
 
+        /// <summary>The 0.70 head drawn under one of our hats. The third head of these women's faces is made for a closed helmet: a
+        /// bare back of the head and loose strips of hair. The second is the same hair, whole below the crown, from the same picture.</summary>
+        /// <remarks>Under a closed hood always the second: the third often has no nape, and its hair is left out anyway.</remarks>
+        public static int HeadUnder(int face, int hair, bool hides = false) => hair == 2 && (hides || face == 3101024 || face == 3101026 || face == 3101028) ? 1 : hair;
+
         /// <summary>In front of the ears and below the brows.</summary>
         bool IsFace(Vector3 p, float brows) => p.Y < brows && p.Z - Z > 0.03f;
 
@@ -205,7 +218,120 @@ namespace OpenVCO.ItemModels
         public Vector3 Tucked(Vector3 p, float brows = float.NegativeInfinity)
         {
             if (IsFace(p, brows) || !Reach(p, out var dir, out float length, out float wall) || length <= wall - Margin) return p;
-            return p - dir * (length - Math.Max(wall - Margin, 0.01f));
+            float pull = length - Math.Max(wall - Margin, 0.01f);
+            // a lock over the temple crosses the line of the brows: its pull grows bit by bit above it, or the lock is torn there
+            if (p.Z - Z > 0.03f && p.Y < brows + Ease) { float t = (p.Y - brows) / Ease; pull *= t * t * (3 - 2 * t); }
+            return p - dir * pull;
+        }
+
+        /// <summary>Hair that hangs over a neck, laid on it.</summary>
+        static Vector3 OnNeck(Vector3 p)
+        {
+            float x = p.X / 0.05f, z = (p.Z + 0.015f) / 0.055f, out2 = x * x + z * z;
+            if (out2 > 1f) { float by = 1f / (float)Math.Sqrt(out2); p.X *= by; p.Z = (p.Z + 0.015f) * by - 0.015f; }
+            return new Vector3(p.X, Math.Max(p.Y, -0.145f), p.Z);
+        }
+
+        /// <summary>Chin and throat before the ears, which a hood never hides.</summary>
+        static bool IsChin(Vector3 p) => p.Z > 0f && p.Y > -0.125f && Math.Abs(p.X) < 0.09f;
+        /// <summary>Where the neck of every 0.70 head lies: the face and neck end at y -0.145, at most 6.3 cm to the side and 10 cm
+        /// back; what hangs lower or further out is hair (measured on all 36 faces in each hair style).</summary>
+        static bool IsNeck(Vector3 p) => p.Y < -0.04f && p.Y > -0.15f && Math.Abs(p.X) < 0.066f && p.Z > -0.105f && p.Z < 0.085f;
+
+        /// <summary>Hair to be left out under a closed hood: beyond its wall, or lower than 4 cm
+        /// above the height where the wall closes all round, where one would see it from behind and below (never the chin). A gap in the wall above the
+        /// band (the net before the eyes, an open front) shows the face, which stays.</summary>
+        /// <param name="hair">True for a mesh that is hair alone: then no face or neck is spared, and the locks beside the face go too.</param>
+        bool Bare(Vector3 p, bool hair = false)
+        {
+            var d = p - new Vector3(X, Math.Max(Band, Math.Min(p.Y, Band + (Top - Band) * 0.4f)), Z);
+            if (d.Length() < 0.02f) return false;
+            if (hair && Math.Abs(p.X) > 0.055f && p.Y < 0.06f && p.Z > 0f) return true;
+            bool low = p.Y < Math.Max(Band, Math.Min(Band + 0.04f, -0.1f));
+            if (!hair) low &= !IsChin(p) && p.Y < -0.04f && (p.Y < -0.13f || Math.Abs(p.X) > 0.09f || p.Z < -0.105f);
+            return low || (Reach(p, out _, out float length, out float wall) && length > wall + 0.001f);
+        }
+
+        /// <summary>Whether a triangle (hat space, tucked) shows outside a closed hood. The neck's own triangles stay.</summary>
+        /// <param name="neck">False for a mesh that is hair alone.</param>
+        public bool LeftOut(Vector3 a, Vector3 b, Vector3 c, bool neck = true)
+        {
+            if (!Hides || !Covers || (neck && IsNeck(a) && IsNeck(b) && IsNeck(c))) return false;
+            bool hair = !neck;
+            if (Bare(a, hair) || Bare(b, hair) || Bare(c, hair) || Bare((a + b) / 2, hair) || Bare((b + c) / 2, hair) || Bare((c + a) / 2, hair) || Bare((a + b + c) / 3, hair)) return true;
+            // a sliver between those points; larger triangles (the face at the rim of an open front) stay whole
+            float longest = (float)Math.Sqrt(Math.Max((b - a).LengthSquared(), Math.Max((c - b).LengthSquared(), (a - c).LengthSquared())));
+            if (longest > 0.02f || longest < 0.002f) return false;
+            int n = (int)Math.Ceiling(longest / 0.002f);
+            for (int u = 0; u <= n; u++)
+                for (int v = 0; v <= n - u; v++)
+                    if (Bare(a + (b - a) * u / n + (c - a) * v / n, hair)) return true;
+            return false;
+        }
+
+        /// <summary>Whether a triangle belongs to a strand of hair that could show beside the face in the open front of a hood, or below its hem. The
+        /// 0.70 heads have no material for hair, but their strands are sheets of their own: no edge joins them to the head at the
+        /// same place in the texture. The largest piece of the mesh with the nose is the head (190 to 280 triangles on
+        /// every face); neck and ears stay too. Four women and a man (3101004, 3102002, 3102004, 3102006, 3101007) have no nape under their hair: theirs
+        /// is laid on the neck instead, or one would look into it (<paramref name="nape"/>).</summary>
+        bool[] Strands(GmVertexBuffer mesh, Matrix4x4 toHat, List<(int A, int B, int C)> tris, out bool nape)
+        {
+            var at = new Vector3[mesh.Positions.Length];
+            for (int v = 0; v < at.Length; v++) at[v] = Vector3.Transform(mesh.Positions[v], toHat);
+            var ids = new Dictionary<(int, int, int, int, int), int>();
+            int Corner(int v)
+            {
+                var p = at[v]; var uv = mesh.UVs.Length > 0 ? mesh.UVs[0][v] : Vector2.Zero;
+                var key = ((int)Math.Round(p.X * 5000), (int)Math.Round(p.Y * 5000), (int)Math.Round(p.Z * 5000), (int)Math.Round(uv.X * 400), (int)Math.Round(uv.Y * 400));
+                if (!ids.TryGetValue(key, out int id)) ids[key] = id = ids.Count;
+                return id;
+            }
+            var piece = new int[tris.Count];
+            int Root(int t) { while (piece[t] != t) t = piece[t] = piece[piece[t]]; return t; }
+            var edges = new Dictionary<long, int>();
+            for (int t = 0; t < tris.Count; t++)
+            {
+                piece[t] = t;
+                int a = Corner(tris[t].A), b = Corner(tris[t].B), c = Corner(tris[t].C);
+                foreach (var (i, j) in new[] { (a, b), (b, c), (c, a) })
+                {
+                    if (i == j) continue;
+                    long key = i < j ? ((long)i << 32) | (uint)j : ((long)j << 32) | (uint)i;
+                    if (edges.TryGetValue(key, out int other)) piece[Root(t)] = Root(other); else edges[key] = t;
+                }
+            }
+            var count = new int[tris.Count]; var stays = new bool[tris.Count];
+            for (int t = 0; t < tris.Count; t++) { count[Root(t)]++; stays[t] = true; }
+            int largest = 0;
+            for (int t = 0; t < tris.Count; t++) if (count[t] > count[largest]) largest = t;
+            var neck = (bool[])stays.Clone(); var ear = (bool[])stays.Clone();
+            for (int t = 0; t < tris.Count; t++)
+                foreach (int v in new[] { tris[t].A, tris[t].B, tris[t].C })
+                {
+                    int r = Root(t); var p = at[v];
+                    neck[r] &= IsNeck(p) || (IsChin(p) && p.Y < 0f && Math.Abs(p.X) < 0.066f) || (p.Y >= -0.04f && p.Y < 0.02f && Math.Abs(p.X) < 0.066f && p.Z < 0.03f);
+                    ear[r] &= Math.Abs(p.X) > 0.06f && Math.Abs(p.X) < 0.115f && p.Y > -0.03f && p.Y < 0.085f && p.Z > -0.045f && p.Z < 0.035f;
+                }
+            bool face = false, back = false;
+            for (int t = 0; t < tris.Count; t++)
+                foreach (int v in new[] { tris[t].A, tris[t].B, tris[t].C })
+                {
+                    face |= at[v].Z > 0.09f && Math.Abs(at[v].X) < 0.03f;
+                    back |= neck[Root(t)] && at[v].Z < -0.06f;
+                }
+            nape = !face && !back && tris.Count > 0;
+            // where the neck is whole (one piece, from the nape to the throat), loose sheets behind it are hair that lies close (3101014, hair 1)
+            var least = new float[tris.Count]; var most = new float[tris.Count];
+            for (int t = 0; t < tris.Count; t++) { least[t] = float.MaxValue; most[t] = float.MinValue; }
+            for (int t = 0; t < tris.Count; t++)
+                foreach (int v in new[] { tris[t].A, tris[t].B, tris[t].C }) { int r = Root(t); least[r] = Math.Min(least[r], at[v].Z); most[r] = Math.Max(most[r], at[v].Z); }
+            bool wholeNeck = false;
+            for (int t = 0; t < tris.Count; t++) wholeNeck |= !face && Root(t) == t && neck[t] && count[t] >= 10 && least[t] < -0.06f && most[t] > 0f;
+            if (wholeNeck)
+                for (int t = 0; t < tris.Count; t++) if (Root(t) == t && neck[t] && count[t] < 10 && most[t] < 0f) neck[t] = false;
+            var strand = new bool[tris.Count];
+            for (int t = 0; t < tris.Count; t++) { int r = Root(t); strand[t] = !nape && !(face && r == largest) && !neck[r] && !ear[r]; }
+            return strand;
         }
 
         bool Pokes(Vector3 p) => Reach(p, out _, out float length, out float wall) && length > wall - Margin * 0.25f;
@@ -249,7 +375,9 @@ namespace OpenVCO.ItemModels
                 }
                 if (any) break;
             }
-            if (!any) return head;
+            if (!any && !Hides) return head;
+            // nothing comes out of a closed hood, a lock before the face neither
+            if (Hides) brows = float.NegativeInfinity;
 
             var objects = new GmObject[head.Objects.Length];
             var buffers = new GmVertexBuffer[head.Objects.Length];
@@ -261,19 +389,24 @@ namespace OpenVCO.ItemModels
                 var m = new Mesh { Brows = brows, T = new List<Vector2>[src.UVs.Length] };
                 for (int s = 0; s < m.T.Length; s++) m.T[s] = new List<Vector2>();
                 if (src.IsSkinned) { m.W = new List<float>(); m.B = new List<byte>(); }
+                bool nape = false;
+                var whole = new List<(int A, int B, int C)>();
+                foreach (var (i, j, k) in head.ObjectTriangles(o)) whole.Add((i, j, k));
+                var strand = Hides ? Strands(src, toHat, whole, out nape) : null;
                 var of = new Dictionary<int, int>();
                 int Vertex(int v)
                 {
                     if (of.TryGetValue(v, out int at)) return at;
                     of[v] = at = m.P.Count;
-                    m.P.Add(Vector3.Transform(src.Positions[v], toHat)); m.N.Add(src.Normals[v]); m.C.Add(src.Colors[v]);
+                    m.P.Add(nape ? OnNeck(Vector3.Transform(src.Positions[v], toHat)) : Vector3.Transform(src.Positions[v], toHat)); m.N.Add(src.Normals[v]); m.C.Add(src.Colors[v]);
                     for (int s = 0; s < m.T.Length; s++) m.T[s].Add(src.UVs[s][v]);
                     if (src.IsSkinned) { m.W.Add(src.BlendWeights[v]); for (int q = 0; q < 4; q++) m.B.Add(src.BoneIndices[v * 4 + q]); }
                     m.Out.Add(Tucked(m.P[at], brows));
                     return at;
                 }
                 var tris = new List<(int A, int B, int C)>();
-                foreach (var (i, j, k) in head.ObjectTriangles(o)) tris.Add((Vertex(i), Vertex(j), Vertex(k)));
+                for (int t = 0; t < whole.Count; t++)
+                    if (strand == null || !strand[t]) tris.Add((Vertex(whole[t].A), Vertex(whole[t].B), Vertex(whole[t].C)));
                 for (int pass = 0; pass < Passes && m.P.Count < 20000; pass++)
                 {
                     var next = new List<(int, int, int)>(tris.Count);
@@ -305,6 +438,7 @@ namespace OpenVCO.ItemModels
                     if (same) break;
                 }
                 Settle(m, tris);
+                if (Hides) tris.RemoveAll(t => LeftOut(m.Out[t.A], m.Out[t.B], m.Out[t.C]));
                 if (m.P.Count > ushort.MaxValue) return head;
                 int count = m.P.Count;
                 var buffer = new GmVertexBuffer { Type = src.Type, Stride = src.Stride, VertexCount = count, Positions = new Vector3[count], Normals = m.N.ToArray(), Colors = m.C.ToArray(), UVs = new Vector2[m.T.Length][] };
@@ -312,7 +446,8 @@ namespace OpenVCO.ItemModels
                 if (src.IsSkinned) { buffer.BlendWeights = m.W.ToArray(); buffer.BoneIndices = m.B.ToArray(); }
                 for (int v = 0; v < count; v++)
                 {
-                    bool moved = m.Out[v] != m.P[v];
+                    // under a hood the hair inside goes with the head too, or it swings out through the cloth when he runs
+                    bool moved = m.Out[v] != m.P[v] || (Hides && !IsNeck(m.P[v]));
                     buffer.Positions[v] = Vector3.Transform(m.Out[v], back);
                     if (moved && src.IsSkinned) { buffer.BlendWeights[v] = 1; buffer.BoneIndices[v * 4] = buffer.BoneIndices[v * 4 + 1] = (byte)headBone; }
                 }

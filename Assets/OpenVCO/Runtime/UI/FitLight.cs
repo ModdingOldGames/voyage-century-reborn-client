@@ -9,7 +9,7 @@ namespace OpenVCO.UI
     /// <summary>
     /// While an article is held or dragged, the cell of the character sheet or the Ship Property window it goes to is lit green, as
     /// Bounty Bay Online does (Soldier96 2026-12-26; owner's yes). Only the cell the server really uses: its FitCells property
-    /// ("E5,6", "E9,4:SKILL_SEWING", "S4,5": sheet, cells in the order they are tried, kind of tool). Nothing is lit for an
+    /// ("E5,6", "E9,4:SKILL_SEWING", "S4,5", "S7,8,9:MINE": sheet, cells in the order they are tried, kind of tool). Nothing is lit for an
     /// article whose requirements are not met.
     /// </summary>
     public static class FitLight
@@ -41,14 +41,15 @@ namespace OpenVCO.UI
             if (source == null && !_lit) return;
             var item = source != null && source.HasItem && FromPack(source.View) ? source.Payload as IDictionary<string, object> : null;
             string fits = item != null && !ItemUsability.Unusable(item) ? UiText.Str(item, "FitCells") : "";
-            // the server names the main hand for every weapon; beside a blade a pistol goes to the off hand
-            if (fits.Length > 1 && OffHand.Takes(item)) fits = "E" + ViewId.OffHandSlot;
+            // the server names the main hand for every weapon; a one-handed one also goes into the off hand, and either hand's into the other
+            bool second = OffHand.Takes(item), between = source != null && source.View == ViewId.Equipped;
             _lit = false;
             for (int i = Lamps.Count - 1; i >= 0; i--)
             {
                 var lamp = Lamps[i];
                 if (lamp.Cell == null) { Lamps.RemoveAt(i); continue; }
-                bool on = fits.Length > 1 && Lights(fits, UiText.Str(item, "Name"), lamp.Cell.View, lamp.Cell.Index, Worn);
+                bool on = between ? OffHand.Swaps(lamp.Cell, source)
+                    : fits.Length > 1 && (Lights(fits, UiText.Str(item, "Name"), lamp.Cell.View, lamp.Cell.Index, Worn) || second && lamp.Cell.View == ViewId.Equipped && lamp.Cell.Index == ViewId.OffHandSlot);
                 if (lamp.Edge.enabled != on) lamp.Edge.enabled = lamp.Fill.enabled = on;
                 _lit |= on;
             }
@@ -71,9 +72,9 @@ namespace OpenVCO.UI
             if (cells.Count == 1) return true;
             if (view == ShipGear)
             {
-                // cannons: every side that is empty or has the same type
+                // cannons: every side that is empty or has the same type; auxiliary articles: every empty cell, or their kind's own
                 var there = worn(view, cell);
-                return there == null || UiText.Str(there, "Name") == name;
+                return there == null || UiText.Str(there, "Name") == name || kind.Length > 0 && UiText.Str(there, "FitCells").EndsWith(kind, StringComparison.Ordinal);
             }
             // the cell with the same kind of tool, else a free one, else the first
             if (kind.Length > 0)

@@ -138,6 +138,8 @@ namespace OpenVCO.Net
                 // halls and dungeons of our own (Rooms/RoomView): the doors open, no doorkeeper
                 OpensRooms = true,
             });
+            // the autopilot knows the server's lines by their English words
+            Client.ToEnglish = OpenVCO.Core.Loc.ToEnglish;
             Debug.Log("[OpenVCO] client install " + (cfg.InstallVersion ?? "unknown") + ", protocol " + cfg.ProtocolVersion);
             Client.Disconnected += e => { Status = "disconnected" + (e != null ? ": " + e.Message : ""); Debug.LogWarning("[OpenVCO] " + Status); };
             await Client.ConnectAsync();

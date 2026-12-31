@@ -34,6 +34,7 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "form: long sleeveless vest over a pleated skirt, Ming period (general knowledge of the type; no image used)"
+    "form: long sleeveless vest over a pleated skirt, Ming period (general knowledge of the type; no image used)",
+    "repair 2026-12-28: lower rear edge of the wide sleeves evened out (our own script kit/pk_fix6_fix.py)"
   ]
 }

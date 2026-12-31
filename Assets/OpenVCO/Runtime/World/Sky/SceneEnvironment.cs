@@ -21,6 +21,8 @@ namespace OpenVCO.World
         int _sceneId;
         SkyDome _sky;
         bool _ownRoom;
+        /// <summary>An outdoor map of an overland expedition: its light is painted for one hour, at which the clock stands still.</summary>
+        OpenVCO.Formats.Trails.TrailFile _trail;
         /// <summary>The two lower floors of the Crete maze, all dark walls: the far end of a corridor fades into the dark, not into the
         /// grey haze of the day outside. Their fog has this share of the light the scene gives itself (AMBIENT). The third floor
         /// and the Pyramid Passage have lighter walls and keep the haze [OpenVCO, owner 2026-12-26; docs/client-values.csv].</summary>
@@ -126,7 +128,8 @@ namespace OpenVCO.World
                 CityWeather.SceneChanged(sceneId, WeatherProfile.IsIndoors(scene, sceneId), sceneId / 1000 == 1000 || _offshore);
             if (_sky == null) _sky = SkyDome.Create(transform);
             // a room of our own carries its light in its colours; a sky only if it is open above
-            _ownRoom = OpenVCO.Formats.Scenes.RoomFile.IsRoom(sceneId);
+            _trail = Rooms.TrailLibrary.Of(sceneId);
+            _ownRoom = _trail == null && OpenVCO.Formats.Scenes.RoomFile.IsRoom(sceneId);
             _darkFog = null;
             if (scene != null && DarkFloor(sceneId))
             {
@@ -147,13 +150,14 @@ namespace OpenVCO.World
         public void Tick(IReadOnlyDictionary<string, object> props, IReadOnlyList<OpenVCO.Protocol.WeatherSpell> spells = null, double readAt = 0)
         {
             if (_scene == null) return;
+            if (_trail != null) { var view = Rooms.TrailView.Current; spells = view != null && view.Trail.Scene == _sceneId ? view.Weather : null; readAt = 0; }
             CityWeather.Tick(WeatherOverride.HasValue ? null : spells, readAt, _sceneId);
-            int hour = HourOverride ?? (_ownRoom && Rooms.RoomView.Current ? Rooms.RoomView.Current.FixedHour : null) ?? SceneInt(props, "Hour", 12);
+            int hour = HourOverride ?? (_trail != null ? (int)_trail.Hour % 24 : (int?)null) ?? (_ownRoom && Rooms.RoomView.Current ? Rooms.RoomView.Current.FixedHour : null) ?? SceneInt(props, "Hour", 12);
             int weather = WeatherOverride ?? SceneInt(props, "WeatherType", 0);
             // a city with weather of its own: the WeatherType only repeats it for the original client; here the clouds are
             // drawn gradually over the sunny set (Overcast) and the harbour's waves stay as they are
             bool city = CityWeather.Active && !_offshore;
-            if (city) weather = 3;
+            if (city || _trail != null) weather = 3;
             // 1.21 knows WeatherType 3 sunny, 4 cloudy, 5 heavy cloud; any other value keeps the weather already loaded
             // (second audit section 19)
             if (weather >= 3 && weather <= 5) _lastKnownWeather = weather;
@@ -193,6 +197,7 @@ namespace OpenVCO.World
 
         void UpdateClock(int hour)
         {
+            if (_trail != null && !HourOverride.HasValue) { _clock = _trail.Hour; _srvHour = -1; return; }
             float now = Time.time;
             if (hour != _srvHour)
             {
@@ -394,6 +399,12 @@ namespace OpenVCO.World
                 float density = Hazy(Profile.FogDensity) * FogScale;
                 RenderSettings.fogDensity = density;
                 RenderSettings.fogEndDistance = Mathf.Clamp(4.6f / Mathf.Max(1e-4f, density), 150f, 6000f);
+            }
+            if (_trail != null)
+            {
+                // a small map: the hills round it stand in the haze, and nothing is behind them
+                RenderSettings.fogStartDistance = _trail.Haze > 1f ? Mathf.Lerp(8f, 1f, _trail.Haze - 1f) : Mathf.Lerp(45f, 8f, _trail.Haze); // 1 to 2 is thick fog
+                RenderSettings.fogEndDistance = _trail.Haze > 1f ? Mathf.Lerp(110f, 34f, _trail.Haze - 1f) : Mathf.Lerp(420f, 110f, _trail.Haze);
             }
             if (cover > 0f || mist > 0f)
             {

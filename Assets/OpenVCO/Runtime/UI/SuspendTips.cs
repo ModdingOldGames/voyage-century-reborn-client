@@ -60,6 +60,9 @@ namespace OpenVCO.UI
 
         /// <summary>A line under an article's 0.70 description, else null.</summary>
         public static string Note(string article) => article == Gingerbread ? PlayersNote
+            // our Sea Mermaid has no 24 hours, and a storm she keeps off pays nothing for its danger (owner 2026-12-29)
+            : article == "DJ006717" || article == "DJ007074" ? Paint(UiTooltip.Bright, "No time limit, and she is never used up. Right-click to put her up at the bow or take her down.") + "\n"
+                + Paint(UiTooltip.Bright, "A storm in which she was up at any time brings no extra Voyage EXP.")
             // the made Secondary Antidote has no lines of its own in 0.70, its twin says this
             : article == "IDName00003657" ? Paint(UiTooltip.Bright, "Relieve Poisoned State")
             : ShipPartText.Use(article) is string use ? "<color=" + UiTooltip.Bright + ">" + use.Replace("\n", "</color>\n<color=" + UiTooltip.Bright + ">") + "</color>" : null;   // the tooltip paints line by line
@@ -108,8 +111,9 @@ namespace OpenVCO.UI
             return _suspend?.GetSection(section) ?? _buffs?.GetSection(section);
         }
 
-        /// <summary>Rich text of a tooltip section, properties read through <paramref name="prop"/> (null = unknown).</summary>
-        public static string Render(string section, Func<string, string> prop = null)
+        /// <summary>Rich text of a tooltip section, properties read through <paramref name="prop"/> (null = unknown).
+        /// <paramref name="english"/>: the original's words, for code that looks for one; never to be shown.</summary>
+        public static string Render(string section, Func<string, string> prop = null, bool english = false)
         {
             Load();
             var s = Find(section);
@@ -119,8 +123,9 @@ namespace OpenVCO.UI
             {
                 string item = s.Get(i.ToString(CultureInfo.InvariantCulture) + ".item");
                 if (item == null) { if (i > 2) break; continue; }
+                if (NoDemand.IsEmpty(item)) continue;
                 string line = i == 0 ? RebornTips.Title(section) : RebornTips.Own(section, i);
-                line = line ?? Line(RebornTips.Effect(section, item.Trim()), prop);
+                line = line ?? Line(RebornTips.Effect(section, item.Trim()), prop, english);
                 if (string.IsNullOrEmpty(line)) continue;
                 if (sb.Length > 0) sb.Append('\n');
                 // lines are left-aligned unless the section flags "n.Center" (the Buy button tip: centred title, body left)
@@ -132,7 +137,7 @@ namespace OpenVCO.UI
             return sb.Length > 0 ? sb.ToString() : null;
         }
 
-        static string Line(string item, Func<string, string> prop)
+        static string Line(string item, Func<string, string> prop, bool english)
         {
             var sb = new StringBuilder();
             bool open = false, any = false;
@@ -158,7 +163,7 @@ namespace OpenVCO.UI
                 if (end == i) { sb.Append(item[i]); i++; continue; }
                 string text = Substitute(item.Substring(i, end - i), prop, ref any);
                 if (text == null) return null; // a line about a property this client does not know
-                string own = Core.Loc.Hover(item.Substring(i, end - i), name => name.StartsWith("_", StringComparison.Ordinal) ? "" : prop?.Invoke(name) ?? "");
+                string own = english ? null : Core.Loc.Hover(item.Substring(i, end - i), name => name.StartsWith("_", StringComparison.Ordinal) ? "" : prop?.Invoke(name) ?? "");
                 sb.Append(Escape(own ?? UiText.Readable(text)));
                 i = end;
             }
@@ -204,29 +209,29 @@ namespace OpenVCO.UI
         public static string Special(string key, int level = -1, int max = 0, string section = null)
         {
             if (string.IsNullOrEmpty(key)) return null;
-            string tip = null;
+            string tip = null, from = key;
             if (key.StartsWith("WORK_USKILL_", StringComparison.Ordinal))
             {
                 int work = Feeds.SelfInt("WorkType");
-                if (work > 0) tip = Render(key + work.ToString(CultureInfo.InvariantCulture), SelfProp);
-                tip = tip ?? Render(key + "1", SelfProp);
+                if (work > 0) tip = Render(from = key + work.ToString(CultureInfo.InvariantCulture), SelfProp);
+                tip = tip ?? Render(from = key + "1", SelfProp);
             }
-            if (tip == null && !string.IsNullOrEmpty(section)) tip = Render(section, SelfProp);
-            tip = tip ?? Render(key, SelfProp);
+            if (tip == null && !string.IsNullOrEmpty(section)) tip = Render(from = section, SelfProp);
+            tip = tip ?? Render(from = key, SelfProp);
             var sb = new StringBuilder(tip ?? "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(key) + "</color>");
             if (level < 0) return sb.ToString();
-            var levels = Levels(tip);
+            var levels = Levels(Render(from, SelfProp, english: true), tip);
             sb.Append('\n').Append(UiTooltip.Left).Append("<color=").Append(UiTooltip.Bright).Append('>')
-              .Append(level > 0 ? Loc.Tr("Your level: ") + level + (max > 0 ? " / " + max : "") : "Not learned yet").Append("</color>");
+              .Append(level > 0 ? Loc.Tr("Your level: ") + level + (max > 0 ? " / " + max : "") : Loc.Tr("Not learned yet")).Append("</color>");
             // the 0.70 stunt texts name no numbers: the server's table of every level (StuntEffects) instead of now / next
             string table = levels.Count == 0 ? StuntTable(key, level) : null;
             if (table != null) return sb.Append('\n').Append(table).ToString();
             if (level > 0 && levels.TryGetValue(level, out string now))
-                sb.Append('\n').Append(UiTooltip.Left).Append("Now: <color=").Append(UiTooltip.Green).Append('>').Append(now).Append("</color>");
+                sb.Append('\n').Append(UiTooltip.Left).Append(Loc.Tr("Now: ")).Append("<color=").Append(UiTooltip.Green).Append('>').Append(now).Append("</color>");
             if (levels.TryGetValue(level + 1, out string next))
-                sb.Append('\n').Append(UiTooltip.Left).Append(level > 0 ? "Next level: " : "Level 1: ").Append("<color=").Append(UiTooltip.Green).Append('>').Append(next).Append("</color>");
+                sb.Append('\n').Append(UiTooltip.Left).Append(Loc.Tr(level > 0 ? "Next level: " : "Level 1: ")).Append("<color=").Append(UiTooltip.Green).Append('>').Append(next).Append("</color>");
             else if (level > 0 && max > 0 && level >= max)
-                sb.Append('\n').Append(UiTooltip.Left).Append("Highest level reached.");
+                sb.Append('\n').Append(UiTooltip.Left).Append(Loc.Tr("Highest level reached."));
             return sb.ToString();
         }
 
@@ -299,15 +304,22 @@ namespace OpenVCO.UI
             return sb.ToString();
         }
 
-        /// <summary>The "Level n: effect" lines of a rendered tip (the profession skills' per-level table), by level.</summary>
-        public static Dictionary<int, string> Levels(string tip)
+        /// <summary>The "Level n: effect" lines of a rendered tip (the profession skills' per-level table), by level: found in the
+        /// English text, given as the same line of <paramref name="shown"/> says it.</summary>
+        public static Dictionary<int, string> Levels(string english, string shown = null)
         {
             var levels = new Dictionary<int, string>();
-            if (string.IsNullOrEmpty(tip)) return levels;
-            foreach (string line in tip.Split('\n'))
+            if (string.IsNullOrEmpty(english)) return levels;
+            string[] lines = english.Split('\n'), own = shown?.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
             {
-                var m = LevelLine.Match(Markup.Replace(line, "").Trim());
-                if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) levels[n] = m.Groups[2].Value.Trim();
+                var m = LevelLine.Match(Markup.Replace(lines[i], "").Trim());
+                if (!m.Success || !int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) continue;
+                levels[n] = m.Groups[2].Value.Trim();
+                if (own == null || own.Length != lines.Length) continue;
+                string line = Markup.Replace(own[i], "").Trim();
+                int colon = line.IndexOfAny(new[] { ':', '\uff1a' });
+                if (colon > 0 && colon + 1 < line.Length) levels[n] = line.Substring(colon + 1).Trim();
             }
             return levels;
         }
@@ -316,7 +328,7 @@ namespace OpenVCO.UI
         public static string Skill(string key, int level = -1)
         {
             if (string.IsNullOrEmpty(key)) return null;
-            string head = UiTooltip.Center + "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(key) + "</color>" + (level > 0 ? "  Level " + level : level == 0 ? "  (not learned)" : "");
+            string head = UiTooltip.Center + "<color=" + UiTooltip.Yellow + ">" + UiText.Skill(key) + "</color>" + (level > 0 ? "  " + string.Format(Loc.Tr("Level {0}"), level) : level == 0 ? "  (" + Loc.Tr("Not learned yet") + ")" : "");
             string body = Render(key, SelfProp);
             return string.IsNullOrEmpty(body) ? head : head + "\n" + body;
         }

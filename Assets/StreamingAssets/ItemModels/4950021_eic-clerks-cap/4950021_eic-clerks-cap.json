@@ -17,7 +17,7 @@
     256,
     256
   ],
-  "variants": 3,
+  "variants": 4,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -26,5 +26,11 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/eic-hat-1.png (AI image generator, used for shape and colour only; texture painted by the kit)"
+  ],
+  "colours": [
+    "",
+    "",
+    "",
+    "raw white felt"
   ]
 }

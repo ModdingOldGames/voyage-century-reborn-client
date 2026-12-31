@@ -22,12 +22,12 @@
     "graft_070": true,
     "glove_texture": null
   },
-  "tris": 1858,
+  "tris": 1870,
   "texture": [
     512,
     512
   ],
-  "variants": 4,
+  "variants": 5,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -36,6 +36,14 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "form: naval officer's coat and long waistcoat, late 17th c. (general knowledge of the type; no image used)"
+    "form: naval officer's coat and long waistcoat, late 17th c. (general knowledge of the type; no image used)",
+    "repair 2026-12-28: new bone weights for the coat skirt and the front rim of the waistcoat, solved by our own script (kit/pk_fix2_fit.py), and 12 added triangles that close the seat between the legs (kit/pk_fix2_mesh.py); texture unchanged"
+  ],
+  "colours": [
+    "",
+    "",
+    "",
+    "",
+    "black cloth, silver buttons"
   ]
 }

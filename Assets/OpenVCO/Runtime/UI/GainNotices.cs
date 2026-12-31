@@ -57,21 +57,26 @@ namespace OpenVCO.UI
         public void Push(int kind, string prefix, string text, Color32 colour)
         {
             if (_layer == null || string.IsNullOrEmpty(text)) return;
+            // "[Upgrade] Your skill reached level 2." (capture 80-audit3/21-gather-1): the prefix, a space, the line
+            Show(Picture(kind, text), string.IsNullOrEmpty(prefix) ? text : prefix + " " + text, colour, Delay);
+        }
+
+        /// <summary>Shows a box with its own picture for its own time (an achievement, OpenVCO).</summary>
+        public void Show(Sprite pic, string line, Color32 colour, float seconds)
+        {
+            if (_layer == null) return;
             var root = UiKit.Node(_layer, "notice", 0, 0, Width, Height);
             root.anchorMin = root.anchorMax = new Vector2(0.5f, 0f);
             root.pivot = new Vector2(0.5f, 0f);
             var frame = VcoUi.Sprites.Sub("part11", 0, 451, 297, 507);
             var back = UiKit.Image(root, "frame", 0, 0, Width, Height, frame, frame != null ? Color.white : new Color(0.05f, 0.07f, 0.12f, 0.85f));
             back.type = Image.Type.Simple;
-            var pic = Picture(kind, text);
             if (pic != null)
             {
                 var photo = UiKit.Image(root, "photo", 5, 11, 32, 32, pic);
                 photo.type = Image.Type.Simple;
                 photo.preserveAspect = true;
             }
-            // "[Upgrade] Your skill reached level 2." (capture 80-audit3/21-gather-1): the prefix, a space, the line
-            string line = string.IsNullOrEmpty(prefix) ? text : prefix + " " + text;
             var label = UiKit.Label(root, 48, 7, Width - 48 - 6, 40, line, 12, colour, TextAnchor.MiddleLeft, "text", true);
             label.supportRichText = false;
             label.verticalOverflow = VerticalWrapMode.Truncate;
@@ -82,7 +87,7 @@ namespace OpenVCO.UI
             group.interactable = false;
             float now = Time.unscaledTime;
             // the new line scrolls in from below the box's place
-            var n = new Notice { Root = root, Group = group, Born = now, Y = Bottom - Height * 0.5f, Until = now + Delay };
+            var n = new Notice { Root = root, Group = group, Born = now, Y = Bottom - Height * 0.5f, Until = now + seconds };
             root.anchoredPosition = new Vector2(0f, n.Y);
             _live.Insert(0, n);
             for (int i = MaxShown; i < _live.Count; i++) _live[i].Until = Mathf.Min(_live[i].Until, now);

@@ -40,6 +40,7 @@
     "original texture, painted by our own scripts: no photo, scan or game image",
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
-    "form: sea officer's round hat, late 17th c. (general knowledge of the type; no image used)"
+    "form: sea officer's round hat, late 17th c. (general knowledge of the type; no image used)",
+    "repair 2026-12-28: band colour removed from the lid of the crown, inner edge of the brim drawn under the crown (our own script kit/pk_fix7_fix.py)"
   ]
 }

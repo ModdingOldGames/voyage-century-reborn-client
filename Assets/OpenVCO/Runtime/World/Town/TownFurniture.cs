@@ -105,6 +105,8 @@ namespace OpenVCO.World.Town
                 r.sharedMaterials = drawn.Materials;
                 LitShadows.Register(r);
                 BakedPropLight.Apply(go);
+                // somebody's table in the street: the meal stands on it
+                if (id == "crate-meal") TownProps.Make("Supper", go.transform).transform.localPosition = new Vector3(0f, f.Prop.Height + .003f, 0f);
             }
             catch (Exception e) { Debug.LogWarning("[OpenVCO] town life: seat " + f.Prop.Id + ": " + e.Message); Unseat(f); }
         }

@@ -28,6 +28,33 @@ namespace OpenVCO.UI
             }
         }
 
+        static Sprite _plantDot, _resourceDot;
+
+        /// <summary>The dot of a plant or of ore, stone and timber on the maps (GatherDots); null for anything else.</summary>
+        public static Sprite GatherDot(GatherDots.Kind kind)
+        {
+            if (kind == GatherDots.Kind.None) return null;
+            if (kind == GatherDots.Kind.Plant) return _plantDot != null ? _plantDot : (_plantDot = Dot(kind));
+            return _resourceDot != null ? _resourceDot : (_resourceDot = Dot(kind));
+        }
+
+        static Sprite Dot(GatherDots.Kind kind)
+        {
+            const int n = GatherDots.Pixels;
+            // small on a small screen: mip maps keep the rim even
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = "vco-gather-" + kind, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    var (r, g, b, a) = GatherDots.Pixel(kind, x, y);
+                    px[y * n + x] = new Color32(r, g, b, a);
+                }
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         /// <summary>Upward-pointing filled triangle (tinted green for the player on the minimap).</summary>
         public static Sprite Arrow
         {

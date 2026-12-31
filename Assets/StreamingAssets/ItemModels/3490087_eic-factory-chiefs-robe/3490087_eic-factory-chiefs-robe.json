@@ -23,7 +23,7 @@
     2048,
     2048
   ],
-  "variants": 1,
+  "variants": 2,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -33,6 +33,11 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender (UV unwrap and occlusion bake)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
-    "design reference: generated concept picture OUTFIT-CONCEPTS/eic-07-man.png (image generator of ChatGPT), used for cut and colours only, never as a texture source"
+    "design reference: generated concept picture OUTFIT-CONCEPTS/eic-07-man.png (image generator of ChatGPT), used for cut and colours only, never as a texture source",
+    "repair (packet step1): the back of the coat skirt follows the legs in the walk and the run (new weights) and the hidden back of the breeches under it is slightly slimmer; own script, own numbers"
+  ],
+  "colours": [
+    "",
+    "pale cotton with madder red"
   ]
 }

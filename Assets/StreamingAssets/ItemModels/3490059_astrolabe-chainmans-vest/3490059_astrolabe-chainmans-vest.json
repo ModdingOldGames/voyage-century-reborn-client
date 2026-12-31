@@ -24,7 +24,7 @@
     2048,
     2048
   ],
-  "variants": 1,
+  "variants": 2,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -37,5 +37,9 @@
     "hands and bare forearms are not part of this garment mesh's own work: the client grafts them at run time (hands.graft_070, hands.forearm_070)",
     "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/astrolabe-02-man.png (AI image generator, used for shape and colour only; nothing projected, cut out or traced)",
     "bare chest and neck base: our own mesh as a separate material \"chest_skin\" with its own 256 px texture painted by our script (kit/glbout3.py); no skin texture of any game used"
+  ],
+  "colours": [
+    "",
+    "raw silk, dull yellow, pale fleece"
   ]
 }

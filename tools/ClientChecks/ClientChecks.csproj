@@ -21,14 +21,35 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/LampClock.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/HeadCloth.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/LoopClip.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/SwordGuard.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/DrawStroke.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/OtherSide.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/JointStrike.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/PairGuard.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/ShoulderRange.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/ShaftHand.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/HandAxe.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/PetGlide.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/PackTrail.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/PackGait.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/StrideSpeed.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Town/TownHandItems.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/ItemModels/*.cs" Exclude="../../Assets/OpenVCO/Runtime/ItemModels/ItemModelLibrary.cs;../../Assets/OpenVCO/Runtime/ItemModels/OwnItemIcons.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/UiInputs.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/OptionTip.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/GatherDots.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/SailGroups.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ShopQuestion.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ItemPickup.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/GroundSeat.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/ChatFaces.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/TabTarget.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/Foes.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/ItemDemands.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/InstallNumbers.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/ProofLine.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/NoDemand.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Camera/WallRise.cs" LinkBase="Client" />
     <Reference Include="../../Assets/Plugins/OpenVCO/*.dll" />
   </ItemGroup>
 

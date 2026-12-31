@@ -1,0 +1,20 @@
+{
+ "id": 4998193,
+ "name": "Pack horse",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "clips": {
+  "walk": {
+   "speed": 1.6
+  },
+  "trot": {
+   "speed": 4
+  },
+  "gallop": {
+   "speed": 8
+  }
+ },
+ "triangles": 2106,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/horse_*.py); proportions after old public-domain anatomy plates. Nothing from 0.70."
+}

@@ -1,0 +1,66 @@
+{
+ "id": 4998196,
+ "name": "Bull",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "fallback_070_model": 3205096,
+ "label": 1.52,
+ "shadow": 0.72,
+ "clips": {
+  "stand": {
+   "length": 6.0,
+   "loop": true
+  },
+  "stand_1": {
+   "length": 4.2,
+   "loop": true
+  },
+  "walk": {
+   "speed": 1.4,
+   "length": 1.06,
+   "loop": true
+  },
+  "run": {
+   "speed": 4.5,
+   "length": 0.5,
+   "loop": true
+  },
+  "attack": {
+   "length": 1.4,
+   "loop": false,
+   "hit": 0.6,
+   "sounds": [
+    {
+     "sound": 206,
+     "at": 0.3
+    },
+    {
+     "sound": 170,
+     "at": 0.55
+    }
+   ]
+  },
+  "attack_2": {
+   "length": 1.1,
+   "loop": false,
+   "hit": 0.37,
+   "sound": 170,
+   "at": 0.32
+  },
+  "wound": {
+   "length": 0.6,
+   "loop": false,
+   "sound": 197,
+   "at": 0.0
+  },
+  "death": {
+   "length": 2.3,
+   "loop": false,
+   "sound": 198,
+   "at": 0.0
+  }
+ },
+ "triangles": 2496,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/pk_Q2_*.py) from our own numbers. Nothing from 0.70."
+}

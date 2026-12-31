@@ -13,7 +13,9 @@
   "item_keys": [],
   "fallback_070_model": 4001390,
   "colours": [
-    "ebony, bone discs, bright steel and gold"
+    "ebony, bone discs, bright steel and gold",
+    "dark wood, thin silver on the grip, worn iron",
+    "sea-dulled wheel lock, grey wood"
   ],
   "offHand": "s_weapon2",
   "note": "off-hand pistol: hangs plainly on s_weapon2 (no mirror, no half turn); in the right hand on s_weapon with the pistol set half turn, like 4900012",
@@ -22,7 +24,7 @@
     512,
     512
   ],
-  "variants": 1,
+  "variants": 3,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [

@@ -213,6 +213,9 @@ namespace OpenVCO.UI
 
         public static string Money(long amount) => amount.ToString("#,0", CultureInfo.InvariantCulture);
 
+        /// <summary>A load with its decimal (a treasure map piece weighs 0.1, a found trade good 0.5).</summary>
+        public static string Load(float load) => load.ToString("#,0.#", CultureInfo.InvariantCulture);
+
         /// <summary>Tooltip for an item slot: name, type, level, stats, durability, weight, price, requirement.</summary>
         /// <summary>Gear the character can wear: equipment (item type 10), a tool (the Inferior pickaxe, axe, hoe, hammer, vessel and
         /// sewing kit are item type 12 and could not be dropped on the paperdoll), or a wear slot.</summary>
@@ -302,6 +305,25 @@ namespace OpenVCO.UI
             return pet.Length == 0 ? "" : Loc.Tr(pet).Replace('<', '(').Replace('>', ')') + ", " + string.Format(Loc.Tr("level {0}"), Int(item, "WhistlePetLevel", 1));
         }
 
+        /// <summary>The percent effects of worn gear, one line each (docs/buffs.md "Effects of worn gear"); 0.70's layout has no line for them.</summary>
+        static string EffectNote(IDictionary<string, object> item)
+        {
+            if (item == null) return "";
+            var sb = new StringBuilder();
+            foreach (string line in Formats.I18n.GearPoints.EffectLines(stat => Int(item, stat), Loc.Tr))
+                sb.Append("\n<color=#a8d890>").Append(char.ToUpper(line[0], CultureInfo.CurrentCulture)).Append(line, 1, line.Length - 1).Append("</color>");
+            return sb.ToString();
+        }
+
+        /// <summary>A copy from a long expedition is better than the article itself; its points are already in the values above.</summary>
+        static string ExpeditionNote(IDictionary<string, object> item)
+            => item == null || Int(item, "ExpeditionStops") <= 0 ? ""
+                : "\n<color=#a8d890>" + string.Format(Loc.Tr("From an expedition of {0} stops: better made, all included above."), Int(item, "ExpeditionStops")) + "</color>";
+
+        /// <summary>The 0.70 table calls every ring a "Wedding Ring"; those of our own expeditions are plain rings.</summary>
+        public static bool IsPlainRing(IDictionary<string, object> item, object kind)
+            => kind is string s && s == "Ring" && Str(item, "Name").StartsWith("OVR", StringComparison.Ordinal);
+
         static string PetNote(IDictionary<string, object> item)
         {
             string gear = item != null ? PetPanel.GearText(Str(item, "PetGear")) : "";
@@ -315,7 +337,7 @@ namespace OpenVCO.UI
             if (item == null) return null;
             // the 0.70 layout from suspend_goods.ini (ItemTips); the code below is the fallback without that file
             string original = ItemTips.Render(item, showPrice);
-            if (original != null) return StarterClothes.Note(SlotUnlocks.Mark(original + OffHand.Note(item) + NamesakeNote(item) + TraderNote(item) + PetNote(item), item), item);
+            if (original != null) return StarterClothes.Note(SlotUnlocks.Mark(original + FindingCatalog.Note(item) + ItemUsability.ShipNeeds(item) + EffectNote(item) + OffHand.Note(item) + NamesakeNote(item) + TraderNote(item) + PetNote(item) + ExpeditionNote(item), item), item);
             var sb = new StringBuilder();
             sb.Append("<color=#ffd66e><b>").Append(ItemName(item)).Append("</b></color>");
             string type = Str(item, "GoodsType");
@@ -347,12 +369,11 @@ namespace OpenVCO.UI
             if (Float(item, "Weight") > 0) sb.Append("\nWeight ").Append(Float(item, "Weight").ToString("0.00", CultureInfo.InvariantCulture));
             string need = Str(item, "NeedSkill");
             if (need.Length > 0) sb.Append("\n<color=#c8a060>Needs ").Append(Skill(need)).Append(' ').Append(Int(item, "NeedSkillLevel")).Append("</color>");
-            string any = Str(item, "NeedAnySkill");
-            if (any.Length > 0 && any.IndexOf(',') > 0) sb.Append("\n<color=#c8a060>Needs ").Append(AnySkill(any)).Append(' ').Append(Int(item, "NeedAnySkillLevel")).Append("</color>");
-            if (Int(item, "NeedShipLevel") > 0) sb.Append("\n<color=#c8a060>Needs ship level ").Append(Int(item, "NeedShipLevel")).Append("</color>");
+            sb.Append(SkillChoice.Line(item));
+            if (Int(item, "NeedShipLevel") > 0 && Int(item, "NeedShipMove") <= 0) sb.Append("\n<color=#c8a060>Needs ship level ").Append(Int(item, "NeedShipLevel")).Append("</color>");
             int price = Int(item, "ShowPrice", Int(item, "Cost"));
             if (showPrice && price > 0) sb.Append("\n<color=#ffe08a>Price ").Append(Money(price)).Append("</color>");
-            return StarterClothes.Note(SlotUnlocks.Mark(sb + OffHand.Note(item) + TraderNote(item) + PetNote(item), item), item);
+            return StarterClothes.Note(SlotUnlocks.Mark(sb + ItemUsability.ShipNeeds(item) + EffectNote(item) + OffHand.Note(item) + TraderNote(item) + PetNote(item) + ExpeditionNote(item), item), item);
         }
     }
 }

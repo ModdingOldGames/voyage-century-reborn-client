@@ -69,7 +69,7 @@ namespace OpenVCO.UI
         /// <summary>Cells holding the player's own items: bag tabs, worn equipment, ship cargo.</summary>
         static bool IsOwnView(int view) => view == ViewId.BagEquip || view == ViewId.BagArticle || view == ViewId.BagItems || view == ViewId.Equipped || view == ViewId.Cargo;
         /// <summary>The Ship Property mine cell: mines sell straight from it.</summary>
-        static bool IsMineCell(ItemSlot cell) => cell.View == 10 && cell.Index == 9;
+        static bool IsMineCell(ItemSlot cell) => ShipCells.HoldsMines(cell);
 
         public int ShopView => _views.Count > 0 ? _views[Mathf.Clamp(_tab, 0, _views.Count - 1)] : 0;
 

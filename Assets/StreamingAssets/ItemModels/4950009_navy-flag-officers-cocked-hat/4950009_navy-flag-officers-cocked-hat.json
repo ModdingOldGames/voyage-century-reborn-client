@@ -32,6 +32,7 @@
     "original texture, painted by our own scripts: no photo, scan or game image",
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
-    "form: laced cocked hat, c. 1700 (general knowledge of the type; no image used)"
+    "form: laced cocked hat, c. 1700 (general knowledge of the type; no image used)",
+    "repair 2026-12-28: cockade and its tail laid on the front leaf, inner edge of the brim drawn under the crown (our own script kit/pk_fix7_fix.py)"
   ]
 }

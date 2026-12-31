@@ -141,6 +141,27 @@ namespace OpenVCO.UI
             return _files[key] = sprite;
         }
 
+        /// <summary>A whole picture with another drawing (draw.ini) small in its lower right corner, null when the install lacks either.</summary>
+        public Sprite WithCorner(string relative, string drawing)
+        {
+            string key = "corner " + drawing + " " + relative;
+            if (_files.TryGetValue(key, out var cached)) return cached;
+            Sprite sprite = null, small = Draw(drawing);
+            var locator = Rendering.VcoAssets.Instance.Locator;
+            string path = locator.Find(relative + ".tx"), other = locator.Find("TEXTURES/interface/loginjm5.tga.tx"); // where draw.ini has all SKILL_*_icon
+            if (path != null && other != null && small != null)
+            {
+                var (rgba, width, height) = Pixels(path, relative);
+                var (cut, cutWidth, cutHeight) = Pixels(other, "loginjm5");
+                var tex = new Texture2D(width * 2, height * 2, TextureFormat.RGBA32, false) { name = key, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                tex.SetPixelData(SkillMarks.WithCorner(rgba, width, height, cut, cutWidth, cutHeight, small.rect.x, small.rect.y, small.rect.width), 0);
+                tex.Apply(false, true);
+                sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+                sprite.name = key;
+            }
+            return _files[key] = sprite;
+        }
+
         /// <summary>Item picture by its Photo property: TEXTURES/prop/&lt;photo&gt; (goods, gear, ammunition), else
         /// TEXTURES/interface/icon/&lt;photo&gt; (ships, portraits). 231000-235999 are the pictures of the discovery
         /// catalogue (TEXTURES/interface/finding).</summary>
@@ -149,8 +170,14 @@ namespace OpenVCO.UI
             if (photo <= 0) return null;
             if (FindingCatalog.IsPicture(photo)) return FindingCatalog.Thumbnail(photo);
             return File("TEXTURES/prop/" + photo + ".tga") ?? File("TEXTURES/prop/" + photo + ".bmp")
-                ?? File("TEXTURES/interface/icon/" + photo + ".tga") ?? File("TEXTURES/interface/icon/" + photo + ".bmp");
+                ?? File("TEXTURES/interface/icon/" + photo + ".tga") ?? File("TEXTURES/interface/icon/" + photo + ".bmp")
+                ?? (photo > 200100 && photo < 200200 ? ShipPicture(photo - 200100) : null);
         }
+
+        /// <summary>The picture of ship model 20110NN: icon 2001NN. The Poseidon Merchant Ship's (69) lies under her model
+        /// number instead, so her place in the lists was blank.</summary>
+        public Sprite ShipPicture(int number)
+            => File("TEXTURES/interface/icon/" + (200100 + number) + ".tga") ?? File("TEXTURES/interface/icon/" + (2011000 + number) + ".tga");
 
         /// <summary>The 0.70 creature icons have a 7 px matte around a 50 px portrait.
         /// Use just the portrait for pets, leaving prop icons and other HUD uses unchanged.</summary>

@@ -82,8 +82,8 @@ namespace OpenVCO.ItemModels
                 else
                 {
                     if (Array.IndexOf(Licences, i.Json["licence"].Text("")) < 0) bad.Add(name + ": licence \"" + i.Json["licence"].Text("") + "\" is not one we can ship");
-                    if (i.Json["provenance"].Count == 0) bad.Add(name + ": no provenance");
-                    if (i.Kind != ItemModelKind.Carried && i.Kind != ItemModelKind.Figurehead && (i.Fallback <= 0 || ItemModelIds.IsOurs(i.Fallback))) bad.Add(name + ": no 0.70 fallback model");
+                    if (i.Kind == ItemModelKind.Pack ? string.IsNullOrWhiteSpace(i.Json["provenance"].Text(i.Json["provenance"][0].Text(""))) : i.Json["provenance"].Count == 0) bad.Add(name + ": no provenance");
+                    if (i.Kind != ItemModelKind.Carried && i.Kind != ItemModelKind.Figurehead && i.Kind != ItemModelKind.Pack && !i.IsSheath && (i.Fallback <= 0 || ItemModelIds.IsOurs(i.Fallback))) bad.Add(name + ": no 0.70 fallback model");
                 }
             }
             SharedPictures.Problems(root, shared, bad);

@@ -20,7 +20,7 @@ namespace OpenVCO.Rendering
     /// the label named by POINT, after moving them into model space with the label matrix.
     /// Parsed files, skeletons and meshes are cached and shared between entities.
     /// </summary>
-    public sealed class ActorFactory
+    public sealed partial class ActorFactory
     {
         public sealed class SkeletonData
         {
@@ -39,8 +39,18 @@ namespace OpenVCO.Rendering
             /// <summary>A body of ours with more than the two bones a vertex of a 0.70 file.</summary>
             public bool FourBones;
             public bool UsesAttachmentSocket;
+            public bool EdgeTurn;
             /// <summary>A rigid part's place in the bind space of the rig: its own space to the mesh's.</summary>
             public SN.Matrix4x4 Mount = SN.Matrix4x4.Identity;
+            /// <summary>The bone a rigid part goes with, -1 for a skinned one; and the metres of its model from end to end (its own Z).</summary>
+            public int Bone = -1;
+            public float Length;
+            // [0.70] Positive model Z runs from the grip towards the tip. Exclude the pommel.
+            public float Reach;
+            /// <summary>A one-handed axe's build; its own space begins where the hand holds it, not at the model's origin.</summary>
+            public HandAxe.Shape Axe;
+            // Pistol barrels run along model X. Sword tips run along Z.
+            public Vector3 Axis = Vector3.forward;
             public bool IsHandItem => (Part.Source ?? "").Replace('\\', '/').IndexOf("/weapon/", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
@@ -51,6 +61,14 @@ namespace OpenVCO.Rendering
             public readonly List<PartData> Parts = new List<PartData>();
             /// <summary>Labels of the drawn parts in mesh space (see <see cref="ActorPoint"/>).</summary>
             public readonly List<ActorPoint> Points = new List<ActorPoint>();
+            /// <summary>Size and place of a creature of our own (<see cref="GetCreatureAsync"/>); null for everything else.</summary>
+            public World.PackBody Fit;
+            /// <summary>What the off hand holds, null when nothing.</summary>
+            public OffhandArm.Weapon Second;
+            /// <summary>The shaft for the supporting right hand (World/ShaftHand), null for every other figure and weapon.</summary>
+            public ShaftHand Shaft;
+            // Measured in the left hand's space, only for the two-handed gun.
+            public ShaftHand Stock;
             public bool Drawable => Parts.Count > 0;
         }
 
@@ -72,18 +90,19 @@ namespace OpenVCO.Rendering
             public List<(ActorPart Part, GmModel Model)> Models = new List<(ActorPart, GmModel)>();
             /// <summary>The wearer's ActionSet (0 when it has none): picks the hand of a carried weapon.</summary>
             public int ActionSet;
+            public OffhandArm.Weapon Second;
             /// <summary>Head models with the hair tucked into one of our hats: the hat, and the 0.70 model they were made from.</summary>
             public Dictionary<GmModel, (int Hat, GmModel Stock)> Tucked;
         }
 
-        /// <summary>ActionSets whose clips hold the weapon in the other hand, s_weapon2 (Bip01 L Hand): the axe (1, and 8,
-        /// the axe of MouseShape.ini) and the long gun (6). Their clips are posed for that grip: axe set 1 shares its clips
+        /// <summary>ActionSets whose clips hold the weapon in the other hand, s_weapon2 (Bip01 L Hand): the two-handed axe (1)
+        /// and the long gun (6). Their clips are posed for that grip: axe set 1 shares its clips
         /// with the tool set 3, whose tools are LeftHand items on s_weapon2, and long-gun set 6 lays the barrel along the left
         /// arm when aiming, the right hand on the stock. The short gun (set 5) is fired from the right hand: its shot clips
         /// (attack5_1, skill5_1, Sniping skill5_3) put the muzzle flash on s_weapon ("t, 19, s_weapon") and stretch that arm at
         /// the target while the left hand drops to the hip, so it stays on the slot's own point like the blades
-        /// (2 / 9 falchion, 4 / 10 / 11 sword and cutlass), see <see cref="CarriedTurn"/>.</summary>
-        static bool OffHandSet(int actionSet) => actionSet == 1 || actionSet == 6 || actionSet == 8;
+        /// (2 / 9 falchion, 4 / 10 / 11 sword and cutlass) and the one-handed axe (8, <see cref="HandAxe"/>), see <see cref="CarriedTurn"/>.</summary>
+        static bool OffHandSet(int actionSet) => actionSet == 1 || actionSet == 6;
 
         /// <summary>The turn a carried weapon gets in its hand, applied in the model's own frame (Identity: none).
         /// Half turn round its length (the model's Z), like the tools on s_weapon2:
@@ -98,7 +117,8 @@ namespace OpenVCO.Rendering
         ///   fastest): standing / walking / running 2 and 4 -0.74 to -0.96 (up), attack2_1 -0.42, attack4_1 -0.25, attack4_6
         ///   -0.70 (trailing); the same clips serve both sexes and both stances. A blade with its edge on -X, or with no
         ///   edge side (straight double-edged swords, no knuckle bow), stays bare.
-        /// Mirror across X for the two-handed weapons on s_weapon2 (axe 1 / 8, long gun 6) whose bulk (axe blade, gun stock)
+        /// - the one-handed axe (8) on s_weapon: its edge lies on the model's +X too, on every one of the fourteen models;
+        /// Mirror across X for the two-handed weapons on s_weapon2 (axe 1, long gun 6) whose bulk (axe blade, gun stock)
         /// lies on +X: the left-hand label is the right-hand one mirrored (Bip01 L Hand's X axis flipped), and these models
         /// are built for the right. Mirrored, the other fist sits on the haft or stock: 1 cm on average over stand / walk /
         /// run / combat stance / attack / skill clips for the axes 4001220-4001290 (6-9 cm bare, up to 16 cm in standing1),
@@ -106,22 +126,10 @@ namespace OpenVCO.Rendering
         /// its side. 4001310 (blade on -X) and the double axe 4001300 fit bare (1-3 cm).</summary>
         static SN.Matrix4x4 CarriedTurn(int actionSet, GmModel model)
         {
-            if (actionSet == 5) return SN.Matrix4x4.CreateRotationZ(MathF.PI);
+            if (actionSet == 5 || actionSet == HandAxe.Set) return SN.Matrix4x4.CreateRotationZ(MathF.PI);
             if (BladeSet(actionSet)) return BladeEdge.Side(model) > 0 ? SN.Matrix4x4.CreateRotationZ(MathF.PI) : SN.Matrix4x4.Identity;
-            if (actionSet != 1 && actionSet != 6 && actionSet != 8) return SN.Matrix4x4.Identity;
-            float minX = float.MaxValue, maxX = float.MinValue;
-            foreach (var obj in model.Objects)
-            {
-                if (obj.TriangleCount == 0 || obj.VertexCount == 0) continue;
-                var b = model.Buffers[obj.BufferIndex];
-                for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++)
-                {
-                    float x = b.Positions[v].X;
-                    if (x < minX) minX = x;
-                    if (x > maxX) maxX = x;
-                }
-            }
-            return maxX > -minX + 0.02f ? SN.Matrix4x4.CreateScale(-1f, 1f, 1f) : SN.Matrix4x4.Identity;
+            if (actionSet != 1 && actionSet != 6) return SN.Matrix4x4.Identity;
+            return ShaftHand.MirrorModel(model) ? SN.Matrix4x4.CreateScale(-1f, 1f, 1f) : SN.Matrix4x4.Identity;
         }
 
         /// <summary>The one-handed blade stances: falchion 2 / 9, sword and cutlass 4 / 10 / 11 (ActGroup.ini).</summary>
@@ -247,6 +255,7 @@ namespace OpenVCO.Rendering
 
         public Task<ActorData> GetAsync(int modelId, IReadOnlyDictionary<string, int> properties)
         {
+            if (ItemModelIds.IsCreature(modelId)) return GetCreatureAsync(modelId, properties != null && properties.TryGetValue(PackLoad, out int load) ? load : 0);
             if (modelId == 3001001 || modelId == 3001002) properties = HeadCloth.WithoutHiddenHat(properties);
             properties = OffhandArm.Paired(modelId, properties);
             if (!UsesItemModels(modelId, properties)) return GetStock(modelId, properties);
@@ -289,7 +298,11 @@ namespace OpenVCO.Rendering
         async Task<ActorData> LoadOurs(int modelId, Dictionary<string, int> properties)
         {
             foreach (var (slot, id, dye) in new List<(string, int, int)>(ItemModelsOf(modelId, properties)))
-                if (await ItemModelLibrary.LoadAsync(id, dye) == null || !FitsSlot(slot, id)) modelId = UseFallback(modelId, properties, slot, id);
+            {
+                var model = await ItemModelLibrary.LoadAsync(id, dye);
+                if (model == null || !FitsSlot(slot, id)) modelId = UseFallback(modelId, properties, slot, id);
+                else if (slot == OffhandArm.Slot && model.Info.Json["sheath"].Int() is int sheath && ItemModelIds.Kind(sheath) == ItemModelKind.Weapon) await ItemModelLibrary.LoadAsync(sheath);
+            }
             return await GetStock(modelId, properties);
         }
 
@@ -354,7 +367,17 @@ namespace OpenVCO.Rendering
                     loaded.Models.Add((skin, bare));
                 }
                 else if (slot == "Hat") Part("cap", "hat/", ActorPartKind.Rigid, "s_cap", model.Main);
-                else if (slot == OffhandArm.Slot) Part(OffhandArm.Slot, "weapon/", ActorPartKind.Rigid, "s_weapon2", model.Main);
+                else if (slot == OffhandArm.Slot)
+                {
+                    Part(OffhandArm.Slot, "weapon/", ActorPartKind.Rigid, "s_weapon2", model.Main);
+                    loaded.Second = OffhandArm.Weapon.Of(model.Info.Json);
+                    int sheath = model.Info.Json["sheath"].Int();
+                    if (sheath > 0 && ItemModelLibrary.Ready(sheath)?.Main is GmModel empty)
+                    {
+                        name = sheath.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        Part(OffhandArm.Sheath, "belt/", ActorPartKind.Rigid, null, empty);
+                    }
+                }
                 else if (slot == "LeftHand") Part("LeftWeapon", "weapon/", ActorPartKind.Rigid, "s_weapon2", model.Main);
                 else
                 {
@@ -466,6 +489,8 @@ namespace OpenVCO.Rendering
             foreach (var cache in new[] { _actors, _ourActors })
                 foreach (string k in new List<string>(cache.Keys))
                     if (cache[k].IsCompleted && Array.Exists(k.Split('|', ','), t => t == id || (int.TryParse(t, out int n) && ItemModelIds.Model(n, out _) == itemModel))) cache.Remove(k);
+            if (ItemModelIds.Kind(itemModel) == ItemModelKind.Pack)
+                foreach (string k in new List<string>(_packAnimals.Keys)) if (_packAnimals[k].IsCompleted) _packAnimals.Remove(k);
             foreach (string k in new List<string>(_meshes.Keys))
                 if (k.StartsWith(ItemModelIds.Prefix + id, StringComparison.Ordinal) || k.EndsWith(TuckedMark + id, StringComparison.Ordinal)) _meshes.Remove(k);
             if (ItemModelIds.Kind(itemModel) == ItemModelKind.Hat) lock (_lock) _tucks.Clear(); // made again in milliseconds
@@ -484,6 +509,7 @@ namespace OpenVCO.Rendering
                     int cut = HatCut(face, hat);
                     if (_hairStyles.TryGetValue(face, out var styles) && styles.Contains(cut)) style = cut;
                 }
+                if (hatOn && ItemModelLibrary.Ready(hat) is { } own) style = HairTuck.HeadUnder(face, style, own.Tuck != null && own.Tuck.Hides);
                 if (style != hair) properties = new Dictionary<string, int>(properties) { ["Hair"] = style };
             }
             // A worn body the install cannot draw (no ini/objects recipe, no model) would leave the player rig's invisible
@@ -531,12 +557,13 @@ namespace OpenVCO.Rendering
         readonly HashSet<int> _missingBodies = new HashSet<int>();
 
         public static readonly string[] AppearanceProperties =
-            { "Face", "BodyType", "Hair", "HairColor", "TexColor", "Hat", "CapColor", "LeftHand", "RightHand", "ArmToxicLevel", "S/Flag", "S/SailTex", "ActionSet", OffhandArm.Slot };
+            { "Face", "BodyType", "Hair", "HairColor", "TexColor", "Hat", "CapColor", "LeftHand", "RightHand", "ArmToxicLevel", "S/Flag", "S/SailTex", "ActionSet", "OffHandActionSet", OffhandArm.Slot, PackLoad };
 
         public static string AppearanceKey(IReadOnlyDictionary<string, int> p)
         {
             var sb = new System.Text.StringBuilder();
             foreach (string n in AppearanceProperties) { sb.Append(p.TryGetValue(n, out int v) ? v.ToString() : "-"); sb.Append(','); }
+            if (VcoAssets.Instance.Locator.NewActions) sb.Append("new,"); // a figure belongs to its movement set: the Control Panel's switch makes all anew
             return sb.ToString();
         }
 
@@ -625,6 +652,17 @@ namespace OpenVCO.Rendering
             }
             AddItemModels(loaded, ours);
             if (properties.TryGetValue(OffhandArm.Slot, out int second) && second > 0 && !ours.Exists(o => o.Slot == OffhandArm.Slot)) AddSecondWeapon(loaded, modelId, second);
+            if (loaded.Second != null)
+            {
+                if (properties.TryGetValue("BodyType", out int outfit)) loaded.Second.Outfit = outfit;
+                if (loaded.ActionSet is 2 or 4 or 5 or HandAxe.Set && second > 0 &&
+                    properties.TryGetValue("OffHandActionSet", out int stance) && stance is 2 or 4 or 8)
+                {
+                    loaded.Second.PairedBlades = true;
+                    loaded.Second.Stance = stance;
+                    loaded.Second.Cuts = stance is 2 or 8;
+                }
+            }
             int hat = ours.FindIndex(o => o.Slot == "Hat");
             if (hat >= 0 && properties.TryGetValue("Face", out int face)) TuckHair(loaded, ours[hat].Id, face);
             return loaded;
@@ -647,6 +685,7 @@ namespace OpenVCO.Rendering
                 catch (Exception e) { loaded.Recipe.Notes.Add(from.ModelPath + ": " + e.Message); return; }
                 lock (_lock) _models[from.ModelPath] = gm;
             }
+            loaded.Second = new OffhandArm.Weapon { Stance = Array.Exists(gm.Labels, l => l.Name.Equals("gun1", StringComparison.OrdinalIgnoreCase)) ? OffhandArm.PistolStance : 4 };
             var part = new ActorPart { Section = OffhandArm.Slot, Source = from.Source, ModelPath = from.ModelPath, ModelFolder = from.ModelFolder, Kind = ActorPartKind.Rigid, Point = "s_weapon2", Technique = from.Technique };
             part.TextureFolders.AddRange(from.TextureFolders);
             loaded.Recipe.Parts.Add(part);
@@ -715,7 +754,7 @@ namespace OpenVCO.Rendering
 
         ActorData Build(Loaded loaded)
         {
-            var data = new ActorData { Recipe = loaded.Recipe, Skeleton = loaded.Skeleton };
+            var data = new ActorData { Recipe = loaded.Recipe, Skeleton = loaded.Skeleton, Second = loaded.Second };
             var loc = _assets.Locator;
             var sk = loaded.Skeleton?.Skeleton;
             foreach (var (part, gm) in loaded.Models)
@@ -723,7 +762,10 @@ namespace OpenVCO.Rendering
                 if (!part.Visible) continue;
                 bool glow = part.Technique == 8 && part.Section.Equals("effect", StringComparison.OrdinalIgnoreCase)
                     && part.Source.Replace('\\', '/').IndexOf("/weapon/", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (glow && PlainWeapons.NoGlow(part.Source)) continue;
                 int rigidBone = -1;
+                bool edgeTurn = false;
+                HandAxe.Shape axe = default;
                 SN.Matrix4x4 rigidMatrix = SN.Matrix4x4.Identity;
                 bool skinned = sk != null;
                 string turned = "";
@@ -731,7 +773,13 @@ namespace OpenVCO.Rendering
                 {
                     rigidBone = 0;
                     var label = FindLabel(loaded, part.Point, out var labelModel);
-                    if (label != null)
+                    if (part.Section == OffhandArm.Sheath)
+                    {
+                        // its origin on the belt's bone; OffhandArm puts it where it belongs
+                        rigidBone = Mathf.Clamp(OffhandArm.BeltBone, 0, sk.BoneCount - 1);
+                        rigidMatrix = sk.BindWorld[rigidBone];
+                    }
+                    else if (label != null)
                     {
                         rigidBone = Mathf.Clamp(label.BoneIndex, 0, sk.BoneCount - 1);
                         rigidMatrix = label.Matrix;
@@ -783,6 +831,7 @@ namespace OpenVCO.Rendering
                                     if (other.Source == part.Source && other.Section.Equals("Weapon", StringComparison.OrdinalIgnoreCase))
                                     { blade = meshModel; break; }
                             var carriedTurn = CarriedTurn(loaded.ActionSet, blade);
+                            edgeTurn = (BladeSet(loaded.ActionSet) || loaded.ActionSet == HandAxe.Set) && !carriedTurn.IsIdentity;
                             // A tool worn in the left hand on a carrier (the hoes: weapon\0\4000050.ini, object\4000050 on
                             // object\4999999's label "02" at [LeftWeapon] s_weapon2) mounts as the tools on s_weapon2 directly
                             // (below), so it gets their half turn round its length. Bare, the hoe's one-sided blade pointed at the
@@ -822,6 +871,29 @@ namespace OpenVCO.Rendering
                                 turned += "|f" + Mathf.RoundToInt(shift.X * 1000) + "," + Mathf.RoundToInt(shift.Y * 1000) + "," + Mathf.RoundToInt(shift.Z * 1000);
                             }
                         }
+                        // The supporting hand follows the measured shaft after a back draw (World/ShaftHand).
+                        if ((loaded.ActionSet == ShaftHand.Stance || loaded.ActionSet == 6) && !glow && data.Shaft == null && data.Stock == null && rigidBone == ShaftHand.Holding && sk.BoneCount == OtherSide.Bones && part.Section != OffhandArm.Slot
+                            && System.IO.Path.GetFileNameWithoutExtension(loaded.Recipe.AnPath ?? "").ToLowerInvariant() is "woman" or "man"
+                            && FindLabel(loaded, "s_weapon") is { } palm && palm.BoneIndex == ShaftHand.Hand)
+                        {
+                            var fist = palm.Matrix;
+                            fist.Translation += FistShift(loaded, ShaftHand.Hand);
+                            var toHand = rigidMatrix * sk.InverseBind[rigidBone];
+                            var toPalm = fist * sk.InverseBind[ShaftHand.Hand];
+                            if (loaded.ActionSet == 6) data.Stock = ShaftHand.Stock(gm, toHand, toPalm);
+                            else data.Shaft = ShaftHand.Of(gm, toHand, toPalm);
+                        }
+                        // a one-handed axe, taken lower on the shaft when too much of it is left below the hand
+                        bool second = part.Section == OffhandArm.Slot;
+                        if (second ? loaded.Second?.Stance == HandAxe.Set : carried && loaded.ActionSet == HandAxe.Set)
+                        {
+                            var whole = gm;
+                            if (glow)
+                                foreach (var (other, meshModel) in loaded.Models)
+                                    if (other.Source == part.Source && other.Section.Equals("Weapon", StringComparison.OrdinalIgnoreCase)) { whole = meshModel; break; }
+                            axe = HandAxe.Of(whole);
+                            if (axe.Slide > 0f) turned += "|s" + Mathf.RoundToInt(axe.Slide * 1000);
+                        }
                         // QA only (AgentBridge "weaponturn N"): an extra half turn of every hand-mounted model, default none
                         if (WeaponTurn == 1) rigidMatrix = SN.Matrix4x4.CreateRotationY(MathF.PI) * rigidMatrix;
                         else if (WeaponTurn == 2) rigidMatrix = SN.Matrix4x4.CreateRotationZ(MathF.PI) * rigidMatrix;
@@ -829,6 +901,7 @@ namespace OpenVCO.Rendering
                     }
                     else if (part.Point != null) loaded.Recipe.Notes.Add($"{part.Section}: label {part.Point} not found, attached to the root");
                 }
+                var drawn = axe.Slide > 0f ? SN.Matrix4x4.CreateTranslation(0f, 0f, axe.Slide) * rigidMatrix : rigidMatrix;
                 string meshKey = part.ModelPath + "|" + (loaded.Skeleton?.Key ?? "static") + "|" + rigidBone + "|" + part.Point + turned + "|w" + WeaponTurn;
                 if (loaded.Tucked != null && loaded.Tucked.TryGetValue(gm, out var tuckedIn)) meshKey += TuckedMark + tuckedIn.Hat;
                 if (!_meshes.TryGetValue(meshKey, out var mesh))
@@ -844,7 +917,7 @@ namespace OpenVCO.Rendering
                         planes = ObjectEffects.WeaponPlanes(loc.Find("motive/" + meshName + ".tsx"), gm.Objects.Length);
                         if (planes == null) { loaded.Recipe.Notes.Add("Missing oar track " + meshName); continue; }
                     }
-                    mesh = BuildMesh(gm, meshName, sk, rigidBone, rigidMatrix, planes, out _);
+                    mesh = BuildMesh(gm, meshName, sk, rigidBone, drawn, planes, out _);
                     if (mesh == null) continue;
                     if (skinned) mesh.bindposes = loaded.Skeleton.Bindposes;
                     _meshes[meshKey] = mesh;
@@ -881,12 +954,15 @@ namespace OpenVCO.Rendering
                     var alpha = ItemModelLibrary.IsKey(texPath) ? (Opaque: ItemModelLibrary.Opaque(texPath), Cutoff: -1f) : TechniqueAlpha(part.Technique);
                     mats[i] = glow ? _assets.WeaponGlow(texPath) : _assets.ActorMaterial(texPath, gamma, alpha.Opaque, alpha.Cutoff, ItemModelLibrary.IsKey(texPath) && GlbModels.OneSided(gm.Materials[mi]));
                 }
-                data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, FourBones = skinned && rigidBone < 0 && Array.Exists(gm.Buffers, b => b.FourWeights != null), UsesAttachmentSocket = rigidBone >= 0, Mount = rigidMatrix });
+                float reach = 0f;
+                bool pistol = part.Section == OffhandArm.Slot ? loaded.Second?.Blade == false :
+                    loaded.ActionSet == 5 && part.Section == "Weapon";
+                data.Parts.Add(new PartData { Part = part, Mesh = mesh, Materials = mats, Skinned = skinned, FourBones = skinned && rigidBone < 0 && Array.Exists(gm.Buffers, b => b.FourWeights != null), UsesAttachmentSocket = rigidBone >= 0, EdgeTurn = edgeTurn, Mount = rigidMatrix, Bone = rigidBone, Length = rigidBone >= 0 ? LengthOf(gm, pistol, out reach) : 0f, Reach = reach + axe.Slide, Axe = axe, Axis = pistol ? Vector3.right : Vector3.forward });
                 foreach (var l in gm.Labels)
                 {
                     var lp = l.Position;
                     int lb = -1;
-                    if (rigidBone >= 0) { lp = SN.Vector3.Transform(lp, rigidMatrix); lb = rigidBone; }
+                    if (rigidBone >= 0) { lp = SN.Vector3.Transform(lp, drawn); lb = rigidBone; }
                     else if (skinned) lb = Mathf.Clamp(l.BoneIndex, 0, sk.BoneCount - 1);
                     data.Points.Add(new ActorPoint { Group = l.NodeName, Name = part.Section == OffhandArm.Slot ? OffhandArm.Slot + l.Name : l.Name, Section = part.Section, Bone = lb, Position = new Vector3(lp.X, lp.Y, lp.Z) });
                 }
@@ -1143,6 +1219,24 @@ namespace OpenVCO.Rendering
 
         /// <summary>One mesh per GM, one submesh per object. With a skeleton every vertex gets bone weights: skinned buffers use
         /// their two bones (A with weight w, B with 1 - w), our own models up to four; rigid parts are moved by rigidMatrix and bound to rigidBone.</summary>
+        static float LengthOf(GmModel model, bool pistol, out float reach)
+        {
+            float least = float.MaxValue, most = float.MinValue;
+            foreach (var obj in model.Objects)
+            {
+                if (obj.TriangleCount == 0) continue;
+                var at = model.Buffers[obj.BufferIndex].Positions;
+                for (int v = obj.FirstVertex; v < obj.FirstVertex + obj.VertexCount; v++)
+                {
+                    float d = pistol ? at[v].X : at[v].Z;
+                    least = Mathf.Min(least, d);
+                    most = Mathf.Max(most, d);
+                }
+            }
+            reach = Mathf.Max(0f, most);
+            return Mathf.Max(0f, most - least);
+        }
+
         static Mesh BuildMesh(GmModel model, string name, Skeleton sk, int rigidBone, SN.Matrix4x4 rigidMatrix,
             (Matrix4x4 Placement, Vector3 Pulse)[] planes, out int[] objectMaterials)
         {
@@ -1266,12 +1360,14 @@ namespace OpenVCO.Rendering
                 }
                 animator = root.AddComponent<ActorAnimator>();
                 animator.Init(data.Skeleton, bones);
+                animator.Shaft = data.Shaft;
             }
             foreach (var part in data.Parts)
             {
                 var obj = InstantiatePart(part, root.transform, bones);
                 if (animator != null && part.IsHandItem) animator.RegisterHandItem(obj);
                 if (animator != null && part.Part.Section == OffhandArm.Slot) animator.OffHandItem = obj;
+                if (animator != null && part.Part.Section == OffhandArm.Sheath) { animator.OffHandSheath = obj; obj.SetActive(false); }
             }
             return root;
         }

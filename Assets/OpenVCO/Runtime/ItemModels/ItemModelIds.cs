@@ -1,6 +1,6 @@
 namespace OpenVCO.ItemModels
 {
-    public enum ItemModelKind { None, Weapon, Hat, Body, Prop, Ship, Carried, Sail, Figurehead }
+    public enum ItemModelKind { None, Weapon, Hat, Body, Prop, Ship, Carried, Sail, Figurehead, Pack }
 
     /// <summary>
     /// The numbers of our own models (docs/item-models.md). They lie in blocks neither 0.70 nor BBO uses, so an id says by
@@ -21,12 +21,19 @@ namespace OpenVCO.ItemModels
             if (id >= 4950001 && id <= 4989999) return ItemModelKind.Hat;
             if (id >= 4990001 && id <= 4994999) return ItemModelKind.Prop;
             if (id >= 4995001 && id <= 4997999) return ItemModelKind.Carried; // models to 4995999, their colours 1 and 2 after them
+            if (id >= 4998001 && id <= 4998999) return ItemModelKind.Pack; // coats and packs of the pack animals (docs/design/packanimal.md)
             if (id >= 3490001 && id <= 3499999) return ItemModelKind.Body;
             if (id >= 2019001 && id <= 2019999) return ItemModelKind.Ship;
             if (id >= 2990001 && id <= 2990999) return ItemModelKind.Sail; // a cloth, S/SailTex: one picture and no mesh
             if (id >= 2980001 && id <= 2980999) return ItemModelKind.Figurehead; // of a company's ship (CompanyShips)
             return ItemModelKind.None;
         }
+
+        /// <summary>A creature of our own that can stand somewhere by its number (an NPC's Model): the numbers the server knows too
+        /// (OwnAnimals), the tame ones and the wild. The next one, a camel or a hyena, needs its files and no code.</summary>
+        public static bool IsCreature(int id) => (id >= 4998191 && id <= 4998199) || IsWild(id);
+
+        public static bool IsWild(int id) => id >= 4998901 && id <= 4998999;
 
         public static bool IsOurs(int id) => Kind(id) != ItemModelKind.None;
 

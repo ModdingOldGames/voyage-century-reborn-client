@@ -187,9 +187,13 @@ namespace OpenVCO.ItemModelCheck
                 var rules = new Rules(client) { Quiet = true };
                 rules.Check(info);
                 if (rules.Failed > 0 || ItemModelIds.IsTest(info.Id)) { refused++; Console.WriteLine("  not copied"); continue; }
-                string target = Path.Combine(to, info.Kind == ItemModelKind.Ship ? "ships" : info.Kind == ItemModelKind.Prop ? "props" : info.Kind == ItemModelKind.Sail ? "sails" : info.Kind == ItemModelKind.Figurehead ? "figureheads" : "", Path.GetFileName(info.Folder));
+                string target = Path.Combine(to, info.Kind == ItemModelKind.Ship ? "ships" : info.Kind == ItemModelKind.Prop ? "props" : info.Kind == ItemModelKind.Sail ? "sails" : info.Kind == ItemModelKind.Figurehead ? "figureheads" : info.Kind == ItemModelKind.Pack ? "packanimals" : "", info.Name);
+                // a model that comes flat has no folder name of its own: it keeps the folder it already has here
+                if (Path.GetFileName(info.Folder) != info.Name && Directory.Exists(Path.GetDirectoryName(target)))
+                    target = Directory.GetDirectories(Path.GetDirectoryName(target), info.Id + "_*").FirstOrDefault() ?? target;
                 Directory.CreateDirectory(Path.Combine(target, "textures"));
                 foreach (string f in ItemModelPackage.GameFiles(info)) File.Copy(f, Path.Combine(target, Path.GetRelativePath(info.Folder, f)), true);
+                if (Directory.GetFileSystemEntries(Path.Combine(target, "textures")).Length == 0) Directory.Delete(Path.Combine(target, "textures")); // a pack: its picture is a shared one
                 OnePicture(ItemModelInfo.Read(target), to);
                 if (info.Fallback > 0) fallbacks[info.Id] = info.Fallback;
                 Console.WriteLine("  copied to " + target);
@@ -218,7 +222,7 @@ namespace OpenVCO.ItemModelCheck
                 if (png == null) return null;
                 string name = null;
                 if (own != null && png.AsSpan().SequenceEqual(own)) name = info.OwnPicture;
-                else if (info.Kind == ItemModelKind.Body)
+                else if (info.Kind == ItemModelKind.Body || info.Kind == ItemModelKind.Pack) // the three packs of a grade have one picture
                 {
                     name = SharedPictures.Folder + SharedPictures.Key(png) + ".png";
                     string to = Path.Combine(root, name);

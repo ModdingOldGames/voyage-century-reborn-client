@@ -34,6 +34,7 @@
     "tool: Blender (UV unwrap and occlusion bake)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
     "design reference: generated concept picture OUTFIT-CONCEPTS/astrolabe-08-man.png (image generator of ChatGPT), used for cut and colours only, never as a texture source",
-    "glove leather: a 64 x 64 tiling swatch made by our own formula (kit/glove_swatch.py); the client lays it over the grafted hands"
+    "glove leather: a 64 x 64 tiling swatch made by our own formula (kit/glove_swatch.py); the client lays it over the grafted hands",
+    "repair (packet fix5): the upper end of the back vent is sewn shut; the tails follow the legs in the walk (new weights) and the breeches under them are slightly slimmer; own script, own numbers"
   ]
 }

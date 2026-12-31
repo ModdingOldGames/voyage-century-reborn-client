@@ -117,6 +117,7 @@ namespace OpenVCO.UI
                 else if (w.Length == 2 && w[1] == "attack") parts[i] = Loc.Tr($"{w[0]} attack bonus");
                 else if (w.Length == 2 && w[1] == "defence") parts[i] = Loc.Tr($"{w[0]} defence bonus");
                 else if (w.Length >= 2 && w[0] == "worn" && int.TryParse(w[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int worn)) parts[i] = Loc.Tr($"worn {worn} %");
+                else if (Formats.I18n.GearPoints.Translate(parts[i], Loc.Tr) is { } said) parts[i] = said; // "damage taken -5 %"
             }
             return string.Join(", ", parts);
         }

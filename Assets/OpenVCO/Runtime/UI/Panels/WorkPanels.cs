@@ -648,7 +648,7 @@ namespace OpenVCO.UI
                 if (_most >= 0) AskPrice();
             }
             void Box(int n) => Ui.Panel<MessageBoxPanel>().Prompt(Core.Loc.Tr("Selling price of " + UiText.ItemName(item) + " (each):")
-                + (_most > 0 ? "\n" + Core.Loc.Tr("People in town pay at most " + _most.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + " silver, and buy sooner for less.") : ""),
+                + (_most > 0 ? "\n" + string.Format(Core.Loc.Tr("People in town pay at most {0} silver, and buy sooner for less."), _most.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture)) : ""),
                 // at the highest price itself hardly anybody buys: a fifth below it is what the article is worth to them
                 worth > 0 && (_most <= 0 || worth <= _most) ? worth.ToString() : _most > 0 ? Mathf.Max(1, _most * 4 / 5).ToString() : "",
                 p =>
@@ -702,8 +702,8 @@ namespace OpenVCO.UI
             _shownSell = SellMost;
             _shownBuy = BuyMost;
             // column headers as the original fills them ("Sell: 0/4   Purchase: 0/4"); the XML captions ran off the window
-            Window.SetText("lblSellType", "Sell: " + selling + "/" + _shownSell);
-            Window.SetText("lblBuyType", "Purchase: " + buying + "/" + _shownBuy);
+            Window.SetText("lblSellType", Core.Loc.Tr("Sell") + ": " + selling + "/" + _shownSell);
+            Window.SetText("lblBuyType", Core.Loc.Tr("Purchase") + ": " + buying + "/" + _shownBuy);
             Window.SetText("lblProfit", UiText.Money(earn));
             Window.SetText("lblCost", UiText.Money(cost));
             if (open) ShowTakings(view);

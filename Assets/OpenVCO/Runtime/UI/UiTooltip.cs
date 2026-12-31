@@ -231,6 +231,8 @@ namespace OpenVCO.UI
                 t.text = line;
                 t.alignment = center ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
                 // line count of the wrapped line at the box's inner width; every line takes one 15 px pitch
+                // (of what the row shows: LocSweep has put the translation into it by now, and that may take a line more)
+                line = t.text;
                 var settings = t.GetGenerationSettings(new Vector2(inner - indent, 0));
                 settings.generateOutOfBounds = true;
                 var gen = t.cachedTextGeneratorForLayout;

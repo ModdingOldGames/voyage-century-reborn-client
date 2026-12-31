@@ -691,6 +691,7 @@ namespace OpenVCO.UI
                 else if (told.Tool == "none") Fact("Tool", string.Format(Loc.Tr("{0}, not worn"), tool), State.Low);
                 else if (told.Tool == "weak") Fact("Tool", string.Format(Loc.Tr("{0} is too weak for this"), tool), State.Low);
                 if (have >= r.L) Fact("Chance of success", told.Chance + "%");
+                if (have >= r.L && told.FineMost > 0) Fact("Better than +1", string.Format(Loc.Tr("{0}%, up to +{1}"), told.Fine, told.FineMost));
                 Fact("Skill EXP", told.Exp == 0 ? Loc.Tr("none, your skill is at its limit") : told.Chance < 100 ? string.Format(Loc.Tr("{0} (failed: {1})"), Thousands(told.Exp), Thousands(told.FailExp)) : Thousands(told.Exp));
                 Fact("Time", string.Format(Loc.Tr("{0} s and {1} SP a piece"), (told.Ms / 1000f).ToString("0.#", CultureInfo.InvariantCulture), told.Sp));
                 if (told.Chance < 100) Fact("If it fails", Loc.Tr(told.Loss <= 0 ? "the materials are kept" : told.Loss >= 100 ? "the materials are lost" : told.Loss == 50 ? "half of the materials is lost" : "part of the materials is lost"));
@@ -720,6 +721,7 @@ namespace OpenVCO.UI
                 if (UiText.Int(item, key) is int v && v != 0) parts.Add(Loc.Tr(words) + (v > 0 ? " +" : " ") + v);
             string skill = UiText.Str(item, "NeedSkill");
             if (skill.Length > 0) parts.Add(string.Format(Loc.Tr("needs {0} {1}"), Loc.Tr(UiText.Skill(skill)), UiText.Int(item, "NeedSkillLevel")));
+            else if (UiText.Int(item, "NeedShipMove") > 0) parts.Add(string.Format(Loc.Tr("for a ship of level {0} with Maneuverability {1}"), UiText.Int(item, "NeedShipLevel"), UiText.Int(item, "NeedShipMove")));
             else if (UiText.Int(item, "NeedShipLevel") > 0) parts.Add(string.Format(Loc.Tr("for a ship of level {0}"), UiText.Int(item, "NeedShipLevel")));
             return parts.Count > 0 ? string.Join("   ", parts) : Loc.Tr("Point at the picture to see what it does.");
         }

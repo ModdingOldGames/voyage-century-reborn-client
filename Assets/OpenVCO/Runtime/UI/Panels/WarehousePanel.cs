@@ -97,7 +97,16 @@ namespace OpenVCO.UI
             return w;
         }
 
-        int Rows => (UiData.Items(_view).Count + 5) / 6;
+        /// <summary>Every row the captain has, also the empty ones he bought (the server's WarehouseSpace); the account storage
+        /// shows the rows that hold something.</summary>
+        int Rows
+        {
+            get
+            {
+                int slots = UiData.View(_view)?.Capacity ?? 0;
+                return (Mathf.Max(UiData.Items(_view).Count, slots < SharedStorageMinSlots ? slots : 0) + 5) / 6;
+            }
+        }
 
         void Turn(int row)
         {
@@ -179,7 +188,7 @@ namespace OpenVCO.UI
             if (Window == null) return;
             var view = UiData.View(_view);
             var items = UiData.Items(_view);
-            int maxRow = Mathf.Max(0, (items.Count - 1) / 6 - 2);
+            int maxRow = Mathf.Max(0, Rows - (int)Seen);
             _row = Mathf.Clamp(_row, 0, maxRow);
             for (int i = 0; i < _cells.Count; i++)
             {
@@ -208,8 +217,8 @@ namespace OpenVCO.UI
         string LoadWords()
         {
             var self = UiData.Self;
-            if (!_wood) return self != null ? "Load:" + (int)UiText.Float(self.Properties, "BoxLoad") + "/" + (int)UiText.Float(self.Properties, "BoxMaxLoad") : "";
-            return self != null && UiText.Float(self.Properties, "BoxMaxLoad") > 0 ? string.Format(Core.Loc.Tr("Load: {0} of {1}"), UiText.Money((int)UiText.Float(self.Properties, "BoxLoad")), UiText.Money((int)UiText.Float(self.Properties, "BoxMaxLoad"))) : "";
+            if (!_wood) return self != null ? "Load:" + UiText.Load(UiText.Float(self.Properties, "BoxLoad")) + "/" + (int)UiText.Float(self.Properties, "BoxMaxLoad") : "";
+            return self != null && UiText.Float(self.Properties, "BoxMaxLoad") > 0 ? string.Format(Core.Loc.Tr("Load: {0} of {1}"), UiText.Load(UiText.Float(self.Properties, "BoxLoad")), UiText.Money((int)UiText.Float(self.Properties, "BoxMaxLoad"))) : "";
         }
 
         /// <summary>The server tells the load after the box is open, and again after every deposit.</summary>

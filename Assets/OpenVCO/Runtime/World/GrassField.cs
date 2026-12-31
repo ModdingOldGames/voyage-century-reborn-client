@@ -35,10 +35,12 @@ namespace OpenVCO.World
             public Material Material;
             public readonly List<Chunk> Chunks = new List<Chunk>();
             public int Tufts;
+            public Color? Ambient;
         }
 
         sealed class Parsed
         {
+            public Color? Ambient;
             public string Name, TexturePath;
             public GrassType Type;
             public GpuTuft[] Tufts;
@@ -99,6 +101,43 @@ namespace OpenVCO.World
             Debug.Log($"[OpenVCO] grass scene {scene.SceneId}: {field._layers.Count} layers, {total} tufts");
         }
 
+        /// <summary>The grass of an outdoor map of ours: types, pictures and wind of 0.70, the places from the map's file.</summary>
+        public static async Task AttachAsync(GameObject root, OpenVCO.Formats.Trails.TrailFile trail, ResourceLocator loc)
+        {
+            if (trail.Grass.Count == 0) return;
+            var parsed = await Task.Run(() =>
+            {
+                string iniPath = loc.Find(GrassIni.RelativePath);
+                GrassIni ini;
+                try { ini = iniPath != null ? GrassIni.Load(iniPath) : new GrassIni(); } catch (Exception) { ini = new GrassIni(); }
+                return trail.Grass.ConvertAll(g => Build(trail.Name, g, ini.Get(g.Type), loc));
+            });
+            if (!root) return;
+            var field = root.AddComponent<GrassField>();
+            foreach (var p in parsed) field.Add(p);
+            int total = 0; foreach (var l in field._layers) total += l.Tufts;
+            TotalTufts = total;
+        }
+
+        static Parsed Build(string name, OpenVCO.Formats.Trails.TrailGrass g, GrassType type, ResourceLocator loc)
+        {
+            const float side = 14f, pad = 1.5f;
+            var tufts = new List<GpuTuft>(g.Tufts.Count); var chunks = new List<(Bounds, int, int)>();
+            foreach (var chunk in System.Linq.Enumerable.GroupBy(g.Tufts, t => ((int)Mathf.Floor(t.At.X / side), (int)Mathf.Floor(t.At.Z / side))))
+            {
+                int first = tufts.Count; Vector3 lo = Vector3.one * 1e9f, hi = -lo;
+                foreach (var t in chunk)
+                {
+                    var at = new Vector3(t.At.X, t.At.Y, t.At.Z); lo = Vector3.Min(lo, at); hi = Vector3.Max(hi, at);
+                    // a run of sixteen thins out with the distance as the cells of 0.70 do
+                    tufts.Add(new GpuTuft { Pos = at, Yaw = t.Turn * 6.2831853f, HalfWidth = (0.8f + 0.2f * t.Size) * type.MaxWidth, Height = (0.7f + 0.3f * t.Size) * type.MaxHeight, Packed = (uint)(t.Frame & 255) | (uint)((tufts.Count - first) % 16 << 8) | 16u << 13 });
+                }
+                var b = new Bounds(); b.SetMinMax(lo - new Vector3(pad, 0.2f, pad), hi + Vector3.one * pad);
+                chunks.Add((b, first, tufts.Count - first));
+            }
+            return new Parsed { Name = name, Type = type, Tufts = tufts.ToArray(), Chunks = chunks, TexturePath = loc.FindTexture(type.TexturePath) ?? loc.Find("TEXTURES/" + type.TexturePath + ".tx"), Ambient = new Color(g.Colour.X, g.Colour.Y, g.Colour.Z, 1f) };
+        }
+
         /// <summary>Takes away the tufts at these places (a camp of ours stands there).</summary>
         public static void Clear(GameObject root, Func<Vector3, bool> there)
         {
@@ -155,7 +194,7 @@ namespace OpenVCO.World
             if (p.Tufts.Length == 0) return;
             var shader = Shader.Find("OpenVCO/Grass");
             if (shader == null) { Debug.LogWarning("[OpenVCO] shader OpenVCO/Grass missing"); return; }
-            var layer = new Layer { Name = p.Name, Type = p.Type, Tufts = p.Tufts.Length };
+            var layer = new Layer { Name = p.Name, Type = p.Type, Tufts = p.Tufts.Length, Ambient = p.Ambient };
             layer.Buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, p.Tufts.Length, Stride);
             layer.Buffer.SetData(p.Tufts);
             layer.Material = new Material(shader) { name = "grass " + p.Name };
@@ -208,7 +247,7 @@ namespace OpenVCO.World
             float reach = GrassRendering.ViewDistance;
             foreach (var l in _layers)
             {
-                l.Material.SetColor("_Ambient", Ambient);
+                l.Material.SetColor("_Ambient", l.Ambient ?? Ambient);
                 var rp = new RenderParams(l.Material)
                 {
                     shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = gameObject.layer,

@@ -43,6 +43,8 @@ namespace OpenVCO.World
         public static float Reflection => C.WaterReflection ? Mathf.Clamp01(C.ReflectionAmount / 100f) : 0f;
         public static bool Bump => C.WaterBubbles;
         public static bool ShipTrails => C.WaterRipple;
+        /// <summary>"Special effects for player" (UseStatusEffect): what poison, healing and strengthening show on a body. They are still heard.</summary>
+        public static bool StatusEffects => C.FxPlayer;
         public static float OwnShadow => Mathf.Clamp01(C.RoleShadow / 100f);
         public static float OtherShadow => C.SceneShadow ? OwnShadow : 0f;
         /// <summary>0.35 .. 1 of the fog-derived far plane.</summary>

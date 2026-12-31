@@ -171,7 +171,7 @@ namespace OpenVCO.ItemModels
         static bool IsFigure(string label) => label.Equals("statuary", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Ends the name of a material whose glTF says doubleSided.</summary>
-        const string TwoSidedMark = " (two-sided)", SoftMark = " (soft)";
+        internal const string TwoSidedMark = " (two-sided)", SoftMark = " (soft)";
 
         /// <summary>A material that shows its faces from the front only, as glTF has it without doubleSided: a lining modelled
         /// as reversed faces on the same spot would show through the cloth otherwise. (0.70 parts are always two-sided.)</summary>
@@ -296,7 +296,7 @@ namespace OpenVCO.ItemModels
         // ---- oars: a skeleton from the file's own joints and clips ------------------------------------------------
 
         public static readonly string[] OarClips = { "standing0", "walking0", "running0", "turning0_r", "turning0_l" };
-        const float OarFps = 30f;
+        internal const float OarFps = 30f;
 
         /// <summary>The joints of the file's first skin, in skin order.</summary>
         public static List<GlbNode> SkinJoints(GlbFile glb) => glb.Json["skins"][0]["joints"].Items().Select(j => glb.Nodes[j.Int(-1)]).ToList();
@@ -327,7 +327,7 @@ namespace OpenVCO.ItemModels
             return (new Skeleton(an, null), ani);
         }
 
-        static Matrix4x4[] Locals(Matrix4x4[] world, List<GlbNode> joints, int[] parents)
+        internal static Matrix4x4[] Locals(Matrix4x4[] world, List<GlbNode> joints, int[] parents)
         {
             var gm = joints.Select(j => ToGm(world[j.Index])).ToArray();
             var local = new Matrix4x4[gm.Length];
@@ -335,7 +335,7 @@ namespace OpenVCO.ItemModels
             return local;
         }
 
-        static void Sample(GlbFile glb, JsonValue anim, List<GlbNode> joints, int[] parents, List<Matrix4x4[]> frames)
+        internal static void Sample(GlbFile glb, JsonValue anim, List<GlbNode> joints, int[] parents, List<Matrix4x4[]> frames)
         {
             var tracks = new List<(int Node, string Path, float[] Time, float[] Value, int Size, bool Step)>();
             float end = 0f;

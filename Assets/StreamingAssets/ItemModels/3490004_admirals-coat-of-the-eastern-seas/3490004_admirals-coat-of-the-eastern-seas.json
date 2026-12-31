@@ -33,6 +33,9 @@
     "original texture, painted by our own scripts: no photo, scan or game image",
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
-    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry"
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
+    "fix4: only the back of the collar was reshaped by our own script (kit/pk_fix4_apply.py) so that the stock ponytail no longer shows below it; same triangles, uv, weights and texture",
+    "repair 2026-12-28: black baked blots on the inside of the breeches repainted in the shaded colour of the same cloth (our own script kit/pk_fix6_fix.py)",
+    "fix4 round o: painted shadow of the ruffle on the back of the collar filled with the same cloth from beside it, in all colours, by our own script (kit/pk_fix4_paint004.py); mesh unchanged"
   ]
 }

@@ -122,9 +122,10 @@ namespace OpenVCO.UI
         {
             if (string.IsNullOrEmpty(text)) return;
             // the level-up notice is a pop-up: none while the HUD is hidden for screenshots (VcoUi.HudHidden)
-            if (VcoUi.HudHidden && (text == "Level Up!" || text == "Ship Level Up!")) return;
+            bool level = LevelUp(text);
+            if (VcoUi.HudHidden && level) return;
             // A skill and its shared vocation experience can level the same actor in the same tick.
-            if (text == "Level Up!" || text == "Ship Level Up!")
+            if (level)
                 foreach (var active in _floaters)
                     if (Time.time - active.Born < 0.25f && active.Pos == pos &&
                         (active.Bitmap != null ? active.Bitmap.Text : active.Text.text) == text) return;
@@ -151,7 +152,11 @@ namespace OpenVCO.UI
 
         /// <summary>EXP, heal and SP texts ("+N", "+N EXP", "+N Sea Battle EXP") ride their own lane over the hit numbers.</summary>
         static bool IsGain(string text) => text.StartsWith("+") || text.IndexOf("EXP", System.StringComparison.Ordinal) >= 0
-            || text.EndsWith("Level Up!", System.StringComparison.Ordinal);
+            || LevelUp(text);
+
+        /// <summary>The level-up notice; it comes in the player's language. The hit numbers are not looked up.</summary>
+        static bool LevelUp(string text) => text.Length > 0 && (text[text.Length - 1] == '!' || text[text.Length - 1] == '\uff01')
+            && Core.Loc.ToEnglish(text) is "Level Up!" or "Ship Level Up!";
 
         int FloaterStep(Floater f) => Mathf.Min(FloatSteps - 1, Mathf.FloorToInt((Time.time - f.Born) / FloatStep));
 

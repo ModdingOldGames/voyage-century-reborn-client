@@ -77,6 +77,7 @@ namespace OpenVCO.Game
             var cfg = ClientConfig.Current;
             _pilot = new PlayerAutopilot(c, AutoPilot.Instance.Atlas, cfg.ClientPath, line => Debug.Log("[OpenVCO] " + line));
             _pilot.Changed += () => Changed?.Invoke();
+            _pilot.Helpers.Allows = () => (ClientConfig.Current.AllowTeam, ClientConfig.Current.AllowTrade);
             _owner = "";
             return true;
         }
@@ -181,7 +182,7 @@ namespace OpenVCO.Game
             StopOthers();
             // Auto-Attack lock: the kind of the monster selected now (else the farm takes the first one it attacks)
             var picked = _pilot.Profile.Farm.AttackLock && WorldController.LastSelected != 0 ? _client.World.Find(WorldController.LastSelected) : null;
-            if (picked != null && picked.Category == EntityCategory.Monster) _pilot.Farm.LockTo(picked.Model, picked.Name);
+            if (picked != null && picked.IsFoe) _pilot.Farm.LockTo(picked.Model, picked.Name);
             bool ok = _pilot.StartFarm();
             if (!ok) Say(_pilot.LastEnd.Length > 0 ? _pilot.LastEnd : "Auto farm cannot start here.");
             Touch();
@@ -200,13 +201,13 @@ namespace OpenVCO.Game
             return ok;
         }
 
-        public bool StartRoute(TradeRoute route, int stop = 0)
+        public bool StartRoute(TradeRoute route, int stop = 0, bool goOn = false)
         {
             if (Pilot == null || route == null || !Loaded()) return false;
             EnsureProfile();
             StopOthers();
             ActiveRoute = route;
-            bool ok = _pilot.StartRoute(route, stop);
+            bool ok = _pilot.StartRoute(route, stop, goOn);
             if (!ok) Say(_pilot.LastEnd);
             Touch();
             return ok;
@@ -241,11 +242,11 @@ namespace OpenVCO.Game
             return ok;
         }
 
-        /// <summary>Starts the stopped route again at the stop where it was.</summary>
+        /// <summary>Goes on with the stopped route at the stop where it was, with the rounds it has done.</summary>
         public bool ResumeRoute()
         {
             if (ActiveRoute == null || _pilot == null) return false;
-            return StartRoute(ActiveRoute, _pilot.Route.StopIndex);
+            return StartRoute(ActiveRoute, _pilot.Route.StopIndex, true);
         }
 
         /// <summary>Pauses the running script (the banner's Pause, or the player taking the wheel); its state stays.</summary>
@@ -343,7 +344,7 @@ namespace OpenVCO.Game
             };
             var p = _pilot.Profile;
             string autoPlay = $" autoRecover {p.AutoRecover} autoloot {p.PickUp.Always} passive {p.PassiveAttack} taken {_pilot.Helpers.Looting.Taken + _pilot.Farm.Looting.Taken}"
-                + $" left {_pilot.Helpers.Looting.Left + _pilot.Farm.Looting.Left} foughtBack {_pilot.Helpers.FoughtBack} lock '{_pilot.Farm.LockedName}'";
+                + $" left {_pilot.Helpers.Looting.Left + _pilot.Farm.Looting.Left} counterAttack {_client.World.Self.Int("EnableRetort")} lock '{_pilot.Farm.LockedName}'";
             return $"mode {_pilot.Mode}{(_pilot.Paused ? " paused '" + _pilot.PauseReason + "'" : "")}{extra} status '{Status}' supplies {_pilot.Supplies.Used} ({_pilot.Supplies.LastUsed}) owner '{_owner}' routes {_pilot.Profile.Routes.Count}{autoPlay}";
         }
     }

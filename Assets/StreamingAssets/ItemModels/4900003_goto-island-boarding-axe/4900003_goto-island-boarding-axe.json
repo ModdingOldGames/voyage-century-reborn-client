@@ -19,7 +19,7 @@
     256,
     256
   ],
-  "variants": 1,
+  "variants": 5,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -28,5 +28,12 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "form: bearded boarding axe of East China Sea raiders (own design)"
+  ],
+  "colours": [
+    "",
+    "cask stave dark red with wine, black cord, plain iron",
+    "oak, brown leather, plain iron",
+    "babul wood, stone dust, dark iron",
+    "grey iron, a handle black from wet hands"
   ]
 }

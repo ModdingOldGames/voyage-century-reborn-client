@@ -10,6 +10,8 @@ namespace OpenVCO.UI
     public static class UiStyle
     {
         public static readonly Color32 Gold = new Color32(255, 210, 110, 255);
+        /// <summary>Behind a ship in a window: a calm grey blue on which black, white and red hulls and pale sails all stand out.</summary>
+        public static readonly Color32 ShipGround = new Color32(66, 88, 102, 255);
         public static readonly Color32 Text = new Color32(236, 224, 196, 255);
         public static readonly Color32 TextDim = new Color32(160, 150, 128, 255);
         /// <summary>interface_main.ini [Role] RoleAttrib.caption_color / value_color.</summary>

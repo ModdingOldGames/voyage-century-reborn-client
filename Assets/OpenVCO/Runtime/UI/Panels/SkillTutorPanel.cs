@@ -894,11 +894,11 @@ namespace OpenVCO.UI
             if (need.Skill == "*")
             {
                 foreach (string s in BattleSkills) if (levels.TryGetValue(s, out int l) && l >= need.Level) return null;
-                return UiText.Skill(key) + " needs a battle skill at Level " + need.Level + " first.";
+                return string.Format(Loc.Tr("{0} needs a battle skill at Level {1} first."), Named(key), need.Level);
             }
             int have = levels.TryGetValue(need.Skill, out int lv) ? lv : 0;
             return have >= need.Level ? null
-                : UiText.Skill(key) + " needs " + UiText.Skill(need.Skill) + " Level " + need.Level + " first (yours: " + have + ").";
+                : string.Format(Loc.Tr("{0} needs {1} Level {2} first (yours: {3})."), Named(key), Named(need.Skill), need.Level, have);
         }
 
         string SkillTip(string key)
@@ -910,14 +910,14 @@ namespace OpenVCO.UI
             string tip = SuspendTips.Skill(key, level);
             if (_tab == SkillPage && level <= 0 && Price(_learn, key) is int learn && learn >= 0)
             {
-                tip += "\nLearning costs " + UiText.Money(learn) + " silver.";
+                tip += "\n" + string.Format(Loc.Tr("Learning costs {0} silver."), UiText.Money(learn));
                 string missing = MissingRequirement(key, SkillLevels());
                 if (missing != null) tip += "\n<color=#ff8060>" + missing + "</color>";
                 else if (_needs.TryGetValue(key, out var need) && need.Level > 0)
-                    tip += "\nNeeds " + (need.Skill == "*" ? "a battle skill" : UiText.Skill(need.Skill)) + " Level " + need.Level + ".";
+                    tip += "\n" + (need.Skill == "*" ? string.Format(Loc.Tr("Needs a battle skill at Level {0}."), need.Level) : string.Format(Loc.Tr("Needs {0} Level {1}."), Named(need.Skill), need.Level));
             }
             if (_tab == TitlePage && _titles.TryGetValue(key, out var next) && next.Title.Length > 0)
-                tip += "\nNext title: [" + next.Title + "] at Level " + next.Level + ", " + UiText.Money(next.Fee) + " silver.";
+                tip += "\n" + string.Format(Loc.Tr("Next title: [{0}] at Level {1}, {2} silver."), next.Title, next.Level, UiText.Money(next.Fee));
             return tip;
         }
 
@@ -926,8 +926,8 @@ namespace OpenVCO.UI
             // the 0.70 text with what this level and the next do (SKILL-03)
             string tip = SuspendTips.Special(s.Key, s.Level, s.Top);
             if (s.Level < s.Top)
-                tip += "\n" + (s.Level > 0 ? "Upgrading" : "Learning") + " costs " + UiText.Money(s.Cost) + " silver and 1 stunt point; it needs "
-                       + UiText.Skill(s.Skill) + " Level " + s.Needs + ".";
+                tip += "\n" + string.Format(Loc.Tr(s.Level > 0 ? "Upgrading costs {0} silver and 1 stunt point; it needs {1} Level {2}."
+                    : "Learning costs {0} silver and 1 stunt point; it needs {1} Level {2}."), UiText.Money(s.Cost), Named(s.Skill), s.Needs);
             return tip;
         }
     }

@@ -25,13 +25,16 @@ namespace OpenVCO.World
         readonly float _own, _seed;
         readonly string[] _extras;
         readonly bool _sits;
+        readonly float _restLeast, _restMost;
         bool _begun, _busy;
         string _stand;
         float _next, _sitUntil, _calmFrom, _headNext, _headGoal, _headPace;
 
-        public CreatureIdle(ActorAnimator anim, ActorPoints points, int id)
+        /// <summary>longRest: a beast of burden of our own lies for a minute or two; the 0.70 beasts sit 8 to 20 seconds.</summary>
+        public CreatureIdle(ActorAnimator anim, ActorPoints points, int id, bool longRest = false)
         {
             _anim = anim;
+            (_restLeast, _restMost) = longRest ? (40f, 120f) : (8f, 20f);
             var random = new System.Random(id * 7919 + 17);
             _own = 0.9f + 0.2f * (float)random.NextDouble();
             _seed = (float)random.NextDouble() * 100f;
@@ -51,6 +54,16 @@ namespace OpenVCO.World
             Vector3 head = At(label.Bone), body = At(2);
             var neck = anim.Bones[label.Bone].parent;
             return head.z - body.z > 0.5f * Mathf.Max(0.2f, body.y) && neck != null && neck != anim.Bones[0] && neck != anim.Bones[2] ? label.Bone : -1;
+        }
+
+        /// <summary>It lies, or is on its way down or up: it cannot take a step now.</summary>
+        public bool Down => _busy && (_anim.CurrentClip == "sitdown0" || _anim.CurrentClip == "sitting0" || (_anim.CurrentClip == "standup0" && !_anim.CurrentStopped));
+
+        /// <summary>Its owner leaves: up within so many seconds, however long the clip is.</summary>
+        public void Rise(float seconds)
+        {
+            if (_anim.CurrentClip != "standup0") { _anim.PlayOnce("standup0"); _anim.Silent = true; _sitUntil = 0f; }
+            _anim.Pace(Mathf.Max(1f, _anim.Length("standup0") / seconds));
         }
 
         /// <summary>It walks, fights or falls.</summary>
@@ -97,7 +110,7 @@ namespace OpenVCO.World
             {
                 int pick = Random.Range(0, _extras.Length + (_sits ? 1 : 0));
                 if (pick < _extras.Length) _anim.PlayOnce(_extras[pick]);
-                else { _anim.PlayOnce("sitdown0"); _sitUntil = now + Random.Range(8f, 20f); }
+                else { _anim.PlayOnce("sitdown0"); _sitUntil = now + Random.Range(_restLeast, _restMost); }
                 _anim.Silent = true;
                 _busy = true;
                 return;

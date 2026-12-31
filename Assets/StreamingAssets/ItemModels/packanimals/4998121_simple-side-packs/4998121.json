@@ -1,0 +1,10 @@
+{
+ "id": 4998121,
+ "name": "Simple side packs",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "body": 4998191,
+ "bone": "back",
+ "triangles": 660,
+ "provenance": "Shape and texture made by our own program (kit/packs.py, kit/ass_packs.py), fitted to our own donkey 4998191 (skeleton space of its .glb). Nothing of 0.70 is in this file."
+}

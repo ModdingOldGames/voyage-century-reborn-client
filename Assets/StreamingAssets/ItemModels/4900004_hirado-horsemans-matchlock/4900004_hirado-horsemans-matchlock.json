@@ -19,7 +19,7 @@
     256,
     256
   ],
-  "variants": 1,
+  "variants": 2,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -28,5 +28,9 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "form: short tanegashima for horsemen, 1550s (general knowledge of the type; no image used)"
+  ],
+  "colours": [
+    "",
+    "oiled dark wood, black iron, no gold"
   ]
 }

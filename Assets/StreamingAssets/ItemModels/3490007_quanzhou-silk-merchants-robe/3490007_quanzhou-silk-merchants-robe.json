@@ -33,6 +33,7 @@
     "original texture, painted by our own scripts: no photo, scan or game image",
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
-    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry"
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
+    "repair 2026-12-28: lower rear edge of the wide sleeves evened out (our own script kit/pk_fix6_fix.py)"
   ]
 }

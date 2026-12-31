@@ -32,6 +32,7 @@ namespace OpenVCO.UI
         internal sealed class Page
         {
             public int Serial, Npc, Back;
+            public bool Here; // belongs to the place the player stands at, not to the NPC beside him
             public string Kind, Heading, Speech, FactsTitle, Warning;
             public QuestLogPanel.Mission Quest;
             public Fact[] Facts;
@@ -59,6 +60,9 @@ namespace OpenVCO.UI
             public bool Apart;
             public AnswerBoard Board;
             public bool Off => !string.IsNullOrEmpty(Why);
+            /// <summary>What stands at the right end, what stands under the words, and how high that makes the row (Fit).</summary>
+            public string Beside = "", Below = "";
+            public float Room, TextH, BelowH, H;
         }
 
         readonly NpcDialogPanel _panel;
@@ -124,7 +128,9 @@ namespace OpenVCO.UI
             var rest = UiKit.Node(paper, "rest", Pad, top + said, width, 10);
             float more = Rest(rest, width);
 
-            float answers = Measure(_rows);
+            float answers = Measure(_rows, false);
+            // so many answers that hardly a line of the speech is left: what may come of them goes into the hover text
+            if (2 * Inner + Head + 6 + answers + Foot + top + 7 + 4 * Pitch > MaxH) answers = Measure(_rows, true);
             float around = 2 * Inner + Head + 6 + answers + Foot;
             float room = MaxH - around - top - 7;
             float seen = said;
@@ -432,19 +438,20 @@ namespace OpenVCO.UI
 
         static float RowSize => Large ? 18 : 16;
 
-        float Measure(List<Row> rows)
+        float Measure(List<Row> rows, bool tight)
         {
             // accept and refuse stand side by side, and so do many articles, when their words fit
             bool pair = _page != null && _page.Kind == "offer" && rows.Count == 2;
             int articles = rows.Count(r => r.Article != null);
             foreach (var r in rows) r.Half = pair || r.Article != null && articles > 4;
             if (pair && rows.Any(r => Wide(r.Text) > HalfW - 56)) foreach (var r in rows) r.Half = false;
+            foreach (var r in rows) Fit(r, tight);
             float y = 0;
             for (int i = 0; i < rows.Count; i++)
             {
                 if (rows[i].Apart && i > 0) y += ApartH;
                 if (rows[i].Half && i + 1 < rows.Count && rows[i + 1].Half) i++;
-                y += High(rows[i]) + 2;
+                y += rows[i].H + 2;
             }
             return y;
         }
@@ -452,27 +459,70 @@ namespace OpenVCO.UI
         Text _ruler;
         float Wide(string words)
         {
-            if (_ruler == null) { _ruler = Write(_root, 0, 0, 10, 10, "", (int)RowSize, Color.clear, TextAnchor.UpperLeft, false, "ruler"); _ruler.gameObject.SetActive(false); }
-            _ruler.fontSize = (int)RowSize;
-            _ruler.font = Face(false);
+            Ruler((int)RowSize);
             _ruler.text = words;
-            return _ruler.preferredWidth;
+            float wide = _ruler.preferredWidth;
+            _ruler.text = "";
+            return wide;
         }
+
+        void Ruler(int size)
+        {
+            if (_ruler == null) _ruler = Write(_root, 0, 0, 10, 10, "", size, Color.clear, TextAnchor.UpperLeft, false, "ruler");
+            _ruler.fontSize = size;
+            _ruler.font = Face(false);
+        }
+
+        /// <summary>How many lines the words take in this width, line breaks of their own included.</summary>
+        int Lines(string words, int size, float width)
+        {
+            Ruler(size);
+            var set = _ruler.GetGenerationSettings(new Vector2(width - 2, 0));
+            set.horizontalOverflow = HorizontalWrapMode.Wrap;
+            set.verticalOverflow = VerticalWrapMode.Overflow;
+            var gen = _ruler.cachedTextGeneratorForLayout;
+            gen.Populate(words.Length == 0 ? " " : words, set);
+            return Mathf.Max(1, gen.lineCount);
+        }
+
+        const float BesideMost = 190;
+        static int BelowSize => Large ? 14 : 13;
+        static float RowPitch => Large ? 21 : 19;
+        static float BelowPitch => Large ? 18 : 16;
+
+        /// <summary>Divides a row: a short note (the odds, a price) stands at its right end in one line; a longer one and every further
+        /// line of a note stand under the answer over its whole width. The row is as high as both need. Tight: what stands under it
+        /// is only said in the hover text, except the odds.</summary>
+        void Fit(Row r, bool tight)
+        {
+            string note = Unbroken(r.Off ? r.Why : r.Note);
+            r.Beside = note; r.Below = "";
+            if (r.Half) { r.H = Under(r) ? 54 : 36; r.Room = WordRoom(r); return; }
+            int cut = note.IndexOf('\n');
+            string first = cut < 0 ? note : note.Substring(0, cut), more = cut < 0 ? "" : note.Substring(cut + 1);
+            if (Wide(first) * 14f / RowSize > BesideMost) { more = more.Length > 0 && !tight ? first + "\n" + more : first; first = ""; }
+            else if (tight) more = "";
+            r.Beside = first; r.Below = more;
+            r.Room = WordRoom(r);
+            int lines = Lines(Unbroken(r.Text), (int)RowSize, r.Room);
+            r.TextH = lines * RowPitch;
+            r.BelowH = more.Length == 0 ? 0 : Lines(more, BelowSize, BelowRoom(r)) * BelowPitch + 1;
+            r.H = Mathf.Max(lines > 1 ? 50 : 34, r.TextH + r.BelowH + 11);
+        }
+
+        static float BelowRoom(Row r) => RowW - 39 - 13 - (r.Mark.Length > 0 ? 18 : 0) - (r.Article != null ? 34 : 0);
 
         float WordRoom(Row r)
         {
             float room = (r.Half ? HalfW : RowW) - 39 - 13;
             if (r.Mark.Length > 0) room -= 18;
             if (r.Article != null) room -= 32;
-            string note = r.Off ? r.Why : r.Note;
-            if (note.Length > 0 && !Under(r)) room -= Mathf.Min(190, Wide(note) * 14f / RowSize) + 12;
+            if (r.Beside.Length > 0 && !Under(r)) room -= Mathf.Min(BesideMost, Wide(r.Beside) * 14f / RowSize) + 14;
             return room;
         }
 
         /// <summary>An article in half a row has no room for its note (whose outfit it is) beside the name: the note goes under it.</summary>
         static bool Under(Row r) => r.Half && r.Article != null && !r.Off && r.Note.Length > 0;
-
-        float High(Row r) => Under(r) ? 54 : r.Half ? 36 : Wide(r.Text) > WordRoom(r) ? 50 : 34;
 
         void Answers(float y)
         {
@@ -490,14 +540,14 @@ namespace OpenVCO.UI
                     i++;
                 }
                 else Board(i, RowX, y);
-                y += High(_rows[i]) + 2;
+                y += _rows[i].H + 2;
             }
         }
 
         void Board(int index, float x, float y)
         {
             var r = _rows[index];
-            float w = r.Half ? HalfW : RowW, h = High(r);
+            float w = r.Half ? HalfW : RowW, h = r.H;
             var face = Picture(_body, "answer" + (index + 1), x, y, w, h, "board");
             face.raycastTarget = true;
             var board = face.gameObject.AddComponent<AnswerBoard>();
@@ -512,23 +562,27 @@ namespace OpenVCO.UI
                 at += 18;
             }
             if (r.Article != null) { Icon(words, at, (h - 28) / 2, 28, r.Article, true); at += 34; }
-            float room = WordRoom(r);
-            var text = Write(words, at, Under(r) ? 2 : 0, room, Under(r) ? h - 19 : h, r.Text, (int)RowSize, Cream, TextAnchor.MiddleLeft, r.Chosen, "text", pitch: Large ? 21 : 19);
-            if (r.Half || Wide(r.Text) > 2 * room) { text.lineSpacing *= 0.85f; Smaller(text, r.Half ? room * 1.7f : room * 1.85f, 11); }
+            // the words with their odds above, what may come of it below them
+            float room = r.Room, upper = Under(r) ? h - 19 : r.BelowH > 0 ? r.TextH + 6 : h;
+            var text = Write(words, at, Under(r) ? 2 : 0, room, upper, r.Text, (int)RowSize, Cream, TextAnchor.MiddleLeft, r.Chosen, "text", pitch: Large ? 21 : 19);
+            if (r.Half) { text.lineSpacing *= 0.85f; Smaller(text, room * 1.7f, 11); }
             // "(Say nothing.)": something the captain does, not something he says
             if (IsDeed(r.Text) && !Loc.Cjk) text.fontStyle |= FontStyle.Italic;
             Outlined(text);
-            string aside = r.Off ? r.Why : r.Note;
-            Text note = null;
+            string aside = r.Beside, whole = Unbroken(r.Off ? r.Why : r.Note);
+            Text note = null, below = null;
             if (Under(r)) Outlined(note = Write(words, at, h - 19, room, 15, aside, 13, Note, TextAnchor.MiddleLeft, false, "note", pitch: 15));
             else if (aside.Length > 0)
             {
-                float nw = Mathf.Min(190, Wide(aside) * 14f / RowSize) + 4;
-                note = Write(words, w - 13 - nw, 0, nw, h, aside, 14, Note, TextAnchor.MiddleRight, false, "note", pitch: 16);
+                float nw = Mathf.Min(BesideMost, Wide(aside) * 14f / RowSize) + 6;
+                note = Write(words, w - 13 - nw, 0, nw, upper, aside, 14, Note, TextAnchor.MiddleRight, false, "note", pitch: 16);
                 Outlined(note);
             }
+            if (r.BelowH > 0) Outlined(below = Write(words, at, upper - 1, BelowRoom(r), r.BelowH, r.Below, BelowSize, Note, TextAnchor.UpperLeft, false, "below", pitch: BelowPitch));
+            // what found no room in the row is said under the pointer
+            if (!r.Half && r.Article == null && whole.Length > aside.Length + r.Below.Length + 1) UiTooltip.Attach(face, () => whole);
             r.Board = board;
-            board.Set(face, plate, words, text, note, number, r.Half ? "half" : h > 40 ? "tall" : "board", r.Off, r.Chosen);
+            board.Set(face, plate, words, text, note, number, r.Half ? "half" : h > 40 ? "tall" : "board", r.Off, r.Chosen, below);
             board.Hover = on => { if (on) { _lit = index; Light(); } };
             board.Go = () => Use(index);
             board.Lit = index == _lit;
@@ -547,7 +601,7 @@ namespace OpenVCO.UI
         }
 
         /// <summary>The page's rows for a test driver: number, words, note ("off:" and the reason when it cannot be chosen).</summary>
-        internal string Describe() => string.Join("\n", _rows.Select((r, i) => (i + 1) + " " + r.Mark + " " + r.Text + " | " + (r.Off ? "off: " + r.Why : r.Note)));
+        internal string Describe() => string.Join("\n", _rows.Select((r, i) => (i + 1) + " " + r.Mark + " " + r.Text + " | " + (r.Off ? "off: " + r.Why : r.Note).Replace("\n", " / ")));
 
         // ---- keys -------------------------------------------------------------------------------------------------------------------
 
@@ -642,7 +696,7 @@ namespace OpenVCO.UI
         public Action<bool> Hover;
         RawImage _face, _plate;
         RectTransform _words;
-        Text _text, _note, _number;
+        Text _text, _note, _below, _number;
         string _size;
         bool _off, _chosen, _lit, _down;
 
@@ -650,9 +704,9 @@ namespace OpenVCO.UI
         public bool Off { get => _off; set { _off = value; Show(); } }
         public bool Lit { get => _lit; set { _lit = value; Show(); } }
 
-        internal void Set(RawImage face, RawImage plate, RectTransform words, Text text, Text note, Text number, string size, bool off, bool chosen)
+        internal void Set(RawImage face, RawImage plate, RectTransform words, Text text, Text note, Text number, string size, bool off, bool chosen, Text below = null)
         {
-            _face = face; _plate = plate; _words = words; _text = text; _note = note; _number = number; _size = size; _off = off; _chosen = chosen;
+            _face = face; _plate = plate; _words = words; _text = text; _note = note; _below = below; _number = number; _size = size; _off = off; _chosen = chosen;
             Show();
         }
 
@@ -665,6 +719,7 @@ namespace OpenVCO.UI
             _text.color = _off ? new Color32(176, 172, 160, 255) : _down ? new Color32(233, 207, 144, 255) : _lit || _chosen ? new Color32(255, 246, 216, 255) : new Color32(246, 230, 187, 255);
             if (_number != null) _number.color = _off ? new Color32(181, 177, 166, 255) : new Color32(243, 207, 116, 255);
             if (_note != null) _note.color = _off ? new Color32(201, 194, 178, 255) : new Color32(228, 212, 166, 255);
+            if (_below != null) _below.color = _off ? new Color32(201, 194, 178, 255) : new Color32(228, 212, 166, 255);
             _words.anchoredPosition = _down && !_off ? new Vector2(1, -1) : Vector2.zero;
         }
 

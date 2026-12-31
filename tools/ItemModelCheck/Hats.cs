@@ -110,13 +110,13 @@ namespace OpenVCO.ItemModelCheck
 
         /// <summary>The heads the client draws under this hat: the creation faces in the cut ActorFactory.HatCut picks, the others
         /// in each of their hair styles.</summary>
-        public static IEnumerable<HatHead> HeadsUnder(ActorResolver resolver, Dictionary<(int, int), HatHead> cache, bool wraps, string sex)
+        public static IEnumerable<HatHead> HeadsUnder(ActorResolver resolver, Dictionary<(int, int), HatHead> cache, bool wraps, string sex, bool hides = false)
         {
             foreach (int face in Faces)
             {
                 bool female = face % 2 == 0;
                 if ((sex == "male" && female) || (sex == "female" && !female)) continue;
-                foreach (int hair in HatHead.Stock(face) ? new[] { wraps && !female ? 2 : 1 } : new[] { 0, 1, 2 })
+                foreach (int hair in HatHead.Stock(face) ? new[] { wraps && !female && !hides ? 2 : 1 } : new[] { 0, 1, 2 }.Where(h => HairTuck.HeadUnder(face, h, hides) == h))
                 {
                     if (!cache.TryGetValue((face, hair), out var head)) cache[(face, hair)] = head = HatHead.Load(resolver, face, hair);
                     if (head != null) yield return head;
@@ -131,6 +131,14 @@ namespace OpenVCO.ItemModelCheck
             float area = 0, depth = 0;
             foreach (var (p, a) in head.Surface())
             {
+                if (tuck.Hides)
+                {
+                    // under a closed hood whatever shows is wrong, below it too
+                    // the chin rests on the edge of the face opening (a few mm before it on some women): skin, no hair hangs there
+                    if (MathF.Abs(p.X) < 0.03f && p.Z > 0.06f && p.Y < -0.05f) continue;
+                    if (tuck.LeftOut(p, p, p)) { float far = tuck.Outside(p); area += a; depth = MathF.Max(depth, float.IsNegativeInfinity(far) || p.Y < tuck.Band ? 0.013f : far); }
+                    continue;
+                }
                 if (p.Y < tuck.Band + 0.004f) continue;
                 float d = tuck.Outside(p);
                 if (d < 0.001f) continue;
@@ -139,14 +147,96 @@ namespace OpenVCO.ItemModelCheck
             return (area, depth);
         }
 
+        /// <summary>Under a closed hood: looks at the neck from all sides, level and from below, and counts the looks (of 576) that met the
+        /// hood or the head before the hair was left out and go through the figure now.</summary>
+        public static int Holes(ItemModel m, HatHead before, HatHead after)
+        {
+            static List<(Vector3, Vector3, Vector3, Vector3)> Sided(GmModel gm, Matrix4x4 to) => gm.Objects.SelectMany(o => { var b = gm.Buffers[o.BufferIndex]; var p = b.Positions; var n = b.Normals; return gm.ObjectTriangles(o).Select(t => (Vector3.Transform(p[t.Item1], to), Vector3.Transform(p[t.Item2], to), Vector3.Transform(p[t.Item3], to), Vector3.TransformNormal(n[t.Item1] + n[t.Item2] + n[t.Item3], to))); }).ToList();
+            // the first surface a look meets: 1 from outside, -1 its inside, 0 none
+            static int Side(List<(Vector3, Vector3, Vector3, Vector3)> tris, Vector3 from, Vector3 dir)
+            {
+                float best = float.MaxValue; int side = 0;
+                foreach (var (a, b, c, n) in tris)
+                {
+                    Vector3 ab = b - a, ac = c - a, h = Vector3.Cross(dir, ac);
+                    float det = Vector3.Dot(ab, h);
+                    if (MathF.Abs(det) < 1e-12f) continue;
+                    var s = from - a;
+                    float u = Vector3.Dot(s, h) / det;
+                    if (u < 0 || u > 1) continue;
+                    var q = Vector3.Cross(s, ab);
+                    float v = Vector3.Dot(dir, q) / det, t = Vector3.Dot(ac, q) / det;
+                    if (v < 0 || u + v > 1 || t <= 0) continue;
+                    int faces = Vector3.Dot(n, dir) < 0 ? 1 : -1;
+                    // hair sheets lie twice, front and back, a millimetre apart: the side turned to the eye counts
+                    if (t < best - 0.002f) { best = t; side = faces; } else if (t < best + 0.002f) { best = MathF.Min(best, t); side = Math.Max(side, faces); }
+                }
+                return side;
+            }
+            static List<(Vector3, Vector3, Vector3)> Tris(GmModel gm, Matrix4x4 to) => gm.Objects.SelectMany(o => { var p = gm.Buffers[o.BufferIndex].Positions; return gm.ObjectTriangles(o).Select(t => (Vector3.Transform(p[t.Item1], to), Vector3.Transform(p[t.Item2], to), Vector3.Transform(p[t.Item3], to))); }).ToList();
+            var hood = Tris(m.Main, Matrix4x4.Identity);
+            var had = before.Parts.SelectMany(p => Tris(p.Model, p.ToHat)).ToList();
+            var has = after.Parts.SelectMany(p => Tris(p.Model, p.ToHat)).ToList();
+            static bool Hits(List<(Vector3, Vector3, Vector3)> tris, Vector3 from, Vector3 dir)
+            {
+                foreach (var (a, b, c) in tris)
+                {
+                    Vector3 ab = b - a, ac = c - a, h = Vector3.Cross(dir, ac);
+                    float det = Vector3.Dot(ab, h);
+                    if (MathF.Abs(det) < 1e-12f) continue;
+                    var s = from - a;
+                    float u = Vector3.Dot(s, h) / det;
+                    if (u < 0 || u > 1) continue;
+                    var q = Vector3.Cross(s, ab);
+                    float v = Vector3.Dot(dir, q) / det;
+                    if (v >= 0 && u + v <= 1 && Vector3.Dot(ac, q) / det > 0) return true;
+                }
+                return false;
+            }
+            int holes = 0;
+            float neckEnd = after.Points().Min(p => p.Y);
+            const float body = -0.15f, collar = 0.11f; // the clothes: nobody looks up through the chest
+            foreach (float y in new[] { -0.05f, -0.08f, MathF.Max(-0.11f, neckEnd + 0.03f) })
+                foreach (float up in new[] { 0f, -0.35f, -0.7f, -1.05f })
+                    for (int i = 0; i < 48; i++)
+                    {
+                        double w = 2 * Math.PI * (i + 0.37) / 48;
+                        var at = new Vector3(0, y, before.Female ? 0f : 0.02f);
+                        var from = at + 0.6f * new Vector3((float)(Math.Sin(w) * Math.Cos(up)), (float)Math.Sin(up), (float)(Math.Cos(w) * Math.Cos(up)));
+                        var dir = Vector3.Normalize(at - from);
+                        if (dir.Y > 0) { var through = at - dir * ((y - body) / dir.Y); if (new Vector2(through.X, through.Z - at.Z).Length() < collar) continue; }
+                        if (!Hits(hood, from, dir) && !Hits(has, from, dir) && Hits(had, from, dir)) holes++;
+                    }
+            // from behind and level, down to the collar of the clothes: whoever met hair or skin there must not look into the head now
+            var sidedHad = before.Parts.SelectMany(p => Sided(p.Model, p.ToHat)).ToList();
+            var sidedHas = after.Parts.SelectMany(p => Sided(p.Model, p.ToHat)).ToList();
+            float clothes = before.Female ? -0.108f : -0.085f;
+            for (float y = -0.05f; y >= clothes; y -= 0.006f)
+                for (int i = -8; i <= 8; i++)
+                {
+                    double w = Math.PI + i * 0.13;
+                    foreach (float x in new[] { -0.045f, -0.03f, -0.015f, 0f, 0.015f, 0.03f, 0.045f })
+                    {
+                        var dir = new Vector3(-(float)Math.Sin(w), 0, -(float)Math.Cos(w));
+                        var from = new Vector3(x, y, before.Female ? -0.02f : 0f) - dir * 0.6f;
+                        if (!Hits(hood, from, dir) && Side(sidedHad, from, dir) == 1 && Side(sidedHas, from, dir) != 1) holes++;
+                    }
+                }
+            return holes;
+        }
+
         public static List<(HatHead Head, (float Area, float Depth) Before, (float Area, float Depth) After)> Rows(ActorResolver resolver, Dictionary<(int, int), HatHead> cache, ItemModel m, string sex)
         {
             var tuck = m.Tuck ?? new HairTuck(m.Main);
             float low = m.Main.BoundsCenter.Y - m.Main.BoundsSize.Y / 2; // ActorFactory.HatWraps
-            return HeadsUnder(resolver, cache, low < -0.045f, sex).AsParallel().AsOrdered().Select(head =>
+            return HeadsUnder(resolver, cache, low < -0.045f, sex, tuck.Hides).AsParallel().AsOrdered().Select(head =>
             {
                 var before = Through(tuck, head);
-                return (head, before, m.Tuck == null || before.Area == 0 ? before : Through(tuck, head.Tucked(tuck)));
+                if (!tuck.Hides) return (head, before, m.Tuck == null || before.Area == 0 ? before : Through(tuck, head.Tucked(tuck)));
+                var under = head.Tucked(tuck);
+                var after = Through(tuck, under);
+                int holes = Holes(m, head, under);
+                return (head, before, holes == 0 ? after : (after.Area + 100f * holes, after.Depth));
             }).ToList();
         }
 
@@ -165,11 +255,11 @@ namespace OpenVCO.ItemModelCheck
                 try { m = ItemModel.Load(info); }
                 catch (Exception e) { Console.WriteLine($"{Path.GetFileName(info.Folder)}: {e.Message}"); bad++; continue; }
                 var tuck = m.Tuck ?? new HairTuck(m.Main);
-                if (!tuck.Covers) { Console.WriteLine($"{Path.GetFileName(info.Folder)}: no closed crown, the hair stays as it is"); continue; }
+                if (!tuck.Covers) { Console.WriteLine($"{Path.GetFileName(info.Folder)}: no closed crown, {(tuck.Hides ? "FAIL: hide_hair needs one" : "the hair stays as it is")}"); if (tuck.Hides) bad++; continue; }
                 var rows = Rows(resolver, cache, m, info.Json["sex"].Text(""));
                 var still = rows.Where(r => Seen(r.After)).ToList();
                 bad += still.Count;
-                Console.WriteLine($"{Path.GetFileName(info.Folder)}: band {tuck.Band:0.000} m, crown inside to {tuck.Top:0.000} m; {rows.Count} heads, hair outside the crown on {rows.Count(r => Seen(r.Before))} before tucking (up to {rows.Max(r => r.Before.Area):0} cm2), on {still.Count} after");
+                Console.WriteLine($"{Path.GetFileName(info.Folder)}: band {tuck.Band:0.000} m, crown inside to {tuck.Top:0.000} m; {rows.Count} heads, hair outside the crown on {rows.Count(r => Seen(r.Before))} before {(tuck.Hides ? "leaving it out" : "tucking")} (up to {rows.Max(r => r.Before.Area):0} cm2), on {still.Count} after");
                 foreach (var r in all ? rows : still)
                     Console.WriteLine($"  {(Seen(r.After) ? "FAIL" : "ok  ")} face {r.Head.Face} {(r.Head.Female ? "female" : "male  ")} head/{r.Head.Hair}: before {r.Before.Area,6:0.0} cm2, {r.Before.Depth * 100:0.0} cm out; after {r.After.Area:0.0} cm2, {r.After.Depth * 100:0.0} cm");
             }

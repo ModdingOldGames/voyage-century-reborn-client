@@ -279,6 +279,22 @@ namespace OpenVCO.Rendering
             return _materials[key] = m;
         }
 
+        /// <summary>A picture laid softly over the ground below it, as much as each corner's alpha says (outdoor maps of our own). The layers
+        /// draw one after the other with the solid scenery, so that everything transparent comes on top.</summary>
+        /// <param name="side">Above 0: a cliff, its picture comes from the sides and is this many metres wide.</param>
+        public Material GroundLayer(string texturePath, int layer, float side = 0f)
+        {
+            string key = "ground|" + texturePath + "|" + layer + "|" + side;
+            if (_materials.TryGetValue(key, out var m) && m) return m;
+            m = new Material(RoomMaterial(texturePath, false, false)) { name = "ground " + layer };
+            m.SetFloat("_SideMetres", side);
+            m.SetFloat("_AlphaFactor", -2f); // the corners' alpha instead of the picture's (-1 is solid)
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_ZWrite", 0f);
+            m.SetShaderPassEnabled("ShadowCaster", false); m.SetShaderPassEnabled("DepthOnly", false); m.SetShaderPassEnabled("DepthNormals", false);
+            m.renderQueue = 2460 + layer;
+            return _materials[key] = m;
+        }
+
         /// <summary>Material for characters/creatures: diffuse texture, alpha-tested, no baked light, both sides.</summary>
         /// <param name="opaque">No alpha test: the texture's alpha is not coverage (TECHNIC 4 garments of 0.70 keep a gloss mask
         /// there, mostly 0, so the default 0.5 cutoff dropped the whole armour / gown).</param>
@@ -297,7 +313,7 @@ namespace OpenVCO.Rendering
             m.SetFloat("_UseVertexColor", 0f);
             m.SetFloat("_ColorScale", 0.95f);
             if (gammaScale > 0) m.SetFloat("_GammaScale", gammaScale);
-            if (opaque) m.SetFloat("_Cutoff", 0f);
+            if (opaque) { m.SetFloat("_Cutoff", 0f); m.SetFloat("_AlphaFactor", -1f); }
             else if (cutoff >= 0f) m.SetFloat("_Cutoff", cutoff);
             if (oneSided) m.SetFloat("_Cull", (float)CullMode.Back);
             _materials[key] = m;

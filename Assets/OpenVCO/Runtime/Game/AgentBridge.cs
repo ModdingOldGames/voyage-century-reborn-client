@@ -102,6 +102,7 @@ namespace OpenVCO.Game
                 case "entities": return Entities(c, rest.Length > 0 ? float.Parse(rest, CultureInfo.InvariantCulture) : 60f);
                 case "items": return Items(c, rest);
                 case "ui": return UiFind(rest);
+                case "covered": return Covered();
                 case "audio":
                 {
                     // audio: mixer state, listener, music and the level of the last second; audio rec <file.wav> / audio stop:
@@ -115,6 +116,9 @@ namespace OpenVCO.Game
                         case "rec": return cap == null ? "no capture" : cap.Begin(ap.Length > 1 ? ap[1].Trim().Trim('"') : Path.Combine(_dir, "audio.wav"));
                         case "stop": return cap == null ? "no capture" : cap.End();
                         case "play": return au.Play(ap.Length > 1 ? ap[1].Trim() : "SE3018", OpenVCO.Audio.VcoAudio.ListenerPosition) != null ? "playing" : "not played";
+                        case "film": // audio film 0|1: films with sound.wav beside the pictures
+                            if (ap.Length > 1) _filmSound = ap[1].Trim() != "0";
+                            return "films " + (_filmSound ? "with" : "without") + " sound";
                         case "dip": // audio dip 0|1: music steps back for a talk or not (checks)
                             if (ap.Length > 1) OpenVCO.Audio.VcoAudio.Dips = ap[1].Trim() != "0";
                             return "dip " + (OpenVCO.Audio.VcoAudio.Dips ? "on" : "off");
@@ -387,6 +391,8 @@ namespace OpenVCO.Game
                     var field = typeof(OpenVCO.Core.ClientConfig).GetField(words[0]);
                     if (field == null || words.Length < 2) return "no setting " + words[0];
                     OpenVCO.Core.ClientConfig.Current.ForRun(words[0], Convert.ChangeType(words[1], field.FieldType, CultureInfo.InvariantCulture));
+                    var install = OpenVCO.Rendering.VcoAssets.Instance.Locator;
+                    if (words[0] == nameof(OpenVCO.Core.ClientConfig.OldAction) && install.HasNewActionSet) install.NewActions = OpenVCO.Core.ClientConfig.Current.OldAction == 0; // as the Control Panel does
                     GameUi.Instance?.Panel<NpcDialogPanel>().Switch();
                     return words[0] + " " + field.GetValue(OpenVCO.Core.ClientConfig.Current);
                 }
@@ -787,6 +793,16 @@ namespace OpenVCO.Game
                         if (Camera.main != null && (near == null || (a.transform.position - Camera.main.transform.position).sqrMagnitude < (near.transform.position - Camera.main.transform.position).sqrMagnitude)) near = a;
                     return drawn.Length + " creatures, curve " + OpenVCO.World.ActorAnimator.Curves + ", head " + OpenVCO.World.CreatureIdle.HeadTurns + (near != null ? " | nearest: " + near.Describe() : "");
                 }
+                case "packanimal":
+                {
+                    // packanimal: whose pack animals are here and how they walk; "packanimal clip <name>": the player's own plays
+                    // that clip of its rig ("clip" alone: back to its walk)
+                    var pack = OpenVCO.World.PackAnimals.Instance;
+                    if (!pack) return "none";
+                    if (rest.StartsWith("clip")) return pack.All.TryGetValue(OpenVCO.Protocol.ProtocolConstants.SelfObjectId, out var mine) && mine.View ? mine.View.Force(rest.Substring(4).Trim()) : "no animal of one's own drawn";
+                    if (rest.StartsWith("look") || rest.StartsWith("crowd")) return pack.Pretend(rest.Trim());
+                    return pack.Describe() + "\nways last frame " + OpenVCO.World.PackAnimalView.Cost.ToString("0.000", CultureInfo.InvariantCulture) + " ms";
+                }
                 case "fps":
                 {
                     // fps [n]: frame-time statistics over the last n frames (default 300)
@@ -819,6 +835,15 @@ namespace OpenVCO.Game
                         ccs.QaPick(int.Parse(fp[1], CultureInfo.InvariantCulture));
                     }
                     return gf.State.ToString();
+                }
+                case "film":
+                {
+                    // film <absolute folder> <frames> <fps> [<frame> <command>]: every frame as a picture, the game's time in even steps
+                    // whatever the machine does beside it; the command runs at that frame (QA)
+                    var p = rest.Split(new[] { ' ' }, 5);
+                    if (p.Length < 3) return "usage: film folder frames fps [frame command]";
+                    StartCoroutine(Film(p[0], int.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture), p.Length > 4 ? int.Parse(p[3], CultureInfo.InvariantCulture) : -1, p.Length > 4 ? p[4] : null));
+                    return "filming";
                 }
                 case "shot":
                 {
@@ -1020,16 +1045,88 @@ namespace OpenVCO.Game
                         + " sun " + (RenderSettings.sun != null ? RenderSettings.sun.name : "-") + " rp " + (QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline.name : "-")
                         + " casters " + System.Linq.Enumerable.Count(UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
                 }
+                case "twoswords":
+                {
+                    if (rest.Trim() is "trace" or "quiet")
+                    {
+                        _weaponTrace = rest.Trim() == "trace";
+                        return _weaponTrace ? "trace on" : "trace off";
+                    }
+                    var self = NetSession.Instance?.Client?.World.Self;
+                    var figure = WorldController.Instance != null && self != null ? WorldController.Instance.ViewOf(self.Id) : null;
+                    if (figure == null) return "no captain";
+                    // Exercise the same handlers as the action packets, without a target.
+                    // ActGroup.ini [prior] 6 = 103, the server's ordinary swing.
+                    if (rest.Trim() == "normal")
+                    {
+                        if (OpenVCO.World.ActGroup.Code(6) != "103") return "ordinary action unavailable";
+                        figure.PlayAction(6, true);
+                        return figure.LastAction + (figure.Animator.Together ? " together " + figure.GetComponent<OpenVCO.World.OffhandArm>().JointForm : " single");
+                    }
+                    if (rest.Trim() == "wound") { figure.PlayWound(); return figure.LastAction; }
+                    // QA only. Use the equipped schools and the installed ActGroup
+                    // mapping, without changing inventory or the offhand counter.
+                    if (rest.StartsWith("skill ", StringComparison.Ordinal))
+                    {
+                        var args = rest.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (args.Length != 3 || args[1] is not ("left" or "right") ||
+                            !int.TryParse(args[2], out int action)) return "skill left|right action";
+                        if (!figure.TryGetComponent<OpenVCO.World.OffhandArm>(out var second) || !second.Ready ||
+                            !figure.Animator) return "equip a second weapon";
+                        bool left = args[1] == "left";
+                        int school = left ? second.Stance : figure.PreviewSet;
+                        string name = OpenVCO.World.ActGroup.Clip(action, school);
+                        if (name == null || !name.StartsWith($"skill{school}_", StringComparison.OrdinalIgnoreCase) ||
+                            !figure.Animator.HasClip(name) || left && second.Known(name) != name)
+                            return "unavailable " + name;
+                        float[] hits;
+                        if (left) hits = second.Strike(name);
+                        else
+                        {
+                            figure.PlayAction(action, true);
+                            if (figure.LastAction != name) return "played " + figure.LastAction;
+                            hits = figure.Animator.StrikeTimes(name);
+                        }
+                        return name + " " + string.Join(" ", Array.ConvertAll(hits,
+                            t => t.ToString("F5", CultureInfo.InvariantCulture)));
+                    }
+                    int asked = rest.StartsWith("both ", StringComparison.Ordinal) && int.TryParse(rest.Substring(5), out int n) ? n : -1; // both 0|1|2: that joint strike
+                    if (asked >= OpenVCO.World.OtherSide.JointForms || asked < 0 && rest.Trim() is not ("series" or "both")) return figure.PreviewSwords(rest.Trim());
+                    if (figure.BodyData?.Second == null || !figure.TryGetComponent<OpenVCO.World.OffhandArm>(out var arm) || !arm.Ready)
+                        return "equip a second weapon";
+                    if (rest.Trim() != "series")
+                    {
+                        int main = figure.PreviewSet;
+                        var played = figure.Animator.PlayOnce($"attack{main}_1");
+                        if (played.Name == null || !arm.JoinHands(main, asked)) return "no joint attack";
+                        StartCoroutine(BackToGuard(figure, played.Length));
+                        return "both hands " + played.Name + " form " + arm.JointForm;
+                    }
+                    StartCoroutine(SwordSeries(figure, arm));
+                    return "sword series";
+                }
                 case "offhand":
                 {
-                    // offhand: what the arm of the second weapon does now (World/OffhandArm); offhand show <pistol_low|shot|recock|draw ...>
-                    var words = rest.Trim().Split(' ');
+                    // offhand: what the arm of the second weapon does now (World/OffhandArm); offhand show <pistol_low|shot|recock|left attack4_6 ...>; offhand body 0: only the arm strikes
+                    var words = rest.Trim().Split(new[] { ' ' }, 2);
+                    if (words[0] == "body") { OpenVCO.World.OffhandArm.ArmOnly = words.Length > 1 && words[1] == "0"; return OpenVCO.World.OffhandArm.ArmOnly ? "arm only" : "whole body"; }
                     var wc = WorldController.Instance;
                     var self = NetSession.Instance?.Client?.World.Self;
                     var me = wc != null && self != null ? wc.ViewOf(self.Id) : null;
                     if (me == null || !me.TryGetComponent<OpenVCO.World.OffhandArm>(out var arm) || !arm.enabled) return "no second weapon";
                     if (words[0] == "show" && !arm.Show(words.Length > 1 ? words[1] : null)) return "no such movement";
                     return arm.Describe();
+                }
+                case "shafthand": // shafthand 0|1: the woman's right hand on the shaft (World/ShaftHand)
+                    if (rest.Trim().Length > 0) OpenVCO.World.ActorAnimator.ShaftHolds = rest.Trim() != "0";
+                    return OpenVCO.World.ActorAnimator.ShaftHolds ? "hand on the shaft" : "clips as they are";
+                case "sheath":
+                {
+                    // sheath [toggle]: the main weapon put away (World/WeaponsAway), as the Z key
+                    if (rest.Trim() == "toggle") OpenVCO.World.WeaponsAway.Toggle();
+                    var own = NetSession.Instance?.Client?.World.Self;
+                    var figure = WorldController.Instance != null && own != null ? WorldController.Instance.ViewOf(own.Id) : null;
+                    return figure != null && figure.TryGetComponent<OpenVCO.World.SheathedWeapon>(out var worn) ? worn.Describe() : "no weapon";
                 }
                 case "weaponturn":
                 {
@@ -1082,6 +1179,15 @@ namespace OpenVCO.Game
                     if (p.Length > 3) cfg.CameraFollowBehind = p[3] != "0";
                     WorldController.Instance?.ApplyCameraOptions();
                     return "collision " + cfg.CameraCollision + " fade " + cfg.CameraFade + " free " + cfg.FreeCamera + " follow " + cfg.CameraFollowBehind;
+                }
+                case "wallrise":
+                {
+                    // wallrise [0|1]: the rise at walls in mazes (QA comparisons)
+                    var p = rest.Split(' ');
+                    if (p[0].Length > 0) OpenVCO.CameraRig.OrbitCamera.RiseAtWalls = p[0] != "0";
+                    var rc = UnityEngine.Object.FindAnyObjectByType<OpenVCO.CameraRig.OrbitCamera>();
+                    return "rise " + OpenVCO.CameraRig.OrbitCamera.RiseAtWalls + " passages " + OpenVCO.CameraRig.CameraPatches.Passages + " now " + (rc != null ? F(rc.WallRise) : "-")
+                        + " clear " + F(OpenVCO.CameraRig.CameraPatches.LastClear);
                 }
                 case "camtilt":
                 {
@@ -1197,7 +1303,16 @@ namespace OpenVCO.Game
                     if (street != null && rest.Length > 0) OpenVCO.World.Town.TownLampLights.Force = rest == "on" ? 1 : rest == "off" ? 0 : -1; // lamps on|off|auto
                     return (street != null ? "street lamps: " + street.Describe() + "\n" : "") + n + " lamp sets\n" + sb2;
                 }
-                case "town": return OpenVCO.World.Town.TownLife.DescribeSmall(); // strays and children with their places
+                case "town":
+                    // Keep passing pedestrians out of a local movement recording.
+                    if (rest.Trim() is "on" or "off")
+                    {
+                        OpenVCO.World.Town.TownLife.Enabled = rest.Trim() == "on";
+                        return "town " + rest.Trim();
+                    }
+                    if (rest.Trim() == "seats" || rest.StartsWith("sit ", StringComparison.Ordinal))
+                        return OpenVCO.World.Town.TownLife.Instance?.Qa(rest.Trim()) ?? "no town";
+                    return OpenVCO.World.Town.TownLife.DescribeSmall(); // strays and children with their places
                 case "animplay":
                 {
                     // animplay <entity id> <clip> [loop 0|1]: plays a clip on an entity view (.ani type/speed QA)
@@ -1280,6 +1395,283 @@ namespace OpenVCO.Game
                 UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = at, scroll = i % 2 == 0 ? new Vector2(0f, Mathf.Sign(notches) * 120f) : Vector2.zero });
                 yield return null;
             }
+        }
+
+        // Local pose rehearsal. Use the same automatic left-hand selection as combat.
+        // PlayOnce holds its last frame. In play, EntityView goes back to the guard when the blow is over.
+        static System.Collections.IEnumerator BackToGuard(OpenVCO.World.EntityView figure, float after)
+        {
+            int once = figure.Animator.Once;
+            yield return new WaitForSeconds(after);
+            if (!figure || !figure.Animator || figure.Animator.Once != once) yield break;
+            int main = figure.PreviewSet;
+            figure.Animator.Play(true, main is 5 or 8 ? OpenVCO.World.OtherSide.GuardClip(main) : "standing" + main);
+        }
+
+        // No equipment, targets or attack commands are sent to the server.
+        static System.Collections.IEnumerator SwordSeries(OpenVCO.World.EntityView figure, OpenVCO.World.OffhandArm arm)
+        {
+            int main = figure.PreviewSet;
+            var attacks = main == 8 ? OpenVCO.World.OtherSide.AxeBlows(OpenVCO.World.OffhandArm.Modern(figure.BodyData))
+                : new[] { $"attack{main}_2", $"attack{main}_3", $"attack{main}_6" };
+            foreach (string right in attacks)
+            {
+                if (!figure || !figure.Animator || !arm || !arm.Ready || figure.BodyData?.Second == null) yield break;
+                var struck = figure.Animator.PlayOnce(right);
+                // PlayOnce holds its last frame. In play, EntityView resumes the paired guard as the clip ends.
+                arm.StartCoroutine(BackToGuard(figure, struck.Length));
+                yield return new WaitForSeconds(Mathf.Max(struck.Length + .1f, main == 5 ? 2.20f : 1.48f));
+                if (!figure || !arm || !arm.Ready || figure.BodyData?.Second == null) yield break;
+                arm.Strike(null);
+                yield return new WaitForSeconds(1.48f);
+            }
+            if (figure && figure.Animator && figure.BodyData?.Second != null)
+                figure.Animator.Play(true, main is 5 or 8 ? OpenVCO.World.OtherSide.GuardClip(main) : "standing" + main);
+        }
+
+        bool _weaponTrace;
+        bool _filmSound; // "audio film 1": every film gets the game's own mix as sound.wav, in step with its pictures and unheard at the machine
+
+        static void WriteWav(string path, System.Collections.Generic.List<float> mix, int channels, int rate)
+        {
+            using var w = new BinaryWriter(File.Create(path));
+            int bytes = mix.Count * 2;
+            w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16); w.Write((short)1); w.Write((short)channels); w.Write(rate); w.Write(rate * channels * 2);
+            w.Write((short)(channels * 2)); w.Write((short)16); w.Write(Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+            foreach (float v in mix) w.Write((short)Mathf.RoundToInt(Mathf.Clamp(v, -1f, 1f) * 32767f));
+        }
+        static readonly int[] StepBones = { 3, 6, 7, 10, 11 }; // hips, ankles and toes
+
+        // Only on explicit bridge request. Record the renderer's live holder, which
+        // changes at the grip event. Reading the socket alone would miss a flying hilt.
+        /// <summary>The finished pose after every layer (each bone against its parent), and how far the skin of the right and the left
+        /// shoulder is stretched against the model at rest: the longest edge and the one that only 2 in 100 exceed.</summary>
+        static void TracePose(StringBuilder log, int frame)
+        {
+            var self = NetSession.Instance?.Client?.World.Self;
+            var view = WorldController.Instance != null && self != null ? WorldController.Instance.ViewOf(self.Id) : null;
+            if (view == null || !view.Animator || view.BodyData?.Skeleton == null || view.Animator.Bones.Count != OpenVCO.World.OtherSide.Bones) return;
+            var bones = view.Animator.Bones;
+            log.Append(frame).Append('\t').Append(view.Animator.CurrentClip).Append('\t');
+            for (int side = 0; side < 2; side++)
+            {
+                var ratios = new System.Collections.Generic.List<float>();
+                int collar = side == 0 ? 16 : 21;
+                foreach (var skin in view.Animator.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    var mesh = skin.sharedMesh;
+                    var part = view.BodyData.Parts.Find(p => p.Mesh == mesh);
+                    if (!mesh || !mesh.isReadable || part == null || part.IsHandItem) continue;
+                    var at = mesh.vertices; var weights = mesh.boneWeights; var binds = mesh.bindposes; var own = skin.bones;
+                    if (weights.Length != at.Length) continue;
+                    var near = new bool[own.Length];
+                    for (int b = 0; b < own.Length; b++) near[b] = own[b] && (own[b] == bones[collar] || own[b] == bones[collar + 1]);
+                    var to = new Matrix4x4[own.Length];
+                    for (int b = 0; b < own.Length; b++) if (own[b]) to[b] = own[b].localToWorldMatrix * binds[b];
+                    float Share(BoneWeight w) => (near[w.boneIndex0] ? w.weight0 : 0f) + (near[w.boneIndex1] ? w.weight1 : 0f) + (near[w.boneIndex2] ? w.weight2 : 0f) + (near[w.boneIndex3] ? w.weight3 : 0f);
+                    Vector3 Now(int v)
+                    {
+                        var w = weights[v];
+                        return to[w.boneIndex0].MultiplyPoint3x4(at[v]) * w.weight0 + to[w.boneIndex1].MultiplyPoint3x4(at[v]) * w.weight1
+                            + to[w.boneIndex2].MultiplyPoint3x4(at[v]) * w.weight2 + to[w.boneIndex3].MultiplyPoint3x4(at[v]) * w.weight3;
+                    }
+                    var triangles = mesh.triangles;
+                    float scale = view.Animator.transform.lossyScale.y;
+                    for (int t = 0; t < triangles.Length; t++)
+                    {
+                        int a = triangles[t], b = triangles[t % 3 == 2 ? t - 2 : t + 1];
+                        if (Share(weights[a]) < .2f && Share(weights[b]) < .2f) continue;
+                        float rest = (at[a] - at[b]).magnitude;
+                        if (rest > .01f) ratios.Add((Now(a) - Now(b)).magnitude / (rest * scale));
+                    }
+                }
+                ratios.Sort();
+                log.AppendFormat(CultureInfo.InvariantCulture, "{0} {1:F2} {2:F2} ", side == 0 ? "R" : "L",
+                    ratios.Count > 0 ? ratios[ratios.Count - 1] : 0f, ratios.Count > 0 ? ratios[(int)(ratios.Count * .98f)] : 0f);
+            }
+            log.Append('\t');
+            for (int b = 0; b < bones.Count; b++)
+            {
+                var q = bones[b].localRotation;
+                log.AppendFormat(CultureInfo.InvariantCulture, "{0}{1:F5} {2:F5} {3:F5} {4:F5}", b == 0 ? "" : " ", q.x, q.y, q.z, q.w);
+            }
+            log.AppendLine();
+        }
+
+        static void TraceWeapons(StringBuilder log, StringBuilder steps, int frame)
+        {
+            var self = NetSession.Instance?.Client?.World.Self;
+            var view = WorldController.Instance != null && self != null ? WorldController.Instance.ViewOf(self.Id) : null;
+            if (view == null || !view.Animator || view.BodyData?.Skeleton == null) return;
+            var actor = view.Animator;
+            var bones = actor.Bones;
+            if (bones.Count != OpenVCO.World.OtherSide.Bones) return;
+            var inverse = actor.transform.worldToLocalMatrix;
+            // Keep the stride clock and the world-space feet across a model change.
+            // Read the live actor here, since the one at the start of filming can be gone.
+            steps.Append(frame).Append('\t').Append(actor.CurrentClip)
+                .AppendFormat(CultureInfo.InvariantCulture, "\t{0:F6}\t{1:F5}", actor.Phase, Time.unscaledTime);
+            foreach (int index in StepBones)
+            {
+                var point = bones[index].position;
+                steps.AppendFormat(CultureInfo.InvariantCulture, "\t{0:F5} {1:F5} {2:F5}", point.x, point.y, point.z);
+            }
+            // A wrist joint is about a palm length away from the handle.
+            // These rotations let the checks use each rig's own reachGrip.
+            void Wrist(int index)
+            {
+                var q = OpenVCO.World.WornPlace.Turned(bones[index], actor.transform);
+                steps.AppendFormat(CultureInfo.InvariantCulture, "\t{0:F6} {1:F6} {2:F6} {3:F6}", q.x, q.y, q.z, q.w);
+            }
+            Wrist(19);
+            Wrist(24);
+            // Stock geometry is off the muzzle axis. Record the visible fist
+            // and the live holder's axes for an independent mesh check.
+            if (view.BodyData.Stock != null)
+            {
+                var palm = bones[19].TransformPoint(OpenVCO.World.LeftBlow.V(view.BodyData.Stock.Palm));
+                var p = inverse.MultiplyPoint3x4(palm);
+                steps.AppendFormat(CultureInfo.InvariantCulture, "\t{0:F5} {1:F5} {2:F5}", p.x, p.y, p.z);
+            }
+            log.Append(frame).Append('\t').Append(actor.CurrentClip);
+            void Point(Vector3 p) => log.AppendFormat(CultureInfo.InvariantCulture, "\t{0:F5} {1:F5} {2:F5}", p.x, p.y, p.z);
+            foreach (var bone in bones) Point(inverse.MultiplyPoint3x4(bone.position));
+            foreach (var mesh in actor.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var part = view.BodyData.Parts.Find(p => p.Mesh == mesh.sharedMesh);
+                if (part == null || !part.IsHandItem || part.Bone < 0 || part.Bone >= mesh.bones.Length) continue;
+                var holder = mesh.bones[part.Bone];
+                if (!holder) continue;
+                // The axe handle can be offset from the model axis. Record
+                // the actual palm and closest point on the fitted shaft, also
+                // while the shoulder holder is carrying the weapon.
+                if (actor.Shaft != null && part.Bone == OpenVCO.World.ShaftHand.Holding &&
+                    string.Equals(part.Part.Section, "Weapon", StringComparison.OrdinalIgnoreCase))
+                {
+                    var palm = inverse.MultiplyPoint3x4(bones[19].TransformPoint(OpenVCO.World.LeftBlow.V(actor.Shaft.Palm)));
+                    var at = inverse.MultiplyPoint3x4(holder.position);
+                    var turn = OpenVCO.World.WornPlace.Turned(holder, actor.transform);
+                    actor.Shaft.Nearest(OpenVCO.World.LeftBlow.N(palm), OpenVCO.World.LeftBlow.N(at),
+                        OpenVCO.World.LeftBlow.N(turn), out var on, out _);
+                    steps.AppendFormat(CultureInfo.InvariantCulture, "\t{0:F5} {1:F5} {2:F5}\t{3:F5} {4:F5} {5:F5}",
+                        palm.x, palm.y, palm.z, on.X, on.Y, on.Z);
+                }
+                var matrix = inverse * holder.localToWorldMatrix * view.BodyData.Skeleton.Bindposes[part.Bone] *
+                    OpenVCO.Rendering.ActorFactory.ToUnity(part.Mount);
+                if (view.BodyData.Stock != null && string.Equals(part.Part.Section, "Weapon", StringComparison.OrdinalIgnoreCase))
+                    for (int i = 0; i < 3; i++)
+                    {
+                        Vector3 axis = matrix.GetColumn(i);
+                        steps.AppendFormat(CultureInfo.InvariantCulture, "\t{0:F6} {1:F6} {2:F6}", axis.x, axis.y, axis.z);
+                    }
+                log.Append('\t').Append(part.Part.Section);
+                Point(matrix.MultiplyPoint3x4(Vector3.zero));
+                Point(matrix.MultiplyPoint3x4(part.Axis * part.Reach));
+                Point(matrix.MultiplyPoint3x4(part.Axis * (part.Reach - part.Length)));
+            }
+            steps.AppendLine();
+            log.AppendLine();
+        }
+
+        System.Collections.IEnumerator Film(string folder, int frames, float fps, int at, string command)
+        {
+            Directory.CreateDirectory(folder);
+            string note = "";
+            var trace = _weaponTrace ? new StringBuilder() : null;
+            // Keep event indices separate from the per-frame geometry. A smoke
+            // particle can linger across several shots, especially during a volley.
+            var shots = _weaponTrace ? new StringBuilder() : null;
+            var grips = _weaponTrace ? new StringBuilder() : null;
+            var steps = _weaponTrace ? new StringBuilder() : null;
+            var poses = _weaponTrace ? new StringBuilder() : null;
+            OpenVCO.World.SheathedWeapon worn = null;
+            int frame = 0;
+            OpenVCO.World.ActorAnimator actor = null;
+            OpenVCO.World.OffhandArm arm = null;
+            var contacts = _weaponTrace ? new StringBuilder() : null;
+            void Contact(string hand, OpenVCO.Formats.Animation.AnimationEvent e)
+            {
+                string name = e.Name?.Trim() ?? "";
+                if (name.StartsWith("asub", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("pat", StringComparison.OrdinalIgnoreCase))
+                    contacts.Append(frame).Append('\t').Append(hand).Append('\t').AppendLine(name);
+            }
+            void Other(OpenVCO.Formats.Animation.AnimationEvent e) => Contact("OffHand", e);
+            void Right(OpenVCO.Formats.Animation.AnimationEvent e)
+            {
+                Contact("Weapon", e);
+                if (string.Equals(e.Name?.Trim(), "pat39", StringComparison.OrdinalIgnoreCase))
+                    shots.Append(frame).AppendLine("\tWeapon");
+            }
+            void Left() => shots.Append(frame).AppendLine("\tOffHand");
+            if (trace != null)
+            {
+                var self = NetSession.Instance?.Client?.World.Self;
+                var view = self != null && WorldController.Instance != null ? WorldController.Instance.ViewOf(self.Id) : null;
+                if (view != null)
+                {
+                    actor = view.Animator;
+                    if (actor) actor.EventFired += Right;
+                    view.TryGetComponent(out worn);
+                    if (view.TryGetComponent(out arm)) { arm.ShotFired += Left; arm.EventFired += Other; }
+                }
+            }
+            Time.captureDeltaTime = 1f / Mathf.Clamp(fps, 5f, 120f);
+            // The renderer takes the mix off the device: nothing is heard at the machine while a film is made. Only then the effects sound.
+            var config = OpenVCO.Core.ClientConfig.Current;
+            int effects = config.SoundVolume, music = config.MusicVolume;
+            var mix = _filmSound && AudioRenderer.Start() ? new System.Collections.Generic.List<float>() : null;
+            int ears = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : AudioSettings.speakerMode == AudioSpeakerMode.Stereo ? 2 : 0;
+            if (mix != null && ears == 0) { AudioRenderer.Stop(); mix = null; note = "no sound: neither mono nor stereo"; }
+            if (mix != null) { config.SoundVolume = 100; config.MusicVolume = 0; OpenVCO.Audio.VcoAudio.Ensure().ApplyVolumes(); }
+            try
+            {
+                for (int f = 0; f < frames; f++)
+                {
+                    frame = f;
+                    if (f == at) { try { note = Run(command); } catch (Exception e) { note = "error " + e.Message; } }
+                    yield return new WaitForEndOfFrame();
+                    if (mix != null)
+                        using (var part = new Unity.Collections.NativeArray<float>(AudioRenderer.GetSampleCountForCaptureFrame() * ears, Unity.Collections.Allocator.Temp))
+                        {
+                            if (part.Length > 0 && AudioRenderer.Render(part)) mix.AddRange(part.ToArray());
+                        }
+                    if (trace != null)
+                    {
+                        TraceWeapons(trace, steps, f);
+                        TracePose(poses, f);
+                        grips.Append(f).Append('\t').Append(worn ? worn.Describe() : "-")
+                            .Append('\t').AppendLine(arm ? arm.Describe() : "-");
+                    }
+                    var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                    try { File.WriteAllBytes(Path.Combine(folder, f.ToString("0000", CultureInfo.InvariantCulture) + ".jpg"), tex.EncodeToJPG(92)); }
+                    finally { Destroy(tex); }
+                }
+            }
+            finally
+            {
+                if (mix != null)
+                {
+                    config.SoundVolume = effects; config.MusicVolume = music;
+                    OpenVCO.Audio.VcoAudio.Ensure().ApplyVolumes();
+                    AudioRenderer.Stop();
+                    WriteWav(Path.Combine(folder, "sound.wav"), mix, ears, AudioSettings.outputSampleRate);
+                }
+                Time.captureDeltaTime = 0f;
+                if (actor) actor.EventFired -= Right;
+                if (arm) { arm.ShotFired -= Left; arm.EventFired -= Other; }
+            }
+            if (trace != null)
+            {
+                File.WriteAllText(Path.Combine(folder, "weapons.tsv"), trace.ToString());
+                File.WriteAllText(Path.Combine(folder, "shots.tsv"), shots.ToString());
+                File.WriteAllText(Path.Combine(folder, "contacts.tsv"), contacts.ToString());
+                File.WriteAllText(Path.Combine(folder, "grips.tsv"), grips.ToString());
+                File.WriteAllText(Path.Combine(folder, "steps.tsv"), steps.ToString());
+                File.WriteAllText(Path.Combine(folder, "bones.tsv"), poses.ToString());
+            }
+            File.WriteAllText(Path.Combine(folder, "done.txt"), note);
         }
 
         static System.Collections.IEnumerator Shot(string path)
@@ -1477,6 +1869,43 @@ namespace OpenVCO.Game
                 if (++n >= 40) break;
             }
             return sb.ToString();
+        }
+
+        /// <summary>Every button, field, slider and item cell on the screen whose middle takes no click, and what lies over it (the face button of the
+        /// chat lay under the shortcut bar at 1024x768). A line each: path, middle, cover.</summary>
+        static string Covered()
+        {
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events == null) return "no event system";
+            var sb = new StringBuilder();
+            var corners = new Vector3[4];
+            var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+            int seen = 0, covered = 0;
+            void Look(RectTransform rt)
+            {
+                var canvas = rt.GetComponentInParent<Canvas>();
+                if (canvas == null) return;
+                rt.GetWorldCorners(corners);
+                var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+                Vector2 at = RectTransformUtility.WorldToScreenPoint(cam, (corners[0] + corners[2]) / 2);
+                // scrolled out of its list
+                for (var up = rt.parent; up != null; up = up.parent)
+                    if ((up.GetComponent<UnityEngine.UI.RectMask2D>() != null || up.GetComponent<UnityEngine.UI.Mask>() != null) && !RectTransformUtility.RectangleContainsScreenPoint((RectTransform)up, at, cam)) return;
+                seen++;
+                hits.Clear();
+                events.RaycastAll(new UnityEngine.EventSystems.PointerEventData(events) { position = at }, hits);
+                Transform top = hits.Count > 0 ? hits[0].gameObject.transform : null;
+                if (top != null && (top == rt || top.IsChildOf(rt))) return;
+                bool outside = at.x < 0 || at.y < 0 || at.x > UnityEngine.Screen.width || at.y > UnityEngine.Screen.height;
+                covered++;
+                sb.Append(NodePath(rt)).Append('\t').Append(Mathf.RoundToInt(at.x)).Append(' ').Append(Mathf.RoundToInt(UnityEngine.Screen.height - at.y))
+                  .Append('\t').Append(outside ? "outside the screen" : top != null ? "under " + NodePath(top) : "takes no click").Append('\n');
+            }
+            foreach (var part in UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Selectable>())
+                if (part.isActiveAndEnabled && part.IsInteractable()) Look((RectTransform)part.transform);
+            foreach (var cell in UnityEngine.Object.FindObjectsByType<OpenVCO.UI.ItemSlot>())
+                if (cell.isActiveAndEnabled && cell.GetComponent<UnityEngine.UI.Selectable>() == null) Look((RectTransform)cell.transform);
+            return covered + " of " + seen + " without a click at " + UnityEngine.Screen.width + "x" + UnityEngine.Screen.height + "\n" + sb;
         }
 
         static string NodePath(Transform t)

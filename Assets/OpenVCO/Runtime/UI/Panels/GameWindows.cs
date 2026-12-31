@@ -38,6 +38,7 @@ namespace OpenVCO.UI
             ui.Panel<DyePanel>();
             ui.Panel<MyShipsPanel>();
             ui.Panel<CompanyShipPanel>();
+            ui.Panel<RoadDonePanel>();
             ui.Panel<WorldMapPanel>();
             ui.Panel<ComposePanel>();
             ui.Panel<WorkshopPanel>();

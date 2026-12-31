@@ -18,12 +18,16 @@ namespace OpenVCO.UI
     public sealed partial class RebuildPanel
     {
         const float W = 580, At = 21, Wide = W - 2 * At, PicW = 210, RowH = 46;
+        const int Seen = 5;
         bool _wood;
+        int _top, _rows, _all;
+        Scrollbar _bar; // stays while the rows are laid anew, or a drag on it would end at the first row
         RectTransform _body;
         readonly BoardKeys _keys = new BoardKeys();
         readonly Dictionary<string, int> _change = new Dictionary<string, int>();
         static readonly Color Cream = new Color32(246, 230, 187, 255), Gilt = new Color32(255, 220, 110, 255), Ink = new Color32(43, 28, 14, 255),
-            Good = new Color32(32, 84, 44, 255), Bad = new Color32(142, 28, 16, 255);
+            Good = new Color32(32, 84, 44, 255), Bad = new Color32(142, 28, 16, 255),
+            Past = new Color32(176, 160, 128, 255), Now = new Color32(170, 226, 140, 255);
 
         internal override bool HasArrows => _wood;
         internal override void Restyle()
@@ -32,6 +36,7 @@ namespace OpenVCO.UI
             Hide();
             _ships.Clear();
             _body = null;
+            _bar = null;
             _model = null;
             _need = _effect = _hint = null;
             Dispose();
@@ -41,7 +46,19 @@ namespace OpenVCO.UI
         {
             if (!_wood) return false;
             if (key == "left" || key == "right") { Class((_kind + (key == "right" ? 1 : 2)) % 3); return true; }
+            // the list goes on above and below the rows in sight
+            if (key == "down" && _rows > 0 && _keys.At == _rows - 1 && _top + Seen < _all) { Turn(_top + 1); return true; }
+            if (key == "up" && _keys.At == 0 && _top > 0) { Turn(_top - 1); return true; }
+            if (key == "pageup" || key == "pagedown") { Turn(_top + (key == "pageup" ? -Seen : Seen)); return true; }
             return _keys.Press(key);
+        }
+
+        void Turn(int row)
+        {
+            row = Mathf.Clamp(row, 0, Mathf.Max(0, _all - Seen));
+            if (row == _top) return;
+            _top = row;
+            Refresh();
         }
 
         void Class(int kind)
@@ -52,15 +69,17 @@ namespace OpenVCO.UI
             _change.Clear();
             _effectLine = "";
             _keys.Light(-1);
-            Refresh();
+            PickFirst();
         }
 
         VcoWindow BuildTimber()
         {
             var w = Bare("dlgShipRebuild", W, 600, ConversationView.X, 40);
+            w.gameObject.AddComponent<Wheel>().Turn = by => Turn(_top + by);
             _model = UiKit.Node(w.transform, "rebuildModel", At + 5, Inner + Head + 42, PicW - 10, 5 * RowH - 44).gameObject.AddComponent<RawImage>();
             _model.color = new Color(1, 1, 1, 0);
             PreviewDrag.Attach(_model.gameObject, deg => { if (_doll != null) _doll.Turn(deg); });
+            _bar = Track((RectTransform)w.transform, W - At - 13, Inner + Head + 40, Seen * RowH - 2, v => Turn(Mathf.RoundToInt(v * Mathf.Max(0, _all - Seen))));
             return w;
         }
 
@@ -86,7 +105,7 @@ namespace OpenVCO.UI
             y += 37;
             // the ship in her frame, the choices beside her
             UiKit.Image(_body, "rim", At + 3, y, PicW - 6, 5 * RowH - 40, UiStyle.White, new Color32(160, 116, 40, 255));
-            UiKit.Image(_body, "sea", At + 4, y + 1, PicW - 8, 5 * RowH - 42, UiStyle.White, new Color32(16, 26, 34, 255));
+            UiKit.Image(_body, "sea", At + 4, y + 1, PicW - 8, 5 * RowH - 42, UiStyle.White, UiStyle.ShipGround);
             var sel = _selected > 0 ? UiData.Item(View, _selected) : null;
             for (int i = 0; i < 2; i++)
             {
@@ -97,19 +116,29 @@ namespace OpenVCO.UI
                 if (after) plank.Answer.Off = sel == null;
                 Window.Know(plank.Face);
             }
-            float x = At + PicW + 4, wide = Wide - PicW - 4;
-            for (int i = 0; i < offers.Count && i < 5; i++)
+            _all = offers.Count;
+            _top = Mathf.Clamp(_top, 0, Mathf.Max(0, _all - Seen));
+            _rows = Mathf.Min(Seen, _all - _top);
+            float x = At + PicW + 4, wide = Wide - PicW - 4 - (_all > Seen ? 17 : 0);
+            Follow(_bar, _top, Seen, _all);
+            int mine = UiText.Int(UiData.Item(ViewId.Ship, 1), "ShipModel");
+            for (int i = 0; i < _rows; i++)
             {
-                int key = offers[i].Key;
-                var s = offers[i].Value;
+                int key = offers[_top + i].Key;
+                var s = offers[_top + i].Value;
+                int grade = UiText.Int(s, "Level");
+                bool past = grade <= _tier, now = _here && grade == _next;
+                string mark = UiText.Int(s, "ShipModel") == mine ? "your ship" : grade == _tier ? "her level now" : past ? "passed" : now ? "next" : "";
                 var row = Board(_body, "rebuildShip" + i, x, y + i * RowH, wide, RowH - 2, "tall");
                 row.Answer.Chosen = key == _selected;
                 var icon = UiData.ItemIcon(s);
-                if (icon != null) UiKit.Image(row.Words, "icon", 9, 6, 32, 32, icon, Color.white);
-                var name = Write(row.Words, 48, 2, wide - 60, 21, Loc.Tr(UiText.Get(UiText.Str(s, "Name"))), 16, Cream, TextAnchor.MiddleLeft, true);
+                if (icon != null) UiKit.Image(row.Words, "icon", 9, 6, 32, 32, icon, past ? new Color(1, 1, 1, 0.55f) : Color.white);
+                var name = Write(row.Words, 48, 2, wide - 60, 21, Loc.Tr(UiText.Get(UiText.Str(s, "Name"))), 16, past ? Past : Cream, TextAnchor.MiddleLeft, true);
                 Smaller(name, wide - 60, 11);
-                var level = Write(row.Words, 48, 22, 130, 19, string.Format(Loc.Tr("level {0}"), UiText.Int(s, "Level")), 14, Cream, TextAnchor.MiddleLeft);
-                var price = Write(row.Words, wide - 164, 22, 150, 19, string.Format(Loc.Tr("{0} silver"), UiText.Money(UiText.Int(s, "ShipRebuildCost"))), 15, Gilt, TextAnchor.MiddleRight, true);
+                var price = Write(row.Words, wide - 164, 22, 150, 19, string.Format(Loc.Tr("{0} silver"), UiText.Money(UiText.Int(s, "ShipRebuildCost"))), 15, past ? Past : Gilt, TextAnchor.MiddleRight, true);
+                float left = wide - 68 - price.preferredWidth;
+                var level = Write(row.Words, 48, 22, left, 19, string.Format(Loc.Tr("level {0}"), grade) + (mark.Length > 0 ? ", " + Loc.Tr(mark) : ""), 14, past ? Past : now ? Now : Cream, TextAnchor.MiddleLeft);
+                Smaller(level, left, 10);
                 foreach (var t in new[] { name, level, price }) Outlined(t);
                 row.Lay(name, null, () => Choose(key));
                 _keys.Add(row.Answer, () => Choose(key));
@@ -120,7 +149,7 @@ namespace OpenVCO.UI
             var flag = UiData.Item(ViewId.Ship, 1);
             // what changes, in four cells
             var paper = UiKit.Node(_body, "change", At + 4, y, Wide - 8, 50);
-            var cells = new[] { ("Hull", "S/MaxHP", "Hull"), ("Sail", "S/MaxSailHP", "Sail"), ("Cannons", "", "Cannon"), ("Cargo", "S/LoadMax", "Load") };
+            var cells = new[] { ("Hull", "S/MaxHP", "Hull"), ("Sail", "S/MaxSailHP", "Sail"), ("Cannons", "CabinCannonMax", "Cannon"), ("Cargo", "S/LoadMax", "Load") };
             float cell = (Wide - 28) / 4;
             for (int i = 0; i < 4; i++)
             {
@@ -139,7 +168,7 @@ namespace OpenVCO.UI
             const float high = down * 20 + 14;
             paper = UiKit.Node(_body, "need", At + 4, y, Wide - 8, high);
             if (sel == null)
-                Write(paper, 14, 0, Wide - 36, high, Loc.Tr(offers.Count == 0 ? "No ship of this class can be rebuilt here." : "Please select the type of ship that you want to rebuild!"), 16, Ink, TextAnchor.MiddleCenter, pitch: 21);
+                Write(paper, 14, 0, Wide - 36, high, Nothing(), 16, Ink, TextAnchor.MiddleCenter, pitch: 21);
             else
             {
                 var lines = _needLines.FindAll(l => l.Length > 0);
@@ -156,8 +185,10 @@ namespace OpenVCO.UI
             Sheet(paper, Wide - 8, high);
             y += high + 9;
 
-            bool may = sel != null && !_needLines.Exists(l => l.StartsWith("-")); // what is missing stands in red above
-            var go = Button(_body, "btnOk", At, y, Wide / 2 - 2, 34, Loc.Tr("Rebuild"), may ? Rebuild : (Action)null);
+            bool may = sel != null && UiText.Int(sel, "Level") == _next && !_needLines.Exists(l => l.StartsWith("-")); // what is missing stands in red above
+            // a level she has, or one further on, says so on the button itself; what is missing for the next stands on the paper
+            bool other = sel != null && UiText.Int(sel, "Level") != _next && _needLines.Count > 0;
+            var go = Button(_body, "btnOk", At, y, Wide / 2 - 2, 34, other ? Need(_needLines[0].TrimStart('-')) : Loc.Tr("Rebuild"), may ? Rebuild : (Action)null);
             go.Answer.Off = !may;
             _keys.Add(go.Answer, may ? Rebuild : (Action)null);
             var back = Button(_body, "btnCancel", At + Wide / 2 + 2, y, Wide / 2 - 2, 34, Loc.Tr("Back"), ToMenu);
@@ -174,13 +205,37 @@ namespace OpenVCO.UI
             if (lit >= 0 && lit < _keys.Count) _keys.Light(lit);
         }
 
+        /// <summary>What the paper says while no ship is chosen: why none of this class is next, and where to sail for it.</summary>
+        string Nothing()
+        {
+            if (_next == 0) return Loc.Tr("She has been rebuilt as far as her frames allow.");
+            if (_here) return string.Format(Loc.Tr("This yard has no level {0} ship of this class for you. Look at the other classes."), _next);
+            string words = string.Format(Loc.Tr("Her next level is {0}. This yard cannot build it."), _next);
+            if (_ports.Length < 2) return words;
+            words += "\n" + string.Format(Loc.Tr("Nearest yards that can: {0}"), string.Join(", ", Array.ConvertAll(_ports.Split(','), port => Loc.Tr(port.Trim()) + Sail(Array.IndexOf(_ports.Split(','), port)))));
+            return _morePorts > 0 ? words + "\n" + string.Format(Loc.Tr("Other ports that can: {0}"), _morePorts) : words;
+        }
+
+        /// <summary>" (about 4 min)": how long her voyage to the port of this place takes.</summary>
+        string Sail(int place)
+        {
+            var minutes = _minutes.Split(',');
+            return place < minutes.Length && int.TryParse(minutes[place], out int n) && n > 0
+                ? "\u00a0(" + string.Format(Loc.Tr("about {0} min"), UiText.Money(n)).Replace(' ', '\u00a0') + ")" : "";
+        }
+
+        static readonly Regex Coins = new Regex(@"^(\d+) silver coins$");
         static readonly Regex Goods = new Regex(@"^(\d+) x (.+) \((\d+)\)$"), Craft = new Regex(@"^Ship (.+) Level (\d+) \(now (\d+)\)$"), Yard = new Regex("^Only at (.+)$");
+
+        static string Grouped(string digits) => long.TryParse(digits, out long n) ? UiText.Money(n) : digits;
 
         /// <summary>A requirement line of the server (ClientSession.RebuildNeeds) in the player's language: names one by one.</summary>
         static string Need(string line)
         {
             var m = Goods.Match(line);
-            if (m.Success) return m.Groups[1].Value + " \u00d7 " + Loc.Tr(m.Groups[2].Value) + " (" + m.Groups[3].Value + ")";
+            if (m.Success) return Grouped(m.Groups[1].Value) + " \u00d7 " + Loc.Tr(m.Groups[2].Value) + " (" + Grouped(m.Groups[3].Value) + ")";
+            m = Coins.Match(line);
+            if (m.Success) return string.Format(Loc.Tr("{0} silver coins"), Grouped(m.Groups[1].Value));
             m = Craft.Match(line);
             if (m.Success)
             {
@@ -199,7 +254,7 @@ namespace OpenVCO.UI
         void AskTimber(IDictionary<string, object> item, string name)
         {
             var flag = UiData.Item(ViewId.Ship, 1);
-            string words = string.Format(Loc.Tr("Rebuild your ship into a {0} for {1} silver?"), Loc.Tr(name), UiText.Money(UiText.Int(item, "ShipRebuildCost")))
+            string words = string.Format(Loc.Tr("Rebuild your ship for {1} silver? Her new type: {0}."), Loc.Tr(name), UiText.Money(UiText.Int(item, "ShipRebuildCost")))
                 + "\n" + Loc.Tr("She keeps her name, levels, equipment, cargo and crew.")
                 + "\n" + Loc.Tr("Used up: the materials in the list. Dyed sails become plain again.");
             if (ShipPartText.Lines(UiText.Str(flag, "ShipParts")).Count > 0) words += "\n<color=#8f2a1e>" + Loc.Tr("Her fitted mast and helm are lost too.") + "</color>";

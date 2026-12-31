@@ -69,12 +69,18 @@ namespace OpenVCO.Game
                 _pendingDiscoveryGlint = null;
                 _discoveryGlint = null;
                 StopDiscoveryExpedition();
+                PackAnimals.Ensure().Clear();
                 _loadedScene = 0;
                 _self = null;
             }
             _hooked = c;
             c.SceneEntered += OnSceneEntered;
             c.EntitySpawned += e => View(e);
+            // before the scene is built: the server names the animals of a place right after its entry
+            var pack = PackAnimals.Ensure();
+            c.SceneEntered += _ => pack.Clear();
+            c.ScriptReceived += pack.OnScript;
+            c.EntityDespawned += e => pack.OwnerGone(e.Id);
             c.EntityDespawned += e =>
             {
                 if (!_views.TryGetValue(e.Id, out var v)) return;
@@ -186,7 +192,7 @@ namespace OpenVCO.Game
             Shader.SetGlobalFloat("_VcoColFrom", 1f - f);
             var env = SceneEnvironment.Instance;
             if (Loading || _colSwitching || _sceneRoot == null || env == null || env.Profile == null || _loadedCol < 0) return;
-            if (room) return;
+            if (room || Rooms.TrailView.Current) return; // one hour rules on a trail of ours
             int want = env.Profile.ColIndex;
             if (want != _loadedCol) SwitchCol(env, want);
         }
@@ -221,6 +227,7 @@ namespace OpenVCO.Game
             try
             {
                 if (root && root.TryGetComponent<Rooms.RoomView>(out var room)) { SceneEnvironment.Instance?.SetActorLight(room.People); return; }
+                if (root && root.TryGetComponent<Rooms.TrailView>(out var trail)) { SceneEnvironment.Instance?.SetActorLight(trail.People); return; }
                 if (_noonMean == null) _noonMean = await SceneBuilder.MeanColAsync(root, WeatherProfile.ColIndexForHour(12));
                 var cur = await SceneBuilder.MeanColAsync(root, phase);
                 if (root != _sceneRoot || SceneEnvironment.Instance == null) return;
@@ -670,9 +677,8 @@ namespace OpenVCO.Game
                 && (InArena(c) || c.World.Self.Int("PKEnable") != 0);
             // an own boarding-deck sailor (SelectState 28, the friendly arrow) is selected for a heal or buff, not attacked
             bool friendly = e != null && e.Int("SelectState", 1) == FriendlySelectState;
-            // a city guard counts as a person here, but one that fights the player (SelectState 1) is marked like any enemy
-            bool guard = e != null && e.IsCityGuard && e.Int("SelectState", 0) == 1;
-            AttackTarget = e != null && !friendly && (e.Category == EntityCategory.Monster || pvp || guard) ? id : 0;
+            // a monster by the server's sign, and a city guard that fights the player
+            AttackTarget = e != null && !friendly && (World.Foes.Fights(e) || pvp) ? id : 0;
             Selected?.Invoke(id);
         }
 
@@ -941,6 +947,8 @@ namespace OpenVCO.Game
                 if (b == mov && mov != camBtn && hoverEntity == null && RoomUse == null && ClickSwitch == null && WorldClickOverride == null)
                 {
                     _movedOnPress = true;
+                    _nextHeldCourse = Time.unscaledTime + 0.5f;
+                    _heldCoursePos = pos;
                     if (_self != null && _self.IsShip) SailClick(c, ray);
                     else if (hoverGround.HasValue) OrderMove(c, hoverGround.Value);
                 }
@@ -956,6 +964,14 @@ namespace OpenVCO.Game
                     if (_dragging) _cam.Orbit(mouse.delta.ReadValue());
                 }
                 CameraDragging = _dragging;
+                // the move button held down at sea: the bow follows the cursor (SEA-13)
+                if (_movedOnPress && !overUi && _self != null && _self.IsShip && Time.unscaledTime >= _nextHeldCourse
+                    && (pos - _heldCoursePos).sqrMagnitude > 64f)
+                {
+                    _nextHeldCourse = Time.unscaledTime + 0.4f;
+                    _heldCoursePos = pos;
+                    SailClick(c, ray);
+                }
                 return;
             }
             // release
@@ -1128,6 +1144,10 @@ namespace OpenVCO.Game
             c.MoveTo(goal.x, goal.z);
             MoveMarker(goal);
         }
+
+        /// <summary>Move button held at sea: when the next course may be given, and where the cursor was at the last one.</summary>
+        float _nextHeldCourse;
+        Vector2 _heldCoursePos;
 
         /// <summary>A sail order at the sea point under the ray (mouse move click at sea).</summary>
         void SailClick(GameClient c, Ray ray)
@@ -1313,7 +1333,7 @@ namespace OpenVCO.Game
             if (lying != null && bestLying < bestAny + 1f && (target == null || target.Entity.Category == EntityCategory.Door)) { target = lying; best = bestLying; }
             blocked = ground == null || bestAny + 0.5f < bestGround;
             // a lever or chest of a room of ours, unless somebody stands before it
-            RoomUse = use != null && bestUse < best && bestUse < bestGround + 0.5f ? use.Now : null;
+            RoomUse = use != null && (use.Above ? target == null : bestUse < best) && bestUse < bestGround + 0.5f ? use.Now : null;
             _roomUse = RoomUse != null ? use.Name : "";
             if (RoomUse != null) { target = null; blocked = false; return; }
             // the door box counts only where the ray finds no floor, or meets the floor inside the box's own footprint
@@ -1339,6 +1359,8 @@ namespace OpenVCO.Game
 
         /// <summary>Raised with the entity id when the player clicks an entity (the UI's target frame).</summary>
         public static event System.Action<int> Selected;
+        /// <summary>Chooses a target without a word to the server (TAB): what is done to it goes with the order.</summary>
+        public static void Choose(int id) => Selected?.Invoke(id);
 
         /// <summary>The last entity the player selected (auto play's "Auto-Attack" lock keeps to its kind).</summary>
         public static int LastSelected { get; private set; }

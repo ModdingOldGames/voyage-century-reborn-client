@@ -691,7 +691,7 @@ namespace OpenVCO.World
             float now = Time.time;
             Record(now);
             Pick.Clear();
-            if (WaterQuality.IsEnhanced && cam != null)
+            if (WaterQuality.IsEnhanced && DisplayOptions.ShipTrails && cam != null)
             {
                 var cp = cam.transform.position;
                 foreach (var s in ShipView.All)

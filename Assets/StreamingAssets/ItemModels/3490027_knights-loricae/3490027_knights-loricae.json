@@ -35,6 +35,7 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "form: late Roman and Byzantine lamellar with pteruges (general knowledge of the type; no image used)"
+    "form: late Roman and Byzantine lamellar with pteruges (general knowledge of the type; no image used)",
+    "repair (packet step1): the skirt follows the legs in the walk and the run, front and back (new weights), and the hidden upper legs under it are slightly slimmer; own script, own numbers"
   ]
 }

@@ -36,19 +36,19 @@ namespace OpenVCO.ItemModelCheck
             _lines.Clear();
             try { CheckInner(info); }
             catch (Exception e) when (e is FormatException || e is IOException || e is ArgumentException || e is InvalidOperationException || e is IndexOutOfRangeException) { Must(false, "the check could finish", $"{e.Message}"); }
-            Console.WriteLine($"{Path.GetFileName(info.Folder)} ({info.Kind.ToString().ToLowerInvariant()}): {(Failed == failed ? "PASS" : "FAIL")}");
+            Console.WriteLine($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}): {(Failed == failed ? "PASS" : "FAIL")}");
             foreach (string l in _lines) if (!Quiet || !l.StartsWith("  pass")) Console.WriteLine(l);
         }
 
         void CheckInner(ItemModelInfo info)
         {
-            string name = Path.GetFileName(info.Folder);
+            string name = info.Name;
             Must(Regex.IsMatch(name, @"^\d{7}_[a-z0-9]+(-[a-z0-9]+)*$"), "folder name is <id>_<slug>, slug in lower-case ASCII with hyphens");
             string parent = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(info.Folder)));
             if (info.Kind == ItemModelKind.Ship) Must(parent == "ships", "a ship lies in ships/");
             else if (info.Kind == ItemModelKind.Prop) Must(parent == "props", "a prop lies in props/");
             else if (info.Kind == ItemModelKind.Sail) Must(parent == "sails", "a sail cloth lies in sails/");
-            else if (info.Kind == ItemModelKind.Figurehead) Must(parent == "figureheads", "a figurehead lies in figureheads/");
+            else if (info.Kind == ItemModelKind.Figurehead) Must(parent == "figureheads", "a figurehead lies in figureheads/"); // packs and coats come from single folders and go to packanimals/
             if (ItemModelIds.IsTest(info.Id)) Should(false, "the id is not a reserved test id", $"{info.Id} can never be released");
             Json(info);
             if (info.Kind == ItemModelKind.Sail) { Sail(info); return; }
@@ -68,7 +68,7 @@ namespace OpenVCO.ItemModelCheck
             Must(true, "the client can load it");
             if (info.Kind != ItemModelKind.Ship)
             {
-                Must(glb.Json["animations"].Count == 0, "no animation tracks");
+                if (model.Rig == null) Must(glb.Json["animations"].Count == 0, "no animation tracks");
                 Should(glb.Nodes.Any(n => n.Mesh >= 0 && (n.Name == info.Id.ToString(CultureInfo.InvariantCulture) || GlbFile.CleanName(glb.Json["meshes"][n.Mesh]["name"].Text("")) == info.Id.ToString(CultureInfo.InvariantCulture))), "the mesh is named after the id");
             }
             for (int i = 0; i < glb.Json["materials"].Count; i++)
@@ -85,7 +85,8 @@ namespace OpenVCO.ItemModelCheck
 
             int tris = model.Models().Where(g => g != model.Oars).Sum(g => g.TriangleCount);
             if (info.Kind == ItemModelKind.Ship) tris = model.Main.TriangleCount + model.Masts.Sum(m => m.Model.TriangleCount + m.Yards.Sum(y => y.Model.TriangleCount));
-            if (info.JsonError == null) Must(info.Json["tris"].Int(-1) == tris, "\"tris\" in the .json is the triangle count", $"{info.Json["tris"].Int(-1)} written, {tris} in the .glb");
+            string count = info.Kind == ItemModelKind.Pack ? "triangles" : "tris";
+            if (info.JsonError == null) Must(info.Json[count].Int(-1) == tris, $"\"{count}\" in the .json is the triangle count", $"{info.Json[count].Int(-1)} written, {tris} in the .glb");
             switch (info.Kind)
             {
                 case ItemModelKind.Weapon: Weapon(info, model, tris); break;
@@ -94,6 +95,7 @@ namespace OpenVCO.ItemModelCheck
                 case ItemModelKind.Carried: Carried(info, model, tris); break;
                 case ItemModelKind.Ship: Ship(info, model, tris); break;
                 case ItemModelKind.Figurehead: Figurehead(info, model, tris); break;
+                case ItemModelKind.Pack: if (model.Rig != null) Animal(info, glb, model, tris); else Pack(info, glb, tris); break;
                 default: Prop(info, model, tris); break;
             }
         }
@@ -130,12 +132,19 @@ namespace OpenVCO.ItemModelCheck
             var j = info.Json;
             Must(j["id"].Int() == info.Id, "\"id\" matches the folder", $"{j["id"].Int()}");
             string kind = info.Kind.ToString().ToLowerInvariant();
-            if (info.Kind != ItemModelKind.Ship || j["kind"].Exists) Must(j["kind"].Text("") == kind, $"\"kind\" is \"{kind}\" for this id range", $"\"{j["kind"].Text("")}\"");
+            if ((info.Kind != ItemModelKind.Ship && info.Kind != ItemModelKind.Pack) || j["kind"].Exists) Must(j["kind"].Text("") == kind, $"\"kind\" is \"{kind}\" for this id range", $"\"{j["kind"].Text("")}\"");
             Must(Array.IndexOf(ItemModelPackage.Licences, j["licence"].Text("")) >= 0, "\"licence\" is GPL-3.0, CC-BY-SA-4.0, CC-BY-4.0 or CC0-1.0", $"\"{j["licence"].Text("")}\"");
             Must(!string.IsNullOrWhiteSpace(j["author"].Text()) && j["author"].Text() != "...", "\"author\" is filled in");
-            Must(j["provenance"].IsArray && j["provenance"].Count > 0 && j["provenance"].Items().All(p => !string.IsNullOrWhiteSpace(p.Text()) && !p.Text().Contains("<")), "\"provenance\" lists the references and tools");
-            if (info.Kind == ItemModelKind.Carried) Must(info.Fallback == 0, "\"fallback_070_model\" is null: without the file nothing is carried", $"{info.Fallback}");
+            if (info.Kind == ItemModelKind.Pack && !j["provenance"].IsArray) Must(!string.IsNullOrWhiteSpace(j["provenance"].Text()), "\"provenance\" is filled in");
+            else Must(j["provenance"].IsArray && j["provenance"].Count > 0 && j["provenance"].Items().All(p => !string.IsNullOrWhiteSpace(p.Text()) && !p.Text().Contains("<")), "\"provenance\" lists the references and tools");
+            if (info.Kind == ItemModelKind.Pack && OwnRig.Is(info)) {
+                if (OwnRig.Follows(info.Id)) Must(info.Fallback == 0, "an animal of our own names no \"fallback_070_model\"", $"{info.Fallback}");
+                else Must(info.Fallback > 0 && !ItemModelIds.IsOurs(info.Fallback), "\"fallback_070_model\" names the 0.70 animal that stands in when the file is missing", $"{info.Fallback}");
+            }
+            else if (info.Kind == ItemModelKind.Pack) Must(info.Fallback == 0 && j["body"].Int() > 0, "\"body\" names the 0.70 body it is made for, without a \"fallback_070_model\"", $"{j["body"].Int()}");
+            else if (info.Kind == ItemModelKind.Carried) Must(info.Fallback == 0, "\"fallback_070_model\" is null: without the file nothing is carried", $"{info.Fallback}");
             else if (info.Kind == ItemModelKind.Figurehead) Must(info.Fallback == 0, "\"fallback_070_model\" is null: the ship shows the figurehead fitted to it instead", $"{info.Fallback}");
+            else if (info.IsSheath) Must(info.Fallback == 0, "\"fallback_070_model\" is left out: without the file no sheath is shown", $"{info.Fallback}");
             else Must(info.Fallback > 0 && !ItemModelIds.IsOurs(info.Fallback), "\"fallback_070_model\" names a 0.70 model", $"{info.Fallback}");
             if (_client != null && info.Fallback > 0) Must(FallbackIni(info) != null, "the fallback model exists in the 0.70 install", $"{info.Fallback}");
             if (_client != null && FallbackIni(info) is { } ini)
@@ -173,6 +182,7 @@ namespace OpenVCO.ItemModelCheck
 
         void Textures(ItemModelInfo info, ItemModel m, int longSide, int shortSide, int warnSide, int minVariants, bool failVariants, int extraSide = 0)
         {
+            if (RareArticles.Of(info.Id) is { } rare) { longSide = shortSide = warnSide = rare.Texture; minVariants = rare.Colours; }
             foreach (var p in m.Images)
             {
                 int hi = Math.Max(p.Value.Width, p.Value.Height), lo = Math.Min(p.Value.Width, p.Value.Height);
@@ -192,7 +202,9 @@ namespace OpenVCO.ItemModelCheck
                 PngImage img;
                 try { img = PngImage.Decode(File.ReadAllBytes(info.Texture(d)), false); }
                 catch (FormatException e) { Must(false, $"textures/{Path.GetFileName(info.Texture(d))} can be read", $"{e.Message}"); continue; }
-                Must(img.Width == main.Width && img.Height == main.Height, $"textures/{Path.GetFileName(info.Texture(d))} has the size of the embedded one", $"{img.Width}x{img.Height}");
+                // a further colour may be smaller by a half or a quarter each way: the garb of a whole city in the grain of the 0.70 clothes, not of the large original
+                bool Fits(int size, int whole) => size == whole || d > 0 && size >= 256 && (size * 2 == whole || size * 4 == whole);
+                Must(Fits(img.Width, main.Width) && Fits(img.Height, main.Height) && img.Width * main.Height == img.Height * main.Width, $"textures/{Path.GetFileName(info.Texture(d))} has the size of the embedded one", $"{img.Width}x{img.Height}");
                 if (d == 0) Should(img.Levels[0].AsSpan().SequenceEqual(main.Levels[0]), "the embedded texture is textures/<id>.png");
             }
             string rule = $"textures/ holds {minVariants} colour{(minVariants == 1 ? "" : "s")} or more (<id>.png, <id>_c1.png ...)";
@@ -216,13 +228,77 @@ namespace OpenVCO.ItemModelCheck
                 Must(tris <= more.Max, $"at most {more.Max} triangles (exception for {id}: {more.Why})", $"{tris}");
                 return;
             }
-            Must(tris <= max, $"at most {max} triangles", $"{tris}");
+            var rare = RareArticles.Of(id);
+            if (rare != null) (lo, hi, max) = (rare.Lo, rare.Hi, rare.Max);
+            Must(tris <= max, $"at most {max} triangles{(rare == null ? "" : $" ({rare.Name})")}", $"{tris}");
             Should(tris >= lo && tris <= hi, $"within the budget of {lo}-{hi} triangles", $"{tris}");
         }
 
         static List<Vector3> Points(GmModel m) => m.Buffers.SelectMany(b => b.Positions).ToList();
         static (Vector3 Lo, Vector3 Hi) Box(IEnumerable<Vector3> p) => p.Aggregate((new Vector3(float.MaxValue), new Vector3(float.MinValue)), (b, v) => (Vector3.Min(b.Item1, v), Vector3.Max(b.Item2, v)));
         static GmLabel Label(GmModel m, string name) => m.Labels.FirstOrDefault(l => l.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+        // ---- pack animals -----------------------------------------------------------------------------------------
+
+        /// <summary>A pack or a coat of a pack animal: rigid parts, each on the bone its node is named after (docs/item-models.md).</summary>
+        void Pack(ItemModelInfo info, GlbFile glb, int tris)
+        {
+            var parts = glb.Nodes.Where(n => n.InScene && n.Mesh >= 0).ToList();
+            Must(parts.Count > 0 && parts.All(n => Regex.IsMatch(n.Name, @"^(bone_\d+|back|chest)$")), "every part is on a node named bone_<number>, or back or chest for an animal of our own", $"{string.Join(", ", parts.Select(n => n.Name))}");
+            Must(tris <= 1500, "at most 1500 triangles", $"{tris}");
+        }
+
+        /// <summary>An animal with its own skeleton and clips in one file (ItemModels/OwnRig).</summary>
+        void Animal(ItemModelInfo info, GlbFile glb, ItemModel m, int tris)
+        {
+            var rig = m.Rig;
+            Must(tris <= 6000, "at most 6000 triangles", $"{tris}");
+            bool follows = OwnRig.Follows(info.Id);
+            string joints = string.Join(", ", rig.Joints);
+            if (follows || info.Json["packs"].Exists) Must(rig.Bone("back") > 0 && rig.Bone("chest") > 0, "joints named back and chest carry the packs", $"{joints}");
+            else Must(rig.Bone("chest") > 0 && rig.Bone("head") > 0, "joints named chest (where a hit is shown) and head", $"{joints}");
+            if (info.Json["packs"].Exists) Must(PackSet.IsSet(info.Json["packs"].Int()), "\"packs\" names a set of packs: 4998100, 4998200 ... 4998800", $"{info.Json["packs"].Int()}");
+            if (!follows)
+            {
+                Should(m.Main.Objects.Length <= 2, "one or two materials", $"{m.Main.Objects.Length}");
+                foreach (var p in m.Images) Must(Math.Max(p.Value.Width, p.Value.Height) <= 1024, "texture at most 1024x1024", $"{p.Value.Width}x{p.Value.Height}");
+            }
+            float lost = OwnRig.Lost(glb);
+            Must(lost < 0.005f, "the clips only turn joints and move the root (no scale, no stretched bones)", $"{lost * 100:0.0} cm are lost");
+            var pts = Points(m.Main);
+            var (lo, hi) = Box(pts);
+            Must(Math.Abs(lo.Y) < 0.03f, "the hooves stand at height 0", $"lowest point {lo.Y * 100:0.0} cm");
+            Must(Math.Abs(hi.Z + lo.Z) < 0.42f * (hi.Z - lo.Z), "the origin lies under the middle of the body (a camel's neck reaches far ahead of it)", $"{lo.Z:0.00} to {hi.Z:0.00} m");
+            float Seconds(AnimationClip c) => (c.EndFrame - c.StartFrame) / rig.Skeleton.Animation.FramesPerSecond;
+            float Top(float frame) => rig.Skeleton.Evaluate(frame).Max(j => j.Translation.Y);
+            if (rig.Clips.Find("attack0_1") is { } blow) // it fights
+            {
+                foreach (string clip in new[] { "run", "wound", "death" }) Must(rig.Clips.Find(OwnRig.GameName(clip)) != null, $"{clip}: one that fights has it");
+                foreach (var c in new[] { blow, rig.Clips.Find("attack0_2") }) if (c != null) Must(Seconds(c) is >= 0.6f and <= 1.9f, $"{c.Name}: a blow is over before the next (0.6 to 1.9 s)", $"{Seconds(c):0.00} s");
+                foreach (string name in new[] { "attack", "attack_2" })
+                    if (rig.Clips.Find(OwnRig.GameName(name)) is { } c && info.Json["clips"][name]["hit"].Float(OwnRig.UsualHit) is var hit)
+                        Must(hit > 0f && hit <= 0.8f && hit < Seconds(c), $"{name}: \"hit\" lies within the clip, at most 0.8 s after its start", $"{hit:0.00} s");
+                if (rig.Clips.Find("wound0") is { } wound) Should(Seconds(wound) <= 0.8f, "wound: at most 0.8 s", $"{Seconds(wound):0.00} s");
+            }
+            string[] rest = { "lie", "lie_down", "get_up" };
+            if (rest.Skip(1).Any(r => rig.Clips.Find(OwnRig.GameName(r)) != null) && Must(rest.All(r => rig.Clips.Find(OwnRig.GameName(r)) != null), "lie, lie_down and get_up come together"))
+            {
+                float Apart(float a, float b) { var x = rig.Skeleton.Evaluate(a); var y = rig.Skeleton.Evaluate(b); return x.Select((j, i) => Vector3.Distance(j.Translation, y[i].Translation)).Max(); }
+                AnimationClip stand = rig.Clips.Find("standing0"), lie = rig.Clips.Find("sitting0"), down = rig.Clips.Find("sitdown0"), up = rig.Clips.Find("standup0");
+                float worst = Math.Max(Math.Max(Apart(down.StartFrame, stand.StartFrame), Apart(down.EndFrame, lie.StartFrame)), Math.Max(Apart(up.StartFrame, lie.StartFrame), Apart(up.EndFrame, stand.StartFrame)));
+                Must(worst < 0.02f, "lie_down and get_up begin and end in the first key of stand and lie", $"{worst * 100:0.0} cm apart");
+            }
+            if (rig.Clips.Find("die0") is { } fall) Must(Top(fall.EndFrame) < 0.75f * Top(rig.Clips.Find("standing0").StartFrame), "death: it lies on the last key, which is held", $"highest joint {Top(fall.EndFrame):0.00} m");
+            foreach (string clip in glb.Json["animations"].Items().Select(a => GlbFile.CleanName(a["name"].Text("")).ToLowerInvariant()).Where(n => OwnRig.IsLoop(n)))
+            {
+                var c = rig.Clips.Find(OwnRig.GameName(clip));
+                var first = rig.Skeleton.Evaluate(c.StartFrame); var last = rig.Skeleton.Evaluate(c.EndFrame);
+                float seam = 0f;
+                for (int b = 0; b < first.Length; b++) seam = Math.Max(seam, Vector3.Distance(first[b].Translation, last[b].Translation));
+                Must(seam < 0.01f, $"{clip}: the last key is the first again", $"{seam * 100:0.0} cm apart");
+                if (clip != "stand" && clip != "lie") Must(rig.Speeds.ContainsKey(c.Name), $"{clip}: \"clips\" gives its \"speed\" in m/s");
+            }
+        }
 
         // ---- carried ----------------------------------------------------------------------------------------------
 
@@ -272,7 +348,9 @@ namespace OpenVCO.ItemModelCheck
         {
             var j = info.Json;
             Must(m.Main.Objects.Length == 1, "one material", $"{m.Main.Objects.Length}");
+            if (info.IsSheath) { SheathAtTheBelt(info, m, tris); return; }
             Textures(info, m, 512, 512, 256, 1, true);
+            if (j["slot"].Text("") == "LeftHand" && j["offHand"].Text("") == "s_weapon2" && j["stance"].Int() != 5) { OffHandBlade(info, m, tris); return; }
             int stance = j["stance"].Int();
             bool blade = stance == 2 || stance == 4 || stance == 9 || stance == 10 || stance == 11, axe = stance == 1 || stance == 8, longGun = stance == 6 || (stance == 5 && j["longGun"].Bool()), tool = stance == 3;
             Must(blade || axe || tool || stance == 5 || stance == 6, "\"stance\" is one of 1-6, 8-11", $"{stance}");
@@ -325,12 +403,65 @@ namespace OpenVCO.ItemModelCheck
                 if (l != null) Must(Near(l.Position, lo, hi, 0.1f), $"{l.Name} lies on the weapon", $"{l.Position.X:0.00}, {l.Position.Y:0.00}, {-l.Position.Z:0.00} in glTF");
         }
 
+        /// <summary>A short blade for the off hand (dagger, main-gauche, hanger, short sabre): shorter than a one-hand blade, and its
+        /// guard may be a shell or a bow, so edge and flatness count only beyond it.</summary>
+        void OffHandBlade(ItemModelInfo info, ItemModel m, int tris)
+        {
+            var j = info.Json;
+            int stance = j["stance"].Int();
+            Must(stance == 2 || stance == 4, "\"stance\" is 4 (sword) or 2 (falchion)", $"{stance}");
+            Must(j["move"].Text("") is "cut" or "thrust", "\"move\" is cut or thrust", $"\"{j["move"].Text("")}\"");
+            Triangles(info.Id, tris, 150, 900, 1100);
+            var pts = Points(m.Main);
+            var (lo, hi) = Box(pts);
+            float tip = hi.Z, back = -lo.Z;
+            Must(tip >= 0.30f && tip <= 0.75f, "the tip is 0.30-0.75 m from the grip along -Z of the .glb", $"{tip:0.00} m");
+            Must(back >= 0.05f && back <= 0.20f, "the pommel is 5-20 cm behind the grip", $"{back * 100:0} cm");
+            var grip = pts.Where(p => MathF.Abs(p.Z) < 0.06f).ToList();
+            var (glo, ghi) = grip.Count > 0 ? Box(grip) : (new Vector3(9), new Vector3(9));
+            Must(grip.Count > 0 && glo.X < 0.01f && ghi.X > -0.01f && glo.Y < 0.01f && ghi.Y > -0.01f, "the grip passes through the origin");
+            const float beyond = 0.14f;
+            Must(MathF.Max(hi.X - lo.X, hi.Y - lo.Y) <= 0.32f, "the guard is at most 0.32 m across", $"{MathF.Max(hi.X - lo.X, hi.Y - lo.Y):0.00} m");
+            var blade = pts.Where(p => p.Z > beyond).ToList();
+            if (Must(blade.Count > 0, "there is a blade beyond the guard"))
+            {
+                var (blo, bhi) = Box(blade);
+                Must(bhi.X - blo.X > bhi.Y - blo.Y, "the blade lies flat in X/Z beyond the guard", $"{bhi.X - blo.X:0.000} x {bhi.Y - blo.Y:0.000} m");
+                Must(bhi.X - blo.X <= 0.12f, "the guard ends within 14 cm of the grip", $"{bhi.X - blo.X:0.00} m wide beyond it");
+            }
+            Must(j["edge"].Text("") is "+X" or "none", "\"edge\" is +X or none", $"\"{j["edge"].Text("")}\"");
+            float turn = j["beltTurn"].Float();
+            Must((!j["beltTurn"].Exists || j["beltTurn"].IsNumber) && turn >= -180f && turn <= 180f, "\"beltTurn\" is -180 to 180 degrees", $"{turn}");
+            int sheath = j["sheath"].Int();
+            Must(sheath == 0 || ItemModelIds.Kind(sheath) == ItemModelKind.Weapon, "\"sheath\" is one of our weapon ids", $"{sheath}");
+            foreach (string name in new[] { "blade1_b", "blade1_e", "s_attack1" })
+            {
+                var l = Label(m.Main, name);
+                Must(l != null, "empty " + name);
+                if (l != null) Must(Near(l.Position, lo, hi, 0.1f), $"{name} lies on the weapon", $"{l.Position.X:0.00}, {l.Position.Y:0.00}, {-l.Position.Z:0.00} in glTF");
+            }
+        }
+
+        /// <summary>The empty sheath of an off-hand blade: same origin and axes as the blade in it, hung on the belt by the client.</summary>
+        void SheathAtTheBelt(ItemModelInfo info, ItemModel m, int tris)
+        {
+            var j = info.Json;
+            Textures(info, m, 512, 512, 256, 1, true);
+            Triangles(info.Id, tris, 60, 400, 700);
+            var (lo, hi) = Box(Points(m.Main));
+            Must(hi.Z - lo.Z >= 0.30f && hi.Z - lo.Z <= 0.75f, "the sheath is 0.30-0.75 m long along Z", $"{hi.Z - lo.Z:0.00} m");
+            Must(hi.Z > MathF.Abs(lo.Z), "it runs along -Z of the .glb, as its blade", $"z {-hi.Z:0.00}..{-lo.Z:0.00} m in glTF");
+            Must(ItemModelIds.Kind(j["pair"].Int()) == ItemModelKind.Weapon, "\"pair\" names its blade", $"{j["pair"].Int()}");
+            Must(j["stance"].Int() == 0, "no \"stance\"", $"{j["stance"].Int()}");
+            Must(Label(m.Main, "attach") != null && Label(m.Main, "belt") != null, "empties attach and belt");
+        }
+
         static bool Near(Vector3 p, Vector3 lo, Vector3 hi, float by) => p.X > lo.X - by && p.Y > lo.Y - by && p.Z > lo.Z - by && p.X < hi.X + by && p.Y < hi.Y + by && p.Z < hi.Z + by;
 
         // ---- hat --------------------------------------------------------------------------------------------------
 
-        /// <summary>The companies' hats for their finer outfits, sets 4 to 6: the men's cuts, the women's are 500 higher.</summary>
-        static readonly (int First, int Last) CompanyHats = (4950024, 4950029);
+        /// <summary>The companies' hats for their finer outfits, sets 4 to 6, and those of the expeditions (from 4950030, in one colour): the men's cuts, the women's are 500 higher.</summary>
+        static readonly (int First, int Last) CompanyHats = (4950024, 4950038);
 
         static bool FineHat(int id) => (id >= CompanyHats.First && id <= CompanyHats.Last) || (id >= CompanyHats.First + 500 && id <= CompanyHats.Last + 500);
 
@@ -339,7 +470,7 @@ namespace OpenVCO.ItemModelCheck
             Must(m.Main.Objects.Length == 1, "one material", $"{m.Main.Objects.Length}");
             bool fine = FineHat(info.Id);
             int most = fine ? 512 : 256;
-            Textures(info, m, most, most, most, 3, true);
+            Textures(info, m, most, most, most, info.Id % 500 >= 30 ? 1 : 3, true);
             if (fine) Triangles(info.Id, tris, 600, 1200, 1500); else Triangles(info.Id, tris, 80, 350, 600);
             var (lo, hi) = Box(Points(m.Main));
             bool wraps = info.Json["wraps"].Bool();
@@ -353,14 +484,16 @@ namespace OpenVCO.ItemModelCheck
             bool woman = sex == "female";
             var tuck = m.Tuck ?? new HairTuck(m.Main, info.Json["band"].IsNumber ? info.Json["band"].Float() : (float?)null);
             Should(tuck.Covers, "the crown is closed all round, so the client can tuck the hair in", tuck.Covers ? null : (FormattableString)$"no height with a wall all round; right for a ribbon or a hairpin only");
+            Must(tuck.Covers || !info.Json["hide_hair"].Bool(), "\"hide_hair\" is for a hood that is closed all round", null);
             if (tuck.Covers)
             {
                 float skull = woman ? 0.11f : 0.15f, half = woman ? 0.085f : 0.095f, roomy = woman ? 0.11f : 0.12f, brow = woman ? 0.03f : 0.065f;
-                float side = tuck.Wall(tuck.Band + 0.01f, Math.PI / 2);
+                float side = tuck.Wall(tuck.Hides ? MathF.Max(tuck.Band + 0.01f, 0f) : tuck.Band + 0.01f, Math.PI / 2);
                 Should(tuck.Top >= skull, "the head fits into the crown", $"inside top at {tuck.Top:0.000} m; the {(woman ? "women's" : "men's")} skull ends at about {skull:0.00} m");
                 Should(side >= half && side <= roomy, "the band is as wide as the head, not wider", $"half width inside {side:0.000} m, wanted {half:0.000} to {roomy:0.000} m");
                 float front = tuck.Z + tuck.Wall(tuck.Band + 0.01f, 0);
-                Should(tuck.Band >= brow, "the band is above the brows", $"band at {tuck.Band:0.000} m, brows at {brow:0.000} m, its front {front:0.000} m before s_cap");
+                if (tuck.Hides) Must(tuck.Band <= -0.08f, "a hood with \"hide_hair\" closes round the sides and the back of the neck", $"closed down to {tuck.Band:0.000} m, wanted -0.080 m or lower");
+                else Should(tuck.Band >= brow, "the band is above the brows", $"band at {tuck.Band:0.000} m, brows at {brow:0.000} m, its front {front:0.000} m before s_cap");
                 if (_client != null && m.Tuck != null) Hair(m, sex);
             }
             int pair = info.Json["pair"].Int();
@@ -548,8 +681,8 @@ namespace OpenVCO.ItemModelCheck
 
         // ---- body -------------------------------------------------------------------------------------------------
 
-        /// <summary>The outfits of the companies: smoother and finer than the 0.70 bodies (owner, December 2026).</summary>
-        static readonly (int First, int Last) CompanyBodies = (3490051, 3490104);
+        /// <summary>The outfits of the companies and of the expeditions (from 3490105): smoother and finer than the 0.70 bodies (owner, December 2026).</summary>
+        static readonly (int First, int Last) CompanyBodies = (3490051, 3490122);
 
         void Body(ItemModelInfo info, GlbFile glb, ItemModel m, int tris)
         {

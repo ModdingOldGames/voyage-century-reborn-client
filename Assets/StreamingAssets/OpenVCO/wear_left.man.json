@@ -1,0 +1,144 @@
+{
+ "version": 1,
+ "skeleton": "man",
+ "space": "bone",
+ "rule": "README.md: base, push along outward, pitch about pitchAxis at the pivot, bone, swing with the thigh named in swing.thigh",
+ "thighRest": {
+  "4": 0.0293,
+  "8": 0.0702
+ },
+ "places": {
+  "Ldagger": {
+   "what": "left-hand blade at the RIGHT hip with its sheath, up to 50 cm (4900035, 4900037, 4900039, 4900040)",
+   "bone": 3,
+   "position": [
+    -0.006054,
+    -0.2,
+    -0.049632
+   ],
+   "rotation": [
+    0,
+    -0.43087,
+    0,
+    0.902414
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.1,
+   "outward": [
+    0,
+    -1,
+    0.000001
+   ],
+   "pitchAxis": [
+    0.628703,
+    0.000001,
+    0.777646
+   ],
+   "swing": {
+    "thigh": [
+     4,
+     5
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35,
+    "shareBack": 0
+   }
+  },
+  "Lsabre": {
+   "what": "left-hand blade at the RIGHT hip with its sheath, longer (4900036, 4900038)",
+   "bone": 3,
+   "position": [
+    -0.006054,
+    -0.2,
+    -0.049632
+   ],
+   "rotation": [
+    0,
+    -0.43087,
+    0,
+    0.902414
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.1,
+   "outward": [
+    0,
+    -1,
+    0.000001
+   ],
+   "pitchAxis": [
+    0.628703,
+    0.000001,
+    0.777646
+   ],
+   "swing": {
+    "thigh": [
+     4,
+     5
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35,
+    "shareBack": 0
+   }
+  },
+  "Lpistol": {
+   "what": "left-hand pistol (4900030, 4900031, 4900032) at the side of the RIGHT hip",
+   "bone": 3,
+   "position": [
+    0.026147,
+    -0.2,
+    -0.033412
+   ],
+   "rotation": [
+    0.266855,
+    0,
+    0.963737,
+    0
+   ],
+   "tip": [
+    1,
+    0,
+    0
+   ],
+   "pivot": 0.06,
+   "outward": [
+    0,
+    -1,
+    0.000001
+   ],
+   "pitchAxis": [
+    0.514357,
+    0.000001,
+    0.857577
+   ],
+   "swing": {
+    "thigh": [
+     4,
+     5
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35,
+    "shareBack": 0
+   }
+  }
+ }
+}

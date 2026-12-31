@@ -79,6 +79,31 @@ namespace OpenVCO.UI
             else BuildActor(model, props, version);
         }
 
+        /// <summary>Shows a pack animal with its packs (ActorFactory.PackAnimals).</summary>
+        public async void ShowPack(string kind, int[] grades)
+        {
+            int version = ++_version;
+            Clear();
+            Failed = _ship = _hat = false;
+            _yaw = -52f;
+            _pitch = 8f;
+            Loading = true;
+            try
+            {
+                var data = await ActorFactory.Instance.GetPackAnimalAsync(kind, grades);
+                var body = await ActorFactory.Instance.PackBodyAsync(kind);
+                if (this == null || version != _version) return;
+                if (data == null || !data.Drawable) { Failed = true; return; }
+                _model = ActorFactory.Instance.Instantiate(data, _pivot);
+                _model.transform.localScale *= body.Scale;
+                SetLayer();
+                if (_model.TryGetComponent(out ActorAnimator anim)) { anim.Curve = true; anim.Play(true, "standing0"); }
+                _fitIn = 4;
+            }
+            catch (System.Exception e) { Failed = true; Debug.LogWarning("[OpenVCO.UI] pack animal: " + e.Message); }
+            finally { if (this != null && version == _version) Loading = false; }
+        }
+
         void Clear()
         {
             if (_model != null) Destroy(_model);

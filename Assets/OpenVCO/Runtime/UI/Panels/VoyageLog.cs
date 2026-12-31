@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace OpenVCO.UI
 {
     /// <summary>The voyage log and the HUD share a single snapshot, link layout and tracking list.</summary>
-    public sealed class QuestLogPanel : UiPanel, IUiInit
+    public sealed partial class QuestLogPanel : UiPanel, IUiInit
     {
 #pragma warning disable 0649 // Filled by JsonUtility from the VoyageLog reply
         // Name: the 0.70 name; PersonalName, Title and Label ("Nico, Skill Tutor"): as players know him (docs/npc-names.md)
@@ -47,13 +47,20 @@ namespace OpenVCO.UI
             public int Amount, Goal;
             /// <summary>Wild plants to pick (task 746), not creatures.</summary>
             public bool Plant;
+            /// <summary>A ship to be boarded, not sunk; Key is her English name, as the sea shows it.</summary>
+            public bool Board;
+            public string Key;
+            /// <summary>Something to get before the task's own work (a grappling hook, a stunt), not a creature.</summary>
+            public bool Errand;
+            /// <summary>The tracker's line, in the player's language ("Board: Crete Iron Hand Armed Ship"); empty from an older server.</summary>
+            public string Line;
             public NpcFinderController.SpawnPoint[] Spots;
         }
         [Serializable] internal sealed class Article { public string Name; public int Amount, Goal; }
         [Serializable] internal sealed class Mission
         {
             public int Id, Tab, Amount, Goal, MinLevel;
-            public string Title, Category, Description, Objective, Short, Reward, Date;
+            public string Title, Category, Heading, Description, Objective, Short, Reward, Date;
             public bool Ready, Abandon;
             /// <summary>Real seconds until the step can be handed in, as the server sent them ("come back in two days"); 0 = no
             /// wait. Counted down here from <see cref="Got"/>: the server does not repeat a task because time passes.</summary>
@@ -109,6 +116,18 @@ namespace OpenVCO.UI
         readonly HashSet<int> _tracked = new HashSet<int>();
         readonly Dictionary<string, float> _offset = new Dictionary<string, float>();
         Mission[] _tasks = Array.Empty<Mission>();
+
+        /// <summary>An open task wants this ship boarded (the mark in the target window).</summary>
+        public bool WantsBoarded(string ship)
+        {
+            if (string.IsNullOrEmpty(ship)) return false;
+            foreach (var task in _tasks)
+                foreach (var hunt in task.Hunts ?? Array.Empty<Hunt>())
+                    if (hunt.Board && hunt.Amount < Mathf.Max(1, hunt.Goal)
+                        && (string.Equals(hunt.Key, ship, StringComparison.OrdinalIgnoreCase) || string.Equals(hunt.Name, ship, StringComparison.OrdinalIgnoreCase))) return true;
+            return false;
+        }
+
         Region _chart;
         RectTransform _body, _tracker;
         GameClient _session;
@@ -137,6 +156,7 @@ namespace OpenVCO.UI
                 _incoming.Append(w[3]);
                 if (_incoming.Length != length) return;
                 var json = Encoding.UTF8.GetString(Convert.FromBase64String(_incoming.ToString()));
+                if (DeedsArrived(w[0], json)) return;
                 if (w[0] == "Tasks")
                 {
                     var previous = _tasks;
@@ -185,7 +205,7 @@ namespace OpenVCO.UI
             };
         }
 
-        public void UpdateHud(Transform hud, GameClient c)
+        public void UpdateHud(Transform hud, GameClient c, GainNotices notices)
         {
             if (!c.World.InScene) return;
             if (_session != c || _key != c.World.Self.Name)
@@ -202,6 +222,7 @@ namespace OpenVCO.UI
                 _picked = _abandon = _tab = _region = 0;
                 _poll = _survey = 0;
                 _requests = 0;
+                ForgetDeeds();
                 _visible = PlayerPrefs.GetInt(Key("visible"), 1) == 1;
                 _auto = PlayerPrefs.GetInt(Key("auto"), 1) == 1;
                 _expanded = PlayerPrefs.GetInt(Key("expand"), 1) == 1;
@@ -223,7 +244,7 @@ namespace OpenVCO.UI
                 {
                     _waits = waits;
                     _redraw = true;
-                    if (IsOpen && !_exploring && !_reading && !_serving) Refresh();
+                    if (IsOpen && !_exploring && !_reading && !_serving && !_achieving) Refresh();
                 }
             }
             if (_tracker == null || _tracker.parent != hud)
@@ -234,6 +255,7 @@ namespace OpenVCO.UI
                 _tracker.anchoredPosition = new Vector2(-14, -187);
                 _redraw = true;
             }
+            TellNews(notices);
             PositionTracker();
             if (_redraw) { _redraw = false; Tracker(); }
         }
@@ -416,8 +438,9 @@ namespace OpenVCO.UI
             foreach (var h in task.Hunts ?? Array.Empty<Hunt>())
             {
                 if (string.IsNullOrWhiteSpace(h.Name)) continue;
-                string tip = h.Spots == null || h.Spots.Length == 0 ? "No known spawn available for " + h.Name
+                string tip = h.Spots == null || h.Spots.Length == 0 ? string.Format(Core.Loc.Tr("No known spawn for {0} is available."), h.Name)
                     : h.Spots[0].Encounter ? "Search nearby waters for " + h.Name + " (random encounter)"
+                    : h.Errand ? "Go to the nearest place for this: " + h.Name
                     : h.Plant ? "Go to the nearest plant: " + h.Name
                     : "Go to the nearest " + h.Name + " spawn";
                 var link = new LinkedText.Link { Id = "Hunt" + task.Id + "_" + Array.IndexOf(task.Hunts, h), Tip = tip, Colour = hud ? Jade : (Color)new Color32(30, 71, 133, 255), Go = () =>
@@ -451,22 +474,26 @@ namespace OpenVCO.UI
         {
             if (!IsOpen || _body == null) return;
             UiKit.Clear(_body);
-            _title.text = _exploring ? "Exploration Log" : _reading ? "Finished Stories" : _serving ? "Companies" : "Voyage Log";
+            _title.text = _exploring ? "Exploration Log" : _reading ? "Finished Stories" : _serving ? "Companies" : _achieving ? "Achievements" : "Voyage Log";
             Fill(_body, "rule", 20, 72, W - 40, 1, ScriptUi.Rule);
-            Tab(_body, "Tasks", 20, 54, 118, "Tasks (" + _tasks.Length + ")", () => { _requestedSite = 0; _exploring = _reading = _serving = false; Refresh(); }, !_exploring && !_reading && !_serving);
+            Tab(_body, "Tasks", 20, 54, 118, "Tasks (" + _tasks.Length + ")", () => { _requestedSite = 0; _exploring = _reading = _serving = _achieving = false; Refresh(); }, !_exploring && !_reading && !_serving && !_achieving);
             Tab(_body, "Discoveries", 138, 54, 118, "Discoveries", () =>
             {
-                _exploring = true; _reading = _serving = false; RequestRegion(); Refresh();
+                _exploring = true; _reading = _serving = _achieving = false; RequestRegion(); Refresh();
             }, _exploring);
             Tab(_body, "Stories", 256, 54, 118, "Finished stories", () =>
             {
-                _reading = true; _exploring = _serving = false; _stories = null; Client?.Command("VoyageLog stories"); Refresh();
+                _reading = true; _exploring = _serving = _achieving = false; _stories = null; Client?.Command("VoyageLog stories"); Refresh();
             }, _reading);
             Tab(_body, "Companies", 374, 54, 118, "Companies", () =>
             {
-                _serving = true; _exploring = _reading = false; Client?.Command("VoyageLog companies"); Refresh();
+                _serving = true; _exploring = _reading = _achieving = false; Client?.Command("VoyageLog companies"); Refresh();
             }, _serving);
             Tab(_body, "Archive", 492, 54, 100, "Archive", () => { Hide(); Ui.Panel<VoyageArchivePanel>().Show(); }, false);
+            Tab(_body, "Achievements", 592, 54, 140, "Achievements", () =>
+            {
+                _achieving = true; _exploring = _reading = _serving = false; AskDeeds(); Refresh();
+            }, _achieving);
             ScriptUi.Button(_body, 664, ScriptUi.BandY(H), 84, "Exit", Hide, "Exit");
             if (!_loaded && _requests >= 3)
             {
@@ -477,6 +504,7 @@ namespace OpenVCO.UI
             if (_exploring) { Exploration(); return; }
             if (_reading) { FinishedStories(); return; }
             if (_serving) { ServedCompanies(); return; }
+            if (_achieving) { Achievements(); return; }
 
             ScriptUi.Check(_body, 20, 79, 144, "Show tracker", () => _visible, value =>
             {
@@ -507,7 +535,7 @@ namespace OpenVCO.UI
                 {
                     bool folded = _folded.Contains(group.Key);
                     var head = Fill(content, "Group", 0, y, 274, 24, new Color32(78, 55, 27, 128));
-                    var name = ScriptUi.Header(head.rectTransform, 6, 2, 262, (folded ? "+   " : "-   ") + Core.Loc.Tr(group.Key));
+                    var name = ScriptUi.Header(head.rectTransform, 6, 2, 262, (folded ? "+   " : "-   ") + (string.IsNullOrEmpty(group.First().Heading) ? Core.Loc.Tr(group.Key) : group.First().Heading));
                     Fit(name, 262);
                     Click(head, () => { if (!_folded.Add(group.Key)) _folded.Remove(group.Key); Refresh(); });
                     y += 25;
@@ -719,7 +747,11 @@ namespace OpenVCO.UI
             if (t.Ready && turnIn != null) Line(Said(turnIn));
             else if (t.Hunts != null && t.Hunts.Length > 0)
             {
-                foreach (var target in t.Hunts) Line($"{target.Amount}/{target.Goal}  {target.Name}");
+                foreach (var target in t.Hunts)
+                {
+                    string words = string.IsNullOrEmpty(target.Line) ? target.Name : target.Line;
+                    Line(target.Errand ? words : $"{target.Amount}/{target.Goal}  {words}");
+                }
                 // a hunt can ask for articles too: 745 wants 5 Fine Wool and 10 Wool beside its goats
                 foreach (var a in t.Articles ?? Array.Empty<Article>()) Line($"{a.Amount}/{a.Goal}  {a.Name}");
             }

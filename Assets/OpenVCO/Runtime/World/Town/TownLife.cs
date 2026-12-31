@@ -2761,7 +2761,7 @@ namespace OpenVCO.World.Town
             try { File.WriteAllText(Path.Combine(dir, "town-posescan.txt"), sb.ToString()); } catch (IOException) { }
         }
 
-        string Qa(string line)
+        internal string Qa(string line)
         {
             var w = line.Split(' ');
             var c = Client;

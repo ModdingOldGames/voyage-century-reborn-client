@@ -1,0 +1,48 @@
+{
+  "id": 3490122,
+  "kind": "body",
+  "name": "The Wind Cloak",
+  "slot": "BodyType",
+  "pair": 3490121,
+  "sex": "female",
+  "stance": null,
+  "longGun": null,
+  "edge": "none",
+  "hand": null,
+  "wraps": false,
+  "item_keys": [],
+  "fallback_070_model": 3403094,
+  "hands": {
+    "kind": "bare",
+    "material": "hand_skin",
+    "graft_070": true,
+    "forearm_070": true,
+    "glove_texture": null
+  },
+  "tris": 13834,
+  "texture": [
+    2048,
+    2048
+  ],
+  "variants": 6,
+  "licence": "CC-BY-SA-4.0",
+  "author": "OpenVCO contributors (modelled with Claude Code)",
+  "provenance": [
+    "original geometry: built by our own scripts (kit/g3_base.py, g3_parts.py, g3_offs.py, pk_I2_help.py, pk_I2_boots.py, pk_I2_shape.py) as offset layers and hanging cloth over our own dressed-body basis",
+    "body shape under the clothes based on the realistic female body of Blender Studio's Human Base Meshes bundle (CC0), refitted and rebuilt with our own topology and our own skin weights",
+    "original texture: painted by our own scripts (kit/pk_I2_paint.py, pk_I2_mats.py) over an ambient-occlusion bake of our own mesh; fur, painted marks, weave, dry grass and leather drawn by our own code; the pattern of small strokes and crosses is our own invention; no photo, scan or game image",
+    "tool: OpenVCO original model kit (Python, NumPy)",
+    "tool: Blender 5.2 (UV unwrap and occlusion bake)",
+    "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
+    "hands and bare forearms are not part of this garment: the client grafts them at run time (hands.graft_070, hands.forearm_070)",
+    "design reference: generated concept picture newworld-03-wind-cloak-woman.png, made with the image tool of Codex; no part of the picture is used"
+  ],
+  "colours": [
+    "",
+    "dark sealskin, fur at the hem",
+    "raffia plush: straw, rust and dark brown",
+    "heavy fog-grey wool, darker with wax at the shoulders",
+    "tawny guanaco fur, painted outside in ochre and black",
+    "brown and grey rabbit fur"
+  ]
+}

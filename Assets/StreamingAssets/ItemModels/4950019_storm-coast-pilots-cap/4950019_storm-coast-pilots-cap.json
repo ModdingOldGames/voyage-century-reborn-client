@@ -14,7 +14,7 @@
     "OVR633"
   ],
   "fallback_070_model": 4000950,
-  "tris": 234,
+  "tris": 266,
   "texture": [
     256,
     256
@@ -27,6 +27,7 @@
     "original texture, painted by our own scripts: no photo, scan or game image",
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
-    "form: sailor's wool cap with ear flaps, 16th c. (general knowledge of the type; no image used)"
+    "form: sailor's wool cap with ear flaps, 16th c. (general knowledge of the type; no image used)",
+    "repair 2026-12-28: the two red cords laid on the crown (our own script kit/pk_fix7_fix.py)"
   ]
 }

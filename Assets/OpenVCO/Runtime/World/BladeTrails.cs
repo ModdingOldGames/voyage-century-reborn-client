@@ -65,6 +65,8 @@ namespace OpenVCO.World
         readonly Vector2[] _uv = new Vector2[Entries * 2];
         ActorPoints _points;
         ActorAnimator _anim;
+        OffhandArm _second;
+        bool _paired; // a second weapon with blade points
         Func<int> _weaponEffect;
         Func<bool> _noTrail;
 
@@ -117,6 +119,7 @@ namespace OpenVCO.World
                 var child = model.transform.Find(a.Section);
                 a.Part = child != null ? child.GetComponent<Renderer>() : null;
                 t._arcs.Add(a);
+                t._paired |= a.Section == OffhandArm.Slot;
             }
             return t;
         }
@@ -131,16 +134,20 @@ namespace OpenVCO.World
         void LateUpdate()
         {
             if (_liveFrame != Time.frameCount) { _liveFrame = Time.frameCount; LiveEntries = 0; }
-            bool on = Swinging() && !(_noTrail != null && _noTrail());
+            bool main = Swinging() && !(_noTrail != null && _noTrail());
+            // the second weapon has its own blows: 0.70 knows none, so its trail follows the arm, and no pistol leaves one
+            if (_paired && !_second) _second = GetComponentInParent<OffhandArm>();
+            bool second = _second && _second.Swings;
             int level = 0;
-            if (on && _weaponEffect != null)
+            if ((main || second) && _weaponEffect != null)
                 try { level = Mathf.Clamp(_weaponEffect(), 0, 9); } catch (Exception) { level = 0; }
             float dt = Time.deltaTime * 1000f;
             foreach (var a in _arcs)
             {
                 bool shown = a.Part == null || (a.Part.enabled && a.Part.gameObject.activeInHierarchy);
-                if (!on || !shown) { Clear(a); continue; }
-                if (a.Level != level) { a.Level = level; a.Style = StyleOf(a.Prefix + (char)('0' + level)); }
+                bool left = a.Section == OffhandArm.Slot;
+                if (!(left ? second : main) || !shown) { Clear(a); continue; }
+                if (a.Level != level) { a.Level = level; a.Style = StyleOf((left ? a.Prefix.Substring(OffhandArm.Slot.Length) : a.Prefix) + (char)('0' + level)); }
                 if (a.Style == null || a.Style.Material == null) { Clear(a); continue; }
                 int n = Mathf.Min(a.Count + 1, Entries);
                 for (int k = n - 1; k > 0; k--) { a.A[k] = a.A[k - 1]; a.B[k] = a.B[k - 1]; a.Age[k] = a.Age[k - 1] + dt; }

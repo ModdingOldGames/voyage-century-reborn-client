@@ -159,6 +159,8 @@ namespace OpenVCO.Game
             _manifest = Arg("-itemCapture");
             _out = Arg("-itemCapture", 2);
             string client = Arg("-itemCaptureClient");
+            // the woman's hand as 0.70's clips have it, to compare (World/ShaftHand)
+            if (Array.Exists(Args, a => string.Equals(a, "-itemCaptureClipHands", StringComparison.OrdinalIgnoreCase))) ActorAnimator.ShaftHolds = false;
             string models = Arg("-itemCaptureModels");
             int.TryParse(Arg("-itemCaptureCrowd") ?? "0", out _crowd);
             foreach (string name in new[] { "Clip", "Time", "Yaw" })

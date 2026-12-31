@@ -118,9 +118,9 @@ namespace OpenVCO.Game
         public bool TravelToHunt(string name, SpawnPoint[] homes)
         {
             if (!EnsureFinder() || !_client.World.InScene || _client.World.Self.Int("Dead") != 0) return false;
-            if (homes == null || homes.Length == 0) { Note("No known spawn for " + name + " is available."); return false; }
+            if (homes == null || homes.Length == 0) { Note(Say("No known spawn for {0} is available.", name)); return false; }
             var target = NearestSpawn(homes);
-            if (target == null) { Note("No accessible spawn for " + name + " from here."); return false; }
+            if (target == null) { Note(Say("No accessible spawn for {0} from here.", name)); return false; }
             if (!TravelToContact(0, name, target.Scene, target.X, target.Z)) return false;
             _hunt = homes;
             _home = target;
@@ -138,7 +138,7 @@ namespace OpenVCO.Game
 
         public bool TravelToDiscovery(SpawnPoint site)
         {
-            if (site.Scene == 0) { Note("No navigable water near " + site.Name + "."); return false; }
+            if (site.Scene == 0) { Note(Say("No navigable water near {0}.", site.Name)); return false; }
             if (!BeginJourney(0, site.Name, site.Scene)) return false;
             _site = site;
             _approachingSite = false;
@@ -165,7 +165,7 @@ namespace OpenVCO.Game
             if (!SceneGate.Shown(_client)) { Note(SceneGate.WaitText); return false; }
             if (Atlas.Route(_client.World.SceneId, scene) == null && _client.World.SceneId != scene)
             {
-                Note("No route to " + name + " from here.");
+                Note(Say("No route to {0} from here.", name));
                 return false;
             }
             Cancel();
@@ -178,7 +178,7 @@ namespace OpenVCO.Game
             _contactScene = scene;
             JourneyTarget = name;
             _journey = new Navigator(_client, _see, Cfg.ClientPath, line => Debug.Log("[Voyage Log] " + line));
-            Note("Travelling to " + name + " in " + UiData.SceneName(scene) + ".");
+            Note(Say("Travelling to {0} in {1}.", name, UiData.SceneName(scene)));
             return true;
         }
 
@@ -213,7 +213,7 @@ namespace OpenVCO.Game
             // a fight on the high seas is fought on the open sea, a scene of its own (19xxxxx): nothing to travel on from
             if (_see.SceneId / 100000 == 19 && _contactScene / 100000 != 19)
             {
-                Note("A sea battle has begun. The route to " + JourneyTarget + " stops here.");
+                Note(Say("A sea battle has begun. The route to {0} stops here.", JourneyTarget));
                 StopJourney();
                 return;
             }
@@ -221,7 +221,7 @@ namespace OpenVCO.Game
             {
                 _plannedFrom = _contactScene;
                 var local = NearestSpawn(_hunt.Where(h => h.Scene == _contactScene).ToArray());
-                if (local == null) { Note("No accessible spawn for " + JourneyTarget + " here."); StopJourney(); return; }
+                if (local == null) { Note(Say("No accessible spawn for {0} here.", JourneyTarget)); StopJourney(); return; }
                 _home = local;
                 _destinationX = local.X;
                 _destinationZ = local.Z;
@@ -231,7 +231,7 @@ namespace OpenVCO.Game
             var status = _site != null && _approachingSite ? move : _journey.TravelStatus;
             if (status == NavStatus.Failed)
             {
-                Note("Route interrupted. " + _journey.LastFailure);
+                Note(Say("Route interrupted. {0}", _journey.LastFailure));
                 StopJourney();
             }
             else if (status == NavStatus.Arrived)
@@ -245,14 +245,13 @@ namespace OpenVCO.Game
                         _journey.GoTo(_site.X, _site.Z, 2f);
                         return;
                     }
-                    Note("Reached " + _site.Name + ". Use Exploration to send sailors ashore.");
+                    Note(Say("Reached {0}. Use Exploration to send sailors ashore.", _site.Name));
                     StopJourney();
                     return;
                 }
                 if (_hunt != null)
                 {
-                    Note(_home.Encounter ? "Search these waters for " + JourneyTarget + ". Encounters are random."
-                        : "Reached the " + JourneyTarget + " area.");
+                    Note(Say(_home.Encounter ? "Search these waters for {0}. Encounters are random." : "Reached this place: {0}.", JourneyTarget));
                     StopJourney();
                     return;
                 }
@@ -262,7 +261,7 @@ namespace OpenVCO.Game
                 // someone beside a gate: the way ends a few steps short of him, clear of the exit
                 if (npc != null && _see.DistanceTo(npc) <= 12) AutoPilot.Instance.ApproachNpc(npc);
                 // a place (Codex "Go there" to a port, suburb or battlefield entrance) has no contact to greet
-                else if (_contactId == 0) Note("Reached " + reached + ".");
+                else if (_contactId == 0) Note(Say("Reached this place: {0}.", reached));
                 else Note("The contact is unavailable at this location.");
             }
         }
@@ -285,6 +284,7 @@ namespace OpenVCO.Game
 
         float _arrivedUntil;
         string _lastNote = "";
+        float _notedAt = float.NegativeInfinity;
 
         public NpcFinder Finder => EnsureFinder() ? _finder : null;
         public static event Action Changed;
@@ -518,12 +518,12 @@ namespace OpenVCO.Game
                         var t = _finder.Target;
                         float d = DistanceTo(t);
                         bool here = _client != null && _client.World.SceneId == t.Scene;
-                        return "Find NPC: " + t.Name + (here ? "" : " (" + t.SceneName + ")") + (d >= 0 ? "  " + NpcDirectory.Metres(d) : "") + "  - click to cancel";
+                        return Say("Find NPC: {0}  - click to cancel", Core.Loc.Tr(t.Name) + (here ? "" : " (" + Core.Loc.Tr(t.SceneName) + ")") + (d >= 0 ? "  " + NpcDirectory.Metres(d) : ""));
                     }
                     case FindNpcState.Talking:
                         return _finder.Reason;
                     case FindNpcState.Stopped:
-                        return _finder.Reason + "  (Resume / Cancel)";
+                        return Say("{0}  (Resume / Cancel)", _finder.Reason);
                     case FindNpcState.Arrived:
                         return Time.unscaledTime < _arrivedUntil ? _finder.Reason : "";
                     default:
@@ -550,14 +550,23 @@ namespace OpenVCO.Game
             Changed?.Invoke();
         }
 
+        /// <summary>A whole sentence in the player's language (Auto Navigate uses it too); what goes into it (a place, a creature, a contact) is translated by itself.</summary>
+        internal static string Say(string sentence, params string[] of) => string.Format(Core.Loc.Tr(sentence), Array.ConvertAll(of, name => (object)Core.Loc.Tr(name ?? "")));
+
         void Note(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
+            // the same link clicked again and again: the prompt says it each time, the chat once a minute
+            bool again = text == _lastNote && Time.unscaledTime - _notedAt < 60f;
             _lastNote = text;
+            // the chat line carries its own mark in front, with which no table knows the sentence: translated before it is put together
+            text = Core.Loc.Tr(text);
             var hud = GameUi.Instance != null ? GameUi.Instance.Screen as HudScreen : null;
             if (hud == null) return;
             hud.ShowPrompt(text, 4f);
-            hud.AddLine("<color=#ffff00>[Find NPC] " + text.Replace('<', '(').Replace('>', ')') + "</color>");
+            if (again) return;
+            _notedAt = Time.unscaledTime;
+            hud.AddLine("<color=#ffff00>[" + Core.Loc.Tr("Find NPC") + "] " + text.Replace('<', '(').Replace('>', ')') + "</color>");
         }
 
         public string LastNote => _lastNote;

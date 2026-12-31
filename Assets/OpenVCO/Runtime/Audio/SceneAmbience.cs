@@ -14,7 +14,8 @@ namespace OpenVCO.Audio
     /// entries (e.g. Athens Port day/3/sound1.gm: SE4008 SE4009 SE4013 SE4049 SE4050 SE4053 SE4054) and placed in world
     /// coordinates. Time-of-day variants live in MODELPATH/day|night/&lt;n&gt;/ (n = 3 or 4: weather folders, the WeatherType
     /// 3 sunny / 4 cloudy). Looping entries play continuously at their label (as seamless beds, server repo docs/voices.md); the others repeat after a random min_time ..
-    /// max_time pause. At sea the ship-water bed (SE5102, class "condition") and seagulls (SE5028) are added.
+    /// max_time pause. At sea come the rush of the sea under way (SE5255 "sailing at sea"), softly the water along the hull (SE5102;
+    /// next to nothing on the high seas, where the open wind SE4064 blows) and seagulls (SE5028).
     /// </summary>
     public sealed class SceneAmbience : MonoBehaviour
     {
@@ -42,7 +43,10 @@ namespace OpenVCO.Audio
         bool _night;
         int _weatherFolder;
         bool _sea;
-        AudioSource _seaBed;
+        // AUDIO-08: the short slap of water along a hull (SE5102) ran alone at 0.7 on every sea, at anchor as well
+        AudioSource _hull, _rush, _wind;
+        float _way;
+        const float HullAtRest = 0.08f, HullUnderWay = 0.2f, HullHighSeas = 0.04f, Rush = 0.55f, HighWind = 0.9f;
         float _nextGull;
         public int Emitters => _emitters.Count;
         public int ActiveLoops { get { int n = 0; foreach (var e in _emitters) if (e.Loop != null) n++; return n; } }
@@ -84,8 +88,8 @@ namespace OpenVCO.Audio
             var a = VcoAudio.Instance;
             foreach (var e in _emitters) if (e.Loop != null && a != null) a.StopLoop(e.Loop);
             _emitters.Clear();
-            if (a != null) a.StopLoop(_seaBed);
-            _seaBed = null;
+            if (a != null) { a.StopLoop(_hull); a.StopLoop(_rush); a.StopLoop(_wind); }
+            _hull = _rush = _wind = null;
         }
 
         void Rebuild()
@@ -127,11 +131,33 @@ namespace OpenVCO.Audio
             if (Rooms.RoomView.Current && Rooms.RoomView.Current.Model.File.Room == _sceneId)
                 foreach (var (sound, at, radius, on) in Rooms.RoomView.Current.Sounds())
                     if (SoundBank.Get(sound) is SoundEntry entry) _emitters.Add(new Emitter { Entry = entry, Position = at, Radius = radius, On = on, Next = Time.time + UnityEngine.Random.Range(1f, 8f) });
+            if (Rooms.TrailView.Current && Rooms.TrailView.Current.Trail.Scene == _sceneId)
+                foreach (var (sound, at, radius) in Rooms.TrailView.Current.Sounds())
+                    if (SoundBank.Get(sound) is SoundEntry entry) _emitters.Add(new Emitter { Entry = entry, Position = at, Radius = radius, Next = Time.time + UnityEngine.Random.Range(1f, 8f) });
             foreach (var (sound, at, radius, on) in Rooms.CampView.Sounds(_sceneId))
                 if (SoundBank.Get(sound) is SoundEntry entry) _emitters.Add(new Emitter { Entry = entry, Position = at, Radius = radius, On = on, Next = Time.time + UnityEngine.Random.Range(1f, 8f) });
-            if (_sea) _seaBed = VcoAudio.Ensure().PlayLoop("SE5102", null, null, 0.7f);
+            if (_sea)
+            {
+                var audio = VcoAudio.Ensure();
+                _hull = audio.PlayLoop("SE5102", null, null, OnHighSeas ? HullHighSeas : HullAtRest);
+                _rush = audio.PlayLoop("SE5255", null, null, 0f);
+                _wind = OnHighSeas ? audio.PlayLoop("SE4064", null, null, HighWind) : null;
+                TendSea(audio, 0f);
+            }
             _nextGull = Time.time + UnityEngine.Random.Range(4f, 10f);
             Debug.Log($"[OpenVCO] ambience scene {_sceneId}: {_emitters.Count} emitters ({(_night ? "night" : "day")}/{_weatherFolder}), sea {_sea}, music {_scene.PeaceMusic}/{_scene.BattleMusic}");
+        }
+
+        static bool OnHighSeas => UI.UiData.Self != null && UI.UiData.Self.Kind == OpenVCO.Protocol.ObjectKind.OceanSelf;
+
+        /// <summary>The sea is heard by the way the own ship makes: two seconds from anchor to full sail and back.</summary>
+        void TendSea(VcoAudio audio, float seconds)
+        {
+            var self = UI.UiData.Self;
+            bool moving = self != null && self.IsMoving(OpenVCO.Client.GameClient.Now);
+            _way = Mathf.MoveTowards(_way, moving ? 1f : 0f, seconds * 0.5f);
+            audio.SetLoopVolume(_rush, Rush * _way);
+            audio.SetLoopVolume(_hull, OnHighSeas ? HullHighSeas : Mathf.Lerp(HullAtRest, HullUnderWay, _way));
         }
 
         void Update()
@@ -162,6 +188,7 @@ namespace OpenVCO.Audio
                 e.Next = Time.time + UnityEngine.Random.Range(min, Mathf.Max(min, max));
                 if (d2 < range * range) a.Play(e.Entry.Id, e.Position);
             }
+            if (_sea) TendSea(a, Time.deltaTime);
             if (_sea && Time.time >= _nextGull && !a.Hushed)
             {
                 _nextGull = Time.time + UnityEngine.Random.Range(8f, 22f);

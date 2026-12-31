@@ -1,0 +1,402 @@
+{
+ "version": 1,
+ "skeleton": "man",
+ "space": "bone",
+ "rule": "README.md: base, push along outward, pitch about pitchAxis at the pivot, bone, swing with the thigh named in swing.thigh",
+ "thighRest": {
+  "4": 0.0293,
+  "8": 0.0702
+ },
+ "places": {
+  "sword": {
+   "what": "stance 4, right hand",
+   "bone": 3,
+   "position": [
+    0.003872,
+    0.2,
+    -0.050843
+   ],
+   "rotation": [
+    0,
+    -0.422978,
+    0,
+    0.90614
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.1,
+   "outward": [
+    0,
+    1,
+    -0.000001
+   ],
+   "pitchAxis": [
+    -0.642179,
+    -0.000001,
+    -0.766555
+   ],
+   "swing": {
+    "thigh": [
+     8,
+     9
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35,
+    "shareBack": 0
+   }
+  },
+  "sabre": {
+   "what": "stance 2, right hand (sabre, falchion)",
+   "bone": 3,
+   "position": [
+    0.007505,
+    0.2,
+    -0.021064
+   ],
+   "rotation": [
+    0,
+    -0.422978,
+    0,
+    0.90614
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.1,
+   "outward": [
+    0,
+    1,
+    -0.000001
+   ],
+   "pitchAxis": [
+    -0.642179,
+    -0.000001,
+    -0.766555
+   ],
+   "swing": {
+    "thigh": [
+     8,
+     9
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35,
+    "shareBack": 0
+   }
+  },
+  "pistol": {
+   "what": "right-hand pistol up to 45 cm at the side of the LEFT hip",
+   "bone": 3,
+   "position": [
+    0.026147,
+    0.2,
+    -0.033412
+   ],
+   "rotation": [
+    0.266855,
+    0,
+    0.963737,
+    0
+   ],
+   "tip": [
+    1,
+    0,
+    0
+   ],
+   "pivot": 0.06,
+   "outward": [
+    0,
+    1,
+    -0.000001
+   ],
+   "pitchAxis": [
+    -0.514357,
+    -0.000001,
+    -0.857577
+   ],
+   "swing": {
+    "thigh": [
+     8,
+     9
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35,
+    "shareBack": 0
+   }
+  },
+  "longpistol": {
+   "what": "right-hand pistol over 45 cm (4900004, 4900008) at the side of the LEFT hip",
+   "bone": 3,
+   "position": [
+    0.026147,
+    0.2,
+    -0.033412
+   ],
+   "rotation": [
+    0.266855,
+    0,
+    0.963737,
+    0
+   ],
+   "tip": [
+    1,
+    0,
+    0
+   ],
+   "pivot": 0.06,
+   "outward": [
+    0,
+    1,
+    -0.000001
+   ],
+   "pitchAxis": [
+    -0.514357,
+    -0.000001,
+    -0.857577
+   ],
+   "swing": {
+    "thigh": [
+     8,
+     9
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35,
+    "shareBack": 0
+   }
+  },
+  "axe1": {
+   "what": "one-hand axe: no such model yet, measured with 4900003; head about 55 cm from the grip",
+   "bone": 3,
+   "position": [
+    -0.533756,
+    0.249502,
+    0.166594
+   ],
+   "rotation": [
+    0.821001,
+    0.112723,
+    0.543878,
+    0.132088
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.44,
+   "outward": [
+    -0.041412,
+    0.939693,
+    -0.339505
+   ],
+   "pitchAxis": [
+    0.38298,
+    0.328772,
+    0.86327
+   ],
+   "swing": {
+    "thigh": [
+     8,
+     9
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35
+   }
+  },
+  "tool": {
+   "what": "one-hand tool, measured with 4900047 (Philto's Hammer, round b)",
+   "bone": 3,
+   "position": [
+    -0.533756,
+    0.249502,
+    0.166594
+   ],
+   "rotation": [
+    0.821001,
+    0.112723,
+    0.543878,
+    0.132088
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.44,
+   "outward": [
+    -0.041412,
+    0.939693,
+    -0.339505
+   ],
+   "pitchAxis": [
+    0.38298,
+    0.328772,
+    0.86327
+   ],
+   "swing": {
+    "thigh": [
+     8,
+     9
+    ],
+    "axis": [
+     0,
+     -1,
+     0.000001
+    ],
+    "share": 0.35
+   }
+  },
+  "axe": {
+   "what": "stance 1, up to 1.9 m long",
+   "bone": 12,
+   "position": [
+    0.353903,
+    -0.245,
+    0.192016
+   ],
+   "rotation": [
+    -0.614049,
+    -0.356465,
+    0.350634,
+    0.610682
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.33,
+   "outward": [
+    -0.009522,
+    0.000001,
+    0.999955
+   ],
+   "pitchAxis": [
+    0.499977,
+    0.866026,
+    0.00476
+   ],
+   "swing": null
+  },
+  "greatsword": {
+   "what": "two-handed sword: no such model yet, measured with a body of points",
+   "bone": 12,
+   "position": [
+    0.353903,
+    -0.245,
+    0.192016
+   ],
+   "rotation": [
+    -0.614049,
+    -0.356465,
+    0.350634,
+    0.610682
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.33,
+   "outward": [
+    -0.009522,
+    0.000001,
+    0.999955
+   ],
+   "pitchAxis": [
+    0.499977,
+    0.866026,
+    0.00476
+   ],
+   "swing": null
+  },
+  "polearm": {
+   "what": "stance 1, longer than 1.9 m (4900007)",
+   "bone": 12,
+   "position": [
+    0.461186,
+    -0.3621,
+    0.193037
+   ],
+   "rotation": [
+    -0.642272,
+    -0.301884,
+    0.295782,
+    0.639426
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.61,
+   "outward": [
+    -0.009522,
+    0.000001,
+    0.999955
+   ],
+   "pitchAxis": [
+    0.642759,
+    0.766045,
+    0.00612
+   ],
+   "swing": null
+  },
+  "gun": {
+   "what": "stance 6, longGun true",
+   "bone": 12,
+   "position": [
+    0.003919,
+    -0.05,
+    0.188683
+   ],
+   "rotation": [
+    0.350634,
+    -0.610682,
+    0.614049,
+    -0.356465
+   ],
+   "tip": [
+    0,
+    0,
+    1
+   ],
+   "pivot": 0.1,
+   "outward": [
+    -0.009522,
+    0.000001,
+    0.999955
+   ],
+   "pitchAxis": [
+    -0.499977,
+    -0.866026,
+    -0.00476
+   ],
+   "swing": null
+  }
+ }
+}

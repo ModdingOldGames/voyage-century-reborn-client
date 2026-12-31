@@ -40,6 +40,8 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "form: infantry officer's coat with bandolier, late 17th c. (general knowledge of the type; no image used)"
+    "form: infantry officer's coat with bandolier, late 17th c. (general knowledge of the type; no image used)",
+    "repair 2026-12-28: black baked blots on the inside of the breeches repainted in the shaded colour of the same cloth, powder charges set against the chest (our own script kit/pk_fix6_fix.py)",
+    "repair (packet step1): the back of the coat skirt follows the legs in the walk and the run (new weights) and the hidden back of the breeches under it is slightly slimmer; own script, own numbers"
   ]
 }

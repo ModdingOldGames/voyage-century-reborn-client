@@ -124,6 +124,10 @@ One line per BBO file the client reads: path in the BBO install, why 0.70 lacks 
   `Server/`. It skips `accounts.json`, `guilds.json` and `population.json`, and `.pdb`/`.xml`/`.old`/`.log`
   files. It bundles no original client asset. Runtime state already in the target (`data/backup-*`, accounts, logs)
   stays there. Release builds bypass this development postprocessor. The release script packages tracked inputs and the local generator.
+- `TrailsBuildGuard` stops every build whose `StreamingAssets/Trails` does not hold exactly the map files of the rooms the
+  server lists (`Assets/OpenVCO/Editor/trail-rooms.txt`, written by the server's `tools/sync-unity.sh`). The map files are
+  our own data and may be in a release, but they are not in git: copy the finished folder, or make them with the
+  server's `tools/OpenVCO.Trails`.
 - Never bundled: the 0.70 install, OpenVCO-HD, the character packs, BBO files.
 
 ## Release installer

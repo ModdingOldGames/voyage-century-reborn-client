@@ -1,0 +1,49 @@
+{
+ "id": 4998194,
+ "name": "Camel",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "packs": 4998400,
+ "fallback_070_model": 3205096,
+ "label": 2.1,
+ "shadow": 0.8,
+ "clips": {
+  "stand": {
+   "length": 6.0,
+   "loop": true
+  },
+  "walk": {
+   "speed": 1.4,
+   "length": 1.26,
+   "loop": true
+  },
+  "run": {
+   "speed": 3.5,
+   "length": 0.7,
+   "loop": true
+  },
+  "lie": {
+   "length": 6.0,
+   "loop": true
+  },
+  "lie_down": {
+   "length": 2.6,
+   "loop": false
+  },
+  "get_up": {
+   "length": 2.6,
+   "loop": false
+  },
+  "stand_1": {
+   "length": 7.0,
+   "loop": true
+  },
+  "stand_2": {
+   "length": 6.0,
+   "loop": true
+  }
+ },
+ "triangles": 2500,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/pk_Q1_*.py) from our own numbers. Nothing from 0.70."
+}

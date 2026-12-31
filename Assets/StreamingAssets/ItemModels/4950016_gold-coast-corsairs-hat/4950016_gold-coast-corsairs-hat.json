@@ -19,7 +19,7 @@
     256,
     256
   ],
-  "variants": 3,
+  "variants": 4,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -28,5 +28,11 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "form: felt hat cocked on one side, 16th-17th c. (general knowledge of the type; no image used)"
+  ],
+  "colours": [
+    "",
+    "",
+    "",
+    "dark brown-green felt, band of resin, grey feather"
   ]
 }

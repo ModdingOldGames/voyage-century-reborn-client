@@ -12,7 +12,7 @@ namespace OpenVCO.UI
     /// <summary>
     /// The original Command Window (Ctrl+A, DlgCommand.xml at 675,114): tabs Interaction / On Land / At Sea show their
     /// page (CommPage 4 function rows, LandPage / SeaPage 2) with the action grid filled from the install's fun.ini with the original's enabled states (<see cref="CommandFunctions"/>), "Enable special Skills" shows active skills on their land or sea page, "Body Language"
-    /// holds the 18 emotes of resource/ini/window/Action.ini (icons TEXTURES/interface/Action). Right-click an icon to use
+    /// holds the 18 emotes of resource/ini/window/Action.ini (icons TEXTURES/interface/Action). Click an icon (either button) to use
     /// it (an emote sends "DoAction &lt;name&gt;" like the original client; the server's PlayAction animates it); drag a
     /// special skill onto the shortcut bar.
     /// </summary>
@@ -207,7 +207,7 @@ namespace OpenVCO.UI
                 var img = _w.Find(tabs[i])?.GetComponent<Image>();
                 if (img != null) img.color = i == tab ? Color.white : new Color(0.6f, 0.6f, 0.6f);
             }
-            var actions = new List<(Sprite, string, Action, string, bool)>();
+            var actions = new List<(Sprite, string, Action, string)>();
             var disabled = new HashSet<int>();
             // the rows, icons, tooltips and enabled states of the original (fun.ini + UILogic_Main FunctionState RE, live 0.70
             // 2026-12-06, see CommandFunctions); a disabled icon is drawn red and says why (its tip, and when it is clicked)
@@ -224,38 +224,39 @@ namespace OpenVCO.UI
                     disabled.Add(actions.Count);
                     tip += "\n<color=#ff8060>" + OpenVCO.Core.Loc.Tr(CommandFunctions.WhyNot(f)) + "</color>";
                 }
-                // every function can go onto the shortcut bar (Soldier96 rc6 UI-01); Discovery's left click used it already
-                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => (Ui.Screen as HudScreen)?.ShowPrompt(CommandFunctions.WhyNot(f)), f.Name, f.Name == CommandFunctions.Discovery));
+                // every function can go onto the shortcut bar (Soldier96 rc6 UI-01)
+                actions.Add((icon, tip, on ? ActionOf(f, icon) : () => (Ui.Screen as HudScreen)?.ShowPrompt(CommandFunctions.WhyNot(f)), f.Name));
             }
-            if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow", true));
-            if (tab == 1) actions.Add((Workshop.Icon(), Workshop.Tooltip(), () => Ui.Panel<WorkshopPanel>().Use(), Workshop.Function, true));
+            if (tab == 0) actions.Add((VcoUi.Sprites.PetPortrait(3320205), "Pet management", () => Feeds.Send("PetWindow"), "PetWindow"));
+            if (tab == 1) actions.Add((Workshop.Icon(), Workshop.Tooltip(), () => Ui.Panel<WorkshopPanel>().Use(), Workshop.Function));
             // Swift Stride (ours, server ClientSession.SwiftStrideFunction): On Land row, draggable onto the land bar
-            if (tab == 1) actions.Add((OpenVCO.Game.SwiftStride.Icon(), OpenVCO.Game.SwiftStride.Tooltip(false), OpenVCO.Game.SwiftStride.Toggle, OpenVCO.Game.SwiftStride.Function, false));
+            if (tab == 1) actions.Add((OpenVCO.Game.SwiftStride.Icon(), OpenVCO.Game.SwiftStride.Tooltip(false), OpenVCO.Game.SwiftStride.Toggle, OpenVCO.Game.SwiftStride.Function));
             // Lay mine (BBO-derived, server ClientSession.LayMineFunction): draggable onto the sea bar like the functions
             if (tab == 2)
             {
                 if (World.MineAim.Unusable() != null) disabled.Add(actions.Count);
-                actions.Add((World.MineAim.Icon(), World.MineAim.Tooltip(), World.MineAim.Toggle, World.MineAim.Function, false));
-                // Throw (SHIP-14, server ClientSession.ThrowerFunction): the thrower of the second grappling cell
+                actions.Add((World.MineAim.Icon(), World.MineAim.Tooltip(), World.MineAim.Toggle, World.MineAim.Function));
+                // Throw (SHIP-14, server ClientSession.ThrowerFunction): the thrower in an auxiliary cell
                 if (World.ShipThrowerAction.Unusable() != null) disabled.Add(actions.Count);
-                actions.Add((World.ShipThrowerAction.Icon(), World.ShipThrowerAction.Tooltip(), World.ShipThrowerAction.Use, World.ShipThrowerAction.Function, false));
+                actions.Add((World.ShipThrowerAction.Icon(), World.ShipThrowerAction.Tooltip(), World.ShipThrowerAction.Use, World.ShipThrowerAction.Function));
                 // Fish (ours, server ClientSession.FishHere): the offshore water's fishing, as the Harvest script's Gather step
                 if (World.FishAction.Unusable() != null) disabled.Add(actions.Count);
-                actions.Add((World.FishAction.Icon(), World.FishAction.Tooltip(), World.FishAction.Use, World.FishAction.Function, false));
+                actions.Add((World.FishAction.Icon(), World.FishAction.Tooltip(), World.FishAction.Use, World.FishAction.Function));
             }
             for (int i = 0; i < _actions.Count; i++)
             {
                 var slot = _actions[i];
                 if (i >= actions.Count) { slot.Clear(); slot.LeftClick = null; slot.RightClick = null; continue; }
-                var (icon, caption, act, shortcut, leftUses) = actions[i];
-                // a drag puts the function on the shortcut bar (F1-F12); a left click does not pick it up, a right click uses it
+                var (icon, caption, act, shortcut) = actions[i];
+                // a drag puts the function on the shortcut bar (F1-F12); a click with either button uses it, as 0.70's own hints say
+                // ("Left-click to ..."). The second click of a double click does nothing: a switch would go on and off again.
                 slot.View = UiData.CommandKind;
                 slot.Draggable = true;
                 slot.ClickUses = true;
                 slot.Set(icon, 0, shortcut, caption + DragHint);
                 slot.IconColor = disabled.Contains(i) ? DisabledTint : ToggleTint(shortcut);
-                slot.LeftClick = leftUses ? _ => act() : null;
-                slot.RightClick = s => act();
+                slot.LeftClick = slot.RightClick = s => act();
+                slot.DoubleClick = s => { };
             }
             _signature = Signature();
             RefreshSkills();
@@ -376,18 +377,12 @@ namespace OpenVCO.UI
                         Prompt("Click an article you can make yourself, in your bag or on your character. Right-click the ground to cancel.");
                     };
                 case "IDName00006817":
-                    // fun.ini SetClickSwitch: the icon becomes the cursor, the next click on a target acts, a right click cancels
-                    return () => Game.WorldController.BeginClickSwitch(icon, e => { if (e == null) return false; wc?.ForceAttack(e.Id); return true; });
                 case "IDName00006825":
-                    return () => { var t = Target(); if (t == null) Prompt("Please select an object first."); else wc?.ForceAttack(t.Id); };
+                    return () => { var t = Target(); if (t == null) Prompt("Choose a target first: press TAB or click it."); else wc?.ForceAttack(t.Id); };
                 case CommandFunctions.Discovery: return () => AskExplore(Ui);
                 case "scan":
-                    // 0.70: the icon becomes the cursor and the next left click searches (Suspend.ini "Left-click to search")
-                    return () =>
-                    {
-                        Game.WorldController.BeginClickSwitch(icon, e => { c?.SearchHere(); return true; });
-                        Prompt("Now left-click the ground: you search the place where you stand. Right-click cancels.");
-                    };
+                    // 0.70 made the icon the cursor and searched with the next click; the place is the player's own either way
+                    return () => c?.SearchHere();
                 case "AutoCannon":
                     // the auto-fire toggle (shortcut bar / Command window): the server fires each loaded battery at an enemy in
                     // its arc, no selection needed (server ClientSession.SeaToggles; it says "Open / Close automatically fire").

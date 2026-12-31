@@ -60,3 +60,6 @@ __pycache__/
 /Assets/StreamingAssets/ItemModels/**/*.textures.meta
 /Assets/StreamingAssets/Rooms/**/*.textures
 /Assets/StreamingAssets/Rooms/**/*.textures.meta
+# map files of the land expeditions, made by the server tools/OpenVCO.Trails; the build checks them (TrailsBuildGuard)
+/Assets/StreamingAssets/Trails/*.trail
+/Assets/StreamingAssets/Trails/*.trail.meta

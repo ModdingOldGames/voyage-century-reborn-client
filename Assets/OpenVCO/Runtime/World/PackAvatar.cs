@@ -160,6 +160,7 @@ namespace OpenVCO.World
                 string source = (part.Part.Source ?? "").Replace('\\', '/');
                 bool hat = source.IndexOf("/hat/", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (part.IsHandItem) { Socket(renderer, part, model, bones); continue; }
+                if (part.Part.Section == OffhandArm.Sheath) continue; // hangs on the belt of whatever figure
                 if (hat)
                 {
                     if (renderer is SkinnedMeshRenderer h) hats.Add(h);
@@ -224,13 +225,34 @@ namespace OpenVCO.World
             }
         }
 
+        /// <summary>The hair of a pack by the names of its meshes or materials, as the pack audit knows it.</summary>
+        static readonly System.Text.RegularExpressions.Regex HairNames = new System.Text.RegularExpressions.Regex("(?i)hair|crown|swept|curtain|posterior");
+
         static Mesh Tucked(SkinnedMeshRenderer renderer, Mesh full, ItemModel hat, Matrix4x4 toHat, Transform head, float brows)
         {
             int at = Array.IndexOf(renderer.bones, head);
             var points = at < 0 ? null : HatSpace(renderer, full, toHat);
             if (points == null) return full;
             var moved = new bool[points.Length];
-            if (!hat.Tuck.Apply(points, moved, brows)) return full;
+            bool tucked = hat.Tuck.Apply(points, moved, brows);
+            // a closed hood: the hair outside it is left out, the hair inside goes with the head alone, like the hood
+            var materials = renderer.sharedMaterials;
+            var kept = new List<int>[full.subMeshCount];
+            bool cut = false;
+            for (int s = 0; hat.Tuck.Hides && s < kept.Length; s++)
+            {
+                if (!HairNames.IsMatch(renderer.name) && !(s < materials.Length && materials[s] && HairNames.IsMatch(materials[s].name))) continue;
+                if (full.GetTopology(s) != MeshTopology.Triangles) continue;
+                var all = full.GetTriangles(s);
+                kept[s] = new List<int>(all.Length);
+                for (int t = 0; t < all.Length; t += 3)
+                {
+                    if (hat.Tuck.LeftOut(points[all[t]], points[all[t + 1]], points[all[t + 2]], false)) continue;
+                    for (int c = 0; c < 3; c++) { kept[s].Add(all[t + c]); moved[all[t + c]] = true; }
+                }
+                cut = true;
+            }
+            if (!tucked && !cut) return full;
             var vertices = full.vertices;
             var weights = full.boneWeights;
             var back = (toHat * head.localToWorldMatrix * full.bindposes[at]).inverse;
@@ -245,6 +267,7 @@ namespace OpenVCO.World
             mesh.name = full.name + " under " + hat.Id;
             mesh.vertices = vertices;
             mesh.boneWeights = weights;
+            for (int s = 0; s < kept.Length; s++) if (kept[s] != null) mesh.SetTriangles(kept[s], s, false);
             return mesh;
         }
 

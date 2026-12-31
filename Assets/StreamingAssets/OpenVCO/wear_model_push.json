@@ -1,0 +1,24 @@
+{
+ "4900050": {
+  "stand": {
+   "push": 0.01,
+   "pitch": 0
+  },
+  "battle": {
+   "push": 0.01,
+   "pitch": 0
+  },
+  "walk": {
+   "push": 0,
+   "pitch": -2
+  },
+  "run": {
+   "push": 0.005,
+   "pitch": 0
+  }
+ },
+ "4900061": {
+  "push": 0,
+  "pitch": -2
+ }
+}

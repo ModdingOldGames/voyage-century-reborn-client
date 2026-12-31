@@ -1,0 +1,76 @@
+{
+ "version": 1,
+ "skeleton": "woman",
+ "space": "bone",
+ "rule": "README.md: base, push along outward, pitch about pitchAxis at the pivot, bone, swing with the thigh named in swing.thigh",
+ "thighRest": {
+  "4": -0.0918,
+  "8": -0.0916
+ },
+ "places": {
+  "axe": {
+   "what": "two-handed axes with the NEW seat (shaft leans 7.6 deg to +X, 2.9 to +Y)",
+   "bone": 12,
+   "position": [
+    0.312756,
+    -0.245,
+    0.166923
+   ],
+   "rotation": [
+    -0.546591,
+    -0.347055,
+    0.436054,
+    0.625019
+   ],
+   "tip": [
+    0.13209,
+    0.05015,
+    0.989968
+   ],
+   "pivot": 0.33,
+   "outward": [
+    0.121079,
+    2e-06,
+    0.992643
+   ],
+   "pitchAxis": [
+    0.496321,
+    0.866026,
+    -0.060541
+   ],
+   "swing": null
+  },
+  "polearm": {
+   "what": "longer than 1.9 m with the NEW seat (4900007)",
+   "bone": 12,
+   "position": [
+    0.525711,
+    -0.45209,
+    0.140948
+   ],
+   "rotation": [
+    -0.581132,
+    -0.293844,
+    0.383983,
+    0.654597
+   ],
+   "tip": [
+    0.13209,
+    0.05015,
+    0.989968
+   ],
+   "pivot": 0.75,
+   "outward": [
+    0.121079,
+    2e-06,
+    0.992643
+   ],
+   "pitchAxis": [
+    0.638058,
+    0.766045,
+    -0.077829
+   ],
+   "swing": null
+  }
+ }
+}

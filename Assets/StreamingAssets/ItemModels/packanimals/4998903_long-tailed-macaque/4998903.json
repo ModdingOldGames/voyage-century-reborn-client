@@ -1,0 +1,31 @@
+{
+ "id": 4998903,
+ "name": "Long-tailed macaque",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "fallback_070_model": 3205098,
+ "label": 0.59,
+ "shadow": 0.27,
+ "clips": {
+  "stand": {
+   "length": 4.0,
+   "loop": true
+  },
+  "stand_1": {
+   "length": 8.25,
+   "loop": true
+  },
+  "stand_2": {
+   "length": 10.5,
+   "loop": true
+  },
+  "walk": {
+   "speed": 1.4,
+   "length": 0.5,
+   "loop": true
+  }
+ },
+ "triangles": 2438,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/pk_Q4_*.py) from our own numbers. Nothing from 0.70."
+}

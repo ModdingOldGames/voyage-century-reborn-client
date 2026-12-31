@@ -56,7 +56,10 @@ def main():
     only = {int(x) for x in a.only.split(',') if x.isdigit()} or ({0} if a.only else set())
     name = lambda m, c: '%d%s' % (m, '_c%d' % c if c else '')
     table, want = {}, set()
+    there = {int(d[:7]) for d in os.listdir(root) if d[:7].isdigit()}
     for key, l in looks.items():
+        if not l.get('Model'): continue          # a number kept for a model that is not made yet
+        if l['Model'] not in there: continue      # its model is not delivered yet: the article keeps the icon it has
         c = l.get('Color', 0); m, f = (l['Model'], c), (l.get('ModelF', l['Model']), c)
         title = names.get(key) or names.get('IDName_' + key) or ''
         w = [m] if title.startswith('Male ') or m == f else [f] if title.startswith('Female ') else [m, f]

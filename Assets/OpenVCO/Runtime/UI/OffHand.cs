@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using OpenVCO.Client;
 using OpenVCO.Client.World;
 using OpenVCO.Core;
 using OpenVCO.Protocol;
@@ -9,14 +10,14 @@ using UnityEngine;
 namespace OpenVCO.UI
 {
     /// <summary>
-    /// A pistol in the off hand beside a one-handed sword or falchion (server cell ViewId.OffHandSlot, docs/design/dual-wielding.md
+    /// The second weapon: any one-handed weapon in the off hand beside any other (server cell ViewId.OffHandSlot, docs/design/dual-wielding.md
     /// of the server). What the player's screen knows of it: who may, why not, what the tips say, whether it is loaded, and
     /// which special skills the weapons in his hands allow. The server decides; these rules only explain it.
     /// </summary>
     public static class OffHand
     {
         /// <summary>Both weapon skills must have this level (server rules.json Combat.OffHandSkillLevel).</summary>
-        public const int SkillLevel = 40;
+        public const int SkillLevel = 10;
         const string Sword = "SKILL_SWORD", Falchion = "SKILL_FALCHION", Axe = "SKILL_AXE", Shot = "SKILL_SHOT";
 
         public static Dictionary<string, object> Weapon => UiData.Item(ViewId.Equipped, ViewId.OffHandSlot);
@@ -36,46 +37,84 @@ namespace OpenVCO.UI
         }
 
         static bool BothHands(IDictionary<string, object> item) => UiText.Int(item, "TwoHanded") > 0;
-        static bool Blade(IDictionary<string, object> item) => SkillOf(item) is Sword or Falchion && !BothHands(item);
+        static bool OneHanded(IDictionary<string, object> item) => SkillOf(item) != null && !BothHands(item);
         static bool Pistol(IDictionary<string, object> item) => SkillOf(item) == Shot && !BothHands(item);
+        /// <summary>Its own blows deal more (server: ClientSession.Heavy, rules.json Combat.HeavyWeaponPercent).</summary>
+        static bool Heavy(IDictionary<string, object> item) => SkillOf(item) == Axe || SkillOf(item) is Sword or Falchion && BothHands(item);
+        const int HeavyPercent = 15;
         static bool Trained(string skill) => ItemUsability.Current.SkillLevel(skill) >= SkillLevel;
         static string Needs(string skill) => string.Format(Loc.Tr("needs {0} {1}"), Loc.Tr(UiText.Skill(skill)), SkillLevel);
 
-        /// <summary>Why nothing can go into the off hand now, null when a pistol can.</summary>
+        /// <summary>Why nothing can go into the off hand now, null when something can: beside a trained one-handed weapon at least one
+        /// of the same skill.</summary>
         public static string Closed()
         {
             var main = Main;
             if (SkillOf(main) != null && BothHands(main)) return string.Format(Loc.Tr("{0} needs both hands."), UiText.ItemName(main));
-            if (!Blade(main)) return Loc.Tr("Take a one-handed sword or a falchion into the main hand first.");
+            if (!OneHanded(main)) return Loc.Tr("Take a one-handed weapon in the main hand first.");
             if (!Trained(SkillOf(main))) return string.Format(Loc.Tr("Off hand: {0}"), Needs(SkillOf(main)));
-            if (!Trained(Shot)) return string.Format(Loc.Tr("Off hand: {0}"), Needs(Shot));
             return null;
         }
 
-        /// <summary>Whether putting on this article takes it to the off hand now (server: ClientSession.WearCell).</summary>
-        public static bool Takes(IDictionary<string, object> item) => Pistol(item) && Closed() == null;
+        /// <summary>Whether this article may go into the off hand now (server: ClientSession.MayHoldInOffHand).</summary>
+        public static bool Takes(IDictionary<string, object> item) => OneHanded(item) && Trained(SkillOf(item)) && Closed() == null;
+
+        /// <summary>A weapon in each hand: they can change places.</summary>
+        public static bool CanSwap => OneHanded(Main) && Weapon != null;
+
+        static bool Hand(int cell) => cell == 1 || cell == ViewId.OffHandSlot;
+
+        /// <summary>The weapon of one hand is dragged onto the other hand's cell.</summary>
+        public static bool Swaps(ItemSlot target, ItemSlot source)
+            => source.HasItem && source.View == ViewId.Equipped && target.View == ViewId.Equipped && source.Index != target.Index && Hand(source.Index) && Hand(target.Index) && CanSwap;
+
+        /// <summary>An article from the bag is dropped on a worn cell: a one-handed weapon on a hand goes into that hand, everything else where the
+        /// server puts it.</summary>
+        public static void Wear(GameClient client, ItemSlot target, ItemSlot source)
+        {
+            if (Swaps(target, source)) Swap(client);
+            else if (Hand(target.Index) && OneHanded(source.Payload as IDictionary<string, object>))
+                client?.Command("WearHand " + source.View + " " + source.Index + " " + target.Index + " " + UiText.Str(source.Payload as IDictionary<string, object>, "Name"));
+            else client?.UseItem(source.View, source.Index);
+        }
+
+        public static void Swap(GameClient client) => client?.Command("SwapHands");
+
+        static string Line(string color, string text) => "\n<color=" + color + ">" + text + "</color>";
+
+        static string Counts => Loc.Tr("Attack and hit of each weapon count for its own blows; HP, dodge, defence and skills count from both.");
 
         /// <summary>The hover text of the empty cell.</summary>
         public static string CellTip()
         {
             string why = Closed();
-            return "<color=" + UiTooltip.Yellow + ">" + Loc.Tr("Off hand: a pistol beside a one-handed sword or falchion") + "</color>"
-                + (why == null ? "" : "\n<color=" + SlotUnlocks.BadColor + ">" + why + "</color>");
+            return "<color=" + UiTooltip.Yellow + ">" + Loc.Tr("Off hand: any one-handed weapon beside the one in the main hand") + "</color>"
+                + Line(why == null ? SlotUnlocks.Dim : SlotUnlocks.BadColor, why ?? Counts);
         }
+
+        /// <summary>The hover text of the swap button.</summary>
+        public static string SwapTip() => "<color=" + UiTooltip.Yellow + ">" + Loc.Tr("Swap hands") + "</color>" + Line(SlotUnlocks.Dim, Loc.Tr("The weapons of both hands change places. You can also drag one onto the other."));
+
+        /// <summary>What the kind is good for beside another weapon.</summary>
+        static string Use(string skill) => skill switch
+        {
+            Sword => Loc.Tr("Good for heavy blows: with Critical Stab some of them strike twice as hard. Beside a falchion it brings Sword Dance."),
+            Falchion => Loc.Tr("Good for speed: with Lightning Slash some blows cut twice. Beside a sword it brings Fury Slash, which quickens both hands."),
+            Axe => Loc.Tr("Good for hard blows: Thunder Hack, Defensive Stance and Rage of God work from either hand, Block only in the main hand."),
+            _ => Loc.Tr("Good for the opening: a heavy shot from up to 6 m before the blades cross, and Wounding Shot holds whoever runs."),
+        };
 
         /// <summary>The lines about hands on a weapon's tip, "" for everything else.</summary>
         public static string Note(IDictionary<string, object> item)
         {
             if (SkillOf(item) == null || !item.ContainsKey("AddAT")) return "";
-            string Line(string color, string text) => "\n<color=" + color + ">" + text + "</color>";
-            if (BothHands(item)) return Line(SlotUnlocks.Dim, Loc.Tr("Needs both hands."));
-            if (!Pistol(item)) return Blade(item) ? Line(SlotUnlocks.Dim, Loc.Tr("One hand: leaves the other free for a pistol.")) : "";
-            var main = Main;
-            string blade = Blade(main) ? SkillOf(main) : Trained(Sword) || !Trained(Falchion) ? Sword : Falchion;
-            string missing = !Trained(Shot) ? Needs(Shot) : !Trained(blade) ? Needs(blade) : null;
-            string note = Line(missing == null ? UiTooltip.Green : SlotUnlocks.BadColor, missing == null ? Loc.Tr("Off hand: yes") : string.Format(Loc.Tr("Off hand: no, {0}"), missing))
-                + Line(SlotUnlocks.Dim, string.Format(Loc.Tr("Right-click: goes to the off hand beside a one-handed sword or falchion (both skills at {0}), otherwise to the main hand. To use it alone, take the blade off first."), SkillLevel))
-                + Line(SlotUnlocks.Dim, Loc.Tr("In the off hand only its shot counts, with at most the attack of the blade: no HP, no accuracy."));
+            string heavy = Heavy(item) ? Line(SlotUnlocks.Dim, string.Format(Loc.Tr("Heavy weapon: its own blows and special skills deal {0} % more damage."), HeavyPercent)) : "";
+            if (BothHands(item)) return Line(SlotUnlocks.Dim, Loc.Tr("Needs both hands.")) + heavy;
+            string own = SkillOf(item), other = OneHanded(Main) ? SkillOf(Main) : own;
+            string missing = !Trained(own) ? Needs(own) : !Trained(other) ? Needs(other) : null;
+            string note = Line(SlotUnlocks.Dim, Loc.Tr("One hand: goes into either hand, beside any other one-handed weapon. Right-click fills the empty hand, otherwise it changes the main hand; drag it onto a cell to choose the hand.")) + heavy
+                + Line(missing == null ? UiTooltip.Green : SlotUnlocks.BadColor, missing == null ? Loc.Tr("Off hand: yes") : string.Format(Loc.Tr("Off hand: no, {0}"), missing))
+                + Line(SlotUnlocks.Dim, Use(own));
             var worn = Weapon;
             if (worn != null && !ReferenceEquals(worn, item) && !(UiText.Str(worn, "Name") == UiText.Str(item, "Name") && Attack(worn) == Attack(item)))
             {
@@ -109,6 +148,8 @@ namespace OpenVCO.UI
 
         public static string StateTip()
         {
+            if (!Pistol(Weapon))
+                return "<color=" + UiTooltip.Yellow + ">" + UiText.ItemName(Weapon) + "</color>\n<color=" + SlotUnlocks.Dim + ">" + Loc.Tr("The blade in the off hand strikes after every third blow of the main hand.") + "</color>";
             int left = Mathf.CeilToInt(Loading);
             return "<color=" + UiTooltip.Yellow + ">" + UiText.ItemName(Weapon) + "</color>\n<color=" + (left > 0 ? SlotUnlocks.Dim : UiTooltip.Green) + ">"
                 + (left > 0 ? string.Format(Loc.Tr("The pistol in the off hand is being loaded: {0} s."), left) : Loc.Tr("The pistol in the off hand is loaded.")) + "</color>";

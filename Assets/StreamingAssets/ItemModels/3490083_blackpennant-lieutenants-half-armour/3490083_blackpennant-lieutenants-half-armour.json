@@ -30,6 +30,7 @@
     "original geometry: built by our own scripts (kit/basis.py, kit/garb_ensign.py) as offset layers over our own dressed-body basis; coat, collar, breast and back plate with rolled rim, shoulder straps with buckles, breeches and boots, layered shoulder plates, steel cuffs, hand plates and sash are our own meshes",
     "body shape under the clothes based on the realistic male body of Blender Studio's Human Base Meshes bundle (CC0), refitted and rebuilt with our own topology and our own skin weights",
     "original texture: painted by our own script (kit/garb_paint_e.py) over an ambient-occlusion bake of our own mesh; our own noise, weave, hammer marks, scratches, seams and painted light; no photo, scan or game image",
+    "repair: inner ring of arming-coat cloth at the waist, weighted between hips and breastplate, so that the back stays closed in wide blows; as many never visible triangles removed (kit/pk_fix1_waist.py, own geometry); texture unchanged",
     "glove leather: a 64 x 64 tiling swatch made by our own formula (kit/glove_swatch.py); the client lays it over the grafted hands",
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender (UV unwrap and occlusion bake)",

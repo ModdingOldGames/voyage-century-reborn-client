@@ -1,0 +1,43 @@
+{
+ "id": 4998195,
+ "name": "Ox",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "fallback_070_model": 3205096,
+ "label": 1.71,
+ "shadow": 0.74,
+ "clips": {
+  "stand": {
+   "length": 6.0,
+   "loop": true
+  },
+  "stand_1": {
+   "length": 6.4,
+   "loop": true
+  },
+  "stand_2": {
+   "length": 6.0,
+   "loop": true
+  },
+  "walk": {
+   "speed": 1.4,
+   "length": 1.06,
+   "loop": true
+  },
+  "lie": {
+   "length": 6.0,
+   "loop": true
+  },
+  "lie_down": {
+   "length": 2.5,
+   "loop": false
+  },
+  "get_up": {
+   "length": 2.5,
+   "loop": false
+  }
+ },
+ "triangles": 2496,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/pk_Q2_*.py) from our own numbers. Nothing from 0.70."
+}

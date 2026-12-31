@@ -20,7 +20,10 @@ Shader "OpenVCO/SceneUnlit"
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst blend", Float) = 0
         _ZWrite ("Z write", Float) = 1
+        // -1: solid, whatever the picture keeps in its alpha; -2: the vertex colour's alpha instead (the soft ground layers of our own outdoor maps, VcoAssets.GroundLayer)
         _AlphaFactor ("Alpha factor (tfactor alpha)", Float) = 1
+        // above 0: the picture is laid on from the sides, this many metres wide, by the place in the world (cliffs of our own outdoor maps)
+        _SideMetres ("Side projection, metres", Float) = 0
         // corpse removal (EntityView): 0 = drawn, 1 = dithered away; set per renderer by a MaterialPropertyBlock
         [HideInInspector] _VcoModelFade ("Whole model fade", Float) = -1
         _VcoDissolve ("Dissolve", Range(0, 1)) = 0
@@ -58,7 +61,7 @@ Shader "OpenVCO/SceneUnlit"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
                 float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
-                float _AlphaFactor;
+                float _AlphaFactor; float _SideMetres;
             CBUFFER_END
             // Time-of-day tint for geometry without baked light (actors, ships), set by SceneEnvironment.
             float4 _VcoUnbakedTint; float _VcoTintSet;
@@ -249,6 +252,13 @@ Shader "OpenVCO/SceneUnlit"
             half4 frag(V i) : SV_Target
             {
                 half4 t = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
+                if (_SideMetres > 0)
+                {
+                    // from east/west and from north/south, mixed where a cliff turns; a slope that is nearly flat keeps both
+                    float2 side = pow(abs(normalize(i.normal + 1e-5).xz) + 1e-3, 6.0);
+                    half4 across = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, float2(i.world.z, i.world.y) / _SideMetres + 0.37);
+                    t = lerp(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, float2(i.world.x, i.world.y) / _SideMetres), across, side.x / (side.x + side.y));
+                }
                 clip(t.a - _Cutoff);
                 VcoFadeClip(i.world, i.pos.xy, _VcoModelFade);
                 VcoDissolveClip(i.pos.xy, _VcoDissolve);
@@ -303,7 +313,8 @@ Shader "OpenVCO/SceneUnlit"
                 if (_VcoLantern.w > 0 && _UseVertexColor > 0.5) c += t.rgb * VcoLantern(i.world, normalize(i.normal + 1e-5));
                 if (_VcoShoreOn > 0.5) c = Swash(c, i.world);
                 c = MixFog(c, i.fog);
-                return half4(c, t.a * _AlphaFactor);
+                // a solid material keeps something else in its texture's alpha; a picture of it (ShipDoll) must not be see-through there
+                return half4(c, _AlphaFactor < -1.5 ? i.col.a : _AlphaFactor < 0 ? 1 : t.a * _AlphaFactor);
             }
             ENDHLSL
         }
@@ -327,7 +338,7 @@ Shader "OpenVCO/SceneUnlit"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
                 float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
-                float _AlphaFactor;
+                float _AlphaFactor; float _SideMetres;
             CBUFFER_END
             #include "VcoFade.hlsl"
             float3 _LightDirection; float3 _LightPosition;
@@ -378,7 +389,7 @@ Shader "OpenVCO/SceneUnlit"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
                 float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
-                float _AlphaFactor;
+                float _AlphaFactor; float _SideMetres;
             CBUFFER_END
             #include "VcoFade.hlsl"
             TEXTURE2D(_SkinMask); SAMPLER(sampler_SkinMask);
@@ -405,7 +416,7 @@ Shader "OpenVCO/SceneUnlit"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST; float _Cutoff; float _UseVertexColor; float _ColorScale; float _Cull; float _Gamma2x; float _GammaScale;
                 float4 _DetailMap_ST; float _UseDetail; float _VcoDissolve; float _VcoModelFade; float4 _SkinGain;
-                float _AlphaFactor;
+                float _AlphaFactor; float _SideMetres;
             CBUFFER_END
             #include "VcoFade.hlsl"
             TEXTURE2D(_SkinMask); SAMPLER(sampler_SkinMask);

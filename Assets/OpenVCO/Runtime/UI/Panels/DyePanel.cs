@@ -192,7 +192,7 @@ namespace OpenVCO.UI
             y += 37;
             float listH = 8 * RowH;
             UiKit.Image(_body, "rim", At + 3, y, PicW - 6, listH - 6, UiStyle.White, new Color32(160, 116, 40, 255));
-            UiKit.Image(_body, "sea", At + 4, y + 1, PicW - 8, listH - 8, UiStyle.White, new Color32(16, 26, 34, 255));
+            UiKit.Image(_body, "sea", At + 4, y + 1, PicW - 8, listH - 8, UiStyle.White, UiStyle.ShipGround);
 
             var page = _patterns.FindAll(p => p.Sail == _sailPage);
             float x = At + PicW + 4, wide = Wide - PicW - 4, colW = (wide - 4) / 2;

@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using OpenVCO.Bots.Navigation;
 using OpenVCO.Client;
 using OpenVCO.Client.World;
 using OpenVCO.Core;
@@ -21,8 +23,8 @@ namespace OpenVCO.UI
     /// height and centred, black at the sides, and turned as the minimap draws it: world +x to the left, +z down (checked
     /// against BBO captures of scenes 1024001, 1032001 and 1032002: the map marks sit on the icons at 954 px / 113.45 m).
     /// On it: the scene's map marks with their own icons (exits, services; names next to them when GAME FUNCTIONS "NPC
-    /// names on the big map" is on, else on hover), the [publicmap] dots of NPCs (white) and players, and the player's green
-    /// arrow; the 0.70 control cluster top-left (BigMapArt: X closes, + / - zoom in doublings up to the map's MaxScale,
+    /// names on the big map" is on, else on hover), the [publicmap] dots of NPCs (white) and players, plants and ore as on the
+    /// minimap (GatherDots), and the player's green arrow; the 0.70 control cluster top-left (BigMapArt: X closes, + / - zoom in doublings up to the map's MaxScale,
     /// centred on the player and following him) with BBO's "my position" button; the coordinates in the INTERFACE bitmap
     /// font at the bottom centre ("11.2 , 17.6"). OpenVCO additions: the wheel zooms about the cursor, a left drag pans a
     /// zoomed map (then "my position" or + / - go back to following the player).
@@ -48,7 +50,7 @@ namespace OpenVCO.UI
         Image _self, _destination;
         RectTransform _bounty;
         Sprite _selfLand, _selfSea;
-        readonly Dictionary<int, (RectTransform Rt, ObjectKind Kind)> _dots = new Dictionary<int, (RectTransform, ObjectKind)>();
+        readonly Dictionary<int, (RectTransform Rt, ObjectKind Kind, GatherDots.Kind Gather)> _dots = new Dictionary<int, (RectTransform, ObjectKind, GatherDots.Kind)>();
         readonly List<(RectTransform Rt, Vector2 Pos, Text Label)> _marks = new List<(RectTransform, Vector2, Text)>();
         /// <summary>The marks as the map file has them; what stands in _marks after them are our own rings (ExitRings).</summary>
         readonly List<(Formats.Ui.ExitRings.Icon Icon, float X, float Z, string Name)> _file = new List<(Formats.Ui.ExitRings.Icon, float, float, string)>();
@@ -174,6 +176,7 @@ namespace OpenVCO.UI
             if (!any) _bounds = new Bounds(new Vector3(x, 0, z), new Vector3(600, 50, 600));
             foreach (var m in _marks) Object.Destroy(m.Rt.gameObject);
             _marks.Clear();
+            ClearCompanies();
             _file.Clear();
             _gates.Reset();
             _namesKey = 0;
@@ -228,6 +231,67 @@ namespace OpenVCO.UI
                 label.gameObject.AddComponent<Shadow>().effectColor = Color.black;
             }
             _marks.Add((mark, at, label));
+        }
+
+        // ---- the companies' people and houses (OpenVCO)
+
+        static readonly Color32 CompanyColor = new Color32(232, 184, 72, 255);
+        readonly List<(RectTransform Rt, Vector2 Pos, Text Label)> _companies = new List<(RectTransform, Vector2, Text)>();
+        string _companiesKey;
+        float _nextCompanies;
+
+        void ClearCompanies()
+        {
+            foreach (var m in _companies) if (m.Rt != null) Object.Destroy(m.Rt.gameObject);
+            _companies.Clear();
+            _companiesKey = null;
+            _nextCompanies = 0;
+        }
+
+        /// <summary>A house at its door under its company's name, somebody in the open under his own; a click walks there
+        /// (NpcDirectory.CompanyMarks). Looked at again every two seconds: some people come and go with the story.</summary>
+        void PlaceCompanies()
+        {
+            if (Time.unscaledTime < _nextCompanies) return;
+            _nextCompanies = Time.unscaledTime + 2f;
+            var finder = NpcFinderController.Instance;
+            var marks = finder == null ? new List<CompanyMark>() : NpcDirectory.CompanyMarks(AutoPilot.Instance.Atlas, _scene, finder.Listings());
+            string key = string.Join(";", marks.Select(m => m.Company + ":" + string.Join(",", m.People.Select(n => n.Id + "@" + (int)n.X + "/" + (int)n.Z))));
+            if (key == _companiesKey) return;
+            ClearCompanies();
+            _nextCompanies = Time.unscaledTime + 2f;
+            _companiesKey = key;
+            foreach (var m in marks)
+            {
+                string company = Core.Loc.Tr(m.Company), name = m.House ? company : m.People[0].Npc.Shown;
+                var rt = UiKit.Node(_icons, "company " + m.Company, 0, 0, 11, 11);
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0f, 1f);
+                UiKit.Image(rt, "rim", -1, -1, 13, 13, UiStyle.Circle, new Color32(40, 22, 8, 255));
+                var dot = UiKit.Image(rt, "dot", 0, 0, 11, 11, UiStyle.Circle, CompanyColor);
+                dot.raycastTarget = false;
+                var hit = UiKit.Node(rt, "hit", -5, -5, 21, 21);
+                var area = UiKit.Paint(hit.gameObject, UiStyle.White, new Color(1, 1, 1, 0.001f), true);
+                hit.gameObject.AddComponent<SceneMapClick>().Move = OnMove;
+                var b = hit.gameObject.AddComponent<Button>();
+                b.transition = Selectable.Transition.None;
+                int who = m.People[0].Id;
+                b.onClick.AddListener(() =>
+                {
+                    var f = NpcFinderController.Instance;
+                    if (!NpcFinderController.OptionOn || f.ById(who, f.Listings()) is not { } n) return;
+                    if (f.Walk(n)) Hide();
+                });
+                string tip = "<color=" + UiTooltip.Yellow + ">" + company + "</color>\n" + string.Join("\n", m.People.Select(n =>
+                    n.Npc.Shown + (n.Npc.Title.Length > 0 ? ", " + Core.Loc.Tr(n.Npc.Title) : "")));
+                UiTooltip.Attach(area, () => NpcFinderController.OptionOn ? tip + "\n" + Core.Loc.Tr("Click: Find NPC walks there") : tip);
+                var label = UiKit.Label(rt, 13, -1.5f, 220, 14, name, 12, CompanyColor, TextAnchor.MiddleLeft, "label");
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.raycastTarget = false;
+                label.gameObject.AddComponent<Shadow>().effectColor = Color.black;
+                _companies.Add((rt, new Vector2(m.X, m.Z), label));
+            }
+            _namesKey = 0;
         }
 
         /// <summary>Every gate the server sends has its ring where it stands (ExitRings).</summary>
@@ -371,7 +435,7 @@ namespace OpenVCO.UI
             float whole = Size * _scale * (1 << _level); // the whole map at this zoom, in pixels
             float key = whole + _scene;
             _named.Clear();
-            foreach (var m in _marks) if (m.Label != null) { _named.Add(m); key += _named.Count * m.Label.preferredWidth; }
+            foreach (var m in _marks.Concat(_companies)) if (m.Label != null) { _named.Add(m); key += _named.Count * m.Label.preferredWidth; }
             if (key == _namesKey) return;
             _namesKey = key;
             var dots = new (float X, float Y)[_named.Count];
@@ -423,7 +487,10 @@ namespace OpenVCO.UI
                     if (target == null || !NpcFinderController.OptionOn) return;
                     if (NpcFinderController.Instance.StartForEntity(target)) Hide();
                 });
-                UiTooltip.Attach(img, () => NpcFinderController.OptionOn ? "<color=" + UiTooltip.Yellow + ">" + name + "</color>\n" + Core.Loc.Tr("Click: Find NPC walks there") : name);
+                // a plant, ore or timber says what kind of thing it is as well
+                var gather = GatherDots.Of(e.Id, e.Int("SelectState", 0));
+                string Tip() => gather != GatherDots.Kind.None ? HudScreen.GatherTip(e) : NpcFinderController.OptionOn ? "<color=" + UiTooltip.Yellow + ">" + name + "</color>" : name;
+                UiTooltip.Attach(img, () => NpcFinderController.OptionOn ? Tip() + "\n" + Core.Loc.Tr("Click: Find NPC walks there") : Tip());
             }
             else if (name.Length > 0) UiTooltip.Attach(img, name);
             return rt;
@@ -469,7 +536,8 @@ namespace OpenVCO.UI
             var selfView = wc != null ? wc.ViewOf(self.Id) : null;
             if (selfView != null) _self.rectTransform.localEulerAngles = new Vector3(0, 0, 180f - selfView.transform.eulerAngles.y);
             bool names = ClientConfig.Current.BigMapNames;
-            foreach (var m in _marks)
+            PlaceCompanies();
+            foreach (var m in _marks.Concat(_companies))
             {
                 m.Rt.anchoredPosition = ToMap(m.Pos.x, m.Pos.y);
                 if (m.Label != null && m.Label.gameObject.activeSelf != names) m.Label.gameObject.SetActive(names);
@@ -484,11 +552,14 @@ namespace OpenVCO.UI
                 if (e.Id == self.Id || e.Category == EntityCategory.Self) continue;
                 if (!shapes.TryGetValue((int)e.Kind, out var shape)) continue;
                 _gone.Remove(e.Id);
-                if (!_dots.TryGetValue(e.Id, out var dot) || dot.Rt == null || dot.Kind != e.Kind)
+                var gather = GatherDots.Of(e.Id, e.Int("SelectState", 0));
+                if (!_dots.TryGetValue(e.Id, out var dot) || dot.Rt == null || dot.Kind != e.Kind || dot.Gather != gather)
                 {
                     if (dot.Rt != null) Object.Destroy(dot.Rt.gameObject);
-                    dot = (Dot(e, shape), e.Kind);
-                    dot.Rt.SetAsFirstSibling(); // under the map marks (an NPC stands on his service's mark)
+                    dot = (Dot(e, gather != GatherDots.Kind.None ? BigMapArt.GatherShape(gather) : shape), e.Kind, gather);
+                    // under the map marks (an NPC stands on his service's mark), the people over what can be gathered
+                    if (gather != GatherDots.Kind.None) dot.Rt.SetAsFirstSibling();
+                    else dot.Rt.SetSiblingIndex(_dots.Values.Count(d => d.Rt != null && d.Gather != GatherDots.Kind.None));
                     _dots[e.Id] = dot;
                 }
                 var (ex, ez) = e.PositionAt(GameClient.Now);

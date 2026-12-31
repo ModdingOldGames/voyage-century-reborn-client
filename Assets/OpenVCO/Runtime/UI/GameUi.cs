@@ -205,6 +205,8 @@ namespace OpenVCO.UI
             foreach (var p in _order)
             {
                 if (!p.IsOpen || p is HudPart || p is WorldMapPanel || p is SceneMapPanel || p is ShopPanel && !NpcDialogPanel.New || p is InformationPopup) continue;
+                // the system message history stands open but draws nothing while it is empty: Esc closes what the player sees
+                if (p is SysHistoryPanel history && !history.Drawn) continue;
                 // The docked bag is a child of the character window. Its sibling index
                 // is relative to the sheet controls, not to the other open windows.
                 if (p is InventoryPanel && !p.Window.enabled) continue;
@@ -530,6 +532,12 @@ namespace OpenVCO.UI
                 CloseTopmost();
                 return;
             }
+            if (VcoInput.Ctrl(kb) && (!VcoUi.Typing || hud.ChatTyping))
+            {
+                int mode = kb.digit1Key.wasPressedThisFrame ? 1 : kb.digit2Key.wasPressedThisFrame ? 2 : kb.digit3Key.wasPressedThisFrame ? 3
+                    : kb.digit4Key.wasPressedThisFrame ? 4 : kb.digit5Key.wasPressedThisFrame ? 5 : 0;
+                if (mode > 0) { hud.ChatMode(mode); return; }
+            }
             if (VcoUi.Typing || TimberKit.Entered) return;
             // the warehouse stands under a talk: it takes the keys that belong to its cells, the talk the others
             if (!VcoInput.Ctrl(kb) && !VcoInput.Alt(kb) && !Panel<QuantityPanel>().IsOpen)
@@ -567,13 +575,13 @@ namespace OpenVCO.UI
                 if (kb.rKey.wasPressedThisFrame) Panel<TradeRoutesPanel>().Toggle();
                 // OpenVCO: Swift Stride (D is free in hotkey.ini; ours, Game/SwiftStride.cs)
                 if (kb.dKey.wasPressedThisFrame) OpenVCO.Game.SwiftStride.Toggle();
-                if (kb.digit2Key.wasPressedThisFrame) hud.ChatMode(2);
-                if (kb.digit3Key.wasPressedThisFrame) hud.ChatMode(3);
-                if (kb.digit4Key.wasPressedThisFrame) hud.ChatMode(4);
-                if (kb.digit5Key.wasPressedThisFrame) hud.ChatMode(5);
                 return;
             }
             if (alt) return;
+            // 0.70: TAB chooses the target; in these windows it goes from field to field
+            if (kb.tabKey.wasPressedThisFrame && !Panel<BankPanel>().IsOpen && !Panel<BoothBuyPanel>().IsOpen && !Panel<WorkshopPanel>().IsOpen) { hud.CycleTarget(); return; }
+            // OpenVCO: weapons put away or in hand (Z alone is free in hotkey.ini; ours, World/WeaponsAway.cs)
+            if (kb.zKey.wasPressedThisFrame) OpenVCO.World.WeaponsAway.Toggle();
             if (kb.pageUpKey.wasPressedThisFrame) hud.PageKey(-1);
             if (kb.pageDownKey.wasPressedThisFrame) hud.PageKey(+1);
             hud.HotbarKeys(kb);
@@ -608,6 +616,8 @@ namespace OpenVCO.UI
             if (!(_screen is HudScreen hud)) return false;
             switch (key.ToLowerInvariant())
             {
+                case "ctrl+1": case "ctrl+2": case "ctrl+3": case "ctrl+4": case "ctrl+5": hud.ChatMode(key[key.Length - 1] - '0'); return true;
+                case "tab": hud.CycleTarget(); return true;
                 case "ctrl+c": ToggleCharacter(this); return true;
                 case "ctrl+a": Panel<CommandPanel>().Toggle(); return true;
                 case "ctrl+q": Panel<ControlPanel>().Toggle(); return true;

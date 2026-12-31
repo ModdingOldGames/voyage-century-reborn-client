@@ -252,7 +252,7 @@ namespace OpenVCO.UI
                 {
                     // the view's own number: a new view after a scene change is a new sight, also of the same object
                     var (particles, sound) = Cues.Step(view.GetInstanceID(), view.Entity == c.World.Self, prop, section, UiText.Int(view.Entity.Properties, prop), now);
-                    if (particles) OpenVCO.World.SpecialEffects.Play(section, view.transform, Mathf.Max(1f, view.LabelHeight), sound);
+                    if (particles) OpenVCO.World.SpecialEffects.Play(section, view.transform, Mathf.Max(1f, view.LabelHeight), sound, OpenVCO.World.DisplayOptions.StatusEffects);
                 }
             }
             Cues.EndFrame();

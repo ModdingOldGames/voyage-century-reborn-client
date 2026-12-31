@@ -153,7 +153,9 @@ namespace OpenVCO.World
             BuildProgress = 0f;
             if (RoomFile.IsRoom(sceneId))
             {
-                Interior = true;
+                var trail = Rooms.TrailLibrary.Of(sceneId);
+                Interior = trail == null;
+                if (trail != null) return await Rooms.TrailView.BuildAsync(trail, p => BuildProgress = p);
                 return await Rooms.RoomView.BuildAsync(sceneId, p => BuildProgress = p);
             }
             var assets = VcoAssets.Instance;
@@ -256,6 +258,8 @@ namespace OpenVCO.World
             bool landScene = !worldMap && (islandLanding || colony || interior || !(scene.IsSea && !scene.IsCity));
             CameraRig.CameraPatches.LandScene = landScene;
             CameraRig.CameraPatches.Interior = room;
+            // (Jejudo has the light of a room as well, but is an open village)
+            CameraRig.CameraPatches.Passages = interior && !room && sceneId / 1000 != 1059;
             // offshore / sea scenes: their islands and coast rock stop the (free) camera too, nothing else does
             bool seaIslands = !worldMap && !landScene;
             if (landScene || seaIslands) await BuildCameraSolidsAsync(sceneId, loaded, loc, seaIslands);

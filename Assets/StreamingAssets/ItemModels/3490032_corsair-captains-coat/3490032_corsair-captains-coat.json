@@ -36,6 +36,7 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "form: sea captain's long coat with a brace of pistols, c. 1690 (general knowledge of the type; no image used)"
+    "form: sea captain's long coat with a brace of pistols, c. 1690 (general knowledge of the type; no image used)",
+    "repair 2026-12-28: the scarf's loose end set against scarf and chest (our own script kit/pk_fix6_fix.py)"
   ]
 }

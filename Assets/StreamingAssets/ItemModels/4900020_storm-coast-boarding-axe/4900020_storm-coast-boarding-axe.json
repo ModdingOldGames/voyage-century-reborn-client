@@ -13,19 +13,20 @@
   "item_keys": [
     "OVR603"
   ],
-  "fallback_070_model": 4000120,
+  "fallback_070_model": 4000051,
   "colours": [
     "bright steel and gold",
     "dark steel",
     "brass-washed steel",
-    "grey steel"
+    "grey steel",
+    "dark iron with an edge run blue, scorched handle"
   ],
   "tris": 346,
   "texture": [
     256,
     256
   ],
-  "variants": 4,
+  "variants": 5,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [

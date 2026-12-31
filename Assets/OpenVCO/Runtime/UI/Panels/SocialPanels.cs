@@ -289,6 +289,7 @@ namespace OpenVCO.UI
     {
         public override bool RightSlot => true;
         public static readonly Color32 Online = new Color32(0, 255, 0, 255), Offline = new Color32(128, 128, 128, 255);
+        const string DeedsRow = "wndObjInfo6";
         bool _black;
         int _top;
         string _selected;
@@ -314,8 +315,10 @@ namespace OpenVCO.UI
                 Interact.Set(p, "wndObjInfo1/lblObjInfo1", cmd.Word(4));
                 Interact.Set(p, "wndObjInfo2/lblObjInfo2", UiText.Get(cmd.Word(2)));
                 Interact.Set(p, "wndObjInfo3/lblObjInfo3", cmd.Word(3));
-                Interact.Set(p, "wndObjInfo4/lblObjWork", cmd.Word(5));
+                // "Empery Guardian / Imperial Guardian": one of the two names is enough for the narrow field
+                Interact.Set(p, "wndObjInfo4/lblObjWork", UiText.Get(cmd.Word(5)).Split(new[] { " / " }, System.StringSplitOptions.None)[0]);
                 Interact.Set(p, "wndObjInfo5/lblObjLevel", cmd.Int(6) > 0 ? cmd.Word(6) : "");
+                Interact.Set(p, DeedsRow + "/lblObjLevel", cmd.Words.Length > 7 ? cmd.Word(7) : "");
                 var info = p != null ? p.Find("lblInfo") : null;
                 if (info != null) info.gameObject.SetActive(false);
             };
@@ -342,13 +345,24 @@ namespace OpenVCO.UI
                 foreach (var label in row.GetComponentsInChildren<Text>(true))
                 {
                     bool data = label.transform.IsChildOf(value);
-                    if (!data) label.text = i == 2 ? "Noble rank" : i == 3 ? "Total skill level" : "Profession";
+                    if (!data) label.text = i == 2 ? "Noble rank" : i == 3 ? "Total skills" : "Profession";
                     var rt = (RectTransform)label.transform.parent;
                     rt.anchoredPosition = new Vector2(data ? 78 : 8, -1);
                     rt.sizeDelta = new Vector2(data ? 70 : 66, 31);
                     label.alignment = TextAnchor.MiddleLeft;
                     label.horizontalOverflow = HorizontalWrapMode.Wrap;
                 }
+            }
+            // OpenVCO: the captain's achievements, one row more under the level
+            var last = p.Find("wndObjInfo5") as RectTransform;
+            if (last != null && p.Find("wndObjInfo4") is RectTransform above)
+            {
+                var row = (RectTransform)UnityEngine.Object.Instantiate(last.gameObject, p).transform;
+                row.name = DeedsRow;
+                row.anchoredPosition = last.anchoredPosition + (last.anchoredPosition - above.anchoredPosition);
+                var value = row.Find("lblObjLevel");
+                foreach (var label in row.GetComponentsInChildren<Text>(true))
+                    if (value == null || !label.transform.IsChildOf(value)) label.text = "Achievements";
             }
             Interact.Click(p, "rbOption0", () => { _black = false; _top = 0; _selected = null; Refresh(); });
             Interact.Click(p, "rbOption1", () => { _black = true; _top = 0; _selected = null; Refresh(); });
@@ -372,6 +386,9 @@ namespace OpenVCO.UI
             {
                 var note = info.GetComponentInChildren<Text>(true);
                 if (note != null) note.text = "This friend is offline.";
+                // the achievements row stands where the note was: it moves up between the portrait and the name
+                if (info is RectTransform spot && p.Find("wndObjInfo0") is RectTransform first)
+                    spot.anchoredPosition = new Vector2(spot.anchoredPosition.x, first.anchoredPosition.y + 30);
                 info.gameObject.SetActive(false);
             }
             return w;
@@ -413,7 +430,7 @@ namespace OpenVCO.UI
             if (_photo != null) { _photo.enabled = false; _photo.sprite = null; }
             var p = Window.transform.Find("page2");
             Interact.Set(p, "wndObjInfo0/lblObjInfo0", _selected);
-            foreach (var k in new[] { "wndObjInfo1/lblObjInfo1", "wndObjInfo2/lblObjInfo2", "wndObjInfo3/lblObjInfo3", "wndObjInfo4/lblObjWork", "wndObjInfo5/lblObjLevel" }) Interact.Set(p, k, "");
+            foreach (var k in new[] { "wndObjInfo1/lblObjInfo1", "wndObjInfo2/lblObjInfo2", "wndObjInfo3/lblObjInfo3", "wndObjInfo4/lblObjWork", "wndObjInfo5/lblObjLevel", DeedsRow + "/lblObjLevel" }) Interact.Set(p, k, "");
             var info = p.Find("lblInfo");
             if (info != null) info.gameObject.SetActive(!_black && _selected != null && !online);
             if (online) Client?.RequestPlayerInfo(_selected);
@@ -789,7 +806,8 @@ namespace OpenVCO.UI
             w.On("btnOK", () =>
             {
                 string name = (w.GetText("inputName") ?? "").Trim();
-                string tenet = ((w.GetText("inputMsg") ?? "") + " " + (w.GetText("editinput") ?? "")).Trim().Replace('\n', ' ');
+                // the tenet's box only: "inputMsg" is the page around all fields, and its first text is the caption "Guild Name"
+                string tenet = (w.GetText("editinput") ?? "").Trim().Replace('\n', ' ');
                 if (name.Length == 0) { Ui.Panel<MessageBoxPanel>().Info("Enter the guild name."); return; }
                 Client?.CreateGuild(name, _flag, tenet.Length > 0 ? tenet : "-");
                 w.Close();

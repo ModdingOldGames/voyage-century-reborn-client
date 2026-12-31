@@ -41,7 +41,7 @@ namespace OpenVCO.UI
             if (frame != null) UiKit.Image(body, "portraitFrame", px, py, 56, 56, frame);
             float nx = Inner + 69, nw = width - 140;
             Picture(body, "plank", nx, Inner + 6, nw, 46, "name");
-            var name = Write(body, nx + 20, Inner + 9, nw - 40, 23, npc != null ? npc.Shown : "", 21, Color.white, TextAnchor.MiddleCenter, true, "lblTitle", heading: true);
+            var name = Write(body, nx + 20, Inner + 9, nw - 40, 23, npc != null ? Loc.Tr(npc.Shown) : "", 21, Color.white, TextAnchor.MiddleCenter, true, "lblTitle", heading: true);
             Smaller(name, nw - 40, 14);
             name.gameObject.AddComponent<TextGradient>();
             Outlined(name);
@@ -307,6 +307,9 @@ namespace OpenVCO.UI
             return _brush;
         }
 
+        /// <summary>"40 %" is never torn onto two lines (German, French, Spanish and English put a blank before the sign).</summary>
+        internal static string Unbroken(string words) => words == null ? "" : words.IndexOf(" %", System.StringComparison.Ordinal) < 0 ? words : words.Replace(" %", "\u00A0%");
+
         internal static Text Write(RectTransform parent, float x, float y, float w, float h, string words, int size, Color colour, TextAnchor anchor, bool bold = false,
             string name = "text", bool heading = false, float pitch = 0)
         {
@@ -323,7 +326,7 @@ namespace OpenVCO.UI
             t.horizontalOverflow = pitch > 0 ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             if (pitch > 0) t.lineSpacing = pitch / (size * Mathf.Max(0.8f, t.font.lineHeight / (float)Mathf.Max(1, t.font.fontSize)));
-            t.text = words ?? "";
+            t.text = Unbroken(words);
             // dark letters on light paper come out thin and pale (the game blends in linear light): laid down again, they are ink
             if (colour.a > 0.5f && colour.grayscale < 0.45f)
                 for (int i = bold ? 1 : 0; i < 2; i++)

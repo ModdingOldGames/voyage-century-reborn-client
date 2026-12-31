@@ -39,6 +39,8 @@ namespace OpenVCO.World
             public AnimationClip Clip; public float Time; public bool Loop;
             public float Position; public bool Forward; public PlayType Type; public float Rate; public bool Stopped;
             public float Pace; // 0 = the clip's own; else a factor for this clip only (stride, breathing)
+            public OtherSide Together;
+            public int Impact;
             public LoopClip Round; // how a plain clip that loops closes its round (null: every other clip)
             public uint Fired; // events already fired in this pass (Storm's events mask; at most 32 per clip)
         }
@@ -80,8 +82,23 @@ namespace OpenVCO.World
         /// <summary>The clip on now makes no sound or effect (a creature that stretches while it waits).</summary>
         public bool Silent;
 
+        OtherSide.GuardStep _step;
+        float _reversePhase;
+
+        internal void StepToGuard()
+        {
+            if (_fade != 0f || _reversePhase >= 1f || _bones.Length != OtherSide.Bones) return;
+            string guard = OtherSide.GuardClip(5);
+            bool opening = _previous.Clip?.Name == "standing0" && _current.Clip.Name == guard;
+            if (!opening && !(_previous.Clip?.Name == guard && _current.Clip.Name == "standing0")) return;
+            _step = new OtherSide.GuardStep(_skeleton, opening, _reversePhase) { Start = LeftBlow.N(_bones[0].localPosition) };
+            for (int i = 0; i < _step.From.Length; i++) _step.From[i] = LeftBlow.N(_bones[i].localRotation);
+        }
+
         void BlendFromHere()
         {
+            _reversePhase = _step != null && _fade < 1f ? 1f - _step.Phase(_fade) : 0f;
+            _step = null;
             _fromShown = _fade < 1f && _previous.Clip != null && _shown != null;
             if (_fromShown)
             {
@@ -100,6 +117,8 @@ namespace OpenVCO.World
         internal bool KeepHandsFree;
         /// <summary>The weapon in the second hand (OffhandArm), one of the hand items.</summary>
         internal GameObject OffHandItem;
+        /// <summary>Its empty sheath at the belt, null when it has none (OffhandArm shows and places it).</summary>
+        internal GameObject OffHandSheath;
         internal bool HandsFree => _handsFree;
         /// <summary>A bone's turn in the rest pose.</summary>
         internal Quaternion Rest(int bone) => Q(_an.Rotations[bone][0]);
@@ -111,6 +130,18 @@ namespace OpenVCO.World
             if (_handItems == null || free == _handsFree) return;
             _handsFree = free;
             foreach (var item in _handItems) if (item) item.SetActive(!free);
+        }
+
+        /// <summary>One more with every clip that is played once: a blow, a wound, a fall, a gesture.</summary>
+        internal int Once { get; private set; }
+
+        /// <summary>Generate a plain left-hand attack for this main-hand stance.</summary>
+        internal OtherSide Other(string name, string stance, bool modern, float right, float left, out int strikes, bool cutting = false, int main = 0)
+        {
+            strikes = 0;
+            var clip = _clips?.Find(name);
+            if (clip == null || _an == null || TypeOf(clip) != PlayType.Normal || _bones.Length != OtherSide.Bones) return null;
+            return OtherSide.Of(_skeleton, clip, _clips.Find(stance), modern, right, out strikes, left, cutting, main);
         }
 
         public float Speed = 1f;
@@ -127,6 +158,8 @@ namespace OpenVCO.World
 
         public void Init(ActorFactory.SkeletonData data, Transform[] bones)
         {
+            _pairedShots = null;
+            _jointAttacks = null;
             _bones = bones;
             _skeleton = data.Skeleton;
             Bindposes = data.Bindposes;
@@ -150,6 +183,9 @@ namespace OpenVCO.World
 
         /// <summary>Plays the clip on now, and only it, so much faster or slower.</summary>
         public void Pace(float rate) => _current.Pace = rate;
+
+        /// <summary>How much faster or slower than drawn the clip on now plays (QA).</summary>
+        public float CurrentPace => PaceOf(_current);
 
         static float PaceOf(in ClipState s) => s.Pace > 0f ? s.Pace : 1f;
 
@@ -215,6 +251,34 @@ namespace OpenVCO.World
             return null;
         }
 
+        // Carry the current step through a Z toggle or a weapon change.
+        // Leave other actors and transitions into a different gait alone.
+        internal void MatchStep()
+        {
+            if (_bones.Length != OtherSide.Bones || _previous.Round == null || _current.Round == null ||
+                _previous.Round == _current.Round || _fade != 0f) return;
+            float offset = DrawStroke.Offset(_skeleton, _previous.Round, _current.Round);
+            Phase = Mathf.Repeat(_previous.Position + offset, 1f);
+            // Suppress events already passed, keeping later steps audible.
+            float span = _current.Round.Total;
+            var events = _current.Clip.Events;
+            for (int i = 0; i < Math.Min(32, events.Count); i++)
+                if (events[i].ClampedFrame(_current.Clip) - _current.Clip.StartFrame <= Phase * span)
+                    _current.Fired |= 1u << i;
+        }
+
+        // The pair is on the belt when its replacement arrives. Resume the
+        // same unarmed loop on the new skeleton without replaying old steps.
+        internal void ContinueLoop(ActorAnimator previous)
+        {
+            if (!previous || !previous._current.Loop || previous.CurrentClip == null ||
+                Play(true, previous.CurrentClip) == null) return;
+            _current.Position = previous._current.Position;
+            _current.Forward = previous._current.Forward;
+            _current.Time = previous._current.Time;
+            _current.Fired = previous._current.Fired;
+        }
+
         /// <summary>Clip length in seconds, or 0 when the clip does not exist.</summary>
         public float Length(string name)
         {
@@ -268,6 +332,7 @@ namespace OpenVCO.World
                 SetHandsFree(handsFree);
                 BlendFromHere();
                 _current = Start(clip, false);
+                Once++;
                 _fade = _previous.Clip != null ? 0f : 1f;
                 _lastClip = null;
                 return (clip.Name, Length(clip.Name));
@@ -326,25 +391,101 @@ namespace OpenVCO.World
             float dt = Time.deltaTime * Speed * PaceOf(_current);
             _current.Time += dt;
             Advance(ref _current, dt);
-            if (EventFired != null && !Silent) FireEvents();
+            // The first rendered pose after pat39 can already be in recoil.
+            // Show the discharge frame without delaying the next animation tick.
+            BothHit = false;
+            uint flashes = 0;
+            int shotFrame = (EventFired != null || Together) && !Silent ? FireEvents(out flashes) : -1;
             if (_fade < 1f)
             {
                 float before = Time.deltaTime * Speed * PaceOf(_previous);
                 _previous.Time += before;
                 Advance(ref _previous, before);
-                _fade = Mathf.Min(1f, _fade + Time.deltaTime / FadeTime);
+                _fade = Mathf.Min(1f, _fade + Time.deltaTime / (_step?.Duration ?? FadeTime));
             }
             if (_fade < 1f && _previous.Clip != null)
             {
                 if (!_fromShown) Sample(_previous, true);
-                Sample(_current, false, _fade);
+                if (_step == null) Sample(_current, false, _fade, shotFrame);
+                else
+                {
+                    Sample(_current, false, 1f, shotFrame);
+                    for (int i = 0; i < _step.To.Length; i++) _step.To[i] = LeftBlow.N(_bones[i].localRotation);
+                    _bones[0].localPosition = LeftBlow.V(_step.Blend(LeftBlow.N(_bones[0].localPosition), _fade));
+                    for (int i = 0; i < _step.To.Length; i++) _bones[i].localRotation = Q(_step.To[i]);
+                    for (int i = _step.To.Length; i < _bones.Length; i++)
+                        _bones[i].localRotation = Quaternion.Slerp(_scratch[i], _bones[i].localRotation, _fade);
+                }
                 _shown ??= new Quaternion[_bones.Length];
                 for (int b = 0; b < _bones.Length; b++) _shown[b] = _bones[b].localRotation;
                 _shownRoot = _bones[0].localPosition;
             }
-            else Sample(_current, false);
+            else Sample(_current, false, 1f, shotFrame);
             TurnHead();
             if (Reach != 1f) ApplyReach();
+            if (Shaft != null && ShaftHolds) HoldShaft();
+            // The muzzle point now belongs to the displayed wrist, not the previous tick.
+            for (int i = 0; flashes != 0; i++, flashes >>= 1)
+                if ((flashes & 1u) != 0) Dispatch(_current.Clip.Events[i]);
+        }
+
+        /// <summary>The shaft in the left hand that the right one belongs on, null for most figures (ShaftHand).</summary>
+        internal ShaftHand Shaft;
+        /// <summary>The weapon hangs on the back or is on its way there (SheathedWeapon).</summary>
+        internal bool ShaftGone;
+        /// <summary>QA: 0.70's clips as they are, to compare.</summary>
+        public static bool ShaftHolds = true;
+        float _shaftHeld;
+        Quaternion? _closed;
+
+        int _chairFrame = -1;
+        internal void MarkChair() => _chairFrame = Time.frameCount;
+        internal bool OnChair => _chairFrame == Time.frameCount;
+
+        // Only the arms change. TownLife has already planted the feet and hips.
+        internal void SeatedGuard(int set, bool both, float weight)
+        {
+            string guard = "attacking" + set;
+            if (!HasClip(guard)) guard = "standing" + set;
+            for (int b = 16; b <= (both ? 25 : 20); b++)
+                if (ClipRotation(guard, 0f, b, out var turn))
+                    _bones[b].localRotation = Quaternion.Slerp(_bones[b].localRotation, turn, weight);
+            // The seated overlay replaces the arms after the ordinary clip.
+            // Use its own weight so sitting0 cannot undo the grip fade each tick.
+            if (both && Shaft != null && ShaftHolds && ShaftHand.Of(guard) && !ShaftGone && !_handsFree)
+                ApplyShaft(weight);
+        }
+
+        void HoldShaft()
+        {
+            bool wanted = !ShaftGone && !_handsFree && ShaftHand.Of(_current.Clip.Name);
+            // at once when a pose is shown without a blend, else as slowly as the clips blend
+            _shaftHeld = _fade >= 1f && _previous.Clip == null ? wanted ? 1f : 0f : Mathf.MoveTowards(_shaftHeld, wanted ? 1f : 0f, Time.deltaTime / FadeTime);
+            if (_shaftHeld > 0f) ApplyShaft(_shaftHeld);
+        }
+
+        void ApplyShaft(float weight)
+        {
+            var collar = LeftBlow.Of(_bones, ShaftHand.Collar);
+            var shoulder = LeftBlow.Of(_bones, ShaftHand.Upper);
+            var elbow = LeftBlow.Of(_bones, ShaftHand.Fore);
+            var wrist = LeftBlow.Of(_bones, ShaftHand.Hand);
+            var other = LeftBlow.Of(_bones, ShaftHand.Holding);
+            var arm = new ShaftHand.Arm { Collar = LeftBlow.N(collar.At), Blade = LeftBlow.N(collar.Turn), Shoulder = LeftBlow.N(shoulder.At), Elbow = LeftBlow.N(elbow.At), Wrist = LeftBlow.N(wrist.At), Upper = LeftBlow.N(shoulder.Turn), Fore = LeftBlow.N(elbow.Turn), Hand = LeftBlow.N(wrist.Turn) };
+            float held = Shaft.Hold(ref arm, LeftBlow.N(other.At), LeftBlow.N(other.Turn), Mathf.SmoothStep(0f, 1f, weight));
+            if (held <= 0f) return;
+            var chest = collar.Turn * Quaternion.Inverse(_bones[ShaftHand.Collar].localRotation);
+            var above = Q(arm.Blade);
+            _bones[ShaftHand.Collar].localRotation = Quaternion.Inverse(chest) * above;
+            Quaternion upper = Q(arm.Upper), fore = Q(arm.Fore), hand = Q(arm.Hand);
+            _bones[ShaftHand.Upper].localRotation = Quaternion.Inverse(above) * upper;
+            _bones[ShaftHand.Fore].localRotation = Quaternion.Inverse(upper) * fore;
+            _bones[ShaftHand.Hand].localRotation = Quaternion.Inverse(fore) * hand;
+            // the fingers as in the stance before a blow, where 0.70 has them closed; a fist that is closed further stays so
+            if (_closed == null) _closed = ClipRotation("attacking1", 0f, ShaftHand.Fingers, out var fist) ? fist : Rest(ShaftHand.Fingers);
+            var fingers = _bones[ShaftHand.Fingers];
+            if (Quaternion.Angle(fingers.localRotation, Rest(ShaftHand.Fingers)) < Quaternion.Angle(_closed.Value, Rest(ShaftHand.Fingers)))
+                fingers.localRotation = Quaternion.Slerp(fingers.localRotation, _closed.Value, held);
         }
 
         /// <summary>
@@ -483,11 +624,13 @@ namespace OpenVCO.World
         }
 
         /// <summary>Storm CheckEvents / ActionInfo::CheckEvent over the current clip's events.</summary>
-        void FireEvents()
+        int FireEvents(out uint flashes)
         {
+            flashes = 0;
+            int shotFrame = -1;
             var clip = _current.Clip;
             if (clip != _lastClip) { _lastClip = clip; }
-            if (clip.Events.Count == 0) return;
+            if (clip.Events.Count == 0) return -1;
             float span = _current.Round != null ? _current.Round.Total : clip.EndFrame - clip.StartFrame;
             int n = Mathf.Min(clip.Events.Count, 32);
             for (int i = 0; i < n; i++)
@@ -501,9 +644,21 @@ namespace OpenVCO.World
                 bool hit = _current.Forward ? _current.Position >= at : _current.Position <= at;
                 if (!hit) continue;
                 _current.Fired |= mask;
-                try { EventFired(e); }
-                catch (Exception ex) { Debug.LogWarning("[OpenVCO] animation event " + e.Name + ": " + ex.Message); }
+                if (Together && e.ClampedFrame(clip) - clip.StartFrame == _current.Impact) BothHit = true;
+                if (OffHandItem && string.Equals(e.Name?.Trim(), "pat39", StringComparison.OrdinalIgnoreCase))
+                {
+                    shotFrame = e.ClampedFrame(clip) - clip.StartFrame;
+                    flashes |= mask;
+                }
+                else Dispatch(e);
             }
+            return shotFrame;
+        }
+
+        void Dispatch(AnimationEvent e)
+        {
+            try { EventFired?.Invoke(e); }
+            catch (Exception ex) { Debug.LogWarning("[OpenVCO] animation event " + e.Name + ": " + ex.Message); }
         }
 
         float FrameOf(ClipState s)
@@ -517,9 +672,76 @@ namespace OpenVCO.World
             return start + Mathf.Clamp01(s.Position) * span;
         }
 
-        /// <summary>Poses the bones from a clip. toScratch stores the pose for blending; weight blends from the stored pose.</summary>
-        void Sample(ClipState s, bool toScratch, float weight = 1f)
+        Dictionary<(AnimationClip, int, int), (OtherSide Motion, int Impact)> _jointAttacks;
+        internal bool Together => _current.Together != null;
+        /// <summary>The clip frame a joint strike is at, and the one at which its second weapon strikes.</summary>
+        internal float JointFrame => FrameOf(_current) - _current.Clip.StartFrame;
+        internal float SecondContact { get; private set; }
+        internal float GuardShare => _current.Together?.GuardShare(BothHit ? _current.Impact : FrameOf(_current) - _current.Clip.StartFrame) ?? 1f;
+        internal bool BothHit { get; private set; }
+        /// <summary>0..1: a plain blow of the right hand is on its way back to the guard; -1 when none is on.</summary>
+        internal float ComingBack
         {
+            get
+            {
+                if (_current.Clip == null || _current.Together != null || _current.Type != PlayType.Normal || _overlaid >= Time.frameCount ||
+                    !_current.Clip.Name.StartsWith("attack", StringComparison.OrdinalIgnoreCase) || _current.Clip.Name.IndexOf('_') < 0) return -1f;
+                OtherSide made = null;
+                _pairedShots?.TryGetValue(_current.Clip, out made);
+                return OtherSide.Return(made, FrameOf(_current) - _current.Clip.StartFrame, _current.Clip.EndFrame - _current.Clip.StartFrame);
+            }
+        }
+
+        internal bool JoinHands(int main, int left, SN.Vector3 barrel, int form = 0)
+        {
+            if (!OffHandItem || _bones.Length != OtherSide.Bones || _current.Type != PlayType.Normal ||
+                _current.Clip == null || !_current.Clip.Name.StartsWith($"attack{main}_", StringComparison.OrdinalIgnoreCase)) return false;
+            _jointAttacks ??= new Dictionary<(AnimationClip, int, int), (OtherSide, int)>();
+            var key = (_current.Clip, left, form);
+            if (!_jointAttacks.TryGetValue(key, out var joint))
+            {
+                var motion = OtherSide.Together(_skeleton, _current.Clip, _clips.Find(OtherSide.JointGuard(main)),
+                    _clips.Find($"attack{left}_1"), main, left, barrel, out int impact, form);
+                _jointAttacks[key] = joint = (motion, impact);
+            }
+            if (joint.Motion == null) return false;
+            _current.Together = joint.Motion;
+            _current.Impact = joint.Impact;
+            SecondContact = joint.Impact + OtherSide.Lag(form, left, joint.Motion.Root.Length - 1 - joint.Impact, main);
+            // Keep the displayed low arm and wrist corrections during the first blend.
+            _fromShown = true;
+            for (int b = 0; b < _bones.Length; b++) _scratch[b] = _bones[b].localRotation;
+            _scratchRoot = _bones[0].localPosition;
+            BothHit = false;
+            return Together;
+        }
+
+        Dictionary<AnimationClip, OtherSide> _pairedShots;
+
+        /// <summary>Poses the bones from a clip. toScratch stores the pose for blending; weight blends from the stored pose.</summary>
+        void Sample(ClipState s, bool toScratch, float weight = 1f, int shotFrame = -1)
+        {
+            if (s.Together != null)
+            {
+                SampleFrame(!toScratch && BothHit ? s.Impact : FrameOf(s) - s.Clip.StartFrame, toScratch, weight, s.Together);
+                return;
+            }
+            if (OffHandItem && _bones.Length == OtherSide.Bones && s.Round == null &&
+                (s.Clip.Name.StartsWith("attack8_", StringComparison.OrdinalIgnoreCase) ||
+                 s.Clip.Name.StartsWith("attack5_", StringComparison.OrdinalIgnoreCase) ||
+                 s.Clip.Name.StartsWith("skill5_", StringComparison.OrdinalIgnoreCase)))
+            {
+                _pairedShots ??= new Dictionary<AnimationClip, OtherSide>();
+                if (!_pairedShots.TryGetValue(s.Clip, out var shot))
+                    _pairedShots[s.Clip] = shot = s.Clip.Name.StartsWith("attack8_", StringComparison.OrdinalIgnoreCase)
+                        ? OtherSide.AxeStroke(_skeleton, s.Clip, _clips.Find(OtherSide.GuardClip(8)))
+                        : OtherSide.PairedShot(_skeleton, s.Clip, _clips.Find(OtherSide.GuardClip(5)));
+                if (shot != null)
+                {
+                    SampleFrame(shotFrame >= 0 ? shotFrame : FrameOf(s) - s.Clip.StartFrame, toScratch, weight, shot);
+                    return;
+                }
+            }
             if (s.Round == null || (s.Round.Close <= 0f && !(Curve && Curves))) { SampleFrame(FrameOf(s), toScratch, weight); return; }
             var cut = s.Round.At(s.Position);
             for (int b = 0; b < _bones.Length; b++)
@@ -533,6 +755,10 @@ namespace OpenVCO.World
             else _bones[0].localPosition = weight < 1f ? Vector3.Lerp(_scratchRoot, root, weight) : root;
         }
 
+        int _overlaid = -9;
+        /// <summary>Another pose lies over the clip in this frame: he sits on a bench or chair.</summary>
+        public bool Overlaid => Time.frameCount - _overlaid <= 1;
+
         /// <summary>Overlays a clip's pose on the pose this frame's LateUpdate sampled, blended in by weight (0..1). The clip
         /// loops at its own rate over time (s). For callers that run after LateUpdate (World/Town/TownLifeLate: the 0.70
         /// seated set-7 pose of the man / woman rigs for players and bots on chairs and benches).</summary>
@@ -540,6 +766,7 @@ namespace OpenVCO.World
         {
             var clip = _clips?.Find(name);
             if (clip == null || _bones == null || _an == null || weight <= 0f) return false;
+            _overlaid = Time.frameCount;
             float span = clip.EndFrame - clip.StartFrame;
             float pos = span > 0 ? time * _an.FramesPerSecond * RateOf(clip) / span : 0f;
             var s = new ClipState { Clip = clip, Position = pos - Mathf.Floor(pos) };
@@ -571,20 +798,22 @@ namespace OpenVCO.World
         /// <summary>Pose this actor at an absolute source frame for asset inspection, including subframes.</summary>
         public void PoseAtFrame(float frame) => SampleFrame(Mathf.Clamp(frame, 0, _an.FrameCount - 1), false, 1f);
 
-        void SampleFrame(float frame, bool toScratch, float weight)
+        void SampleFrame(float frame, bool toScratch, float weight, OtherSide shot = null)
         {
-            int f0 = Mathf.Clamp((int)frame, 0, _an.FrameCount - 1);
-            int f1 = Mathf.Min(f0 + 1, _an.FrameCount - 1);
+            int last = (shot?.Root.Length ?? _an.FrameCount) - 1;
+            int f0 = Mathf.Clamp((int)frame, 0, last);
+            int f1 = Mathf.Min(f0 + 1, last);
             float t = frame - f0;
             for (int b = 0; b < _bones.Length; b++)
             {
                 var r = _an.Rotations[b];
-                var q = Quaternion.Slerp(Q(r[f0]), Q(r[f1]), t);
+                var q = shot == null ? Quaternion.Slerp(Q(r[f0]), Q(r[f1]), t)
+                    : Quaternion.Slerp(Q(shot.Turns[f0][b]), Q(shot.Turns[f1][b]), t);
                 if (toScratch) _scratch[b] = q;
                 else _bones[b].localRotation = weight < 1f ? Quaternion.Slerp(_scratch[b], q, weight) : q;
             }
-            var root = Vector3.Lerp(V(_an.RootPositions[f0]), V(_an.RootPositions[f1]), t);
-            root = Vector3.Scale(root, V(_skeleton.RootScale));
+            var root = shot == null ? Vector3.Scale(Vector3.Lerp(V(_an.RootPositions[f0]), V(_an.RootPositions[f1]), t), V(_skeleton.RootScale))
+                : Vector3.Lerp(V(shot.Root[f0]), V(shot.Root[f1]), t);
             if (toScratch) _scratchRoot = root;
             else _bones[0].localPosition = weight < 1f ? Vector3.Lerp(_scratchRoot, root, weight) : root;
         }

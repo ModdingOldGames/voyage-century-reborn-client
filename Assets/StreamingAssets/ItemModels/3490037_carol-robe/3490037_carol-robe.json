@@ -32,6 +32,7 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "form: hooded festive robe with fur edges (own design) (general knowledge of the type; no image used)"
+    "form: hooded festive robe with fur edges (own design) (general knowledge of the type; no image used)",
+    "repair (packet fix5): the cuffs lie closer round the wrists, sleeve and under-sleeve run on into them, and the cape follows the arms (new weights); two points without a surface direction got one; own script, own numbers"
   ]
 }

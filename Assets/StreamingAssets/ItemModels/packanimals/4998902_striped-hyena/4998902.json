@@ -1,0 +1,58 @@
+{
+ "id": 4998902,
+ "name": "Striped hyena",
+ "licence": "CC-BY-SA-4.0",
+ "author": "OpenVCO contributors (modelled with Claude Code)",
+ "rig": "own",
+ "fallback_070_model": 3300028,
+ "label": 0.88,
+ "shadow": 0.39,
+ "clips": {
+  "stand": {
+   "length": 5.0,
+   "loop": true
+  },
+  "stand_1": {
+   "length": 5.6,
+   "loop": true
+  },
+  "walk": {
+   "speed": 1.4,
+   "length": 0.63,
+   "loop": true
+  },
+  "run": {
+   "speed": 3.5,
+   "length": 0.43,
+   "loop": true
+  },
+  "attack": {
+   "length": 1.15,
+   "loop": false,
+   "hit": 0.35,
+   "sound": 46,
+   "at": 0.2
+  },
+  "attack_2": {
+   "length": 0.95,
+   "loop": false,
+   "hit": 0.35,
+   "sound": 46,
+   "at": 0.23
+  },
+  "wound": {
+   "length": 0.6,
+   "loop": false,
+   "sound": 54,
+   "at": 0.0
+  },
+  "death": {
+   "length": 1.75,
+   "loop": false,
+   "sound": 73,
+   "at": 0.0
+  }
+ },
+ "triangles": 2496,
+ "provenance": "Mesh, skeleton, weights, clips and coat made by our own programs (kit/pk_Q3_*.py) from our own numbers. Nothing from 0.70."
+}

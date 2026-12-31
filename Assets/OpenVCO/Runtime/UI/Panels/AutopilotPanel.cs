@@ -167,8 +167,9 @@ namespace OpenVCO.UI
             f.Header("Active Attack");
             f.Toggle("Active Attack", () => Farm.ActiveAttack, v => Farm.ActiveAttack = v,
                 "The farm looks for monsters to fight around the spot where it starts.\nOff: it only answers what attacks you (Passive Attack).");
-            f.Toggle("   Auto-Attack", () => Farm.AttackLock, v => Farm.AttackLock = v,
-                "Keep to one kind of monster: the one selected when the farm starts, else the first one attacked.");
+            // 0.70's check box "Auto-Attack" [reborn-change: players took it for the auto play itself and wondered why only one kind was fought]
+            f.Toggle("   Keep to one kind of monster", () => Farm.AttackLock, v => Farm.AttackLock = v,
+                "0.70 calls this Auto-Attack. The farm fights only the kind selected when it starts, else the first kind it attacks, and leaves every other kind alone.\nOff: it fights every kind within its levels.");
             f.Stepper("Farming radius", () => Mathf.RoundToInt(Farm.Radius), v => Farm.Radius = v, 10, 200, 5, " m", "Only monsters within this distance of the spot where farming starts.");
             f.Stepper("Levels above yours", () => Farm.LevelsAbove, v => Farm.LevelsAbove = v, 0, 60, 1, "", "Highest monster level = your fighting level + this.");
             f.Stepper("Levels below yours (-1 = any)", () => Farm.LevelsBelow, v => Farm.LevelsBelow = v, -1, 60, 1);
@@ -290,15 +291,15 @@ namespace OpenVCO.UI
             var f = Form(page);
             f.Header("Pick Up");
             f.Toggle("Weight Warning Line", () => Pick.LoadCheck, v => Pick.LoadCheck = v,
-                "Take nothing once the load reaches the line.");
+                "Take nothing once the load reaches the line, except treasure map pieces.");
             f.Stepper("   alert at load", () => Pick.LoadLine, v => Pick.LoadLine = v, 10, 100, 5, " %", "Share of the most you can carry (the 0.70 window took a load value).");
             f.Header("Filter Looted Gear");
             f.Toggle("Loot Everything Except White Gear", () => Pick.SkipWhite, v => Pick.SkipWhite = v, "Leave equipment of the plain (white) quality.");
             f.Toggle("Loot Everything Except Green Gear", () => Pick.SkipGreen, v => Pick.SkipGreen = v, "Leave equipment of the green quality.");
             f.Toggle("Loot Everything Except Purple Gear", () => Pick.SkipPurple, v => Pick.SkipPurple = v, "Leave equipment of the purple quality.");
-            f.Toggle("Leave heavy items", () => Pick.SkipHeavy, v => Pick.SkipHeavy = v, "Leave everything that has a weight (silver and weightless items are taken).");
+            f.Toggle("Leave heavy items", () => Pick.SkipHeavy, v => Pick.SkipHeavy = v, "Leave everything that has a weight (silver, weightless items and treasure map pieces are taken).");
             f.Toggle("Keep room in the bag", () => Pick.SafeMode, v => Pick.SafeMode = v,
-                "Leave equipment when the equipment tab has 2 or fewer free slots, and ItemType 12 goods with 4 or fewer in the article tab (the 0.70 safe mode).");
+                "Leave equipment when the equipment tab has 2 or fewer free slots, and usable goods and materials when the article tab has 4 or fewer (the 0.70 safe mode).");
             f.Header("Autoloot");
             f.Toggle("Open Autoloot", () => Pick.Always, v => Pick.Always = v,
                 "Take the spoils of every kill also while you play yourself (no script running). The farm loots by its own \"Pick up loot\".");
@@ -368,8 +369,9 @@ namespace OpenVCO.UI
                 string s = Cap.Status;
                 var pilot = Cap.Pilot;
                 string note = pilot == null ? "" : (pilot.Mode == OpenVCO.Bots.Autopilot.AutopilotMode.Farm ? pilot.Farm.Looting : pilot.Helpers.Looting).LastNote ?? "";
-                _status.text = (Cap.Running ? "Running: " : s.Length > 0 ? "Last: " : "") + s
-                    + (_tab == 2 && note.Length > 0 ? "   Pick up: " + note : "");
+                // the parts are translated one by one: no table knows the line as a whole
+                _status.text = (s.Length == 0 && !Cap.Running ? "" : string.Format(Core.Loc.Tr(Cap.Running ? "Running: {0}" : "Last: {0}"), Core.Loc.Tr(s)))
+                    + (_tab == 2 && note.Length > 0 ? "   " + string.Format(Core.Loc.Tr("Pick up: {0}"), Core.Loc.Tr(note)) : "");
             }
             if (_supplyInfo != null && _tab == 1 && Cap.Profile != null)
             {

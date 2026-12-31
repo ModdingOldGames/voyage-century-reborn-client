@@ -35,6 +35,8 @@ namespace OpenVCO.UI
         RectTransform _mapMask;
         Image _selfMarker;
         readonly List<Image> _dots = new List<Image>();
+        // plants, ore and timber (GatherDots) lie under the people's dots; the object each one shows, for its tooltip
+        readonly List<(Image Dot, int[] Id)> _gatherDots = new List<(Image, int[])>();
         Text _coordX, _coordZ;
         int _mapScene = -1, _roomMap;
         float _mapCx, _mapCz, _mapW = 1, _mapH = 1;
@@ -99,10 +101,9 @@ namespace OpenVCO.UI
             string title = UiText.IniOf("numtostring.ini")?.GetSection("SystemInfoTitle")?.Get("0")?.Trim();
             _annTitle.text = string.IsNullOrEmpty(title) ? "Announcement" : title;
             string t = Escape(text);
-            _annText.text = t.StartsWith("[System]", StringComparison.Ordinal) ? t : Core.Loc.Tr("[System]") + t;
+            _annText.text = Core.Loc.Tagged(text, "[System]") ? t : Core.Loc.Tr("[System]") + t;
             _annUntil = Time.unscaledTime + seconds;
         }
-        int _targetCycle;
 
         public override void Enter()
         {
@@ -484,6 +485,15 @@ namespace OpenVCO.UI
             _shapes = LoadShapes();
             for (int i = 0; i < 40; i++)
             {
+                var dot = Centred(_mapMask, "gather", null, GatherDots.Size, GatherDots.Size, Color.white);
+                dot.raycastTarget = true;
+                var shows = new int[1];
+                UiTooltip.Attach(dot, () => GatherTip(Client?.World.Find(shows[0])));
+                dot.gameObject.SetActive(false);
+                _gatherDots.Add((dot, shows));
+            }
+            for (int i = 0; i < 40; i++)
+            {
                 var dot = Centred(_mapMask, "dot", null, 6, 6, Color.white);
                 dot.gameObject.SetActive(false);
                 _dots.Add(dot);
@@ -787,6 +797,15 @@ namespace OpenVCO.UI
             return range + Num(self.Properties, "AddCannonFlight");
         }
 
+        /// <summary>"Linen", and under it what kind of thing it is.</summary>
+        internal static string GatherTip(Entity e)
+        {
+            var kind = e != null ? GatherDots.Of(e.Id, e.Int("SelectState", 0)) : GatherDots.Kind.None;
+            if (kind == GatherDots.Kind.None) return "";
+            string words = Core.Loc.Tr(GatherDots.Words(kind)), name = e.Label ?? e.Name ?? "";
+            return name.Length > 0 ? "<color=" + UiTooltip.Yellow + ">" + name + "</color>\n" + words : words;
+        }
+
         void TickMinimap(GameClient c)
         {
             if (_map == null) return;
@@ -805,7 +824,7 @@ namespace OpenVCO.UI
             }
             float eyeshot = seaType ? (rangeL <= 0f && rangeR <= 0f ? 100f : (int)(Mathf.Max(rangeL, rangeR) + 60f)) : type == 3 ? 50f : 10f;
             bool drawMap = _hasMap && !_mapHidden && type != 1 && type != 2;
-            _map.enabled = drawMap;
+            _map.enabled = drawMap && Core.ClientConfig.Current.SmallMapBack; // without it the compass rose shows, the marks stay
             // view centre: the player, kept eyeshot inside the map's edges on a drawn map (the marker then leaves the centre)
             float vx = x, vz = z;
             if (drawMap)
@@ -834,11 +853,25 @@ namespace OpenVCO.UI
             _selfMarker.rectTransform.anchoredPosition = OnMap(x, z);
             _selfMarker.rectTransform.localEulerAngles = new Vector3(0, 0, 180f - selfYaw);
             // other objects by kind ([publicmap] shapes), only while wholly inside the disc
-            int used = 0;
+            int used = 0, gathers = 0;
             foreach (var e in c.World.Entities.Values)
             {
-                if (used >= _dots.Count) break;
                 if (e.Id == self.Id || e.Category == EntityCategory.Self) continue;
+                var gather = GatherDots.Of(e.Id, e.Int("SelectState", 0));
+                if (gather != GatherDots.Kind.None)
+                {
+                    if (gathers >= _gatherDots.Count) continue;
+                    var (gx, gz) = e.PositionAt(GameClient.Now);
+                    var g = OnMap(gx, gz);
+                    if (g.magnitude + GatherDots.Size / 2f > MapR) continue;
+                    var (mark, shows) = _gatherDots[gathers++];
+                    mark.gameObject.SetActive(true);
+                    mark.sprite = HudArt.GatherDot(gather);
+                    mark.rectTransform.anchoredPosition = g;
+                    shows[0] = e.Id;
+                    continue;
+                }
+                if (used >= _dots.Count) continue;
                 if (_shapes == null || !_shapes.TryGetValue((int)e.Kind, out var shape)) continue;
                 var (ex, ez) = e.PositionAt(GameClient.Now);
                 var p = OnMap(ex, ez);
@@ -854,6 +887,7 @@ namespace OpenVCO.UI
                 drt.localEulerAngles = new Vector3(0, 0, view != null ? 180f - view.transform.eulerAngles.y : 0f);
             }
             for (int i = used; i < _dots.Count; i++) _dots[i].gameObject.SetActive(false);
+            for (int i = gathers; i < _gatherDots.Count; i++) _gatherDots[i].Dot.gameObject.SetActive(false);
             foreach (var m in _marks)
             {
                 var p = OnMap(m.X, m.Z);
@@ -909,7 +943,7 @@ namespace OpenVCO.UI
         // dlgChatHistory: 6 tabs at y 690 (Public / Public Chat / Chat among cities / Guild / Private Chat / Team Chat),
         // stop-scroll / clear / setup buttons in the left column, lines at a 23 px pitch with the channel icon and
         // "[Normal]Name:" prefix, no background until hovered (then 13 lines on interface_main.ini chatColor). dlgChat:
-        // the input line with the current mode prefix; mode buttons Private (Ctrl+2), City (Ctrl+3), Guild (Ctrl+4),
+        // the input line with the current mode prefix (Normal Ctrl+1); mode buttons Private (Ctrl+2), City (Ctrl+3), Guild (Ctrl+4),
         // Team (Ctrl+5).
 
         // the tab captions are the 0.70 text table's CtrlT00000030..35 (DlgChatHistory.xml option0..5); TabShort is the
@@ -924,7 +958,12 @@ namespace OpenVCO.UI
         readonly float[] _tabX = new float[6];
         const float ChatPitch = 23f, ChatBottom = 688f;
 
-        static Color32 ChatColor(int index)
+        /// <summary>The colour of a kind of chat line: the player's own choice (SET CHAT), else the game's.</summary>
+        static Color32 ChatColor(int index) => Core.ClientConfig.Current.ChatColorOf(index) is >= 0 and int own ? ColorOf(own) : GameChatColor(index);
+
+        internal static Color32 ColorOf(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+
+        internal static Color32 GameChatColor(int index)
         {
             var s = UiText.IniOf("interface_main.ini")?.GetSection("chat");
             string v = s?.Get(index.ToString());
@@ -1028,7 +1067,7 @@ namespace OpenVCO.UI
             // the mode picture left of the input: click returns to Normal
             var reset = UiKit.IconButton(chat, 0, 28, 26, 27, null, () => SetChannel(Channel.Normal), "btnModeReset");
             reset.GetComponent<Image>().color = new Color(0, 0, 0, 0);
-            UiTooltip.Attach(reset, "Current chat mode (click for Normal)");
+            UiTooltip.Attach(reset, UiTooltip.Caption("Current chat mode (click for Normal)", "Ctrl+1"));
             _chatInput = _w.Get<InputField>("inputword");
             if (_chatInput != null)
             {
@@ -1036,6 +1075,9 @@ namespace OpenVCO.UI
                 _chatInput.onEndEdit.AddListener(OnChatSubmit);
             }
             SetChannel(Channel.Normal);
+            Core.Loc.Changed -= ChannelInLanguage;
+            Core.Loc.Changed += ChannelInLanguage;
+            BuildFaces();
             LayoutChat();
         }
 
@@ -1196,11 +1238,78 @@ namespace OpenVCO.UI
             if (icon != null) Pic(row, "icon", 6, 5, 11, 12, icon);
             var t = UiKit.Label(row, 16, 4, 266, ChatPitch, e.Rich, 12, Color.white, TextAnchor.UpperLeft, "text", true);
             t.lineSpacing = 1.62f;
+            if (ChatFaces.Has(e.Rich))
+            {
+                var faces = new List<ChatFaces.Placed>();
+                t.text = ChatFaces.Lay(e.Rich, c => VcoFonts.Advance(t.font, c), 262, faces);
+                foreach (var f in faces) Pic(row, "face", 16 + f.X, 1 + f.Line * ChatPitch, 20, 20, FaceSprite(f.Face));
+            }
             float h = Mathf.Max(ChatPitch, Mathf.Ceil(t.preferredHeight / ChatPitch) * ChatPitch);
             le.preferredHeight = h;
             le.minHeight = h;
             return row.gameObject;
         }
+
+        /// <summary>A face of 0.70's window/FACE.INI.</summary>
+        static Sprite FaceSprite(int face)
+        {
+            var s = UiText.IniOf("FACE.INI")?.GetSection(face.ToString(CultureInfo.InvariantCulture));
+            var r = s?.Get("rect")?.Split(',');
+            if (r == null || r.Length != 4) return null;
+            int N(int i) => int.TryParse(r[i].Trim(), out int v) ? v : 0;
+            return VcoUi.Sprites.Sub(System.IO.Path.GetFileNameWithoutExtension((s.Get("imageid") ?? "").Trim().Replace('\\', '/')), N(0), N(1), N(2), N(3));
+        }
+
+        RectTransform _faces, _faceButton;
+        Image _barPicture;
+        int _caretToEnd = -1;
+
+        /// <summary>dlgChat's wndSelectFace: 6 x 6 cells of 23 pixels. Its definition puts it on the input line itself, below the screen's edge; it
+        /// opens above the line, as 0.70 shows it.</summary>
+        void BuildFaces()
+        {
+            _faces = _w.Find("wndSelectFace");
+            _faceButton = _w.Find("btnSelectFace");
+            var grid = _w.Find("GridSelectFace");
+            if (_faces == null || _faceButton == null || grid == null) return;
+            for (int i = 0; i < ChatFaces.Count; i++)
+            {
+                int face = i;
+                var sprite = FaceSprite(i);
+                if (sprite == null) continue;
+                UiTooltip.Attach(UiKit.IconButton(grid, i % 6 * 23, i / 6 * 23, 20, 20, sprite, () => AddFace(face), "face" + i), ChatFaces.Code(i));
+            }
+            _faces.anchoredPosition = new Vector2(ChatCorner.FacesLeft(_faces.anchoredPosition.x + 26, _faces.rect.width), _faces.rect.height - 12);
+            _w.On("btnSelectFace", () => { bool open = !_faces.gameObject.activeSelf; _faces.SetAsLastSibling(); _faces.gameObject.SetActive(open); });
+            UiTooltip.Attach(_faceButton, "Faces");
+        }
+
+        void AddFace(int face)
+        {
+            _faces.gameObject.SetActive(false);
+            if (_chatInput == null) return;
+            string text = _chatInput.text + ChatFaces.Code(face);
+            if (text.Length <= _chatInput.characterLimit) _chatInput.text = text;
+            FocusChat();
+            _caretToEnd = Time.frameCount + 1; // the field selects all when it gets the focus: the next letter would wipe the line
+        }
+
+        /// <summary>A click beside the faces closes them; the caret goes behind the face just added.</summary>
+        void TickFaces()
+        {
+            if (_barPicture != null)
+            {
+                float way = ChatCorner.BarGivesWay(((RectTransform)_w.transform).rect.width);
+                if (_barPicture.raycastPadding.x != way) _barPicture.raycastPadding = new Vector4(way, 0f, 0f, 0f);
+            }
+            if (_caretToEnd >= 0 && Time.frameCount >= _caretToEnd && _chatInput != null && _chatInput.isFocused) { _chatInput.MoveTextEnd(false); _caretToEnd = -1; }
+            if (_faces == null || !_faces.gameObject.activeSelf || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
+            Vector2 at = Mouse.current.position.ReadValue();
+            if (!RectTransformUtility.RectangleContainsScreenPoint(_faces, at) && !RectTransformUtility.RectangleContainsScreenPoint(_faceButton, at)) _faces.gameObject.SetActive(false);
+        }
+
+        /// <summary>The chat's own keys work while a line is being typed as well.</summary>
+        public bool ChatTyping => _chatInput != null && _chatInput.isFocused;
 
         public void FocusChat()
         {
@@ -1209,11 +1318,12 @@ namespace OpenVCO.UI
             _chatInput.Select();
         }
 
-        /// <summary>Ctrl+2..5: Private / City / Guild / Team input mode.</summary>
+        /// <summary>Ctrl+1..5: Normal / Private / City / Guild / Team input mode (0.70 has 2 to 5; Ctrl+1 back to Normal is ours).</summary>
         public void ChatMode(int ctrlDigit)
         {
             switch (ctrlDigit)
             {
+                case 1: SetChannel(Channel.Normal); break;
                 case 2: SetChannel(Channel.Private); break;
                 case 3: SetChannel(Channel.City); break;
                 case 4: SetChannel(Channel.Guild); break;
@@ -1222,7 +1332,7 @@ namespace OpenVCO.UI
             FocusChat();
         }
 
-        static string Short(string s) => s.Length > 10 ? s.Substring(0, 10) + ".." : s;
+        void ChannelInLanguage() { if (_chatInput == null) Core.Loc.Changed -= ChannelInLanguage; else SetChannel(_channel); }
 
         void SetChannel(Channel ch)
         {
@@ -1231,14 +1341,29 @@ namespace OpenVCO.UI
             string label;
             switch (ch)
             {
-                case Channel.Private: label = _whisperTo.Length > 0 ? "To " + _whisperTo : "Private Chat"; break;
-                case Channel.City: label = "Chat among cities"; break;
-                case Channel.Team: label = "Make Team"; break;
+                case Channel.Private: label = _whisperTo.Length > 0 ? Core.Loc.Tr("To: {0}").Replace("{0}", _whisperTo) : "Private"; break;
+                case Channel.City: label = "Cities"; break; // the tab's short word: room for what is typed
+                case Channel.Team: label = "Team"; break;
                 default: label = ChannelNames[(int)ch]; break;
             }
-            _w.SetText("lblCurrChatType", "[" + Short(label) + "]");
+            // in the language of now, so that its width is known here: the field begins behind it
+            _w.SetText("lblCurrChatType", "[" + Core.Loc.Tr(label) + "]");
             var lbl = _w.Find("lblCurrChatType");
-            if (lbl != null) lbl.SetAsLastSibling();
+            if (lbl == null) return;
+            lbl.SetAsLastSibling();
+            var caption = lbl.GetComponentInChildren<Text>(true);
+            var field = _w.Find("inputword");
+            if (caption == null || field == null) return;
+            var (wide, x, width) = ChatInputRow.Place(caption.preferredWidth);
+            caption.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (caption.preferredWidth > wide)
+            {
+                string whole = caption.text;
+                for (int cut = whole.Length - 2; cut > 1 && caption.preferredWidth > wide; cut--) caption.text = whole.Substring(0, cut) + "..]";
+            }
+            lbl.sizeDelta = new Vector2(wide, lbl.sizeDelta.y);
+            field.anchoredPosition = new Vector2(x, field.anchoredPosition.y);
+            field.sizeDelta = new Vector2(width, field.sizeDelta.y);
         }
 
         void OnChatSubmit(string text)
@@ -1403,7 +1528,7 @@ namespace OpenVCO.UI
                 case ChatKind.Channel:
                     switch ((ChatChannel)line.Channel)
                     {
-                        case ChatChannel.Team: colour = 3; tab = 5; icon = 3; prefix = "[Team]"; break;
+                        case ChatChannel.Team: if (!cfg.ChatTeam) return; colour = 3; tab = 5; icon = 3; prefix = "[Team]"; break;
                         // "c 5 <sender> <title> <text>": a whisper received (was shown as ordinary speech)
                         case ChatChannel.Private: if (!cfg.ChatPrivate) return; colour = 1; tab = 4; icon = 1; prefix = "[Private]"; break;
                         case ChatChannel.City: colour = 4; tab = 2; icon = 4; prefix = "[City]"; break;
@@ -1418,9 +1543,9 @@ namespace OpenVCO.UI
                 default: if (!cfg.ChatNormal) return; break;
             }
             string speaker = string.IsNullOrEmpty(line.Speaker) ? "" : Escape(line.Speaker) + ":";
-            AddEntry("<color=" + Hex(ChatColor(colour)) + ">" + prefix + speaker + Escape(line.Text) + "</color>", tab, icon);
+            AddEntry("<color=" + Hex(ChatColor(colour)) + ">" + Core.Loc.Tr(prefix) + speaker + Escape(line.Text) + "</color>", tab, icon);
             // Rebuilding the chat history must not replay speech over actors in the new scene.
-            if (live && line.Kind == ChatKind.Say) ChatBubbles.Say(line.SpeakerId, line.Speaker, line.Text);
+            if (live && line.Kind == ChatKind.Say && ChatFaces.Words(line.Text) is { Length: > 0 } words) ChatBubbles.Say(line.SpeakerId, line.Speaker, words);
         }
 
         // window/systeminfo.ini: per message kind the chat prefix ([config]), colour ([color] a,r,g,b), sound ([sound]) and
@@ -1448,6 +1573,7 @@ namespace OpenVCO.UI
         void ShowSystem(SystemTextMessage m, bool effects)
         {
             int kind = (int)m.Kind;
+            if (m.Kind == SystemMessageKind.Battle && !Flow.Config.ChatFight) return;
             // 0.70: [Bulletin] (kind 40) goes to the system message history only, without its sound (SysHistoryPanel)
             if (kind == SysHistoryPanel.BulletinKind && Client070Dialogs.Available) return;
             // Dispatch once, including notices received during loading, never on a history replay.
@@ -1471,23 +1597,23 @@ namespace OpenVCO.UI
             }
             if (_exploring && m.Kind == SystemMessageKind.Prompt)
             {
-                string line = m.Text.StartsWith("[Prompt]", StringComparison.Ordinal) ? m.Text : Core.Loc.Tr("[Prompt] ") + m.Text;
+                string line = Core.Loc.Tagged(m.Text, "[Prompt]") ? m.Text : Core.Loc.Tr("[Prompt] ") + m.Text;
                 AddEntry("<color=#b2dc60>" + Escape(line) + "</color>", -1, 10);
                 if (effects) ShowExplorationPrompt(line);
                 return;
             }
             string text = Escape(m.Text);
-            bool info = text.StartsWith("[Information]", StringComparison.Ordinal);
-            bool prompt = text.StartsWith("[Prompt]", StringComparison.Ordinal);
+            bool info = Core.Loc.Tagged(m.Text, "[Information]");
+            bool prompt = !info && Core.Loc.Tagged(m.Text, "[Prompt]");
             string colour = info ? "#ff7a3c" : prompt ? "#ffffff" : "#ffff00";
-            AddEntry("<color=" + colour + ">" + (info || prompt || text.StartsWith("[System]", StringComparison.Ordinal) ? "" : Core.Loc.Tr("[System]")) + text + "</color>", -1, 10);
+            AddEntry("<color=" + colour + ">" + (info || prompt || Core.Loc.Tagged(m.Text, "[System]") ? "" : Core.Loc.Tr("[System]")) + text + "</color>", -1, 10);
             if (!effects) return;
-            if (info) Ui.Panel<InformationPopup>().Push(m.Text);
+            if (info && Flow.Config.InformationWindow) Ui.Panel<InformationPopup>().Push(m.Text);
             bool v070 = Client070Dialogs.Available;
             // 0.70: every [System] notice (fashion news, pirates, the sinking) shows as the top "Announcement"
             if (v070 && m.Kind == SystemMessageKind.System && !info && !prompt) ShowAnnouncement(m.Text);
             // losing the ship: the System Broadcast parchment in 1.21 (second audit section 18); 0.70 announces it
-            if (!v070 && text.IndexOf("was sunk by", StringComparison.Ordinal) >= 0) Ui.Panel<SystemBroadcast>().Push(Core.Loc.Tr("[System] ") + m.Text);
+            if (!v070 && Core.Loc.ToEnglish(m.Text).IndexOf("was sunk by", StringComparison.Ordinal) >= 0) Ui.Panel<SystemBroadcast>().Push(Core.Loc.Tr("[System] ") + m.Text);
             else if (m.Kind == SystemMessageKind.Prompt && !Workshop.Speaks) ShowPrompt(m.Text);
         }
 
@@ -1572,7 +1698,7 @@ namespace OpenVCO.UI
             Bind("Option1", "Character", "Ctrl+C", "Character Property, equipment and bag", () => GameUi.ToggleCharacter(Ui));
             Bind("Option2", "Ship", "Ctrl+Z", "Your fleet and the ship's cargo", () => Ui.Panel<FleetPanel>().Toggle());
             Bind("Option3", "Interaction", "Ctrl+X", "Team, <color=" + UiTooltip.Yellow + ">Guild</color>, Friends and special interaction", () => Ui.Panel<PartyPanel>().Toggle());
-            Bind("Option4", "Instruction", "Ctrl+A", "Character Action Command, Game Function Command and Character Skill Command. <color=" + UiTooltip.Yellow + ">Right-click</color> an icon to use it; drag it onto the Shortcut Bar.", () => Ui.Panel<CommandPanel>().Toggle());
+            Bind("Option4", "Instruction", "Ctrl+A", "Character Action Command, Game Function Command and Character Skill Command. <color=" + UiTooltip.Yellow + ">Click</color> an icon to use it; drag it onto the Shortcut Bar.", () => Ui.Panel<CommandPanel>().Toggle());
             Bind("Option5", "Control Panel", "Ctrl+Q", "Display, sound, chat, game functions, operation, exit", () => Ui.Panel<ControlPanel>().Toggle());
             Bind("Option6", "Codex", "Ctrl+G", "Guides, items, monsters, places, quests, ships, skills and pets; search and Go there",
                 () => Ui.Panel<CodexPanel>().Toggle());
@@ -1585,6 +1711,7 @@ namespace OpenVCO.UI
             if (panel == null) return;
             var bg = panel.GetComponent<Image>();
             if (bg != null) bg.raycastTarget = true;
+            _barPicture = bg;
             for (int i = 0; i < 12; i++)
             {
                 var slot = UiKit.Slot(panel, 83 + 39 * i, 103, 34, false, "hot" + i);
@@ -1689,6 +1816,14 @@ namespace OpenVCO.UI
             }
         }
 
+        /// <summary>The picture the server tells with a shortcut: that of an article none is left of.</summary>
+        static int BarPicture(int abs)
+        {
+            var t = UiData.Table("Shortcut");
+            foreach (var r in t.Rows) if (UiData.CellInt(r, t, "Index") == abs) return UiData.CellInt(r, t, "Photo");
+            return 0;
+        }
+
         bool TryShortcut(int abs, out int kind, out string name, out int row)
         {
             kind = 0; name = null; row = -1;
@@ -1790,9 +1925,10 @@ namespace OpenVCO.UI
                     int index = UiData.FindItem(kind, name);
                     var item = index >= 0 ? UiData.Item(kind, index) : null;
                     slot.View = kind;
-                    int count = 0;
+                    int count = 0, photo = BarPicture(abs);
                     foreach (var pair in UiData.Items(kind)) if (UiText.Str(pair.Value, "Name") == name) count += UiText.Int(pair.Value, "Amount", 1);
-                    slot.Set(item != null ? UiData.ItemIcon(item) : null, count, name, item != null ? UiText.ItemTooltip(item) : UiText.Get(name) + "\n<color=#ff8060>none left</color>");
+                    // none left: its picture as the bar's row tells it, faded, instead of the token for an unknown one
+                    slot.Set(UiData.ItemIcon(item ?? new Dictionary<string, object> { ["Name"] = name, ["Photo"] = photo }), count, name, item != null ? UiText.ItemTooltip(item) : UiText.Get(name) + "\n<color=#ff8060>none left</color>");
                     if (item == null && slot.Icon.enabled) slot.Icon.color = new Color(1, 1, 1, 0.35f);
                 }
             }
@@ -2276,7 +2412,8 @@ namespace OpenVCO.UI
             _apDownSprite = _apMain.transition == Selectable.Transition.SpriteSwap ? _apMain.spriteState.pressedSprite : null;
             UiTooltip.Attach(_apMain, () => ActiveScript != BannerScript.None
                 ? "<color=" + UiTooltip.Yellow + ">" + ScriptHead(ScriptPaused, ActiveScriptName) + "</color>\nClick for the script list (Stop is at the bottom)."
-                : "<color=" + UiTooltip.Yellow + ">Auto play</color>\nFarm, auto navigate, auto battle, trade routes and harvesting run by themselves.\nSettings: Shortcut Key <color=" + UiTooltip.Green + ">Ctrl+P</color>, routes <color=" + UiTooltip.Green + ">Ctrl+R</color>, auto navigate <color=" + UiTooltip.Green + ">Ctrl+N</color>, Find NPC <color=" + UiTooltip.Green + ">Ctrl+J</color>.");
+                : "<color=" + UiTooltip.Yellow + ">Auto play</color>\nFarm, auto navigate, auto battle, trade routes and harvesting run by themselves.\n"
+                    + string.Format(OpenVCO.Core.Loc.Tr("Settings: {0}, routes: {1}, auto navigate: {2}, Find NPC: {3}"), KeyName("Ctrl+P"), KeyName("Ctrl+R"), KeyName("Ctrl+N"), KeyName("Ctrl+J")));
 
             // the dropdown's own layer over the whole HUD (it is moved to the button when it opens: PlaceScriptMenu)
             _apRoot = Place("autopilot", 0, 0, 0, 0);
@@ -2456,6 +2593,8 @@ namespace OpenVCO.UI
         };
 
         /// <summary>The banner's first words, in the chosen language: put together from pieces, no table would know the whole line.</summary>
+        static string KeyName(string keys) => "<color=" + UiTooltip.Green + ">" + keys + "</color>";
+
         static string ScriptHead(bool paused, string name)
             => string.Format(OpenVCO.Core.Loc.Tr(paused ? "Paused: {0}" : "Script running: {0}"), OpenVCO.Core.Loc.Tr(name));
 
@@ -2811,7 +2950,7 @@ namespace OpenVCO.UI
         // Measured on the 0.70 arena captures (102-v070-live 53/56): bar 441..583 x 2..14, portrait square 487..539,
         // name box 496..527 x 68..83. The state icons (objstate/SelectObjState.ini position 55,27) start right of the square.
         RectTransform _targetWin;
-        Image _targetPhoto, _targetHpFrame, _targetNameBack;
+        Image _targetPhoto, _targetHpFrame, _targetNameBack, _targetBoard;
         readonly Image[] _targetSeaFrames = new Image[3], _targetSeaFills = new Image[3];
         int _targetPhotoKey = -1;
 
@@ -2839,6 +2978,11 @@ namespace OpenVCO.UI
             _targetNameBack.color = new Color(0, 0, 0, 0.78f); // 50 % black in the original's gamma-space blend
             _targetName = UiKit.Label(_targetWin, 0, 56, W, 16, "", 12, Color.white, TextAnchor.MiddleCenter, "name");
             UnityEngine.Object.Destroy(_targetName.GetComponent<Shadow>());
+            // an open task wants this ship boarded, not sunk: the stunt Grappling's own picture beside her
+            _targetBoard = Pic(_targetWin, "board", 104, 18, 24, 24, UiData.SkillIcon("US_HOOK"));
+            _targetBoard.raycastTarget = true;
+            UiTooltip.Attach(_targetBoard, () => Core.Loc.Tr("Your task needs this ship boarded, not sunk."));
+            _targetBoard.gameObject.SetActive(false);
             _targetHpFrame = Pic(_targetBox, "hpFrame", 0, 2, W, 12, P3(144, 18, 286, 30));
             _targetHp = Pic(_targetHpFrame.transform, "fill", 2, 2, 139, 7, P3(145, 9, 284, 16));
             _targetHp.type = Image.Type.Filled; _targetHp.fillMethod = Image.FillMethod.Horizontal;
@@ -3168,28 +3312,32 @@ namespace OpenVCO.UI
             for (int i = n; i < _crewRows.Count; i++) _crewRows[i].Root.gameObject.SetActive(false);
         }
 
+        readonly World.TabTarget _tab = new World.TabTarget();
+
+        /// <summary>TAB: the nearest one to attack, then the next. Players only with the option "Use Tab to lock a player?" (GAME FUNCTIONS);
+        /// whoever is on the player's side, talks or is dead is left out.</summary>
         public void CycleTarget()
         {
             var c = Client;
             if (c == null) return;
-            var list = new List<Entity>();
-            foreach (var e in c.World.Entities.Values)
-                if (e.Category == EntityCategory.Monster || e.Category == EntityCategory.Npc || e.Category == EntityCategory.Ship || e.Category == EntityCategory.Player)
-                {
-                    // Tab at sea skips an ally or a protected ship of a quest battle (the friendly arrow, SelectState 28)
-                    if (e.Category == EntityCategory.Ship && e.Int("SelectState", 3) == WorldController.FriendlySelectState) continue;
-                    list.Add(e);
-                }
-            if (list.Count == 0) return;
+            bool players = Flow.Config.TabPlayers, atSea = UiData.AtSea;
             var (x, z) = c.World.Self.PositionAt(GameClient.Now);
-            list.Sort((a, b) =>
+            var near = new List<(float Distance, int Id)>();
+            foreach (var e in c.World.Entities.Values)
             {
-                var (ax, az) = a.PositionAt(GameClient.Now);
-                var (bx, bz) = b.PositionAt(GameClient.Now);
-                return ((ax - x) * (ax - x) + (az - z) * (az - z)).CompareTo((bx - x) * (bx - x) + (bz - z) * (bz - z));
-            });
-            _targetCycle = (_targetCycle + 1) % Math.Min(list.Count, 6);
-            Ui.TargetId = list[_targetCycle].Id;
+                bool player = e.Kind == ObjectKind.Player || e.Kind == ObjectKind.SeaPlayer || e.Kind == ObjectKind.OceanPlayer;
+                bool foe = atSea ? e.Category == EntityCategory.Ship : World.Foes.TabMayChoose(e);
+                if (player ? !players : !foe) continue;
+                if (e.Int("Dead") != 0 || e.Int("RatioHP", 100) <= 0 || e.Int("SelectState", 3) == WorldController.FriendlySelectState) continue;
+                if (player && e.Int("TeamNum") != 0 && e.Int("TeamNum") == c.World.Self.Int("TeamNum")) continue;
+                var (ex, ez) = e.PositionAt(GameClient.Now);
+                float d = (ex - x) * (ex - x) + (ez - z) * (ez - z);
+                if (atSea || d <= World.TabTarget.LandReach * World.TabTarget.LandReach) near.Add((d, e.Id));
+            }
+            near.Sort();
+            int next = _tab.Next(near.ConvertAll(n => n.Id), Ui.TargetId, Time.unscaledTimeAsDouble);
+            if (next != 0) WorldController.Choose(next);
+            else ShowPrompt("Nobody to attack is near.");
         }
 
         static float Ratio(int value, int max) => max > 0 ? Mathf.Clamp01((float)value / max) : 0f;
@@ -3245,10 +3393,11 @@ namespace OpenVCO.UI
             if (self.Int("Dead") == 0) GameWindows.ArrestOver(Ui);
             if (_leaveGroup != null)
                 _leaveGroup.gameObject.SetActive(_leaveState != 0 && c.World.SceneId == _leaveScene && self.Int("Dead") == 0);
+            TickFaces();
             TickMinimap(c);
             TickCrew(c);
             TickTeam(c);
-            Ui.Panel<QuestLogPanel>().UpdateHud(_w.transform, c);
+            Ui.Panel<QuestLogPanel>().UpdateHud(_w.transform, c, _notices);
             Ui.Panel<WorldMapPanel>().Track();
             bool atSea = UiData.AtSea;
             _landStatus.gameObject.SetActive(!atSea);
@@ -3307,7 +3456,7 @@ namespace OpenVCO.UI
                 {
                     _shipPicModel = shipModel;
                     // interface/icon, not prop/ (prop/2001nn is a different small item picture)
-                    var pic = shipModel > 0 ? VcoUi.Sprites.File("TEXTURES/interface/icon/" + (200100 + shipModel % 1000) + ".tga") : null;
+                    var pic = shipModel > 0 ? VcoUi.Sprites.ShipPicture(shipModel % 1000) : null;
                     Debug.Log("[OpenVCO] HUD ship picture for model " + shipModel + ": " + (pic != null ? "icon " + (200100 + shipModel % 1000) : "item icon"));
                     if (pic == null && shipItem != null) pic = UiData.ItemIcon(shipItem);
                     _portrait.sprite = pic;
@@ -3348,6 +3497,7 @@ namespace OpenVCO.UI
                 _targetNameBack.enabled = target.Name.Length > 0;
                 var p = target.Properties;
                 bool land = LandBarKind(target);
+                _targetBoard.gameObject.SetActive(!land && target.Category != EntityCategory.Player && Ui.Panel<QuestLogPanel>().WantsBoarded(target.Name));
                 // gathering objects and other things without health show only their name
                 bool hasHp = land
                     ? ItemModels.ItemModelIds.Kind(target.Int("Model")) != ItemModels.ItemModelKind.Prop && (p.ContainsKey("HP") || p.ContainsKey("RatioHP") || target.Category == EntityCategory.Monster || target.Category == EntityCategory.Player)
@@ -3373,9 +3523,13 @@ namespace OpenVCO.UI
                 if (key != _targetPhotoKey)
                 {
                     _targetPhotoKey = key;
-                    Sprite pic = key >= 0 ? VcoUi.Sprites.Icon(key) : VcoUi.Sprites.File("TEXTURES/interface/icon/" + (200100 + (-2 - key)) + ".tga");
+                    Sprite pic = key >= 0 ? VcoUi.Sprites.Icon(key) : VcoUi.Sprites.ShipPicture(-2 - key);
                     _targetPhoto.sprite = pic;
                     _targetPhoto.color = pic != null ? Color.white : new Color(0, 0, 0, 0);
+                    // a portrait has a free border of its own; an article's picture (a plant, a tree, an ore heap shows what it gives) has none
+                    bool article = pic != null && pic.rect.width <= 40;
+                    _targetPhoto.rectTransform.anchoredPosition = article ? new Vector2(2, -2) : new Vector2(-5, 4);
+                    _targetPhoto.rectTransform.sizeDelta = article ? new Vector2(40, 40) : new Vector2(54, 54);
                 }
                 // no 0.70 picture of this creature: its own model's portrait, a few frames later
                 if (land && _targetPhoto.sprite == null && target.Category != EntityCategory.Player && CreaturePortraits.Of(EntityView.ModelOf(target)) is Sprite drawn)

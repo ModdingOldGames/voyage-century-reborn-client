@@ -5,19 +5,19 @@ namespace OpenVCO.World
 {
     /// <summary>
     /// SHIP-14 (an OpenVCO addition; 0.70 throws with the Grappling stunt from the one grappling cell): the thrower has its
-    /// own cell (view 10 cell 7, server ClientSession.ThrowerSlot) beside the grappling hook of cell 6, and its own sea bar
+    /// own cell (view 10, one of the auxiliary cells 7-9: ShipCells) beside the grappling hook of cell 6, and its own sea bar
     /// action "Throw" (server ClientSession.ThrowerFunction). The action sends the word as a command; the server throws with
     /// the Grappling stunt's level, SP and cooldown at the current target.
     /// </summary>
     public static class ShipThrowerAction
     {
-        public const int View = 10, Cell = 7;
+        const int Cell = 7;
         public const string Function = "ShipThrower";
         /// <summary>The picture when the cell is empty: the Greek Fire Thrower's (IDName00003604).</summary>
         const int EmptyPhoto = 190591;
 
-        /// <summary>The thrower cell's article, null when empty.</summary>
-        public static Dictionary<string, object> CellItem => UI.UiData.Item(View, Cell);
+        /// <summary>The fitted thrower, null without one.</summary>
+        public static Dictionary<string, object> CellItem => UI.ShipCells.Find(UI.ShipCells.Thrower, Cell);
 
         public static Sprite Icon()
         {
@@ -31,7 +31,7 @@ namespace OpenVCO.World
         public static string Unusable()
         {
             if (!UI.UiData.AtSea) return "A thrower is used at sea.";
-            if (CellItem == null) return "No thrower is fitted: fit one to the ship's second grappling cell in port.";
+            if (CellItem == null) return "No thrower is fitted: put one into an auxiliary slot of the ship window in port.";
             return null;
         }
 
@@ -40,9 +40,9 @@ namespace OpenVCO.World
             var item = CellItem;
             string thrower = item != null ? UI.UiText.Get(UI.UiText.Str(item, "Name")) : "no thrower fitted";
             string why = Unusable();
-            return "<color=" + UI.UiTooltip.Yellow + ">Throw</color>\n" + thrower
-                + "\nThrows at the ship you attack, with the Grappling stunt (its SP and its wait)."
-                + (why != null ? "\n<color=#ff8060>" + why + "</color>" : "");
+            return "<color=" + UI.UiTooltip.Yellow + ">" + Core.Loc.Tr("Throw") + "</color>\n" + Core.Loc.Tr(thrower)
+                + "\n" + Core.Loc.Tr("Throws at the ship you attack, with the Grappling stunt (its SP and its wait).")
+                + (why != null ? "\n<color=#ff8060>" + Core.Loc.Tr(why) + "</color>" : "");
         }
 
         /// <summary>The Throw action (bar key, click, Command window).</summary>

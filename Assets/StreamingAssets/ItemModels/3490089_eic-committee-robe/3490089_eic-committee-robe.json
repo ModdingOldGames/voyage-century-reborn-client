@@ -33,6 +33,7 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender (UV unwrap and occlusion bake)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry or texture",
-    "design reference: generated concept picture OUTFIT-CONCEPTS/eic-08-man.png (image generator of ChatGPT), used for cut and colours only, never as a texture source"
+    "design reference: generated concept picture OUTFIT-CONCEPTS/eic-08-man.png (image generator of ChatGPT), used for cut and colours only, never as a texture source",
+    "repair (packet step1): the back of the coat skirt follows the legs in the walk and the run (new weights) and the hidden back of the breeches under it is slightly slimmer; own script, own numbers"
   ]
 }

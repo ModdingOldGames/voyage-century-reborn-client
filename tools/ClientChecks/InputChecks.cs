@@ -28,6 +28,10 @@ namespace OpenVCO.ClientChecks
             string builder = File.ReadAllText(Path.Combine(runtime, "UI", "VcoUiBuilder.cs"));
             check(builder.Contains("!UiInputs.TakesMouse(e)") && builder.Contains("UiInputs.IsSplitMoney(e)"), "VcoUiBuilder follows UiInputs");
 
+            string kit = File.ReadAllText(Path.Combine(runtime, "UI", "TimberKit.cs"));
+            string Body(string head) { int i = kit.IndexOf(head, StringComparison.Ordinal); return i < 0 ? "" : kit.Substring(i, Math.Min(1400, kit.Length - i)); }
+            check(Body("RawImage Picture(").Contains("img.raycastTarget = false") && Body("Text Write(").Contains("t.raycastTarget = false"), "the timber windows' pictures and words let the mouse through, in every language");
+            check(MoneyRow.BoxX + MoneyRow.BoxW <= MoneyRow.AllX && MoneyRow.AllX + MoneyRow.AllW <= MoneyRow.GoX && MoneyRow.GoWidth(440) > 100 && MoneyRow.High < MoneyRow.Pitch, "the timber bank's box and its two boards lie side by side");
             string install = Environment.GetEnvironmentVariable("VCO_CLIENT_PATH");
             if (string.IsNullOrEmpty(install) || !Directory.Exists(Path.Combine(install, "resource")))
             {
@@ -47,6 +51,17 @@ namespace OpenVCO.ClientChecks
             }
             check(boxes > 50, "the original windows have " + boxes + " boxes for typing in " + windows + " windows");
             check(bad.Count == 0, bad.Count == 0 ? "a click reaches every one of them" : "boxes a click does not reach: " + string.Join("; ", bad));
+            // every size a player has: the middle of each box lies on the screen (dlgBank stands at the left, 0,185)
+            var sizes = new[] { (1024, 768), (1280, 720), (1280, 1024), (1366, 768), (1600, 900), (1920, 1080), (1920, 1200), (2560, 1080), (2560, 1440), (3440, 1440), (3840, 2160) };
+            var off = new List<string>();
+            foreach (var (wide, high) in sizes)
+                foreach (var e in lib.Open("dlgBank")!.Descendants().Where(UiInputs.IsTyped).Where(UiInputs.Shown))
+                {
+                    var (bx, by) = e.AbsolutePosition;
+                    var at = UiInputs.OnScreen(bx + e.Width / 2f, 185 + by + e.Height / 2f, high);
+                    if (at.X < 0 || at.X >= wide || at.Y < 0 || at.Y >= high || e.Width < 20 || e.Height < 12) off.Add(e.Name + " at " + wide + "x" + high);
+                }
+            check(off.Count == 0, off.Count == 0 ? "the bank's boxes lie on the screen at " + sizes.Length + " window sizes" : string.Join("; ", off));
             var bank = lib.Open("dlgBank");
             foreach (string box in new[] { "inputencashmoney", "inputsavemoney", "inputtransfermoney" })
                 check(bank?.Find(box) is { } b && UiInputs.TakesMouse(b) && UiInputs.Shown(b), "the bank's " + box + " can be clicked");

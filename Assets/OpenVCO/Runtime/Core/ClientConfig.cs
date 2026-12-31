@@ -73,19 +73,23 @@ namespace OpenVCO.Core
             }
             catch (Exception e) { Debug.LogWarning("[OpenVCO] system_set.ini [con]: " + e.Message); }
         }
-        /// <summary>GAME FUNCTIONS ([game]): team, buy (allow trade), retort (counter-attack), lookname (permanent player
-        /// names), showmap (small-map background), findpath (auto route-seek), ShowMapName (NPC names on the big map),
-        /// ShowBaleName (goods names).</summary>
-        public bool AllowTeam = true, AllowTrade = true, CounterAttack = false, ShowPlayerNames = false, SmallMapBack = true,
-            AutoRoute = false, BigMapNames = true, GoodsNames = true;
-        /// <summary>SET CHAT ([chat]): receive ordinary / private / common / party requests / battle info.</summary>
+        /// <summary>GAME FUNCTIONS ([game]): team and buy (others may invite / ask to trade; told to the server by AutoPlayHelpers.Allows),
+        /// lookname (permanent player names), showmap (small-map background), ShowMapName (NPC names on the big map). The
+        /// counter-attack (retort) is the character's own setting: AutopilotProfile.PassiveAttack.</summary>
+        public bool AllowTeam = true, AllowTrade = true, ShowPlayerNames = false, SmallMapBack = true, BigMapNames = true;
+        /// <summary>SET CHAT ([chat]): receive ordinary / private / common / party chat / battle info.</summary>
         public bool ChatNormal = true, ChatPrivate = true, ChatPublic = true, ChatTeam = true, ChatFight = true;
+        /// <summary>SET CHAT "Use custom color" for normal / private / public / team / city / guild lines: 0xRRGGBB, -1 = the game's own.</summary>
+        public int[] ChatColors = new int[0];
+        public int ChatColorOf(int kind) => ChatColors != null && kind >= 0 && kind < ChatColors.Length ? ChatColors[kind] : -1;
+        /// <summary>GAME FUNCTIONS ([game]): PromptMessage (the window of an "[Information]" line) and TabPlayer (TAB also chooses players).</summary>
+        public bool InformationWindow = true, TabPlayers = false;
         public int ChatBackground = 82; // ~61% black, as BBO (user choice; 0.70 default 20)
         /// <summary>SET DISPLAY ([display]): brightness 0..1000 (default 475), preset name and custom flags.</summary>
         public int Brightness = 475;
         public string DisplayType = "display_custom";
         public bool FxPlayer = true, DynamicLight = true, SceneShadow = true, WaterReflection = true, WaterBubbles = true, WaterRipple = true;
-        public int FxTextures = 100, FxParticles = 100, FxOthers = 20, ReflectionAmount = 100, DetailShips = 50, RoleShadow = 100, ModelDistance = 75;
+        public int FxParticles = 100, FxOthers = 20, ReflectionAmount = 100, RoleShadow = 100, ModelDistance = 75;
         /// <summary>SET SOUND ([sound]) 0..100.</summary>
         public int SoundVolume = 100, MusicVolume = 100;
         /// <summary>SET SOUND "Voices" 0..100 (Audio/PeopleVoices.cs), 0 = off; -1 = never set: as loud as the other sounds, so that an

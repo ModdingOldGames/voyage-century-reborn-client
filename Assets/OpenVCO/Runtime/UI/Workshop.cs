@@ -29,6 +29,8 @@ namespace OpenVCO.UI
         {
             public string K, S; public int L, P, Have, Chance; public long Exp, FailExp; public int Ms, Sp, Loss; public bool Known;
             public string Drawing; public Source[] From; public string Tool, ToolName, Refusal; public bool Busy, Soon; public Material[] Materials;
+            /// <summary>Weapons, outfits and hats: chance in percent of more than +1, and the most possible (0 = no such points, or an older server).</summary>
+            public int Fine, FineMost;
         }
 
         /// <summary>Several pieces of one article. Done and Failed are the server's results, Exp what it credited.</summary>
@@ -37,7 +39,7 @@ namespace OpenVCO.UI
             public string Key, Skill, Reason = "";
             public int Total, Done, Failed, Ms;
             public long Exp;
-            public bool Better, Ending, Told;
+            public bool Better, Ending;
             public float Since;
             internal long Credit = -1;
             internal float Asked;
@@ -89,10 +91,6 @@ namespace OpenVCO.UI
                     break;
                 case "scCraftExp" when Now != null: long.TryParse(cmd.Words.Length > 0 ? cmd.Words[0] : "", out Now.Credit); break;
                 case "scCraftEnd" when Now != null: End(cmd.Words.Length > 0 ? cmd.Words[0] : ""); break;
-                case "scCraftAttack" when Now != null && !Now.Told && !GameUi.Instance.Panel<WorkshopPanel>().IsOpen:
-                    Now.Told = true;
-                    Say(Loc.Tr("You are being attacked. Your work in the Workshop goes on."));
-                    break;
                 case "MakingItemOK" when Now != null && Now.Credit >= 0: Piece(true); break;
                 case "MakingItemFailed" when Now != null && Now.Credit >= 0: Piece(false); break;
             }
@@ -255,6 +253,8 @@ namespace OpenVCO.UI
                 case "weak": return Loc.Tr("Ended: a better tool is needed.");
                 case "sp": return Loc.Tr("Ended: not enough SP.");
                 case "material": return Loc.Tr("Ended: the materials ran out.");
+                case "fight": return Loc.Tr("Ended: you are in a fight. No material is lost.");
+                case "busy": return Loc.Tr("Ended: you are busy with something else. No material is lost.");
                 case "bag": return Loc.Tr("Ended: no room in your bag.");
                 default: return Loc.Tr("Ended.");
             }

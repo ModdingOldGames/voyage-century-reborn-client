@@ -133,8 +133,8 @@ namespace OpenVCO.UI
         /// <summary>One movement of silver: the amount, all of it, and the board that does it.</summary>
         InputField Money(float y, string words, string name, System.Func<int> all, string tooMuch, System.Action<int> go)
         {
-            const float at = 21, wide = W - 2 * at;
-            var box = TimberKit.Entry(_body, name, at + 4, y, 150, true, 9);
+            const float at = MoneyRow.Edge;
+            var box = TimberKit.Entry(_body, name, at + MoneyRow.BoxX, y, MoneyRow.BoxW, true, 9);
             void All() => box.text = all().ToString(System.Globalization.CultureInfo.InvariantCulture);
             bool Try()
             {
@@ -148,8 +148,8 @@ namespace OpenVCO.UI
                 return true;
             }
             void Go() => Try();
-            var everything = TimberKit.Button(_body, name + "All", at + 162, y, 74, 30, Core.Loc.Tr("All of it"), All);
-            var plank = TimberKit.Button(_body, name + "Go", at + 240, y, wide - 240, 30, Core.Loc.Tr(words), Go);
+            var everything = TimberKit.Button(_body, name + "All", at + MoneyRow.AllX, y, MoneyRow.AllW, MoneyRow.High, Core.Loc.Tr("All of it"), All);
+            var plank = TimberKit.Button(_body, name + "Go", at + MoneyRow.GoX, y, MoneyRow.GoWidth(W), MoneyRow.High, Core.Loc.Tr(words), Go);
             box.onValueChanged.AddListener(_ => { if (box.text.Length > 0) _note.text = ""; });
             TimberKit.OnEnter(box, () => { if (Try() && _tab == 0) _next = box; });
             _keys.Add(everything.Answer, All);

@@ -177,6 +177,23 @@ namespace OpenVCO.ItemModels
             return -1;
         }
 
+        /// <summary>The 0.70 gorilla stands in for the three apes of ours when their file is missing, made as small as they are.</summary>
+        const int Gorilla = 3205098;
+        /// <summary>Metres: the gorilla of 0.70 on all fours, and our apes as high as their names stand.</summary>
+        const float GorillaHeight = 1.23f;
+        const float MacaqueHeight = 0.57f;
+        const float BarbaryApeHeight = 0.64f;
+        const float BaboonHeight = 0.79f;
+
+        static float ApeHeight(int id) => id switch { 4998903 => MacaqueHeight, 4998904 => BarbaryApeHeight, 4998905 => BaboonHeight, _ => 0f };
+
+        /// <summary>The height and the scale of the 0.70 model that stands in for this creature; (0, 1) when it keeps its own size.</summary>
+        public static (float Height, float Scale) StandInSize(int id)
+        {
+            float height = ApeHeight(id);
+            return height > 0f && Fallback(id) == Gorilla ? (height, height / GorillaHeight) : (0f, 1f);
+        }
+
         static int Plain(int id)
         {
             switch (ItemModelIds.Kind(id))
@@ -187,6 +204,7 @@ namespace OpenVCO.ItemModels
                 case ItemModelKind.Ship: return 2011001;                                         // starter ship
                 case ItemModelKind.Prop: return 4000254;                                         // wooden training post
                 case ItemModelKind.Sail: return 2900000;                                         // plain cloth
+                case ItemModelKind.Pack: return ApeHeight(id) > 0f ? Gorilla : ItemModelIds.IsWild(id) ? 3300028 : ItemModelIds.IsCreature(id) ? 3205096 : 0; // wolf, zebra; a pack is left off
                 default: return 0;
             }
         }

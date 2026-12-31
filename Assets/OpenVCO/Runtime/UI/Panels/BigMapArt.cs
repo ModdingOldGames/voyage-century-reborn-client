@@ -92,6 +92,9 @@ namespace OpenVCO.UI
 
         public sealed class Shape { public Sprite Sprite; public float W = 6, H = 6; public Color Color = Color.white; public bool Rotate; }
 
+        /// <summary>The dot of a plant, or of ore, stone and timber (GatherDots).</summary>
+        public static Shape GatherShape(GatherDots.Kind kind) => new Shape { Sprite = HudArt.GatherDot(kind), W = GatherDots.Size, H = GatherDots.Size };
+
         static Dictionary<int, Shape> _shapes;
 
         /// <summary>interface_main.ini [publicmap] marker shapes by object kind (as the minimap draws them): a picture from

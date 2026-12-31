@@ -66,7 +66,13 @@ namespace OpenVCO.Audio
         }
 
         /// <summary>An event of a clip that another part of the figure plays (World/OffhandArm).</summary>
-        internal void Play(AnimationEvent e) => OnEvent(e);
+        internal void Play(AnimationEvent e, float volume = 1f)
+        {
+            _volume = volume;
+            try { OnEvent(e); }
+            finally { _volume = 1f; }
+        }
+        float _volume = 1f;
 
         void OnEvent(AnimationEvent e)
         {
@@ -90,7 +96,7 @@ namespace OpenVCO.Audio
                 if (parts.Length >= 2 && IniFile.TryParseInt(parts[1].Trim(), out int n))
                 {
                     Fired++;
-                    VcoAudio.Effect(n, null, transform);
+                    a.Play(SoundBank.EffectId(n), null, transform, _volume);
                     if (!Recent.Contains(n))
                     {
                         Recent.Add(n);
@@ -113,7 +119,7 @@ namespace OpenVCO.Audio
                 var s = Section(name);
                 if (s == null) return;
                 int n = s.GetInt("BODY") ?? s.GetInt("body") ?? s.GetInt("AIR") ?? s.GetInt("air") ?? 0;
-                if (n > 0) { Fired++; VcoAudio.Effect(n, transform.position); }
+                if (n > 0) { Fired++; a.Play(SoundBank.EffectId(n), transform.position, null, _volume); }
             }
         }
 

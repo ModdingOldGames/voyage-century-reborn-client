@@ -13,14 +13,14 @@
   "item_keys": [
     "OVR604"
   ],
-  "fallback_070_model": 4002139,
+  "fallback_070_model": 4000161,
   "colours": [
     "bright steel and gold",
     "dark steel",
     "brass-washed steel",
     "grey steel"
   ],
-  "tris": 556,
+  "tris": 620,
   "texture": [
     256,
     256

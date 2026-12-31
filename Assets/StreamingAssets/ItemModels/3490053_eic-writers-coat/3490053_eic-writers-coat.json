@@ -32,6 +32,7 @@
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)",
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
-    "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/eic-02-man.png and eic-02-woman.png (AI image generator, used for shape and colour only; textures painted by the kit); form: merchant company writer's wool coat with waistcoat and satchel, c. 1650 (general knowledge of the type; no image used)"
+    "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/eic-02-man.png and eic-02-woman.png (AI image generator, used for shape and colour only; textures painted by the kit); form: merchant company writer's wool coat with waistcoat and satchel, c. 1650 (general knowledge of the type; no image used)",
+    "repair (packet fix5): the hem of the breeches and of the waistcoat under the coat tails is drawn in, so that it does not come through the coat when seated; own script, own numbers"
   ]
 }

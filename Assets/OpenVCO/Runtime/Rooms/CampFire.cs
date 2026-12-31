@@ -9,23 +9,26 @@ namespace OpenVCO.Rooms
     /// burns. Its glow and light are SceneLights'. Less smoke with fewer weather effects in the settings, as tobacco.</summary>
     public sealed class CampFire : MonoBehaviour
     {
-        const float Range = 90f;
+        const float Range = 90f, OnTrails = 200f; // a small map may have a fire on a mountain behind it
         static Material _flameMat, _smokeMat;
         ParticleSystem _flames, _smoke;
         Func<bool> _on;
-        float _size, _flameDue, _smokeDue;
+        float _size, _flameDue, _smokeDue, _thick = 1f; bool _black;
+        bool _burns = true;
 
         /// <param name="size">1 = a cooking fire of about half a metre.</param>
-        internal static void Attach(Transform under, Vector3 at, float size, Func<bool> on)
+        /// <param name="burns">Whether flames are seen: a chimney only smokes.</param>
+        /// <param name="smoke">How thick the smoke is, 1 = a cooking fire's; above 1 it is also whiter. Below 0: as thick, but black, from pitch, oil or a burning house.</param>
+        internal static void Attach(Transform under, Vector3 at, float size, Func<bool> on, bool burns = true, float smoke = 1f)
         {
             var go = new GameObject("fire");
             go.transform.SetParent(under, false);
             go.transform.localPosition = at;
             var f = go.AddComponent<CampFire>();
-            f._on = on; f._size = size;
+            f._on = on; f._size = size; f._burns = burns; f._thick = Mathf.Abs(smoke); f._black = smoke < 0f;
         }
 
-        static ParticleSystem System(Transform under, string name, Material mat, AnimationCurve grow, Gradient colours, int most)
+        internal static ParticleSystem System(Transform under, string name, Material mat, AnimationCurve grow, Gradient colours, int most)
         {
             var go = new GameObject(name);
             go.transform.SetParent(under, false);
@@ -45,7 +48,7 @@ namespace OpenVCO.Rooms
             return ps;
         }
 
-        static Gradient Fade(Color from, Color to, float full, float peak)
+        internal static Gradient Fade(Color from, Color to, float full, float peak)
         {
             var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(from, 0f), new GradientColorKey(to, 1f) }, new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(peak, full), new GradientAlphaKey(0f, 1f) });
@@ -70,10 +73,11 @@ namespace OpenVCO.Rooms
         void Update()
         {
             var cam = Camera.main;
-            if (!cam || (cam.transform.position - transform.position).sqrMagnitude > Range * Range || !_on()) return;
+            float range = TrailView.Current ? OnTrails : Range;
+            if (!cam || (cam.transform.position - transform.position).sqrMagnitude > range * range || !_on()) return;
             var wind = ParticleFx.WindDirection * (.1f + .5f * Mathf.Clamp01(CityWeather.Now.Wind));
             var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
-            if (Time.time >= _flameDue)
+            if (_burns && Time.time >= _flameDue)
             {
                 _flameDue = Time.time + Random.Range(.018f, .03f);
                 var aside = Random.insideUnitCircle * (.16f * _size);
@@ -84,7 +88,7 @@ namespace OpenVCO.Rooms
                 p.startColor = Color.white;
                 _flames.Emit(p, 1);
             }
-            float share = TobaccoSmoke.Share;
+            float share = TobaccoSmoke.Share * Mathf.Min(1f, _thick);
             if (share <= 0f || Time.time < _smokeDue) return;
             _smokeDue = Time.time + Random.Range(.11f, .17f) / share;
             float hour = SceneEnvironment.Instance ? SceneEnvironment.Instance.HourF : 12f;
@@ -93,7 +97,8 @@ namespace OpenVCO.Rooms
             p.velocity = wind + new Vector3(Random.Range(-.08f, .08f), Random.Range(.6f, .9f), Random.Range(-.08f, .08f));
             p.startLifetime = Random.Range(3.5f, 5.5f);
             p.startSize = Random.Range(1.1f, 1.7f) * _size;
-            p.startColor = new Color(light, light, light * 1.02f, .34f);
+            light = _black ? Mathf.Min(.07f, light * .3f) : Mathf.Min(.95f, light * Mathf.Max(1f, _thick));
+            p.startColor = new Color(light, light, light * 1.02f, (_black ? .55f : .34f) * Mathf.Clamp(_thick, 1f, 1.6f));
             _smoke.Emit(p, 1);
         }
     }

@@ -178,7 +178,11 @@ namespace OpenVCO.UI
         RawImage _model;
         ShipDoll _doll;
         readonly List<string> _needLines = new List<string>();
-        string _effectLine = "";
+        string _effectLine = "", _ports = "";
+        /// <summary>Minutes to sail to each of _ports, 0 = not known; empty from an older server.</summary>
+        string _minutes = "";
+        int _tier, _next, _morePorts;
+        bool _here;
 
         public void Init()
         {
@@ -196,11 +200,16 @@ namespace OpenVCO.UI
                 {
                     case "ShowRebuildShip":
                         _kind = -1; _selected = 0; _needLines.Clear(); _effectLine = ""; _showTarget = true;
+                        _change.Clear();
+                        // her level, the next one (0 = none is left), 1 when this yard does it, else the nearest yards that do, and how many more
+                        _tier = cmd.Int(0); _next = cmd.Int(1); _here = cmd.Int(2) != 0;
+                        _ports = UiText.Spaced(cmd.Word(3)); _morePorts = cmd.Int(4); _minutes = cmd.Word(5) ?? "";
                         // both windows stand at 0,185 (the NPC menu's place): the rebuild window replaces the dock
                         Ui.Panel<DockPanel>().Hide();
                         _npc = Ui.Panel<NpcDialogPanel>().NpcId;
                         TieToDialogueNpc();
                         Show();
+                        PickFirst();
                         break;
                     case "RebuildShipEffect":
                     {
@@ -348,7 +357,22 @@ namespace OpenVCO.UI
         {
             var all = UiData.Items(View);
             if (_kind >= 0) all.RemoveAll(p => UiText.Int(p.Value, "ShipKind") != _kind);
+            // the classic window has five places: only what can be done now
+            if (!_wood) all.RemoveAll(p => UiText.Int(p.Value, "Level") != _next);
+            else all.Sort((a, b) => UiText.Int(a.Value, "Level") != UiText.Int(b.Value, "Level") ? UiText.Int(a.Value, "Level").CompareTo(UiText.Int(b.Value, "Level")) : a.Key.CompareTo(b.Key));
             return all;
+        }
+
+        /// <summary>The first ship of the class she can become now is chosen by itself; without one the list stands at her level.</summary>
+        void PickFirst()
+        {
+            if (!_wood || Window == null) return;
+            var offers = Offers();
+            int at = _here ? offers.FindIndex(p => UiText.Int(p.Value, "Level") == _next) : -1;
+            int beside = at >= 0 ? at : offers.FindIndex(p => UiText.Int(p.Value, "Level") > _tier);
+            _top = (beside >= 0 ? beside : offers.Count) - 1; // the row before it stays in sight; Refresh keeps it inside the list
+            if (at >= 0) Choose(offers[at].Key);
+            else Refresh();
         }
 
         void Choose(int index)
@@ -369,7 +393,7 @@ namespace OpenVCO.UI
             var item = UiData.Item(View, _selected);
             string name = item != null ? UiText.Get(UiText.Str(item, "Name")) : "the new ship";
             if (_wood && item != null) { AskTimber(item, name); return; }
-            Ui.Panel<MessageBoxPanel>().Ask("Rebuild your ship into a " + name + " for " + UiText.Money(item != null ? UiText.Int(item, "ShipRebuildCost") : 0) + " silver coins?",
+            Ui.Panel<MessageBoxPanel>().Ask(string.Format(Core.Loc.Tr("Rebuild your ship for {1} silver? Her new type: {0}."), Core.Loc.Tr(name), UiText.Money(item != null ? UiText.Int(item, "ShipRebuildCost") : 0)),
                 () => Client?.Command("RebuildShip 0 " + _selected.ToString(CultureInfo.InvariantCulture)));
         }
 

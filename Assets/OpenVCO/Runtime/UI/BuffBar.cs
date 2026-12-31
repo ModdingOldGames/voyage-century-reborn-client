@@ -19,7 +19,7 @@ namespace OpenVCO.UI
 
         public static IniSection Section(string key) => string.IsNullOrEmpty(key) ? null : UiText.IniOf("Buffs.ini")?.GetSection(key);
 
-        public static bool IsDebuff(string key) => (Section(key)?.Get("IsDebuff") ?? "0").Trim() == "1";
+        public static bool IsDebuff(string key) => RoadEffects.Of(key) is { } road ? road.Debuff : (Section(key)?.Get("IsDebuff") ?? "0").Trim() == "1";
 
         public static bool ShowsTime(string key) => (Section(key)?.Get("IsShowTime") ?? "1").Trim() != "0";
 
@@ -44,6 +44,7 @@ namespace OpenVCO.UI
         {
             if (string.IsNullOrEmpty(key)) return null;
             if (Icons.TryGetValue(key, out var s)) return s;
+            if (RoadEffects.Of(key) is { } road) return Icons[key] = Icon(road.Icon);
             string image = Section(key)?.Get("Image")?.Trim();
             if (string.IsNullOrEmpty(image)) image = "interface\\state\\" + key + ".tga";
             s = VcoUi.Sprites.File("TEXTURES/" + image.Replace('\\', '/'));
@@ -55,6 +56,7 @@ namespace OpenVCO.UI
         /// <summary>Hover text: Buffs_suspend.ini, else the key.</summary>
         public static string Tip(string key, TextRow row, double now)
         {
+            if (RoadEffects.Of(key) is { } road) return RoadEffects.Tip(road, row != null && row.IntCell(2) > 0 ? Clock(row.SecondsLeft(now), true) : "");
             string text = SuspendTips.Render(key, SuspendTips.SelfProp) ?? "<color=" + UiTooltip.Yellow + ">" + key + "</color>";
             if (row != null && ShowsTime(key)) text += "\n" + Clock(row.SecondsLeft(now), true);
             if (row != null && row.Count > 1) text += "\nx" + row.Count;
@@ -73,7 +75,7 @@ namespace OpenVCO.UI
                 case "MaxHP1": return "HP";
                 case "MaxSP1": return "SP";
             }
-            string tip = SuspendTips.Render(key) ?? key;
+            string tip = RoadEffects.Of(key)?.Title ?? SuspendTips.Render(key) ?? key;
             string first = System.Text.RegularExpressions.Regex.Replace(tip.Split('\n')[0], "<[^>]+>", "").Trim().TrimStart(UiTooltip.Center[0], UiTooltip.Left[0]);
             var sb = new System.Text.StringBuilder();
             foreach (string w in first.Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries))
@@ -316,7 +318,7 @@ namespace OpenVCO.UI
         {
             if (string.IsNullOrEmpty(key)) return Kind.None;
             if (key.StartsWith("ZhongDu", StringComparison.OrdinalIgnoreCase)) return Kind.Toxic;
-            string tip = SuspendTips.Render(key) ?? "";
+            string tip = SuspendTips.Render(key, null, english: true) ?? "";
             if (BuffInfo.IsDebuff(key)) return tip.IndexOf("oison", StringComparison.OrdinalIgnoreCase) >= 0 ? Kind.Toxic : Kind.None;
             if (key.StartsWith("HuiChunShu", StringComparison.OrdinalIgnoreCase) || tip.IndexOf("recover", StringComparison.OrdinalIgnoreCase) >= 0) return Kind.Heal;
             if (key.StartsWith("AT", StringComparison.Ordinal) || tip.IndexOf("ttack", StringComparison.Ordinal) >= 0 || tip.IndexOf("peed", StringComparison.Ordinal) >= 0) return Kind.Excite;
@@ -357,7 +359,7 @@ namespace OpenVCO.UI
                     bool heard = kind != Kind.None && view.Entity == c.World.Self
                         && Cues.Step(view.GetInstanceID(), true, row.Key, kind.ToString(), 1, now).Sound;
                     if (heard) Audio.VcoAudio.Effect(kind == Kind.Toxic ? 139 : 132, chest);
-                    switch (kind)
+                    if (OpenVCO.World.DisplayOptions.StatusEffects) switch (kind)
                     {
                         case Kind.Toxic:
                             if (fresh || loop) OpenVCO.World.ParticleFx.Spawn("zhongdu", chest, Quaternion.identity, 0.5f, view.transform);

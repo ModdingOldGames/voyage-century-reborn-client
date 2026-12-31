@@ -118,6 +118,20 @@ namespace OpenVCO.UI
 
         static bool Fn(int f) => Game.WorldController.HasFunction(Target, f);
 
+        /// <summary>Force Attack: allowed by the server's list for a clicked target; one chosen with TAB has no list yet, the server then answers
+        /// the attack itself.</summary>
+        static bool MayAttack
+        {
+            get
+            {
+                if (Fn(Game.WorldController.FunctionForceAttack)) return true;
+                if (Target == 0 || Target == Game.WorldController.FunctionTarget) return false;
+                var e = UiData.Client?.World.Find(Target);
+                return e != null && e.Int("Dead") == 0 && e.Int("SelectState") != Game.WorldController.FriendlySelectState
+                    && (World.Foes.IsFoe(e) || e.Category == EntityCategory.Ship || e.Category == EntityCategory.Player || e.IsCityGuard);
+            }
+        }
+
         static int Self(string key)
         {
             var c = UiData.Client;
@@ -137,13 +151,40 @@ namespace OpenVCO.UI
             }
         }
 
-        static bool PlayerSelected
+        static bool PlayerSelected => SelectedPlayer != null;
+
+        static Entity SelectedPlayer
         {
             get
             {
                 var c = UiData.Client;
                 var e = c != null && Target != 0 ? c.World.Find(Target) : null;
-                return e != null && e.Category == EntityCategory.Player && e.Id != c.World.Self.Id;
+                return e != null && e.Category == EntityCategory.Player && e.Id != c.World.Self.Id ? e : null;
+            }
+        }
+
+        /// <summary>Why the selected player cannot be invited, traded with or befriended (the server's rules, ClientSession.SelectionFunctionsFor).</summary>
+        static string NotWith(Entity player, string function)
+        {
+            string Named(string template) => Core.Loc.Tr(template).Replace("{0}", player.Name);
+            switch (function)
+            {
+                case "IDName00006520":
+                    if (player.Int("TeamNum") != 0) return Named(player.Int("TeamNum") == Self("TeamNum") ? "{0} is in your team already." : "{0} is already in a team.");
+                    if (!InTeam) return null;
+                    var team = UiData.Table("Team");
+                    return UiData.Cell(team.Rows[0], team, "Name") != UiData.Client.World.Self.Name ? "Only the team leader can invite players." : "The team is full.";
+                case "IDName00006820": return Named("{0} is already your friend.");
+                default: return Named("{0} is busy with a trade or a stall.");
+            }
+        }
+
+        static bool SelfUnderWay
+        {
+            get
+            {
+                var self = UiData.Client?.World.Self;
+                return self != null && self.IsMoving(OpenVCO.Client.GameClient.Now);
             }
         }
 
@@ -156,16 +197,17 @@ namespace OpenVCO.UI
                 case "IDName00006819": return InTeam;
                 case "IDName00006820": return Fn(8);
                 case "IDName00006821": return Fn(7);
-                case "IDName00006826": return Self("AutoDrive") <= 0 && (s == 1 || s == 2);
-                case "IDName00006827": return Self("AutoDrive") > 0 && (s == 1 || s == 2);
+                // ours: on the high seas (3) too, and the anchor also for a ship under way to a clicked point
+                case "IDName00006826": return Self("AutoDrive") <= 0 && (s == 1 || s == 2 || s == 3);
+                case "IDName00006827": return (Self("AutoDrive") > 0 || SelfUnderWay) && (s == 1 || s == 2 || s == 3);
                 case "SKILL_FOUNDRY": case "SKILL_SHIPBUILDING": case "SKILL_ALCHEMY":
                 case "SKILL_SEWING": case "SKILL_MINING": case "SKILL_LUMBER":
                 case "IDName00006823":
                     return s == 0;
                 case "IDName00006824": return s == 0 || s == 4;
                 case "IDName00006822": return true;
-                case "IDName00006825": return Fn(6) && s != 0 && s != 4;
-                case "IDName00006817": return Fn(6) && (s == 0 || s == 4 || s == 6);
+                case "IDName00006825": return MayAttack && s != 0 && s != 4;
+                case "IDName00006817": return MayAttack && (s == 0 || s == 4 || s == 6);
                 case Discovery: return s == 3;
                 case "AutoCannon": return s != 0 && s != 4;
                 case "OceanRob": return s == 3 && Fn(6) && SkillAbove30 && SelectedKind == 105;
@@ -194,12 +236,13 @@ namespace OpenVCO.UI
             int s = State;
             switch (f.Name)
             {
-                case "IDName00006520": case "IDName00006820": case "IDName00006821": return "Select a player first.";
+                case "IDName00006520": case "IDName00006820": case "IDName00006821":
+                    return SelectedPlayer is { } player && NotWith(player, f.Name) is string why ? why : "Select a player first.";
                 case "IDName00006819": return "You are not in a team.";
-                case "IDName00006826": return s == 1 || s == 2 ? "The ship is already sailing." : "This works at sea only.";
-                case "IDName00006827": return s == 1 || s == 2 ? "The ship is already at anchor." : "This works at sea only.";
-                case "IDName00006825": return s == 0 || s == 4 ? "This works at sea only." : "Select someone you may attack first.";
-                case "IDName00006817": return s == 0 || s == 4 || s == 6 ? "Select someone you may attack first." : "This works on land only.";
+                case "IDName00006826": return s == 1 || s == 2 || s == 3 ? "The ship is already sailing." : "This works at sea only.";
+                case "IDName00006827": return s == 1 || s == 2 || s == 3 ? "The ship is already at anchor." : "This works at sea only.";
+                case "IDName00006825": return s == 0 || s == 4 ? "This works at sea only." : "Choose a target first: press TAB or click it.";
+                case "IDName00006817": return s == 0 || s == 4 || s == 6 ? "Choose a target first: press TAB or click it." : "This works on land only.";
                 case Discovery: return "This works on the high seas only.";
                 case "AutoCannon": return "This works at sea only.";
                 default: return "This works on land only.";
@@ -230,8 +273,16 @@ namespace OpenVCO.UI
         public static string Tooltip(string suspend, string fallback)
         {
             string tip = SuspendTips.Render(suspend, SuspendTips.SelfProp);
-            if (!string.IsNullOrEmpty(tip)) return tip;
-            return "<color=" + UiTooltip.Yellow + ">" + (UiText.Get(suspend) is var t && t != suspend ? t : fallback) + "</color>";
+            string how = How(fallback, suspend);
+            if (!string.IsNullOrEmpty(tip)) return tip + how;
+            return "<color=" + UiTooltip.Yellow + ">" + (UiText.Get(suspend) is var t && t != suspend ? t : fallback) + "</color>" + how;
+        }
+
+        /// <summary>What two functions of 0.70 do here in one click (0.70 wanted a second click, on the target or the ground).</summary>
+        static string How(string name, string suspend)
+        {
+            if (suspend == "scan") return "\n" + Core.Loc.Tr("Searches at once where you stand: for treasure near a map's cross, else for what the district gives.");
+            return name == UiText.Get("IDName00006817") || name == UiText.Get("IDName00006825") ? "\n" + Core.Loc.Tr("Attacks the chosen target. TAB chooses the nearest one, TAB again the next.") : "";
         }
     }
 }

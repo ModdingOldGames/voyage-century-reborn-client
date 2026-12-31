@@ -10,6 +10,51 @@ namespace OpenVCO.UI
     {
         public static bool Sewing(string key) => key == "US_SEWING3";
 
+        /// <summary>The other special skills that share a picture in 0.70 (skilllphoto.ini gives USKILL_LUMBER3 to five trades besides Timber-felling,
+        /// 191434 to three, 191424 to Foundry and Ship-building, USKILL_MINING1 to Bare-handed Fighting): the skill whose own picture
+        /// goes small into the corner, null for a picture nobody shares.</summary>
+        public static string Corner(string key)
+        {
+            switch (key)
+            {
+                case "US_HALIEUTICS1": case "US_HALIEUTICS3": return "SKILL_HALIEUTICS";
+                case "US_ALCHEMY1": return "SKILL_ALCHEMY";
+                case "US_SEWING1": case "US_SEWING2": return "SKILL_SEWING";
+                case "US_FOUNDRY1": case "US_FOUNDRY3": return "SKILL_FOUNDRY";
+                case "US_SHIPBUILDING1": case "US_SHIPBUILDING2": case "US_SHIPBUILDING3": return "SKILL_SHIPBUILDING";
+                case "US_HAND1": return "SKILL_HAND";
+                default: return null;
+            }
+        }
+
+        /// <summary>The picture at twice its size with a cut (x, y, size; rows bottom-up) of another one in its lower right corner, in a dark frame.</summary>
+        public static byte[] WithCorner(byte[] rgba, int width, int height, byte[] other, int otherWidth, int otherHeight, float cutX, float cutY, float cutSize)
+        {
+            int w = width * 2, h = height * 2, side = Mathf.RoundToInt(Mathf.Min(w, h) * 0.48f), rim = Mathf.Max(1, side / 16);
+            var marked = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = At(rgba, width, height, (x - 0.5f) / 2f, (y - 0.5f) / 2f);
+                    int bx = x - (w - side), by = y;
+                    if (bx >= 0 && by < side)
+                    {
+                        if (bx < rim || by >= side - rim) c = new Color(24f, 16f, 10f, 255f);
+                        else
+                        {
+                            Color b = At(other, otherWidth, otherHeight, cutX + (bx - rim + 0.5f) * cutSize / (side - rim) - 0.5f, cutY + (by + 0.5f) * cutSize / (side - rim) - 0.5f);
+                            c = new Color(b.r, b.g, b.b, 255f);
+                        }
+                    }
+                    int i = (y * w + x) * 4;
+                    marked[i] = (byte)Mathf.RoundToInt(c.r);
+                    marked[i + 1] = (byte)Mathf.RoundToInt(c.g);
+                    marked[i + 2] = (byte)Mathf.RoundToInt(c.b);
+                    marked[i + 3] = (byte)Mathf.RoundToInt(c.a);
+                }
+            return marked;
+        }
+
         /// <summary>The picture (RGBA, rows bottom-up) at twice its size with the mark in the lower right corner.</summary>
         public static byte[] Needle(byte[] rgba, int width, int height)
         {

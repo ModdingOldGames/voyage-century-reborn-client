@@ -24,7 +24,7 @@
     2048,
     2048
   ],
-  "variants": 1,
+  "variants": 2,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -36,5 +36,9 @@
     "0.70 skeleton joint positions used as the rig (joint names and transforms only); no 0.70 geometry",
     "hands and bare forearms are not part of this garment mesh: the client grafts them at run time (hands.graft_070, hands.forearm_070)",
     "design reference: the owner's generated concept picture OUTFIT-CONCEPTS/astrolabe-03-man.png (AI image generator, used for shape and colour only; nothing projected, cut out or traced)"
+  ],
+  "colours": [
+    "",
+    "short brown jacket, tan leather"
   ]
 }

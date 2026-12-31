@@ -254,6 +254,7 @@ namespace OpenVCO.UI
                 case "rank": return string.Format(Loc.Tr("Rank {0} needed"), want);
                 case "order": return string.Format(Loc.Tr("Grade {0} comes first"), Roman[Mathf.Clamp((int)want, 1, 5)]);
                 case "place": return Loc.Tr("No free place");
+                case "way": return Loc.Tr("still under way");
                 case "port": return page != null && !string.IsNullOrEmpty(page.ShipPort) ? string.Format(Loc.Tr("Your ship is in {0}"), page.ShipPort) : Loc.Tr("Your ship is in another port");
                 case "sea": return Loc.Tr("Your ship is at sea");
                 case "closed": return Loc.Tr("Not open yet");
@@ -281,6 +282,7 @@ namespace OpenVCO.UI
                 case "rank": return string.Format(Loc.Tr("Your rank is {0}. Rank {1} is needed."), g.Have, g.Want);
                 case "order": return Loc.Tr("The grades come one after the other.");
                 case "place": return string.Format(Loc.Tr("You own {0} of {1} ships. The Shipyard Master in the port buys ships."), g.Have, g.Want);
+                case "way": return Loc.Tr("Wait until she is in.");
                 case "port": case "sea": return string.Format(Loc.Tr("Bring her to {0} first."), _page.City);
                 case "closed": return "";
                 default:

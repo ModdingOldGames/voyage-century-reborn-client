@@ -66,6 +66,10 @@ namespace OpenVCO.UI
                     string exe = cfg.ResolveServerExecutable(out _);
                     string data = exe != null ? Path.Combine(Path.GetDirectoryName(exe) ?? "", "data", "game") : null;
                     _atlas = data != null && Directory.Exists(data) ? WorldAtlas.Load(data, cfg.Is070 ? "generated" : "generated-121") : WorldAtlas.Empty();
+                    // routes, people and doors come from this folder: one older than the server's knows no way into the newer houses
+                    if (data == null || !Directory.Exists(Path.Combine(data, "rooms")))
+                        Debug.LogWarning("[OpenVCO] world data for routes is missing or older than this client (" + (data ?? "no server folder") + "): no ways into the companies' houses");
+                    else Debug.Log("[OpenVCO] world data for routes: " + data);
                 }
                 catch (Exception e) { Debug.LogWarning("[OpenVCO] auto path atlas: " + e.Message); _atlas = WorldAtlas.Empty(); }
                 return _atlas;

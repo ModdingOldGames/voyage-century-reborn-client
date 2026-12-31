@@ -47,6 +47,8 @@ namespace OpenVCO.Core
         public static string Tr(string english)
         {
             if (_t.IsEnglish || string.IsNullOrEmpty(english)) return english;
+            // speech of a road without a translation yet: clean English, never put together from known words
+            if (english.IndexOf(Translator.AsItIs) >= 0) return english.Replace(Translator.AsItIs.ToString(), "");
             if (Cache.TryGetValue(english, out var hit)) return hit;
             string text = _t.Exact(english)
                 // long texts (chat logs, server pages that arrive translated) only by their exact entry
@@ -75,6 +77,11 @@ namespace OpenVCO.Core
             if (text.Length > Longest) return Reverse.TryGetValue(text, out var known) ? known : text;
             return _back.TryTranslate(text, out string english) ? english : text;
         }
+
+        /// <summary>Whether a line of the server begins with this tag ("[Information]"), in English or in the player's language.</summary>
+        public static bool Tagged(string text, string tag)
+            => !string.IsNullOrEmpty(text) && (text.StartsWith(tag, StringComparison.Ordinal)
+                || !_t.IsEnglish && text[0] == '[' && (text.StartsWith(Tr(tag), StringComparison.Ordinal) || ToEnglish(text).StartsWith(tag, StringComparison.Ordinal)));
 
         /// <summary>A trade good's description, or with ".name" its name, by goods key; null without a translation.</summary>
         public static string Goods(string key) => _t.IsEnglish ? null : _t.Key(TextFixes.GoodsTable, key);
@@ -122,7 +129,7 @@ namespace OpenVCO.Core
         {
             code = Languages.Normalize(code);
             var t = new Translator(code);
-            var back = new Translator(code) { FromParts = false };
+            var back = new Translator(code) { FromParts = false, ToEnglish = true };
             Cache.Clear();
             Reverse.Clear();
             _stringsFilled = false;
@@ -139,7 +146,9 @@ namespace OpenVCO.Core
                     {
                         string name = Path.GetFileNameWithoutExtension(path);
                         var table = FlatJson.Parse(File.ReadAllText(path, System.Text.Encoding.UTF8));
-                        if (name == "strings" || name == "official-strings") t.AddKeyed("strings", table);
+                        // names of quests: only where nothing else knows the text, and never a way back to English
+                        if (name == QuestNames) t.AddTable(table);
+                        else if (name == "strings" || name == "official-strings") t.AddKeyed("strings", table);
                         else if (name == HoverText.Table || name == TextFixes.GoodsTable) t.AddKeyed(name, table);
                         else
                         {
@@ -153,6 +162,7 @@ namespace OpenVCO.Core
                         }
                         files++;
                     }
+                    AddOriginalQuestNames(t, code);
                 }
                 else Debug.LogWarning("[OpenVCO.Loc] no tables for " + code + " in " + Folder + ": English text");
             }
@@ -180,12 +190,38 @@ namespace OpenVCO.Core
             {
                 foreach (string name in new[] { "strings", "names" })
                     if (File.Exists(Path.Combine(installed, "i18n", code, name + ".json"))) official.Add(Path.Combine(installed, "i18n", code, name + ".json"));
-                foreach (string name in new[] { "client-ui", "names", "system", "strings-by-english", "company-quests", HoverText.Table })
+                foreach (string name in new[] { "client-ui", "names", "system", "strings-by-english", "company-quests", "overland-names", HoverText.Table })
                     if (File.Exists(Path.Combine(installed, "i18n-own", code, name + ".json"))) own.Add(Path.Combine(installed, "i18n-own", code, name + ".json"));
             }
             official.Sort(StringComparer.Ordinal);
             official.AddRange(own);
             return official;
+        }
+
+        /// <summary>The names of the quests by hash (server repo tools/i18n/quest_names.py); empty where the original game has the text.</summary>
+        const string QuestNames = "quest-names";
+
+        /// <summary>The names the original Chinese has: from the table setup made of the player's own 0.70 files, which holds all texts
+        /// of the quests; only the names are taken, and only those we have no text of our own for.</summary>
+        static void AddOriginalQuestNames(Translator t, string code)
+        {
+            string ours = Path.Combine(Folder, code, QuestNames + ".json"), installed = InstalledTables();
+            string original = installed == null ? null : Path.Combine(installed, "i18n", code, "quests.json");
+            if (original == null || !File.Exists(ours) || !File.Exists(original)) return;
+            var wanted = new HashSet<string>(StringComparer.Ordinal);
+            int longest = 0;
+            foreach (var e in FlatJson.Parse(File.ReadAllText(ours, System.Text.Encoding.UTF8)))
+            {
+                if (!string.IsNullOrEmpty(e.Value)) continue;
+                wanted.Add(e.Key);
+                int colon = e.Key.IndexOf(':', HiddenKey.LatePrefix.Length);
+                if (colon > 0 && int.TryParse(e.Key.Substring(HiddenKey.LatePrefix.Length, colon - HiddenKey.LatePrefix.Length), out int length)) longest = Math.Max(longest, length);
+            }
+            if (wanted.Count == 0) return;
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var e in FlatJson.Parse(File.ReadAllText(original, System.Text.Encoding.UTF8)))
+                if (e.Key.Length <= longest && t.Exact(e.Key) == null && wanted.Contains(HiddenKey.Late(e.Key))) names[e.Key] = e.Value;
+            t.AddTable(names);
         }
 
         /// <summary>Server/data/game/generated of this installation (beside the player, or beside the GameData folder setup

@@ -29,9 +29,10 @@ namespace OpenVCO.UI
         static CreaturePortraits _instance;
 
         /// <summary>A model that can have a portrait: the people (32xxxxx) and creatures (33xxxxx, some with more digits) of
-        /// 0.70, not crops, trees and ore.</summary>
+        /// 0.70, not crops, trees and ore, and the creatures of our own.</summary>
         public static bool Creature(int model)
         {
+            if (ItemModels.ItemModelIds.IsCreature(model)) return true;
             while (model >= 10000000) model /= 10;
             return model / 100000 == 32 || model / 100000 == 33;
         }

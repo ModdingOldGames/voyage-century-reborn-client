@@ -73,6 +73,7 @@ namespace OpenVCO.Rooms
         /// <summary>Stands in for the 0.70 scene ini: a roofed place in a town, without weather.</summary>
         public static SceneDefinition Scene(int scene)
         {
+            if (TrailLibrary.Of(scene) is OpenVCO.Formats.Trails.TrailFile trail) return TrailLibrary.Scene(trail);
             string music = Of(scene)?.Music ?? "";
             return SceneDefinition.Parse(IniFile.Parse("LOCATION\nCITY\nAMBIENT=196,141,113\nVIDICON=little\nFOGTYPE=city\nWEATHERDIR=RESOURCE\\INI\\weather\\city\\\n" + (music.Length > 0 ? "SOUNDPEACE=" + music + "\n" : "")), scene);
         }
@@ -83,7 +84,7 @@ namespace OpenVCO.Rooms
             var world = Net.NetSession.Instance?.Client?.World;
             // the server's word for the room one is in comes translated
             if (world != null && world.SceneId == scene && world.SceneProperties.TryGetValue("Name", out object n) && n != null && n.ToString().Trim().Length > 0) return n.ToString().Trim();
-            string title = Of(scene)?.Title;
+            string title = TrailLibrary.Of(scene)?.Title ?? Of(scene)?.Title;
             return string.IsNullOrEmpty(title) ? "" : Core.Loc.Tr(title);
         }
 
@@ -146,8 +147,9 @@ namespace OpenVCO.Rooms
         }
 
         /// <summary>The map's picture and its ini, as 0.70 has them under interface/map and ini/window/map; null until the room stands.</summary>
-        public static Sprite Map(int scene) => _model != null && _model.File.Room == scene ? _plan : null;
-        public static IniFile MapIni(int scene) => _model != null && _model.File.Room == scene ? _map : null;
+        public static Sprite Map(int scene) => _model != null && _model.File.Room == scene ? _plan : TrailLibrary.Map(scene);
+        public static IniFile MapIni(int scene) => _model != null && _model.File.Room == scene ? _map : TrailLibrary.MapIni(scene);
+        internal static void Changed() => Version++;
 
         public static bool IsKey(string path) => path != null && path.StartsWith(RoomModel.Prefix, StringComparison.Ordinal);
 
@@ -160,7 +162,7 @@ namespace OpenVCO.Rooms
             return Textures[key] = ItemModelLibrary.Upload(img, key.Substring(RoomModel.Prefix.Length));
         }
 
-        static byte[] Flipped(byte[] rgba, int row)
+        internal static byte[] Flipped(byte[] rgba, int row)
         {
             var to = new byte[rgba.Length];
             for (int y = 0; y < rgba.Length / row; y++) Buffer.BlockCopy(rgba, y * row, to, rgba.Length - (y + 1) * row, row);

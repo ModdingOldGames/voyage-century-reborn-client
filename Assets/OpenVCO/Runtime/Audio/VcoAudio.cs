@@ -204,11 +204,11 @@ namespace OpenVCO.Audio
         public static AudioSource Effect(int n, Vector3? at = null, Transform follow = null) => Ensure().Play(SoundBank.EffectId(n), at, follow);
 
         /// <summary>Plays a sound once; null when unknown, missing, over its class's MaxPlay, or out of earshot.</summary>
-        public AudioSource Play(string id, Vector3? at = null, Transform follow = null, float volume = 1f)
+        public AudioSource Play(string id, Vector3? at = null, Transform follow = null, float volume = 1f, SoundConfig heard = null)
         {
             var e = SoundBank.Get(id);
             if (e == null) return null;
-            var conf = e.Config ?? new SoundConfig();
+            var conf = heard ?? e.Config ?? new SoundConfig(); // heard: a sound 0.70 has for the screen, at a place in the world
             bool spatial = conf.Is3D && (at != null || follow != null);
             Vector3 pos = follow != null ? follow.position : at ?? Vector3.zero;
             if (spatial && Listener(out var lp) && (lp - pos).sqrMagnitude > conf.MaxDistance * conf.MaxDistance) return null;

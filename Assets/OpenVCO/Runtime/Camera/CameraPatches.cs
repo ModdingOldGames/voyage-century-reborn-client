@@ -42,6 +42,9 @@ namespace OpenVCO.CameraRig
         /// <summary>Scene is land (the solid set and the occluder fade apply), set by SceneBuilder.</summary>
         public static bool LandScene;
         public static bool Interior;
+        /// <summary>The scene is a maze or a passage (walls close by, but no room): the camera rises where a wall is behind it
+        /// (<see cref="OrbitCamera.RiseAtWalls"/>), set by SceneBuilder.</summary>
+        public static bool Passages;
         /// <summary>Built-scene statistics for the agent bridge (collider build time, triangles).</summary>
         public static string BuildInfo = "-";
         /// <summary>Last frame (agent bridge): wanted length focus -> camera, clear length, how far the floor lifted it.</summary>
@@ -88,7 +91,7 @@ namespace OpenVCO.CameraRig
             if (_root != null) Object.Destroy(_root);
             _root = _original = _solid = null;
             _originalCount = _solidCount = 0;
-            LandScene = Interior = false;
+            LandScene = Interior = Passages = false;
             SetFade(false, default, default, default);
             BuildInfo = "-";
         }

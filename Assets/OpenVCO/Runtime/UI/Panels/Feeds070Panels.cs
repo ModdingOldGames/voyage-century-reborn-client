@@ -167,6 +167,8 @@ namespace OpenVCO.UI
                     break;
                 case "ShowNewTask": Ui.Panel<TaskNavigationPanel>().ShowNew(cmd.Int(0, 0), cmd.Int(1, 0), cmd.Int(2, 0)); break;
                 case "NewTaskFlash": Ui.Panel<TaskNavigationPanel>().Flash(cmd.Int(0, 0)); break;
+                case "scPackTrain":
+                case "scPackStable": PackTrain.Route(Ui, cmd, m); break;
                 case "OpenPetWnd":
                 case "scPetRoster":
                 case "scPetInfo":
@@ -338,7 +340,7 @@ namespace OpenVCO.UI
             foreach (string s in names)
             {
                 if (string.IsNullOrEmpty(s)) continue;
-                string tip = SuspendTips.Render(s);
+                string tip = SuspendTips.Render(s, null, english: true);
                 if (tip == null) continue;
                 string plain = Regex.Replace(tip, "<[^>]+>", "").Replace('\u0003', ' ');
                 var m = Regex.Match(plain, @"[Hh]ighest\s*[Ll]evel\s*[:ï¼š]?\s*(\d+)");
@@ -379,7 +381,7 @@ namespace OpenVCO.UI
                 {
                     var rt = w.Find(button);
                     if (rt != null) UiTooltip.Attach(rt, () => SuspendTips.Special(cell.Key, Level(cell.Key) + cell.Pending, Highest(cell), suspend) + LockLine(cell)
-                        + "\n" + UiTooltip.Left + "<color=#8a8070>Click: add a point (" + PagePointsName(cell.Page) + "), OK: learn.</color>");
+                        + "\n" + UiTooltip.Left + "<color=#8a8070>" + Core.Loc.Tr(PointHints[cell.Page]) + "</color>");
                 }
             }
             // The original translated caption overlaps the number at the XML width.
@@ -407,7 +409,11 @@ namespace OpenVCO.UI
 
         void ClearPending() { foreach (var cell in _cells) cell.Pending = 0; }
 
-        static string PagePointsName(int page) => page == 0 ? "sea points" : page == 1 ? "land points" : "production points";
+        /// <summary>The grey line under a skill's tip, by page.</summary>
+        static readonly string[] PointHints =
+        {
+            "Click: add a point (sea points), OK: learn.", "Click: add a point (land points), OK: learn.", "Click: add a point (production points), OK: learn."
+        };
 
         int Level(string key)
         {

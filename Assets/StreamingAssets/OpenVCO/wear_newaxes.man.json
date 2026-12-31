@@ -1,0 +1,76 @@
+{
+ "version": 1,
+ "skeleton": "man",
+ "space": "bone",
+ "rule": "README.md: base, push along outward, pitch about pitchAxis at the pivot, bone, swing with the thigh named in swing.thigh",
+ "thighRest": {
+  "4": 0.0293,
+  "8": 0.0702
+ },
+ "places": {
+  "axe": {
+   "what": "two-handed axes with the NEW seat (shaft leans 7.6 deg to +X, 2.9 to +Y)",
+   "bone": 12,
+   "position": [
+    0.353903,
+    -0.245,
+    0.192016
+   ],
+   "rotation": [
+    -0.57394,
+    -0.38719,
+    0.399371,
+    0.600982
+   ],
+   "tip": [
+    0.13209,
+    0.05015,
+    0.989968
+   ],
+   "pivot": 0.33,
+   "outward": [
+    -0.009522,
+    1e-06,
+    0.999955
+   ],
+   "pitchAxis": [
+    0.499977,
+    0.866026,
+    0.00476
+   ],
+   "swing": null
+  },
+  "polearm": {
+   "what": "longer than 1.9 m with the NEW seat (4900007)",
+   "bone": 12,
+   "position": [
+    0.461186,
+    -0.3621,
+    0.193037
+   ],
+   "rotation": [
+    -0.605002,
+    -0.336028,
+    0.345153,
+    0.633978
+   ],
+   "tip": [
+    0.13209,
+    0.05015,
+    0.989968
+   ],
+   "pivot": 0.61,
+   "outward": [
+    -0.009522,
+    1e-06,
+    0.999955
+   ],
+   "pitchAxis": [
+    0.642759,
+    0.766045,
+    0.00612
+   ],
+   "swing": null
+  }
+ }
+}

@@ -80,27 +80,28 @@ namespace OpenVCO.UI
         /// <summary>One SHIP_ARMPOS cell: ini key, view-10 slot, empty picture (draw.ini, else a ship.tga cell).</summary>
         static readonly (string Key, int Slot, string Draw, string Tip)[] Arms =
         {
-            // view 10 slots the server fills: 2 ram, 4 / 5 port / starboard cannons, 6 grappling hook (ClientSession.SeaPvp,
-            // SeaPackets.LeftCannonSlot / RightCannonSlot); the others follow the ini order (armour 1, figurehead 3, hooks 7,
-            // fishnet 8, mine 9) and stay empty until the server fits them
+            // view 10 slots the server fills: 1 armour, 2 ram, 3 figurehead, 4 / 5 port / starboard cannons, 6 grappling hook,
+            // 7-9 the three auxiliary cells (ClientSession.AuxiliaryCells)
             ("ARMOR", 1, "Other_00000277_S/ArmArmor", "Ship armour"),
             ("EMBOLON", 2, "Other_00000277_S/ArmEmbolon", "Ram"),
             ("STATUARY", 3, "Other_00000277_S/ArmStatuary", "Figurehead"),
             ("CANNON", 4, "Other_00000277_Other_00000457", "Port cannons"),
             ("CANNONR", 5, "Other_00000277_Other_00000457", "Starboard cannons"),
-            ("OTHER3", 6, "adminicleOnly", "Grappling hook (one only)"),
-            ("OTHER2", 7, "Other_00000277_S/Hook", "Hook"),
-            ("OTHER1", 8, "Other_00000277_S/Fishnet", "Fishnet"),
-            // rc10 "the mine icon for the ship is still missing": the ini's own TORPEDO draw (Other_00000277_Other_00000458,
-            // part2.tga 473,402-509,438) is an empty frame in 0.70 and BBO alike. rc12 player report "the mine faded out icon is
-            // the wrong one": "adminicle" (the grey hook-and-net auxiliary picture) read as another hook cell, so the empty mine
-            // cell is a plain cell with the Mechanical Mine's own picture drawn faint over it (MineFaint)
-            ("TORPEDO", 9, null, "Sea mines"),
+            // Soldier96 2026-12-27: the plain hook, not 0.70's "adminicleOnly" with the words "Grappling Only" painted into it
+            ("OTHER3", 6, "Other_00000277_S/Hook", "Grappling hook (one only)"),
+            // Three equal cells: 0.70 gives them one hover text (Suspend.ini Other_000010516-18: fishing net, torpedo, grappling,
+            // one of each type). So they look alike: the empty frame (part2.tga 473,402) with a round shield we drew ourselves
+            // (tools/ship-window-art; a later version of the game shows a shield there too, its picture is not used). Before, a
+            // hook, a net and a faint mine stood here; players took the hook (rc12) and 0.70's hook-and-net "adminicle" (rc11)
+            // for a second grappling cell, so none of the three may show a hook.
+            ("OTHER2", 7, EmptyFrame, AuxiliaryTip),
+            ("OTHER1", 8, EmptyFrame, AuxiliaryTip),
+            ("TORPEDO", 9, EmptyFrame, AuxiliaryTip),
         };
 
-        const int MineSlot = 9;
-        /// <summary>Faint picture of a mine shown in the empty mine cell, hidden once mines are loaded.</summary>
-        Image _mineFaint;
+        const string EmptyFrame = "Other_00000277_Other_00000458", AuxiliaryTip = "Auxiliary slot: fishing net, sea mines or a thrower, one of each";
+        /// <summary>The shields of the empty auxiliary cells by slot, hidden while something is fitted there.</summary>
+        readonly Dictionary<int, Image> _shields = new Dictionary<int, Image>();
 
         /// <summary>[Ship] SAF0-2: sailors, sail, hull pictures with their count and a fill bar.</summary>
         static readonly (string Draw, string Now, string Max, string Tip)[] Saf =
@@ -238,7 +239,7 @@ namespace OpenVCO.UI
                 // widened sheet: the right column moves with the frame, the bottom row spreads over the wider model box
                 x = x >= 290 ? x + _wide : Mathf.Round(50 + (x - 50) * (240 + _wide) / 240);
                 var cell = Cell(w.transform, x, y, "arm" + a.Slot, a.Draw != null ? VcoUi.Sprites.Draw(a.Draw) : null);
-                if (a.Slot == MineSlot) { cell.Frame.color = new Color(0.45f, 0.45f, 0.45f, 0.8f); _mineFaint = MineFaint(cell); }
+                if (ShipCells.Auxiliary(a.Slot)) _shields[a.Slot] = Shield(cell);
                 cell.View = 10;
                 cell.Index = a.Slot;
                 cell.Tag = a.Slot;
@@ -252,15 +253,17 @@ namespace OpenVCO.UI
                 cell.DroppedOutside = cell.RightClick;
                 // a ram / hook / salvaged cannon from the bag is fitted by the server's right-click rule (FitShipArm)
                 // (the bag tabs 1-3, or the ship's Equip / Article pages 6-7 where bought and unfitted gear waits)
-                cell.Accepts = (target, source) => source.HasItem && (source.View >= 1 && source.View <= 3 || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle)
-                    && IsShipGear(source.Payload as IDictionary<string, object>);
+                // an auxiliary article goes into the auxiliary cell it is dropped on, also from another one (the server's FitShipCell)
+                cell.Accepts = (target, source) => source.HasItem && (source.View == 10 ? ShipCells.Moves(target, source)
+                    : (source.View >= 1 && source.View <= 3 || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle) && IsShipGear(source.Payload as IDictionary<string, object>));
                 cell.Dropped = (target, source) =>
                 {
-                    if (source.HasItem && (source.View >= 1 && source.View <= 3 || source.View == ViewId.ShipEquip || source.View == ViewId.ShipArticle))
-                        Client?.UseItem(source.View, source.Index);
+                    if (!cell.Accepts(target, source)) return;
+                    if (ShipCells.Kind(source.Payload as IDictionary<string, object>).Length > 0 && ShipCells.Auxiliary(target.Index)) ShipCells.Send(target, source);
+                    else Client?.UseItem(source.View, source.Index);
                 };
                 // at a shop a click sells mines straight from their cell; the other gear has to come off first (the server says so)
-                if (a.Slot == MineSlot) { cell.ClickFirst = SellFirst; cell.LeftClick = s => SellFirst(s); }
+                if (ShipCells.Auxiliary(a.Slot)) { cell.ClickFirst = s => ShipCells.HoldsMines(s) && SellFirst(s); cell.LeftClick = s => { if (ShipCells.HoldsMines(s)) SellFirst(s); }; }
                 _arms.Add(cell);
                 FitLight.Watch(cell);
                 _armBars.Add((cell, Bar(w.transform, x, y + 38)));
@@ -323,15 +326,16 @@ namespace OpenVCO.UI
             return cell;
         }
 
-        /// <summary>The 0.70 Mechanical Mine picture, faint and grey, under the cell's icon (drawn like the other empty cells).</summary>
-        static Image MineFaint(ItemSlot cell)
+        /// <summary>Our shield in an empty auxiliary cell (StreamingAssets/OpenVCO/ship-auxiliary.png, tools/ship-window-art).</summary>
+        static Image Shield(ItemSlot cell)
         {
-            var sprite = VcoUi.Sprites != null ? VcoUi.Sprites.Icon(MineAim.EmptyPhoto) : null;
+            var sprite = ShipCells.Shield;
             if (sprite == null) return null;
-            var faint = UiKit.Image(cell.transform, "emptyMine", 2, 2, 32, 32, sprite, new Color(0.5f, 0.5f, 0.5f, 0.3f));
-            faint.preserveAspect = true;
-            faint.transform.SetSiblingIndex(0);
-            return faint;
+            var shield = UiKit.Image(cell.transform, "emptyAuxiliary", 2, 2, 32, 32, sprite, Color.white);
+            shield.preserveAspect = true;
+            shield.raycastTarget = false;
+            shield.transform.SetSiblingIndex(0);
+            return shield;
         }
 
         /// <summary>The bar strip under a ship.tga cell (4,42..41,48) with a fill.</summary>
@@ -624,13 +628,29 @@ namespace OpenVCO.UI
 
         /// <summary>rc10 player report "you still cant get rid of the ship goods": the drag-out discard (SHIP-10) was not
         /// discoverable; the ship pages, goods and ammunition say how (the 0.70 way: drag it out of the window, confirm).</summary>
+        /// <summary>What the right click really does on the ship's Equip and Article pages: equipment is fitted, provisions stay,
+        /// everything else goes into the bag. (The bag's own hint promised "use" or "equip" here.)</summary>
+        static string ShipPageHint(IDictionary<string, object> item)
+            => UiText.Int(item, "ItemType") == ShipEquipmentType || UiText.IsProvision(item) ? UiText.RightClickHint(item)
+                : TipText.Hint("Right-click: take it into your bag (aboard or at the Docker)");
+
         static readonly string DiscardHint = TipText.Hint("Drag it out of the window to destroy it");
 
-        /// <summary>In a shop's (or the shipyard's) Sell mode a click on a ship page, the goods or the ammunition sells it.</summary>
+        /// <summary>In a shop's (or the shipyard's) Sell mode a click on a ship page, the goods or the ammunition sells it. The catch
+        /// lies on the Article page (server ClientSession.FishHold, Soldier96 2026-12-27): the Trader's window has no Sell button, so
+        /// a click on caught goods there sells them, as a click on a cabin cell does; with the warehouse open a click on the Article
+        /// page stores the stack, as from the bag.</summary>
         bool SellFirst(ItemSlot cell)
         {
-            if (!cell.HasItem || cell.View == ViewId.Ship || !Ui.Panel<ShopPanel>().SellMode) return false;
-            Ui.Panel<ShopPanel>().SellFrom(cell.View, cell);
+            if (!cell.HasItem || cell.View == ViewId.Ship) return false;
+            var shop = Ui.Panel<ShopPanel>();
+            if (shop.SellMode || cell.View == ViewId.ShipArticle && shop.TraderTakes(cell))
+            {
+                shop.SellFrom(cell.View, cell);
+                return true;
+            }
+            if (cell.View != ViewId.ShipArticle || !Ui.Panel<WarehousePanel>().IsOpen) return false;
+            Client?.ClickItem(cell.View, cell.Index);
             return true;
         }
 
@@ -679,14 +699,14 @@ namespace OpenVCO.UI
                 {
                     cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + "\n<color=" + UiTooltip.Yellow + ">" + (cell.Index == 4 || cell.Index == 5 ? "Right-click: take this side's cannons off (in port)" : "Right-click: take it off (in port)") + "</color>");
                     SetBar(_armBars[i].Fill, UiText.Int(item, "DFG"), UiText.Int(item, "DFGMax"));
-                    if (cell.Index == MineSlot && _mineFaint != null) _mineFaint.enabled = false;
+                    if (_shields.TryGetValue(cell.Index, out var under) && under != null) under.enabled = false;
                 }
                 else
                 {
                     cell.Clear();
                     cell.Tooltip = "<color=" + UiTooltip.Yellow + ">" + Arms[i].Tip + "</color>";
                     SetBar(_armBars[i].Fill, 0, 0);
-                    if (cell.Index == MineSlot && _mineFaint != null) _mineFaint.enabled = true;
+                    if (_shields.TryGetValue(cell.Index, out var shield) && shield != null) shield.enabled = true;
                 }
             }
             for (int i = 0; i < _levels.Count; i++)
@@ -743,7 +763,7 @@ namespace OpenVCO.UI
                     cell.enabled = !locked;
                     var item = locked ? null : UiData.Item(cell.View, cell.Index);
                     if (item != null)
-                        cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + UiText.RightClickHint(item) + DiscardHint);
+                        cell.Set(UiData.ItemIcon(item), UiText.Int(item, "Amount", 1), item, UiText.ItemTooltip(item) + ShipPageHint(item) + DiscardHint);
                     else cell.Clear();
                 }
                 if (tabView == ViewId.ShipArticle && v != null && capacity != _articleSlots) _articleSlots = InventoryPanel.Grown(_bagCells, _articleSlots, capacity);

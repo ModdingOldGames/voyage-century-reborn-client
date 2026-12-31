@@ -111,6 +111,38 @@ namespace OpenVCO.UI
         /// <summary>True for an item picture number that names a 64 x 64 picture of this catalogue.</summary>
         public static bool IsPicture(int photo) => photo >= 231000 && photo < 236000;
 
+        /// <summary>1 = an identifier has authenticated this discovery of the player's, 0 = not yet, -1 = not discovered (or an older server).</summary>
+        public static int Authenticated(string nameKey)
+        {
+            var t = UiData.Table("task_finding");
+            if (t == null || nameKey == null || t.ColumnIndex("Authenticated") < 0) return -1;
+            foreach (var row in t.Rows)
+                if (string.Equals(UiData.Cell(row, t, "Name"), nameKey, StringComparison.OrdinalIgnoreCase)) return UiData.CellInt(row, t, "Authenticated") != 0 ? 1 : 0;
+            return -1;
+        }
+
+        /// <summary>The line under a record in the bag whose discovery is authenticated already: an identifier takes no second one.</summary>
+        public static string Note(IDictionary<string, object> item)
+        {
+            // the server names the discoveries an article is the proof of ("Finding", keys joined by '|'); an older one leaves the picture
+            string keys = UiText.Str(item, "Finding");
+            if (keys.Length > 0) return ProofLine.Done(keys, Authenticated) ? AlreadyLine : "";
+            int photo = UiText.Int(item, "Photo");
+            if (!IsPicture(photo)) return "";
+            Load();
+            if (_byPhoto == null)
+            {
+                _byPhoto = new Dictionary<int, FindingEntry>();
+                foreach (var e in _all)
+                    if (int.TryParse(System.IO.Path.GetFileNameWithoutExtension((e.Image ?? "").Replace('\\', '/')), out int number) && !_byPhoto.ContainsKey(number)) _byPhoto[number] = e;
+            }
+            return _byPhoto.TryGetValue(photo, out var entry) && Authenticated(entry.NameKey) > 0 ? AlreadyLine : "";
+        }
+
+        static string AlreadyLine => "\n<color=" + UiTooltip.Yellow + ">" + Core.Loc.Tr("Already authenticated") + "</color>";
+
+        static Dictionary<int, FindingEntry> _byPhoto;
+
         static readonly Dictionary<int, Sprite> _thumbnails = new Dictionary<int, Sprite>();
 
         /// <summary>The bag picture of a discovered article, from the player's install. Where this install lacks it: the entry's
@@ -166,7 +198,7 @@ namespace OpenVCO.UI
                         Section = section,
                         NameKey = key,
                         Name = UiText.Get(key),
-                        Intro = (s.Get("intro") ?? "").Replace('\u0003', ' ').Trim(),
+                        Intro = InstallNumbers.Fix((s.Get("intro") ?? "").Replace('\u0003', ' ').Trim()),
                         Grade = s.GetInt("grade", 1),
                         Image = s.Get("image")?.Trim(),
                         ImageView = s.Get("imageview")?.Trim(),
@@ -188,13 +220,10 @@ namespace OpenVCO.UI
     /// </summary>
     public sealed class FindingPanel : UiPanel
     {
-        const float Line = 15;
-        static readonly Color Ink = new Color32(58, 34, 14, 255);
+        static readonly Color Ink = new Color32(58, 34, 14, 255), Proven = new Color32(255, 222, 74, 255);
         FindingEntry _entry;
-        readonly List<Text> _rows = new List<Text>();
-        readonly List<string> _lines = new List<string>();
-        int _top;
-        float _width = 230;
+        Text _text, _state;
+        ScrollRect _scroll;
 
         public FindingEntry Entry => _entry;
 
@@ -202,8 +231,8 @@ namespace OpenVCO.UI
         {
             if (entry == null) return;
             _entry = entry;
-            _top = 0;
             Show();
+            if (_scroll != null) { LayoutRebuilder.ForceRebuildLayoutImmediate(_scroll.content); _scroll.verticalNormalizedPosition = 1; }
         }
 
         protected override VcoWindow Build()
@@ -213,15 +242,19 @@ namespace OpenVCO.UI
             var t = w.transform;
             var list = t.Find("mlbFindingIntro") as RectTransform;
             if (list == null) list = UiKit.Node(t, "mlbFindingIntro", 22, 320, 252, 85);
-            _width = 230;
-            for (int i = 0; i < 5; i++)
-            {
-                var label = UiKit.Label(list, 5, 5 + i * Line, _width, Line, "", 12, Ink, TextAnchor.UpperLeft, "line" + i);
-                label.raycastTarget = false;
-                _rows.Add(label);
-            }
-            Interact.Click(list, "scrollbar/btn_sub", () => { _top = Mathf.Max(0, _top - 1); ShowLines(); });
-            Interact.Click(list, "scrollbar/btn_add", () => { _top = Mathf.Max(0, Mathf.Min(_top + 1, _lines.Count - _rows.Count)); ShowLines(); });
+            // the definition's list turned one line at a time, and its lower arrow is drawn 44 pixels to the left (rect 65,247,21,267), where no
+            // click met it: a long text (Athens Amphitheatre) ended after five lines. The wheel, the bar and a drag move this one.
+            var old = list.Find("scrollbar");
+            if (old != null) old.gameObject.SetActive(false);
+            var content = UiKit.ScrollList(list, 3, 3, 250, 78, out _scroll, "intro");
+            _text = UiKit.Row(content, "", null, Ink);
+            _text.alignment = TextAnchor.UpperLeft;
+            _state = UiKit.Label(list, 5, 82, 246, 15, "", 12, Proven, TextAnchor.MiddleLeft, "state");
+            _state.raycastTarget = false;
+            var edge = _state.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color32(50, 26, 8, 230);
+            edge.effectDistance = new Vector2(1, -1);
+            FitText.Apply(_state, 246);
             return w;
         }
 
@@ -255,28 +288,10 @@ namespace OpenVCO.UI
                 rt.anchoredPosition = new Vector2(19, rt.anchoredPosition.y);
                 rt.sizeDelta = new Vector2(258, Mathf.Max(16, rt.sizeDelta.y));
             }
-            _lines.Clear();
-            var font = _rows.Count > 0 ? _rows[0].font : null;
-            var findings = UiData.Table("task_finding");
-            if (findings != null && findings.ColumnIndex("Authenticated") >= 0)
-            {
-                foreach (var row in findings.Rows)
-                {
-                    if (!string.Equals(UiData.Cell(row, findings, "Name"), _entry.NameKey, StringComparison.OrdinalIgnoreCase)) continue;
-                    bool identified = UiData.CellInt(row, findings, "Authenticated") != 0;
-                    _lines.Add(identified ? "Authenticated" : "Not authenticated");
-                    if (!identified)
-                    {
-                        _lines.Add("Take the record to an identifier");
-                        _lines.Add("such as Pascal in Athens City.");
-                    }
-                    break;
-                }
-            }
-            foreach (string l in VcoFonts.CharWrap(_entry.Intro ?? "", font, Mathf.FloorToInt(_width)).Split('\n')) _lines.Add(l);
-            var bar = t.Find("mlbFindingIntro/scrollbar");
-            if (bar != null) bar.gameObject.SetActive(_lines.Count > _rows.Count);
-            ShowLines();
+            _text.text = _entry.Intro ?? "";
+            int proof = FindingCatalog.Authenticated(_entry.NameKey);
+            _state.text = proof < 0 ? "" : proof > 0 ? "Already authenticated" : "Not authenticated: take the record to an identifier.";
+            _state.color = proof > 0 ? Proven : new Color32(236, 214, 178, 255);
         }
 
         /// <summary>finding_info1 "${0}Level${1}${2}" with the BBO 1.9 spacing: "Bellwether   Level1   Animal".</summary>
@@ -286,14 +301,6 @@ namespace OpenVCO.UI
             return fmt.Replace("${0}", e.Name + "   ").Replace("${1}", e.Grade + "   ").Replace("${2}", e.Category);
         }
 
-        void ShowLines()
-        {
-            for (int i = 0; i < _rows.Count; i++)
-            {
-                int k = _top + i;
-                _rows[i].text = k < _lines.Count ? _lines[k] : "";
-            }
-        }
     }
 
     /// <summary>

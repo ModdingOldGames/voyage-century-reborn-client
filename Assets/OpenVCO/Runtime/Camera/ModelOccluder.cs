@@ -78,6 +78,7 @@ namespace OpenVCO.CameraRig
             // Hide even the innermost face when the near plane enters a head. Keep ordinary
             // close-ups of the camera's own subject solid.
             float near = Mathf.InverseLerp(_radius + (_self ? 0.13f : 0.7f), _radius + 0.04f, lens);
+            if (_self && CameraPatches.Passages) near = Mathf.Max(near, WallRise.CaptainFade(length));
             if (_self || solid || length <= 1.2f || near >= 1f || lens > length + _radius + 1f) return near;
 
             float horizontal = ray.x * ray.x + ray.z * ray.z;

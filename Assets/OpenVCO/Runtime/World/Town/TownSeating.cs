@@ -133,7 +133,7 @@ namespace OpenVCO.World.Town
 
         // The leg chains are planted independently of the sitting clip's
         // authored chair height. The hips never travel through the seat edge.
-        static void PoseChair(Sitter s, Transform root, ActorAnimator a, Vector3 exit, Quaternion facing)
+        static void PoseChair(Sitter s, Transform root, ActorAnimator a, Vector3 exit, Quaternion facing, EntityView player = null)
         {
             var bones = a.Bones;
             if (bones == null || bones.Count == 0) return;
@@ -169,7 +169,12 @@ namespace OpenVCO.World.Town
             // around. Release the turn on the last settling step.
             if (gettingUp && behind)
                 root.rotation *= Quaternion.Euler(0, Mathf.Sign(s.Side) * 62 * Ease(.31f, .68f, t) * (1 - leave), 0);
-            a.SetHandsFree(true);
+            // The palms brace the thighs through entry and exit. Once settled,
+            // a player with a wearable weapon can use Z without moving the legs.
+            bool armedSeat = !rise && t >= 1f && player && player.State == "sit" &&
+                player.TryGetComponent<SheathedWeapon>(out var worn) && worn.Has && !PlayerSmoke.Wanted(player.Entity);
+            a.SetHandsFree(!armedSeat);
+            if (armedSeat) a.MarkChair();
             if (depth < 1) a.Overlay("standing0", Time.time, 1 - leave);
             a.Overlay(ChairSitClip, Time.time, depth);
             var hips = bones[0];
@@ -280,7 +285,8 @@ namespace OpenVCO.World.Town
             {
                 var v = pair.Value;
                 if (!v || !v.Animator || v.Entity == null ||
-                    (v.Entity.Category != EntityCategory.Self && v.Entity.Category != EntityCategory.Player)) continue;
+                    // a townsman the server seats (action 105 on a seat, Zita Corradi in Athens) sits like a player
+                    (v.Entity.Category != EntityCategory.Self && v.Entity.Category != EntityCategory.Player && v.Entity.Category != EntityCategory.Npc)) continue;
                 _sitters.TryGetValue(v, out var s);
                 if (v.State == "sit")
                 {
@@ -313,7 +319,7 @@ namespace OpenVCO.World.Town
                     continue;
                 }
                 if (s.Seat.Ledge) PoseLedge(s, v.transform, v.Animator, null, v.transform.position, v.transform.rotation, null);
-                else PoseChair(s, v.transform, v.Animator, v.transform.position, v.transform.rotation);
+                else PoseChair(s, v.transform, v.Animator, v.transform.position, v.transform.rotation, v);
             }
             _gone.Clear();
             foreach (var kv in _sitters)

@@ -13,14 +13,16 @@
   "item_keys": [],
   "fallback_070_model": 4002135,
   "colours": [
-    "grey steel, dark leather grip"
+    "grey steel, dark leather grip",
+    "well-oiled steel, dark leather grip, plain iron guard",
+    "scraped plain steel, sea-green bronze guard, dark grip"
   ],
   "tris": 596,
   "texture": [
     512,
     512
   ],
-  "variants": 1,
+  "variants": 3,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [

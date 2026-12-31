@@ -18,7 +18,7 @@
     256,
     256
   ],
-  "variants": 3,
+  "variants": 4,
   "licence": "CC-BY-SA-4.0",
   "author": "OpenVCO contributors (modelled with Claude Code)",
   "provenance": [
@@ -26,5 +26,11 @@
     "original texture, painted by our own scripts: no photo, scan or game image",
     "tool: OpenVCO original model kit (Python, NumPy)",
     "tool: Blender 5.2 (source file, previews)"
+  ],
+  "colours": [
+    "",
+    "",
+    "",
+    "wool once blue, grey band"
   ]
 }

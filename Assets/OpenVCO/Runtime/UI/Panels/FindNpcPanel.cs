@@ -111,7 +111,7 @@ namespace OpenVCO.UI
         {
             float d = NpcFinderController.Instance.DistanceTo(n);
             bool here = Client != null && Client.World.SceneId == n.Scene;
-            return Loc.Tr(here ? "here" : Short(n.SceneName)) + "  " + NpcDirectory.Metres(d);
+            return Loc.Tr(here ? "here" : Short(n.SceneName)) + "  " + Loc.Tr(NpcDirectory.Way(n, d));
         }
 
         static string Short(string scene)
@@ -206,9 +206,9 @@ namespace OpenVCO.UI
             le.flexibleWidth = 0;
             row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
             var tip = new List<string>();
-            if (n.QuestReady) tip.Add("<color=" + UiTooltip.Green + ">Ready to hand in</color>: " + n.ReadyQuest);
-            else if (n.InJournal) tip.Add("<color=" + UiTooltip.Green + ">Journal</color>: " + n.JournalQuest);
-            if (n.QuestAvailable) tip.Add("<color=" + UiTooltip.Yellow + ">Quest available</color>: " + n.AvailableQuest);
+            if (n.QuestReady) tip.Add("<color=" + UiTooltip.Green + ">" + Loc.Tr("Ready to hand in") + "</color>: " + Loc.Tr(n.ReadyQuest));
+            else if (n.InJournal) tip.Add("<color=" + UiTooltip.Green + ">" + Loc.Tr("Journal") + "</color>: " + Loc.Tr(n.JournalQuest));
+            if (n.QuestAvailable) tip.Add("<color=" + UiTooltip.Yellow + ">" + Loc.Tr("Quest available") + "</color>: " + Loc.Tr(n.AvailableQuest));
             if (tip.Count > 0) UiTooltip.Attach(name.rectTransform, string.Join("\n", tip));
             _rows.Add((n, t, name, color));
         }
@@ -238,11 +238,11 @@ namespace OpenVCO.UI
             if (_selected == null) { _detail.text = string.Format(Core.Loc.Tr("{0} characters in {1}. Choose one, or click a mark on the Scene Map."), _all.Count, Core.Loc.Tr(Place())); return; }
             var n = _selected;
             float d = NpcFinderController.Instance.DistanceTo(n);
-            string extra = (n.QuestReady ? "\n<color=#78e678>Ready to hand in: " + n.ReadyQuest + "</color>"
-                    : n.InJournal ? "\n<color=#78e678>Journal: " + n.JournalQuest + "</color>" : "")
-                + (n.QuestAvailable ? "\n<color=#ffdc5a>Quest available: " + n.AvailableQuest + "</color>" : "");
-            _detail.text = "<color=#f0d060>" + Shown(n) + "</color>" + (n.Service.Length > 0 && Shown(n).IndexOf(n.Service, StringComparison.OrdinalIgnoreCase) < 0 ? "  (" + n.Service + ")" : "") + "\n"
-                + n.SceneName + "  (" + Mathf.RoundToInt(n.X) + ", " + Mathf.RoundToInt(n.Z) + ")  " + (d >= 0 ? NpcDirectory.Metres(d) : "no way from here") + extra;
+            string extra = (n.QuestReady ? "\n<color=#78e678>" + Loc.Tr("Ready to hand in") + ": " + Loc.Tr(n.ReadyQuest) + "</color>"
+                    : n.InJournal ? "\n<color=#78e678>" + Loc.Tr("Journal") + ": " + Loc.Tr(n.JournalQuest) + "</color>" : "")
+                + (n.QuestAvailable ? "\n<color=#ffdc5a>" + Loc.Tr("Quest available") + ": " + Loc.Tr(n.AvailableQuest) + "</color>" : "");
+            _detail.text = "<color=#f0d060>" + Shown(n) + "</color>" + (n.Service.Length > 0 && Shown(n).IndexOf(n.Service, StringComparison.OrdinalIgnoreCase) < 0 ? "  (" + Loc.Tr(n.Service) + ")" : "") + "\n"
+                + n.SceneName + "  (" + Mathf.RoundToInt(n.X) + ", " + Mathf.RoundToInt(n.Z) + ")  " + Loc.Tr(NpcDirectory.Way(n, d)) + extra;
         }
 
         string Place()

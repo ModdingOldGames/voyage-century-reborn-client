@@ -30,6 +30,8 @@ namespace OpenVCO.UI
             public int Work, WorkLevel;
             /// <summary>Level (tier) of the active ship, -1 while unknown: the ship-level rule is skipped.</summary>
             public int ShipLevel = -1;
+            /// <summary>Maneuverability of the active ship, -1 while unknown.</summary>
+            public int ShipMove = -1;
 
             public int SkillLevel(string key) => key != null && Skills.TryGetValue(key, out int level) ? level : 0;
         }
@@ -45,7 +47,7 @@ namespace OpenVCO.UI
         /// True when the item has a requirement that <paramref name="s"/> does not meet. Requirement properties (sent by the
         /// server from its item catalogue): NeedWork + NeedWorkLevel (profession), NeedSkill + NeedSkillLevel (at least level 1), NeedAnySkill (comma list) +
         /// NeedAnySkillLevel, NeedSex (0 male, 1 female), NeedRank (noble title), NeedShipLevel (level of the active ship; for
-        /// a cannon its grade, which also needs the Cannon Fight stunt).
+        /// a cannon its grade, which also needs the Cannon Fight stunt), NeedShipMove (its Maneuverability: telescopes).
         /// </summary>
         public static bool Unusable(IDictionary<string, object> item, State s)
         {
@@ -81,7 +83,9 @@ namespace OpenVCO.UI
                 if (s.ShipLevel >= 0 && Math.Max(1, s.ShipLevel) < shipLevel) return true;
                 if (Math.Max(1, s.SkillLevel("US_CANNON")) < shipLevel) return true;
             }
-            else if (shipLevel > 0 && s.ShipLevel >= 0 && s.ShipLevel < shipLevel) return true;
+            // the level-0 starter ship carries level-1 mines, armour and figureheads (MineRefusal, FitShipFitting)
+            else if (shipLevel > 0 && s.ShipLevel >= 0 && Math.Max(1, s.ShipLevel) < shipLevel) return true;
+            if (s.ShipMove >= 0 && s.ShipMove < UiText.Int(item, "NeedShipMove")) return true;
             return false;
         }
 
@@ -103,7 +107,7 @@ namespace OpenVCO.UI
             if (skill.Length > 0 && s.SkillLevel(skill) < level) return Needs(UiText.Skill(skill), level);
             string any = UiText.Str(item, "NeedAnySkill");
             level = Math.Max(1, UiText.Int(item, "NeedAnySkillLevel"));
-            if (any.Length > 0 && Array.TrueForAll(any.Split(','), key => s.SkillLevel(key.Trim()) < level)) return string.Format(Core.Loc.Tr("needs {0} {1}"), UiText.AnySkill(any), level);
+            if (any.Length > 0 && Array.TrueForAll(any.Split(','), key => s.SkillLevel(key.Trim()) < level)) return SkillChoice.Missing(any, level);
             if (s.Female.HasValue && item.TryGetValue("NeedSex", out object sex) && sex != null && !(sex is string))
             {
                 int need = Convert.ToInt32(sex, CultureInfo.InvariantCulture);
@@ -114,6 +118,8 @@ namespace OpenVCO.UI
             if (rank > 0 && s.Rank < rank) return Core.Loc.Tr("needs a higher title");
             int ship = UiText.Int(item, "NeedShipLevel");
             if (ship > 0 && IsCannon(item) && !(s.ShipLevel >= 0 && Math.Max(1, s.ShipLevel) < ship)) return Needs(UiText.Skill("US_CANNON"), ship);
+            int move = UiText.Int(item, "NeedShipMove");
+            if (move > 0 && !(ship > 0 && s.ShipLevel < ship)) return string.Format(Core.Loc.Tr("needs ship Maneuverability {0}"), move);
             if (ship > 0) return string.Format(Core.Loc.Tr("needs ship level {0}"), ship);
             return Core.Loc.Tr("cannot be used now");
         }
@@ -125,6 +131,30 @@ namespace OpenVCO.UI
         public static bool GoodsAboveTrade(IDictionary<string, object> item, State s)
             => item != null && s != null && UiText.Int(item, "ItemType") == MarketQuotes.TradeGoodsType
                && Math.Max(1, UiText.Int(item, "Level")) > Math.Max(1, s.SkillLevel("US_TRADE"));
+
+        // two shades nothing else uses: by them the lines are found again when the ship changes
+        const string Met = "#0af805", Missing = "#ff4a3b";
+        static readonly System.Text.RegularExpressions.Regex ShipLines = new System.Text.RegularExpressions.Regex("(\n<color=(" + Met + "|" + Missing + ")>[^\n]*</color>)+");
+
+        /// <summary>What a telescope asks of the ship, a line each: green when his ship has it, red with her own value when not
+        /// (bag, shop, auction, mail, warehouse: every tip of an article).</summary>
+        public static string ShipNeeds(IDictionary<string, object> item)
+        {
+            int move = UiText.Int(item, "NeedShipMove"), level = UiText.Int(item, "NeedShipLevel");
+            if (move <= 0) return "";
+            string Row(string met, string missing, int need, int has)
+                => "\n<color=" + (has < 0 || has >= need ? Met + ">" + string.Format(met, need) : Missing + ">" + string.Format(missing, need, has)) + "</color>";
+            return (level > 0 ? Row(Core.Loc.Tr("Needs ship level {0}"), Core.Loc.Tr("Needs ship level {0} (yours: {1})"), level, _state.ShipLevel) : "")
+                + Row(Core.Loc.Tr("Needs ship Maneuverability {0}"), Core.Loc.Tr("Needs ship Maneuverability {0} (yours: {1})"), move, _state.ShipMove);
+        }
+
+        /// <summary>The same tip after a change of ship.</summary>
+        public static string Renewed(string tip, IDictionary<string, object> item)
+        {
+            if (string.IsNullOrEmpty(tip) || UiText.Int(item, "NeedShipMove") <= 0) return tip;
+            string now = ShipNeeds(item);
+            return ShipLines.Replace(tip, m => now, 1);
+        }
 
         static bool IsCannon(IDictionary<string, object> item) => UiText.Str(item, "GoodsType") == "Cannon" || UiText.Int(item, "ShipArmType") == 6;
 
@@ -173,13 +203,14 @@ namespace OpenVCO.UI
             }
             var ship = UiData.Item(ViewId.Ship, 1);
             if (ship != null && ship.ContainsKey("S/Level")) s.ShipLevel = UiText.Int(ship, "S/Level");
+            if (ship != null && ship.ContainsKey("LevelMove")) s.ShipMove = UiText.Int(ship, "LevelMove");
             return s;
         }
 
         static string Signature(State s)
         {
             var sb = new StringBuilder();
-            sb.Append(s.Female.HasValue ? (s.Female.Value ? "F" : "M") : "?").Append('|').Append(s.Rank).Append('|').Append(s.ShipLevel).Append('|').Append(s.Work).Append('|').Append(s.WorkLevel);
+            sb.Append(s.Female.HasValue ? (s.Female.Value ? "F" : "M") : "?").Append('|').Append(s.Rank).Append('|').Append(s.ShipLevel).Append('|').Append(s.ShipMove).Append('|').Append(s.Work).Append('|').Append(s.WorkLevel);
             var keys = new List<string>(s.Skills.Keys);
             keys.Sort(StringComparer.Ordinal);
             foreach (string k in keys) sb.Append('|').Append(k).Append('=').Append(s.Skills[k]);

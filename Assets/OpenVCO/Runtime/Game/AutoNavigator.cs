@@ -244,10 +244,11 @@ namespace OpenVCO.Game
                     {
                         var d = _pilot.Destination;
                         Estimate(d, out float eta);
-                        return "Auto Navigate to " + d.Name + (eta >= 0 ? "  ETA ~" + VoyagePilot.Eta(eta) : "") + "  — click to cancel";
+                        return eta >= 0 ? NpcFinderController.Say("Auto Navigate to {0}, about {1} left  - click to cancel", d.Name, VoyagePilot.Eta(eta))
+                            : NpcFinderController.Say("Auto Navigate to {0}  - click to cancel", d.Name);
                     }
                     case VoyageState.Stopped:
-                        return _pilot.CanResume ? _pilot.Reason + "  (Resume / Cancel)" : _pilot.Reason;
+                        return _pilot.CanResume ? NpcFinderController.Say("{0}  (Resume / Cancel)", _pilot.Reason) : _pilot.Reason;
                     case VoyageState.Arrived:
                         return Time.unscaledTime < _arrivedUntil ? _pilot.Reason : "";
                     default:
