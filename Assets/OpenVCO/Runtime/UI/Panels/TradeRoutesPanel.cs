@@ -187,7 +187,7 @@ namespace OpenVCO.UI
         void NewRoute()
         {
             if (Profile == null) return;
-            Profile.Routes.Add(new TradeRoute { Name = "Route " + (Profile.Routes.Count + 1) });
+            Profile.Routes.Add(new TradeRoute { Name = string.Format(Core.Loc.Tr("Route {0}"), Profile.Routes.Count + 1) });
             _sel = Profile.Routes.Count - 1;
             Cap.Touch();
             RebuildAll();
@@ -197,7 +197,7 @@ namespace OpenVCO.UI
         {
             if (Sel == null) return;
             var copy = SettingsJson.Read<TradeRoute>(SettingsJson.Write(Sel));
-            copy.Name = Sel.Name + " (copy)";
+            copy.Name = string.Format(Core.Loc.Tr("{0} (copy)"), Sel.Name);
             Profile.Routes.Add(copy);
             _sel = Profile.Routes.Count - 1;
             Cap.Touch();
@@ -226,12 +226,12 @@ namespace OpenVCO.UI
             // left column: the run; right column: pirates and fighting (combo boxes 170 wide for the longer names)
             var a = new SettingsForm(_settings, 340, Cap.Touch);
             a.Column(0, 340);
-            a.Stepper("Rounds (0 = until stopped)", () => r.Rounds, v => r.Rounds = v, 0, 999, 1, "", "How many times the route is sailed; 0 = until you stop it. With quests, a round ends when their goods are handed in.");
+            a.Stepper("Rounds (0 = until stopped)", () => r.Rounds, v => { r.Rounds = v; UpdateInfo(); }, 0, 999, 1, "", "How many times the route is sailed; 0 = until you stop it. With quests, a round ends when their goods are handed in.");
             a.Stepper("Keep silver", () => r.SilverReserve, v => r.SilverReserve = v, 0, 10000000, 1000, "silver", "Silver the captain never spends on goods.");
             var b = new SettingsForm(_settings, 300, Cap.Touch);
             b.Column(370, 300);
             b.Choice("Pirates", new[] { BribePolicy.Ask, BribePolicy.Fight, BribePolicy.Pay, BribePolicy.PayUpTo },
-                new[] { "Ask me (route waits)", "Fight", "Pay the bribe", "Pay up to " + r.MaxBribe }, () => r.Bribe, v => r.Bribe = v,
+                new[] { "Ask me (route waits)", "Fight", "Pay the bribe", string.Format(Core.Loc.Tr("Pay up to {0}"), r.MaxBribe) }, () => r.Bribe, v => r.Bribe = v,
                 "What the captain answers when pirates demand silver. Fighting uses the Sea battle settings of the Autopilot window.", 170);
             // -2: the route waits for the player; -1: the Autopilot window's sea strategy; else this route's own strategy
             b.Choice("Sea battle", new[] { -2, -1, (int)SeaStrategy.Broadside, (int)SeaStrategy.Kite, (int)SeaStrategy.Aggressive, (int)SeaStrategy.Boarding, (int)SeaStrategy.Defensive },
@@ -384,12 +384,12 @@ namespace OpenVCO.UI
         string PortTip(PortDestination p)
         {
             int port = WorldAtlas.PortOf(p.DockScene);
-            var sb = new System.Text.StringBuilder("<color=" + UiTooltip.Yellow + ">" + p.Name + "</color>  (" + Core.Loc.Tr(p.Region) + ")\nClick: add as the next stop");
+            var sb = new System.Text.StringBuilder("<color=" + UiTooltip.Yellow + ">" + Core.Loc.Tr(p.Name) + "</color>  (" + Core.Loc.Tr(p.Region) + ")\nClick: add as the next stop");
             var stock = Stock(port);
             if (stock.Count > 0)
             {
                 sb.Append("\n").Append(Core.Loc.Tr("Market:")).Append(' ');
-                sb.Append(string.Join(", ", stock.Take(8).Select(g => Core.Loc.Tr(GoodsName(g) + PriceText(port, g, true)))));
+                sb.Append(string.Join(", ", stock.Take(8).Select(g => Priced(port, g, true))));
                 if (stock.Count > 8) sb.Append(", ...");
             }
             return sb.ToString();
@@ -495,7 +495,7 @@ namespace OpenVCO.UI
                     what = Core.Loc.Tr(GoodsName(QuestGoods(o.QuestId))) + " (" + Core.Loc.Tr(QuestName(o.QuestId)) + ")";
                     break;
                 default:
-                    what = GoodsName(o.Goods) + PriceText(s.Port, o.Goods, o.Kind == OrderKind.Buy);
+                    what = Priced(s.Port, o.Goods, o.Kind == OrderKind.Buy);
                     break;
             }
             float rw = CardW - 12;
@@ -585,42 +585,43 @@ namespace OpenVCO.UI
 
         void PickBuy(RouteStop s)
         {
-            OpenPicker("Buy at " + s.Name);
+            OpenPicker(string.Format(Core.Loc.Tr("Buy at {0}"), Core.Loc.Tr(s.Name)));
             var stock = Stock(s.Port);
             if (stock.Count == 0) UiKit.Row(_popupList, "No trade-goods market is known in this port.", null, UiStyle.TextDim, 11, 18);
             int next = NextPort(s);
-            foreach (string g in stock.OrderBy(GoodsName))
+            foreach (string g in stock.OrderBy(ShownGoods, StringComparer.CurrentCultureIgnoreCase))
             {
                 string goods = g;
                 int? margin = Cap.Pilot?.Prices.Margin(s.Port, next, g);
-                string text = GoodsName(g) + PriceText(s.Port, g, true) + (margin != null ? "   next stop " + (margin >= 0 ? "+" : "") + margin : "");
+                string text = margin != null ? string.Format(Core.Loc.Tr("{0}  buy {1}   next stop {2}"), ShownGoods(g), Cap.Pilot.Prices.Get(s.Port, g)?.Buy ?? 0, (margin >= 0 ? "+" : "") + margin) : Priced(s.Port, g, true);
                 Pick(text, () => s.Orders.Add(new RouteOrder { Kind = OrderKind.Buy, Goods = goods }), margin > 0 ? new Color32(170, 240, 150, 255) : (Color?)null);
             }
         }
 
         void PickSell(RouteStop s)
         {
-            OpenPicker("Sell at " + s.Name);
+            OpenPicker(string.Format(Core.Loc.Tr("Sell at {0}"), Core.Loc.Tr(s.Name)));
             var r = Sel;
             var goods = new List<string>();
             // what the route buys elsewhere first, then the cargo aboard, then every known trade good
             foreach (var st in r.Stops) foreach (var o in st.Orders) if (o.Kind == OrderKind.Buy && st != s && !goods.Contains(o.Goods)) goods.Add(o.Goods);
             if (Cap.Pilot != null) foreach (var slot in Cap.Pilot.Context.See.Cargo) if (!goods.Contains(slot.Name) && Atlas.IsTradeGood(slot.Name)) goods.Add(slot.Name);
             int first = goods.Count;
-            foreach (string g in Atlas.Shops(ViewId.TradeGoods).SelectMany(n => n.Shop[ViewId.TradeGoods]).Distinct().OrderBy(GoodsName)) if (!goods.Contains(g)) goods.Add(g);
+            foreach (string g in Atlas.Shops(ViewId.TradeGoods).SelectMany(n => n.Shop[ViewId.TradeGoods]).Distinct().OrderBy(ShownGoods, StringComparer.CurrentCultureIgnoreCase)) if (!goods.Contains(g)) goods.Add(g);
             var local = new HashSet<string>(Stock(s.Port));
             for (int i = 0; i < goods.Count; i++)
             {
                 string g = goods[i];
                 if (i == first && first > 0) UiKit.Row(_popupList, "Other trade goods", null, UiStyle.Gold, 11, 18);
-                string text = GoodsName(g) + PriceText(s.Port, g, false) + (local.Contains(g) ? "   (sold here: low price)" : "");
+                string text = Priced(s.Port, g, false);
+                if (local.Contains(g)) text = string.Format(Core.Loc.Tr("{0}   (sold here: low price)"), text);
                 Pick(text, () => s.Orders.Add(new RouteOrder { Kind = OrderKind.Sell, Goods = g }), local.Contains(g) ? (Color?)UiStyle.TextDim : null);
             }
         }
 
         void PickQuest(RouteStop s)
         {
-            OpenPicker("Quests at " + s.Name);
+            OpenPicker(string.Format(Core.Loc.Tr("Quests at {0}"), Core.Loc.Tr(s.Name)));
             var ctx = Cap.Pilot?.Context;
             var accepted = ctx != null ? TradeRouteBehaviour.Accepted(ctx) : new HashSet<int>();
             var completed = ctx != null ? TradeRouteBehaviour.Completed(ctx) : new HashSet<int>();
@@ -629,7 +630,7 @@ namespace OpenVCO.UI
             // carrying quests whose NPC is in this port: take + hand in here
             UiKit.Row(_popupList, "Take and hand in here (carrying quests)", null, UiStyle.Gold, 11, 18);
             foreach (var q in Atlas.Quests.Values.Where(q => q.Kind == "Bring" && q.Item.Length > 0 && q.Count > 1 && Atlas.IsTradeGood(q.Item))
-                         .Where(q => NpcPort(q.Giver) == s.Port || NpcPort(q.ReturnTo) == s.Port).Where(q => !completed.Contains(q.Id)).OrderBy(q => q.Name))
+                         .Where(q => NpcPort(q.Giver) == s.Port || NpcPort(q.ReturnTo) == s.Port).Where(q => !completed.Contains(q.Id)).OrderBy(q => QuestName(q.Id), StringComparer.CurrentCultureIgnoreCase))
             {
                 var quest = q;
                 bool mine = accepted.Contains(q.Id);
@@ -676,9 +677,11 @@ namespace OpenVCO.UI
             if (!buying && !r.Stops.Any(st => st.Orders.Any(o => o.Kind == OrderKind.BuyForQuest && o.QuestId == q.Id)))
             {
                 var markets = Atlas.Shops(ViewId.TradeGoods).Where(n => n.Shop[ViewId.TradeGoods].Contains(q.Item)).Select(n => WorldAtlas.PortOf(n.Scene)).Distinct()
-                    .Select(PortName).Take(6).ToList();
-                Say(GoodsName(q.Item) + " is not sold at the stops of this route. Add a stop where it is sold"
-                    + (markets.Count > 0 ? " (" + string.Join(", ", markets) + ")" : "") + " and use + Quest there.");
+                    .Select(p => Core.Loc.Tr(PortName(p))).Take(6).ToList();
+                // whole sentences, the names put in translated: a list of ports inside a sentence is not looked up
+                Say(markets.Count > 0
+                    ? string.Format(Core.Loc.Tr("{0} is not sold at the stops of this route. Add a stop where it is sold ({1}) and use + Quest there."), ShownGoods(q.Item), string.Join(", ", markets))
+                    : string.Format(Core.Loc.Tr("{0} is not sold at the stops of this route. Add a stop where it is sold and use + Quest there."), ShownGoods(q.Item)));
             }
         }
 
@@ -698,6 +701,9 @@ namespace OpenVCO.UI
         // ---- names and prices ----------------------------------------------------------------------------------------------
 
         static string GoodsName(string key) => string.IsNullOrEmpty(key) ? "?" : UiText.Get(key) ?? key;
+
+        /// <summary>The name as the player reads it; lists are sorted by it.</summary>
+        static string ShownGoods(string key) => Core.Loc.Tr(GoodsName(key));
 
         static string QuestGoods(int id) => Atlas.Quests.TryGetValue(id, out var q) ? q.Item : "";
 
@@ -720,11 +726,12 @@ namespace OpenVCO.UI
             return q.Count + " x " + GoodsName(q.Item) + " to " + (Atlas.Npcs.FirstOrDefault(n => n.Id == q.ReturnTo)?.Called ?? "?") + " in " + PortName(NpcPort(q.ReturnTo)) + (state.Length > 0 ? "  (" + state + ")" : "");
         }
 
-        static string PriceText(int port, string goods, bool buy)
+        /// <summary>A good with the price seen in this port, in the player's language ("Silver  buy 26" as a whole was not looked up).</summary>
+        static string Priced(int port, string goods, bool buy)
         {
             var n = Captain.Instance.Pilot?.Prices.Get(port, goods);
             int v = n == null ? 0 : buy ? n.Buy : n.Sell;
-            return v > 0 ? "  " + (buy ? "buy " : "sells ") + v : "";
+            return v > 0 ? string.Format(Core.Loc.Tr(buy ? "{0}  buy {1}" : "{0}  sells {1}"), ShownGoods(goods), v) : ShownGoods(goods);
         }
 
         string PriceLines(string goods)

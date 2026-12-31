@@ -28,6 +28,7 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/World/PairGuard.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/ShoulderRange.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/ShaftHand.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/HammerClick.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/HandAxe.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/PetGlide.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/PackTrail.cs" LinkBase="Client" />

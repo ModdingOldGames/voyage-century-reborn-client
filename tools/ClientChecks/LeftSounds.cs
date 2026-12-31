@@ -85,12 +85,37 @@ namespace OpenVCO.ClientChecks
             check(Seen(0f) < 0f, "nobody there: not known");
         }
 
+        /// <summary>The hammer of a pistol: once for a shot, clear of it, and in no movement that repeats itself.</summary>
+        static void Hammers(Action<bool, string> check, CaptainMoves moves, string assets)
+        {
+            const float click = .21f; // length of our own sound, seconds
+            foreach (var clip in moves.Clips.Clips)
+            {
+                int at = OtherSide.Hammer(clip);
+                if (clip.Name.StartsWith("attack6_", StringComparison.OrdinalIgnoreCase)) continue; // a musket: HammerClickChecks
+                if (!clip.Name.StartsWith("attack5_", StringComparison.OrdinalIgnoreCase)) { if (at >= 0) check(false, $"{moves.File} {clip.Name}: a hammer in a clip that is no plain pistol shot"); continue; }
+                float shot = clip.Events.Where(Shot).Select(e => e.ClampedFrame(clip) - clip.StartFrame).DefaultIfEmpty(-1).Min();
+                check(shot >= 0f && at >= 0 && (shot - at) / OtherSide.Fps >= click, $"{moves.File} {clip.Name}: hammer at frame {at}, shot at {shot}");
+            }
+            check(OtherSide.Hammer(moves.Clips.Find("attacking5")) < 0 && OtherSide.Hammer(null) < 0, $"{moves.File}: none while he only stands there");
+            using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(assets, "StreamingAssets", "OpenVCO", $"offhand_pistol.{moves.Sex}{(moves.Modern ? ".new" : "")}.json")));
+            float fps = json.RootElement.GetProperty("fps").GetSingle();
+            foreach (var arm in json.RootElement.GetProperty("clips").EnumerateObject())
+            {
+                var cocks = arm.Value.TryGetProperty("events", out var events) ? events.EnumerateArray().Where(e => e.GetProperty("name").GetString() == "cock").Select(e => e.GetProperty("frame").GetInt32()).ToList() : new List<int>();
+                bool after = arm.Name is "reload" or "recock";
+                bool good = after ? cocks.Count == 1 && (arm.Value.GetProperty("frames").GetArrayLength() - cocks[0]) / fps >= click : cocks.Count == 0;
+                check(good, $"{moves.File} left pistol, {arm.Name}: {cocks.Count} time(s) cocked" + (after ? ", over before the movement ends" : ""));
+            }
+        }
+
         public static void Run(Action<bool, string> check, string assets)
         {
             Reach(check);
             foreach (var moves in CaptainMoves.All("the sounds of the left hand"))
             {
                 string who = moves.File;
+                Hammers(check, moves, assets);
                 bool man = moves.Sex == "man";
                 var known = new List<string>();
                 foreach (bool pair in new[] { false, true })

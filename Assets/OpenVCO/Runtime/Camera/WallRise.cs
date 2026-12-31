@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace OpenVCO.CameraRig
 {
@@ -69,6 +70,43 @@ namespace OpenVCO.CameraRig
             if (float.IsNaN(_since)) _since = now;
             if (now - _since >= (wish > To ? UpAfter : DownAfter)) { To = wish; _since = float.NaN; }
             return To;
+        }
+    }
+
+    /// <summary>
+    /// Caves whose rock leans over the ways: the captain's feet stand in the open, his chest, about which the camera turns, lies behind the
+    /// rock (Mallorca -145 / 293: by 1 cm). The camera was held there at once and saw the back of the rock. The point is moved out of
+    /// it, sideways, away from the face. Without Unity, for tools/ClientChecks.
+    /// </summary>
+    public static class FreeFocus
+    {
+        /// <summary>Distance kept from the face (m): outside the camera's sphere; and the least, which is kept in every frame.</summary>
+        public const float Room = 0.45f, Least = 0.05f;
+        /// <summary>Height (m) over the feet from which the way up to the chest is looked at.</summary>
+        public const float Knee = 0.4f;
+        const float Most = 1.5f;
+
+        /// <summary>The first face between two points, with the normal towards the first.</summary>
+        public delegate bool Hit(Vector3 from, Vector3 to, out Vector3 point, out Vector3 normal);
+
+        /// <summary>How far the point has to move from <paramref name="focus"/>, beginning with the move <paramref name="start"/>. Where moving
+        /// aside does not help (a low roof, a cleft) it stays under the rock, on the line from the knee.</summary>
+        public static Vector3 Shift(Hit hit, Vector3 knee, Vector3 focus, Vector3 start, float room)
+        {
+            Vector3 shift = start;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!hit(knee, focus + shift, out Vector3 point, out Vector3 normal)) return shift;
+                var side = new Vector3(normal.X, 0f, normal.Z);
+                float flat = side.Length();
+                if (flat < 0.2f) break;
+                Vector3 next = shift + side / flat * ((room - Vector3.Dot(focus + shift - point, normal)) / flat);
+                if ((next - start).Length() > Most) break;
+                shift = next;
+            }
+            if (!hit(knee, focus + shift, out Vector3 at, out _)) return shift;
+            Vector3 way = at - knee;
+            return knee + way * Math.Max(0f, 1f - Math.Min(room, 0.35f) / Math.Max(0.01f, way.Length())) - focus;
         }
     }
 }

@@ -57,6 +57,30 @@ namespace OpenVCO.World
             return true;
         }
 
+        /// <summary>Clip frames from the click of the hammer to the shot, 0.4 s (ours: no clip of 0.70 shows the hammer drawn).</summary>
+        internal const int HammerLead = 6;
+
+        /// <summary>The sound of cocking a pistol. 0.70 has none: ours, made in code (tools/weapon-sounds), chosen by the owner.</summary>
+        internal const string HammerSound = "own/cock-pistol";
+        /// <summary>The heavier lock of a musket, before each plain shot of a long gun; ours as well. No bolt after it: these guns have none.</summary>
+        internal const string LockSound = "own/cock-musket";
+        /// <summary>Volume of our own locks (ours): the shot is far louder. The files are levelled for it.</summary>
+        internal const float CockLoudness = .5f;
+
+        /// <summary>What is heard when the weapon of a plain shot is cocked; null for every other clip.</summary>
+        internal static string Cocking(AnimationClip clip) => clip == null ? null
+            : clip.Name.StartsWith("attack5_", StringComparison.OrdinalIgnoreCase) ? HammerSound
+            : clip.Name.StartsWith("attack6_", StringComparison.OrdinalIgnoreCase) ? LockSound : null;
+
+        /// <summary>The frame at which the hammer of a gun in the right hand is drawn, on the way up to a plain shot; -1 for every other clip.</summary>
+        internal static int Hammer(AnimationClip clip)
+        {
+            if (Cocking(clip) == null) return -1;
+            foreach (var e in clip.Events)
+                if (string.Equals(e.Name?.Trim(), "pat39", StringComparison.OrdinalIgnoreCase)) return Math.Max(0, e.ClampedFrame(clip) - clip.StartFrame - HammerLead);
+            return -1;
+        }
+
         static bool Marks(AnimationEvent e)
         {
             string n = (e.Name ?? "").Trim();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenVCO.Client.World;
 using OpenVCO.Formats.Ini;
 using OpenVCO.World;
 using UnityEngine;
@@ -121,6 +122,27 @@ namespace OpenVCO.Audio
                 int n = s.GetInt("BODY") ?? s.GetInt("body") ?? s.GetInt("AIR") ?? s.GetInt("air") ?? 0;
                 if (n > 0) { Fired++; a.Play(SoundBank.EffectId(n), transform.position, null, _volume); }
             }
+        }
+
+        static readonly SoundConfig Own = new SoundConfig { Name = "own hammer", MaxPlay = 4 };
+        readonly HammerClick _hammer = new HammerClick();
+
+        /// <summary>The hammer of the left hand's pistol is drawn.</summary>
+        internal void Cock() => Cock(_hammer.Left(Time.time));
+
+        void Cock(string sound)
+        {
+            if (sound == null) return;
+            bool self = View && View.IsSelf;
+            VcoAudio.Ensure().Play(sound, null, transform, OtherSide.CockLoudness, self ? Own : OpenVCO.World.SheathedWeapon.Near);
+        }
+
+        // the right hand's gun, alone or together with the left one: once for each shot
+        void LateUpdate()
+        {
+            var clip = _anim ? _anim.Heard : null;
+            if (clip == null || View == null || View.Entity == null || !(View.Entity.Category is EntityCategory.Self or EntityCategory.Player)) return;
+            Cock(_hammer.Right(clip, _anim.JointFrame, _anim.Once, Time.time));
         }
 
         void OnDestroy()

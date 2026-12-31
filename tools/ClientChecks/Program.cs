@@ -61,6 +61,7 @@ namespace OpenVCO.ClientChecks
                 OwnRigChecks.Run(Check, _root);
                 LeftBlowChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 ShaftHandChecks.Run(Check);
+                HammerClickChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 WearFileChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 HandAxeChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 ArmLimits.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
@@ -70,6 +71,7 @@ namespace OpenVCO.ClientChecks
                 TextureSizeChecks.Run(Check, _root);
                 InputChecks.Run(Check, Runtime());
                 OptionTipChecks.Run(Check, Runtime());
+                RouteWindowChecks.Run(Check, Runtime());
                 SkillTipChecks.Run(Check, Runtime());
                 SpokenTextChecks.Run(Check, Runtime());
                 WindowTextChecks.Run(Check, Runtime());

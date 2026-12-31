@@ -50,7 +50,7 @@ namespace OpenVCO.UI
         public static string Closed()
         {
             var main = Main;
-            if (SkillOf(main) != null && BothHands(main)) return string.Format(Loc.Tr("{0} needs both hands."), UiText.ItemName(main));
+            if (SkillOf(main) != null && BothHands(main)) return string.Format(Loc.Tr("{0} needs both hands."), Loc.Tr(UiText.ItemName(main)));
             if (!OneHanded(main)) return Loc.Tr("Take a one-handed weapon in the main hand first.");
             if (!Trained(SkillOf(main))) return string.Format(Loc.Tr("Off hand: {0}"), Needs(SkillOf(main)));
             return null;
@@ -120,7 +120,7 @@ namespace OpenVCO.UI
             {
                 int more = Attack(item) - Attack(worn);
                 note += Line(more > 0 ? UiTooltip.Green : more < 0 ? SlotUnlocks.BadColor : SlotUnlocks.Dim,
-                    string.Format(Loc.Tr("Off hand now: {0}, attack {1} ({2})"), UiText.ItemName(worn), Attack(worn), more.ToString("+0;-0;0", CultureInfo.InvariantCulture)));
+                    string.Format(Loc.Tr("Off hand now: {0}, attack {1} ({2})"), Loc.Tr(UiText.ItemName(worn)), Attack(worn), more.ToString("+0;-0;0", CultureInfo.InvariantCulture)));
             }
             return note;
         }
@@ -149,9 +149,9 @@ namespace OpenVCO.UI
         public static string StateTip()
         {
             if (!Pistol(Weapon))
-                return "<color=" + UiTooltip.Yellow + ">" + UiText.ItemName(Weapon) + "</color>\n<color=" + SlotUnlocks.Dim + ">" + Loc.Tr("The blade in the off hand strikes after every third blow of the main hand.") + "</color>";
+                return "<color=" + UiTooltip.Yellow + ">" + Loc.Tr(UiText.ItemName(Weapon)) + "</color>\n<color=" + SlotUnlocks.Dim + ">" + Loc.Tr("The blade in the off hand strikes after every third blow of the main hand.") + "</color>";
             int left = Mathf.CeilToInt(Loading);
-            return "<color=" + UiTooltip.Yellow + ">" + UiText.ItemName(Weapon) + "</color>\n<color=" + (left > 0 ? SlotUnlocks.Dim : UiTooltip.Green) + ">"
+            return "<color=" + UiTooltip.Yellow + ">" + Loc.Tr(UiText.ItemName(Weapon)) + "</color>\n<color=" + (left > 0 ? SlotUnlocks.Dim : UiTooltip.Green) + ">"
                 + (left > 0 ? string.Format(Loc.Tr("The pistol in the off hand is being loaded: {0} s."), left) : Loc.Tr("The pistol in the off hand is loaded.")) + "</color>";
         }
 

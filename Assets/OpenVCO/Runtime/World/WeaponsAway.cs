@@ -166,7 +166,7 @@ namespace OpenVCO.World
         static string SoundOf(string kind) => kind switch { "sabre" => "SE3026", "sword" or "greatsword" => "SE3013", "gun" or "pistol" or "longpistol" => "SE3015", _ => "SE3025" };
 
         /// <summary>Others drawing are heard from near by (estimate): as loud as one's own to 3 m, a quarter at 12 m, nothing from 20 m on.</summary>
-        static readonly SoundConfig Near = new SoundConfig { Name = "draw near by", Is3D = true, MinDistance = 3f, MaxDistance = 20f, MaxPlay = 2 };
+        internal static readonly SoundConfig Near = new SoundConfig { Name = "draw near by", Is3D = true, MinDistance = 3f, MaxDistance = 20f, MaxPlay = 2 };
         /// <summary>Seconds between two others that are heard, whatever they draw: a crowd drawing together makes no rattle.</summary>
         const float Apart = .4f;
         static float s_other = -1f;

@@ -287,7 +287,7 @@ namespace OpenVCO.UI
                 if (piece.Cell != 4 && piece.Cell != 5)
                 {
                     int amount = UiText.Int(piece.Item, "Amount", 1);
-                    names.Add((amount > 1 ? amount + " \u00d7 " : "") + UiText.ItemName(piece.Item));
+                    names.Add((amount > 1 ? amount + " \u00d7 " : "") + Loc.Tr(UiText.ItemName(piece.Item)));
                 }
             return names.Count == 0 ? "" : "\n" + string.Format(Loc.Tr("Her equipment goes onto your flagship's Equip page, or into your warehouse when that is full: {0}."), string.Join(", ", names));
         }
@@ -299,7 +299,7 @@ namespace OpenVCO.UI
         {
             string order = "TakeShipGear " + _serial.ToString(CultureInfo.InvariantCulture) + " " + ship.Index.ToString(CultureInfo.InvariantCulture)
                 + " " + piece.Cell.ToString(CultureInfo.InvariantCulture) + " " + piece.Name;
-            Ui.Panel<MessageBoxPanel>().Ask(string.Format(Loc.Tr("Bring this from {0} to your flagship: {1}?"), ship.Name, UiText.ItemName(piece.Item)), () => Client?.Command(order), owner: this);
+            Ui.Panel<MessageBoxPanel>().Ask(string.Format(Loc.Tr("Bring this from {0} to your flagship: {1}?"), ship.Name, Loc.Tr(UiText.ItemName(piece.Item))), () => Client?.Command(order), owner: this);
         }
 
         /// <summary>Her cells: a picture for each piece with the usual tooltip, a dark empty place for the others.</summary>

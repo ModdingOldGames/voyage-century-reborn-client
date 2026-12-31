@@ -139,8 +139,12 @@ namespace OpenVCO.Audio
         /// <summary>Effect number from sound.ini / CannonEffect.ini / .ani events: n -> SE(5000 + n).</summary>
         public static string EffectId(int n) => n <= 0 ? null : n >= 1000 ? "SE" + n.ToString(CultureInfo.InvariantCulture) : "SE" + (5000 + n).ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>"own/name": a sound of ours, Resources/OpenVCO/Weapons/name (made by tools/weapon-sounds), not one of the install.</summary>
+        const string Own = "own/";
+
         public static SoundEntry Get(string id)
         {
+            if (id != null && id.StartsWith(Own, StringComparison.Ordinal)) return new SoundEntry { Id = id, Files = { id } };
             Load();
             string n = Normalize(id);
             return n != null && _entries.TryGetValue(n, out var e) ? e : null;
@@ -202,8 +206,9 @@ namespace OpenVCO.Audio
             if (string.IsNullOrEmpty(file)) return null;
             if (Clips.TryGetValue(file, out var c) && c != null) return c;
             if (Missing.Contains(file)) return null;
-            string path = SoundPath(file);
-            c = path != null && path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ? WavLoader.Load(path) : null;
+            bool own = file.StartsWith(Own, StringComparison.Ordinal);
+            string path = own ? null : SoundPath(file);
+            c = own ? Resources.Load<AudioClip>("OpenVCO/Weapons/" + file.Substring(Own.Length)) : path != null && path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ? WavLoader.Load(path) : null;
             if (c == null) { Missing.Add(file); return null; }
             Clips[file] = c;
             return c;

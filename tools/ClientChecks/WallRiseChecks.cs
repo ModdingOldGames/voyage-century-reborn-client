@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using OpenVCO.CameraRig;
 
 namespace OpenVCO.ClientChecks
@@ -40,6 +41,34 @@ namespace OpenVCO.ClientChecks
             check(WallRise.SoftShare(0f, 80f) == 1f, "maze camera: without a rise the camera glides towards walls as before");
             check(WallRise.Wanted(Corridor(0.4f, 100, 0.9f), 30, 14) == 0 && WallRise.CaptainFade(0.5f) >= 0.89f && WallRise.CaptainFade(1.5f) == 0f,
                 "maze camera: the back to the wall under a low ceiling: no rise, the captain fades");
+            // Mallorca -145 / 293: the face leans over the captain and passes 1 cm in front of his chest
+            var knee = new Vector3(0, 0.4f, 0);
+            var chest = new Vector3(0, 1.6f, 0);
+            FreeFocus.Hit Rock(Vector3 on, Vector3 face, bool roof) => (Vector3 from, Vector3 to, out Vector3 point, out Vector3 normal) =>
+            {
+                point = normal = Vector3.Zero;
+                float best = 2f;
+                foreach (var (p, n) in roof ? new[] { (on, face), (new Vector3(0, 1.2f, 0), -Vector3.UnitY) } : new[] { (on, face) })
+                {
+                    float a = Vector3.Dot(from - p, n), b = Vector3.Dot(to - p, n);
+                    if (a <= 0f || b > 0f || a / (a - b) >= best) continue;
+                    best = a / (a - b);
+                    point = from + (to - from) * best;
+                    normal = n;
+                }
+                return best < 2f;
+            };
+            var leaning = Vector3.Normalize(new Vector3(0.9f, -0.44f, -0.06f));
+            var cave = Rock(chest + new Vector3(0.01f, 0, 0), leaning, false);
+            Vector3 moved = FreeFocus.Shift(cave, knee, chest, Vector3.Zero, FreeFocus.Room);
+            float off = Vector3.Dot(chest + moved - (chest + new Vector3(0.01f, 0, 0)), leaning);
+            check(cave(knee, chest, out _, out _) && !cave(knee, chest + moved, out _, out _) && Math.Abs(off - FreeFocus.Room) < 0.01f && moved.Length() < 0.7f,
+                "cave camera: rock leaning over the captain: the camera turns about a point " + off.ToString("0.00") + " m in front of it, " + moved.Length().ToString("0.00") + " m aside");
+            Vector3 least = FreeFocus.Shift(cave, knee, chest, Vector3.Zero, FreeFocus.Least);
+            check(!cave(knee, chest + least, out _, out _) && least.Length() < 0.1f, "cave camera: one step into it moves the point by " + least.Length().ToString("0.00") + " m only, no jump");
+            check(FreeFocus.Shift(Rock(new Vector3(-2, 0, 0), Vector3.UnitX, false), knee, chest, Vector3.Zero, FreeFocus.Room) == Vector3.Zero, "cave camera: a wall beside the captain moves nothing");
+            Vector3 low = FreeFocus.Shift(Rock(new Vector3(-9, 0, 0), Vector3.UnitX, true), knee, chest, Vector3.Zero, FreeFocus.Room);
+            check(chest.Y + low.Y < 1.2f && chest.Y + low.Y > 0.4f, "cave camera: under a low roof the point stays below it (" + (chest.Y + low.Y).ToString("0.00") + " m)");
             var rise = new WallRise();
             var wall = Corridor(3, 6, 1000);
             float t = 0;

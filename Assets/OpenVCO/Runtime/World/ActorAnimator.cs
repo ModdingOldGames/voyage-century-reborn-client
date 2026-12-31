@@ -677,6 +677,8 @@ namespace OpenVCO.World
         /// <summary>The clip frame a joint strike is at, and the one at which its second weapon strikes.</summary>
         internal float JointFrame => FrameOf(_current) - _current.Clip.StartFrame;
         internal float SecondContact { get; private set; }
+        /// <summary>The clip whose sounds are heard, for the hammer of a gun (HammerClick); null while the figure is silent.</summary>
+        internal OpenVCO.Formats.Animation.AnimationClip Heard => Silent ? null : _current.Clip;
         internal float GuardShare => _current.Together?.GuardShare(BothHit ? _current.Impact : FrameOf(_current) - _current.Clip.StartFrame) ?? 1f;
         internal bool BothHit { get; private set; }
         /// <summary>0..1: a plain blow of the right hand is on its way back to the guard; -1 when none is on.</summary>

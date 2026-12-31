@@ -150,6 +150,27 @@ namespace OpenVCO.CameraRig
             return _physics.Raycast(origin, direction, out _, distance, ~0, QueryTriggerInteraction.Ignore);
         }
 
+        static readonly FreeFocus.Hit _face = Face;
+        static bool Face(System.Numerics.Vector3 from, System.Numerics.Vector3 to, out System.Numerics.Vector3 point, out System.Numerics.Vector3 normal)
+        {
+            var o = new Vector3(from.X, from.Y, from.Z);
+            var d = new Vector3(to.X, to.Y, to.Z) - o;
+            float len = d.magnitude;
+            bool any = _physics.Raycast(o, d / Mathf.Max(len, 1e-4f), out RaycastHit hit, len, ~0, QueryTriggerInteraction.Ignore);
+            point = new System.Numerics.Vector3(hit.point.x, hit.point.y, hit.point.z);
+            normal = new System.Numerics.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
+            return any;
+        }
+
+        /// <summary>Caves: how far the point the camera turns about has to move out of rock that leans over the captain (<see cref="FreeFocus"/>).</summary>
+        public static Vector3 FocusShift(Vector3 feet, Vector3 focus, Vector3 start, float room)
+        {
+            if (!Passages || Count == 0 || !_physics.IsValid()) return Vector3.zero;
+            var s = FreeFocus.Shift(_face, new System.Numerics.Vector3(feet.x, feet.y + FreeFocus.Knee, feet.z), new System.Numerics.Vector3(focus.x, focus.y, focus.z),
+                new System.Numerics.Vector3(start.x, start.y, start.z), room);
+            return new Vector3(s.X, s.Y, s.Z);
+        }
+
         public static float Clamp(Vector3 focus, Vector3 wanted, float radius = -1f)
         {
             if (radius < 0f) radius = CurrentRadius;

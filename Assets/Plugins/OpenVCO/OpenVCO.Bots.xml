@@ -3113,6 +3113,44 @@
         <member name="P:OpenVCO.Bots.Behaviours.UtilityBrain.History">
             <summary>Behaviour switches, newest last (bounded).</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour">
+            <summary>
+            Has time for the player it was just talking to: leaves its own business, comes up to him where the answer needs it (a
+            trade, a duel), stands and waits until <see cref="P:OpenVCO.Bots.BotOrders.WaitUntil"/>, and stays while a trade window is open. Then
+            the errand it left goes on. The social reflex only answers; whatever ran beside it (a quest) walked on with the next
+            tick, so "Come closer and I'll trade with you" came from a bot on its way out of town.
+            Gives way at once to a fight, a duel, an arena match, a team and "follow".
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.TradeSeconds">
+            <summary>Seconds a bot waits after "come closer" and an offered trade / after an invitation or a challenge / after a word.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.AnswerSeconds">
+            <summary>Seconds a bot waits after "come closer" and an offered trade / after an invitation or a challenge / after a word.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.TalkSeconds">
+            <summary>Seconds a bot waits after "come closer" and an offered trade / after an invitation or a challenge / after a word.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.TradeReach">
+            <summary>Metres: how near it comes for a trade and a duel; a player farther away than TalkRange stops nobody with a word.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.DuelReach">
+            <summary>Metres: how near it comes for a trade and a duel; a player farther away than TalkRange stops nobody with a word.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.TalkRange">
+            <summary>Metres: how near it comes for a trade and a duel; a player farther away than TalkRange stops nobody with a word.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.Desire">
+            <summary>Above every errand of its own; what matters more is asked for in <see cref="M:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.Wanted(OpenVCO.Bots.BotContext)"/>.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.Wait(OpenVCO.Bots.BotContext,System.String,System.Double,System.Single,System.Action)">
+            <summary>Asks the bot to wait for a player. A shorter wait never cuts a longer one short.</summary>
+            <param name="reach">come up to him as near as this (m); 0 = stand where it is</param>
+            <param name="then">to do once it is that near</param>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.WaitForPlayerBehaviour.Talk(OpenVCO.Bots.BotContext,System.String)">
+            <summary>A word from a player close by: it stops to talk.</summary>
+        </member>
         <member name="P:OpenVCO.Bots.BotRunnerOptions.GamePort">
             <summary>0 = ask the list server.</summary>
         </member>
@@ -3344,6 +3382,10 @@
         </member>
         <member name="P:OpenVCO.Bots.BotOrders.HoldUntil">
             <summary>Stay put until this time (seconds of bot time).</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.BotOrders.WaitFor">
+            <summary>Player the bot has time for right now, until when, how near it comes to him (0 = stands) and what it does then
+            (WaitForPlayerBehaviour).</summary>
         </member>
         <member name="P:OpenVCO.Bots.BotOrders.Assist">
             <summary>Player who asked for help against monsters, and until when.</summary>

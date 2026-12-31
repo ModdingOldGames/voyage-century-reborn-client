@@ -168,6 +168,17 @@ namespace OpenVCO.CameraRig
         readonly WallRise _rise = new WallRise();
         float _riseSpeed;
 
+        Vector3 _focusShift, _focusSpeed;
+
+        /// <summary>Out of rock that leans over the captain: eased, but never a frame inside it.</summary>
+        Vector3 OutOfRock(Vector3 focus, float dt)
+        {
+            if (!CameraPatches.Passages) return _focusShift = _focusSpeed = Vector3.zero;
+            var to = CameraPatches.FocusShift(Target.position, focus, Vector3.zero, FreeFocus.Room);
+            _focusShift = Vector3.SmoothDamp(_focusShift, to, ref _focusSpeed, 0.2f, 10f, Mathf.Max(dt, 1e-4f));
+            return CameraPatches.FocusShift(Target.position, focus, _focusShift, FreeFocus.Least);
+        }
+
         void TickRise(Vector3 focus, float pitch, float d, float dt)
         {
             bool on = RiseAtWalls && CameraPatches.Passages && Target != null && CameraPatches.Count > 0;
@@ -312,6 +323,7 @@ namespace OpenVCO.CameraRig
                 }
                 _lastTarget = Target;
                 _lastTargetPos = Target.position;
+                focus += OutOfRock(focus, dt);
             }
             // Land: DefaultAngle (681 mrad) is the camera's elevation seen from the character's feet while it looks at the
             // point CameraH above them, so the view itself is flatter (11 m, 39 deg -> 29.9 deg): the 0.70 Athens Port

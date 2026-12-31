@@ -93,6 +93,7 @@ namespace OpenVCO.World
             public int BeltFrom = -1, BeltTo = -1; // turns between lying at the belt and lying in the hand
             public int Hit = -1; // a blade strikes
             public int Shot = -1, AimFrom = -1, AimTo = -1;
+            public int Cock = -1; // the hammer is drawn
             public VolleyAim Volley;
             public int Grip = -1; // draw: in the fist from here; put_away: out of it
             public List<(float At, Formats.Animation.AnimationEvent Event)> Events; // of a 0.70 clip, seconds
@@ -590,6 +591,7 @@ namespace OpenVCO.World
                 foreach (var e in c["events"].Items())
                 {
                     if (e["name"].Text() == "shot") clip.Shot = e["frame"].Int();
+                    else if (e["name"].Text() == "cock") clip.Cock = e["frame"].Int();
                     else if (e["name"].Text() == "hit") clip.Hit = e["frame"].Int();
                     else if (e["name"].Text() == "grip" || e["name"].Text() == "release") clip.Grip = e["frame"].Int();
                 }
@@ -1240,6 +1242,12 @@ namespace OpenVCO.World
                 }
             }
             else if (_now.Shot >= 0 && _fired == 0 && _time * _now.Fps >= _now.Shot) { _fired = 1; Bang(); }
+            else if (_now.Cock >= 0 && _fired == 0 && _time * _now.Fps >= _now.Cock)
+            {
+                _fired = 1;
+                // not where a blow of the right hand has covered the movement
+                if (_inHand && !_cocked && _readyLeft < .5f && _for.TryGetComponent<ActorSounds>(out var sounds)) sounds.Cock();
+            }
         }
 
         internal static void Sample(Clip clip, float frame, Quaternion[] pose, ref Quaternion collar)
