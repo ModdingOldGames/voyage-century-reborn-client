@@ -126,8 +126,8 @@ namespace OpenVCO.UI
             Close(_shelfBody, MarketW, Dismiss, "Back");
             ItemDropZone.Cover(_shelfBody, MarketW, y, "Put it down here to sell it", source => SellsHere(null, source), source => SellFrom(source.View, source));
             w.sizeDelta = new Vector2(MarketW, y);
-            if (Mathf.Abs(w.anchoredPosition.x - ConversationView.X) < 0.5f)
-                w.anchoredPosition = new Vector2(ConversationView.X, -Mathf.Clamp(592 - y, 24f, ConversationView.Y));
+            if (Mathf.Abs(w.anchoredPosition.x - ConversationView.X) < 0.5f || Ui.SetAside(w))
+                w.anchoredPosition = new Vector2(w.anchoredPosition.x, -Mathf.Clamp(592 - y, 24f, ConversationView.Y));
             UiDragHandle.Clamp(w);
             _shelfBody.SetAsFirstSibling();
         }
@@ -225,7 +225,8 @@ namespace OpenVCO.UI
                 float room = _rowBoard[i].GetComponent<RectTransform>().sizeDelta.x - 14 - Mathf.Max(64, _rowPrice[i].preferredWidth + 10) - 43;
                 _rowNote[i].rectTransform.anchoredPosition = new Vector2(43 + room - 228, 0);
                 // "needs Mining / Timber-felling / Planting / Fishing 1" lay over the name: smaller, then cut, the whole of it in the tip
-                bool cut = Shorten(_rowNote[i], room * 0.45f);
+                // a short name leaves the reason more room
+                bool cut = Shorten(_rowNote[i], Mathf.Min(228f, Mathf.Max(room * 0.45f, room - _rowName[i].preferredWidth - 10)));
                 _cells[i].Set(UiData.ItemIcon(item), 0, item, UiText.ItemTooltip(item, true) + (cut ? "\n<color=#ff7a3c>" + why + "</color>" : ""));
                 Shorten(_rowName[i], room - (why.Length > 0 ? _rowNote[i].preferredWidth + 10 : 0));
             }

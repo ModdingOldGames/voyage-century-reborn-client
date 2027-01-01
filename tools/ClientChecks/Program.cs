@@ -79,6 +79,7 @@ namespace OpenVCO.ClientChecks
                 ServerWordChecks.Run(Check, Runtime());
                 GatherDotChecks.Run(Check, Runtime());
                 ShopQuestionChecks.Run(Check);
+                ShopRoomChecks.Run(Check, Runtime());
                 ShipWindowChecks.Run(Check, Runtime());
                 CompanyShipChecks.Run(Check, Runtime());
                 SailChecks.Run(Check);

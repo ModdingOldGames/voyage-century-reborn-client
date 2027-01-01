@@ -147,6 +147,8 @@ namespace OpenVCO.UI
         void Wire(ItemSlot cell)
         {
             cell.LeftClick = Take;
+            // the click takes out at once, as the talk and the tip say; dragging carries it to the bag
+            cell.ClickFirst = c => { if (!c.HasItem) return false; Take(c); return true; };
             cell.RightClick = Take;
             // a picked-up (or dragged) bag item clicked onto a cell is stored: the same Select the bag click sends
             cell.Accepts = (target, source) => source.HasItem && source.View >= ViewId.BagEquip && source.View <= ViewId.BagItems;

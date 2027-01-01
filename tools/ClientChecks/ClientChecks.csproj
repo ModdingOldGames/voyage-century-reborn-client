@@ -41,6 +41,7 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/GatherDots.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/SailGroups.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ShopQuestion.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/ShopRoom.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ItemPickup.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/GroundSeat.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ChatFaces.cs" LinkBase="Client" />

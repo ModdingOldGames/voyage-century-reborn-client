@@ -88,6 +88,9 @@
         <member name="P:OpenVCO.Bots.Autopilot.FarmSettings.Radius">
             <summary>Fight only monsters within this distance (m) of the spot where farming started.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Autopilot.FarmSettings.RadiusLeft">
+            <summary>The captain left the radius as it was: with its circle empty the farm then looks a little further (FarmBehaviour.Further).</summary>
+        </member>
         <member name="P:OpenVCO.Bots.Autopilot.FarmSettings.LevelsAbove">
             <summary>Highest monster level = own fighting level + this.</summary>
         </member>
@@ -295,8 +298,20 @@
             <summary>Auto-Attack lock: the host passes the monster selected when the farm starts (call before Start; 0 = none,
             then the first monster attacked sets the kind).</summary>
         </member>
-        <member name="P:OpenVCO.Bots.Autopilot.FarmBehaviour.Waiting">
+        <member name="P:OpenVCO.Bots.Autopilot.FarmBehaviour.WaitingFor">
             <summary>A farm that keeps to one kind says so: with other monsters in reach it looked as if it did not see them.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour.HintSeconds">
+            <summary>Seconds with nothing in reach after which the status names the way out.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.Waiting(OpenVCO.Bots.BotContext)">
+            <summary>After a while with nothing in reach the status says what the captain can do about it (not under the lock, which names its own reason).</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour._idleSince">
+            <summary>Since when nothing was in reach; -1 = something is.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour._nextFurther">
+            <summary>Since when nothing was in reach; -1 = something is.</summary>
         </member>
         <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.Resume(OpenVCO.Bots.BotContext,System.Double)">
             <summary>Back from a pause: the spot, the lock, the kill count and the time limit (less the pause) stay; a new
@@ -320,6 +335,39 @@
         </member>
         <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.Pick(OpenVCO.Bots.BotContext)">
             <summary>The next monster by the settings, null when none qualifies.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour.FurtherBy">
+            <summary>How much further than its circle a farm with the radius left at the default looks once the circle is empty: less than the
+            1.6 times it chases a monster anyway.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour.ChaseBy">
+            <summary>How much further than its circle it follows a monster before it lets go.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour.StrongerThanOthers">
+            <summary>Clearly too strong: this many times the health of the others of its level, or of the captain when there are none.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Autopilot.FarmBehaviour.StrongerThanCaptain">
+            <summary>Clearly too strong: this many times the health of the others of its level, or of the captain when there are none.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.Further(OpenVCO.Bots.BotContext)">
+            <summary>
+            The circle is empty: a monster just outside it, for a captain who left the radius at the default (the monsters of the dungeons
+            stand singly, and an autopilot with nothing within 40 m stood idle beside them). Only where the whole way stays inside the
+            chase limit and clear of every exit, and never one that is clearly too strong for him.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.TooStrong(System.Int32,System.Collections.Generic.IEnumerable{System.Int32},System.Int32)">
+            <summary>Clearly too strong: more health than the captain and at least two and a half times that of the ordinary monsters of its level
+            in sight (a boss or a leader); without any other of its level in sight, three times the captain's health.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.StaysNear(System.Collections.Generic.IEnumerable{System.ValueTuple{System.Single,System.Single}},System.ValueTuple{System.Single,System.Single},System.Single)">
+            <summary>Every point of the way within reach of the spot.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.Passes(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single}},System.Single,System.Single,System.Single)">
+            <summary>The way comes within a distance of a point.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.FarmBehaviour.Candidates(OpenVCO.Bots.BotContext,System.Single,System.Single)">
+            <summary>The monsters that qualify by the settings between two distances from the spot, the first choice first.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Autopilot.HarvestBehaviour">
             <summary>
@@ -2540,6 +2588,9 @@
         <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.ProfessionKey">
             <summary>Memory key of the profession (int, 1-5) the population drew for the bot.</summary>
         </member>
+        <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour.LargeFee">
+            <summary>The server asks a player before a task takes this much (ClientSession.AskSilverFrom); a bot never pays it.</summary>
+        </member>
         <member name="F:OpenVCO.Bots.Behaviours.QuestBehaviour._handed">
             <summary>Articles handed in on earlier trips (goods ride in the hold, so a big step goes in trip by trip).</summary>
         </member>
@@ -4576,6 +4627,9 @@
         </member>
         <member name="P:OpenVCO.Bots.Perception.BotPerception.LastPort">
             <summary>The last land place the bot was in before this scene (for "back from X").</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Perception.BotPerception.HealReserve">
+            <summary>SP a captain's Medic keeps for his next healing (server, ClientSession.KeepSpForHealing); 0 for everybody else.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Personas.Persona">
             <summary>

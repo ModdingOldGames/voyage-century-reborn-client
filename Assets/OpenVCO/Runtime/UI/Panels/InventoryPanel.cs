@@ -376,7 +376,7 @@ namespace OpenVCO.UI
         }
 
         /// <summary>Sticky item move: window modes that take a bag click at once instead of a pick-up: shop Sell (the
-        /// mode cursor shows over own items, audit 101) and the mail parcel. Warehouse, trade and booth take a picked-up
+        /// mode cursor shows over own items, audit 101), the mail parcel and the open warehouse. Trade and booth take a picked-up
         /// item on their cells.</summary>
         bool ClickActs(ItemSlot cell)
         {
@@ -392,6 +392,8 @@ namespace OpenVCO.UI
             if (Ui.Panel<ShopPanel>().SellMode || Ui.Panel<ShopPanel>().TraderTakes(cell)) { Ui.Panel<ShopPanel>().SellFrom(cell.View, cell); return true; }
             if (Ui.Panel<BoothOtherPanel>().SellMode) { Ui.Panel<BoothOtherPanel>().SellFrom(cell); return true; }
             if (Ui.Panel<MailPanel>().IsOpen) { Ui.Panel<MailPanel>().Attach(cell); return true; }
+            // "Click something in your bag to store it here": the click picked the article up instead (Codex, round 8); dragging still carries it
+            if (Ui.Panel<WarehousePanel>().IsOpen) { Client?.ClickItem(cell.View, cell.Index); return true; }
             return false;
         }
 

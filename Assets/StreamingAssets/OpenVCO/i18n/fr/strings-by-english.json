@@ -177,6 +177,7 @@
  "Commoner": "Roturier",
  "Congo Jungle": "Jungle du Congo",
  "Coral Trading Ship": "Navire marchand de corail",
+ "Cornerstone": "Pierre angulaire",
  "Corsica": "Corse",
  "Corsica Battlefield": "Champ de bataille de Corse",
  "Corsica Pirate Flagship": "Vaisseau amiral pirate de Corse",
@@ -288,6 +289,7 @@
  "Ghost Bat": "Chauve-souris fantôme",
  "Giant": "Géant",
  "Giant Lizard": "Lézard géant",
+ "Giant Lord": "Seigneur géant",
  "Giant Sword": "Épée géante",
  "Giant Tarantula": "Tarentule géante",
  "Giant sea Serpent": "Serpent de mer géant",
@@ -831,6 +833,7 @@
  "leader": "chef",
  "minutes": "minutes",
  "ss": "ss",
+ "task reward": "récompense de tâche",
  "title": "titre",
  "welcome": "bienvenue"
 }

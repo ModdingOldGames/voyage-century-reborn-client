@@ -428,6 +428,7 @@ namespace OpenVCO.UI
         /// <summary>The five 0.70 professions, property WorkType 1-5 (research070 Professions, ebooktask EB040901-905). The second is
         /// "Imperial Guardian" as 0.70's own NewTask.idres names it ("Newbie Coutel (suitable for Imperial Guardian and Caribbean
         /// Pirate)", and namelist "Imperial Guardian's Clothes"); only the handbook text ebooktask.ini spells it "Empery Guardian".</summary>
+        internal static string ProfessionName(int work) => work >= 1 && work <= Professions.Length ? Professions[work - 1] : "";
         static readonly string[] Professions = { "Royal Military Officer", "Imperial Guardian", "Caribbean Pirate", "Treasure Hunter", "Armed Businessman" };
 
         /// <summary>"Caribbean Pirate  Lv 57" for a player or playerbot: the profession (none before the route is chosen) and the

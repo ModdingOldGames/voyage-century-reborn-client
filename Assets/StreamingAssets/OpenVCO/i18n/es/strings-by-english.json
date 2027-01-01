@@ -177,6 +177,7 @@
  "Commoner": "Plebeyo",
  "Congo Jungle": "Selva del Congo",
  "Coral Trading Ship": "Barco comercial de coral",
+ "Cornerstone": "Piedra angular",
  "Corsica": "Córcega",
  "Corsica Battlefield": "Campo de batalla de Córcega",
  "Corsica Pirate Flagship": "Buque insignia pirata de Córcega",
@@ -288,6 +289,7 @@
  "Ghost Bat": "Murciélago fantasma",
  "Giant": "Gigante",
  "Giant Lizard": "Lagarto gigante",
+ "Giant Lord": "Señor gigante",
  "Giant Sword": "Espada gigante",
  "Giant Tarantula": "Tarántula gigante",
  "Giant sea Serpent": "Serpiente marina gigante",
@@ -831,6 +833,7 @@
  "leader": "Líder",
  "minutes": "minutos",
  "ss": "ss",
+ "task reward": "Recompensa del encargo",
  "title": "Título",
  "welcome": "Bienvenido"
 }

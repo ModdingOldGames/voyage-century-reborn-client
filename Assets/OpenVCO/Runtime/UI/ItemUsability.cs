@@ -113,7 +113,7 @@ namespace OpenVCO.UI
                 int need = Convert.ToInt32(sex, CultureInfo.InvariantCulture);
                 if (need != (s.Female.Value ? 1 : 0)) return Core.Loc.Tr(need == 1 ? "for women only" : "for men only");
             }
-            if (WrongProfession(item)) return string.Format(Core.Loc.Tr("only for the profession {0}"), Core.Loc.Tr(UiText.IniOf("numtostring.ini")?.GetSection("NeedWork")?.Get(UiText.Str(item, "NeedWork")) ?? ""));
+            if (WrongProfession(item)) return string.Format(Core.Loc.Tr("only for {0}"), Core.Loc.Tr(WorldLabels.ProfessionName(UiText.Int(item, "NeedWork"))));
             int rank = UiText.Int(item, "NeedRank");
             if (rank > 0 && s.Rank < rank) return Core.Loc.Tr("needs a higher title");
             int ship = UiText.Int(item, "NeedShipLevel");

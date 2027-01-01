@@ -251,6 +251,9 @@ namespace OpenVCO.UI
             {
                 string key = Convert.ToString(v, CultureInfo.InvariantCulture);
                 string text = UiText.IniOf("numtostring.ini")?.GetSection(prop)?.Get(key);
+                // the profession by the name it has everywhere else ("Emperor's Guardian" is the Imperial Guardian); its colour stays
+                if (text != null && prop == "NeedWork" && int.TryParse(key, out int work) && WorldLabels.ProfessionName(work) is { Length: > 0 } name)
+                    return text.Substring(0, text.LastIndexOf('#') + 1) + name;
                 if (text != null) return text.Replace('\u0003', ' ').Trim();
                 return code == "6" ? Plain(prop, v) : "";
             }

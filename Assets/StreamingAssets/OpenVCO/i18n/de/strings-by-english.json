@@ -177,6 +177,7 @@
  "Commoner": "Bürgerlicher",
  "Congo Jungle": "Regenwald im Kongo",
  "Coral Trading Ship": "Korallen-Handelsschiff",
+ "Cornerstone": "Eckstein",
  "Corsica": "Korsika",
  "Corsica Battlefield": "Schlachtfeld von Korsika",
  "Corsica Pirate Flagship": "Piratenflaggschiff von Korsika",
@@ -288,6 +289,7 @@
  "Ghost Bat": "Geisterfledermaus",
  "Giant": "Riese",
  "Giant Lizard": "Riesenechse",
+ "Giant Lord": "Riesenfürst",
  "Giant Sword": "Riesenschwert",
  "Giant Tarantula": "Riesenvogelspinne",
  "Giant sea Serpent": "Riesige Seeschlange",
@@ -831,6 +833,7 @@
  "leader": "Anführer",
  "minutes": "Minuten",
  "ss": "ss",
+ "task reward": "Aufgabenbelohnung",
  "title": "Titel",
  "welcome": "Willkommen"
 }

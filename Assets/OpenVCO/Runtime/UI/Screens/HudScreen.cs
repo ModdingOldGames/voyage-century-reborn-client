@@ -376,7 +376,7 @@ namespace OpenVCO.UI
                     Client?.Command("GoHome Dead");
                 }
                 var b = tb != null ? UiKit.IconButton(rt, 0, 0, 47, 45, tb, ReturnToPort, "btnTeleportBack")
-                    : UiKit.Button(rt, 0, 0, 108, 24, "Return to Homeland", ReturnToPort, "btnTeleportBack");
+                    : UiKit.Button(rt, 0, 0, 108, 24, "Teleport Back", ReturnToPort, "btnTeleportBack");
                 UiTooltip.Attach(b, () => Core.Loc.Tr(GameWindows.Arrested ? "To the prison" : "Click to return to Homeland (the last port you visited)."));
                 var over = VcoUi.Sprites.Draw("Other_00000552");
                 if (over != null)

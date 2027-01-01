@@ -118,6 +118,7 @@ namespace OpenVCO.UI
             if (!_views.Contains(v.Id))
             {
                 _npc = Ui.Panel<NpcDialogPanel>().NpcId;
+                if (_views.Count == 0) _promised = v.Id;
                 _views.Add(v.Id);
                 _views.Sort((a, b) => Order(a).CompareTo(Order(b)));
                 // the first tab of the sorted views (the shipyard's Equipment, YardOrder), not the view that arrived last
@@ -134,10 +135,12 @@ namespace OpenVCO.UI
         /// "Item", behind two empty shelves).</summary>
         bool _picked;
 
+        /// <summary>The shelf that came first when the shop opened: the one its answer promised ("Buy potions"; server PromisedShelf).</summary>
+        int _promised;
+
         int FirstFull()
         {
-            for (int i = 0; i < _views.Count; i++) if (UiData.Items(_views[i]).Count > 0) return i;
-            return 0;
+            return ShopRoom.Shelf(_views, IsShipyard ? 0 : _promised, view => UiData.Items(view).Count > 0);
         }
 
         int _npc;

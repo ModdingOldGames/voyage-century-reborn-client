@@ -177,6 +177,7 @@
  "Commoner": "Halk",
  "Congo Jungle": "Kongo Ormanı",
  "Coral Trading Ship": "Mercan Ticaret Gemisi",
+ "Cornerstone": "Temel Taşı",
  "Corsica": "Korsika",
  "Corsica Battlefield": "Korsika Savaş Alanı",
  "Corsica Pirate Flagship": "Korsika Korsan Amiral Gemisi",
@@ -288,6 +289,7 @@
  "Ghost Bat": "Hayalet Yarasa",
  "Giant": "Dev",
  "Giant Lizard": "Dev Kertenkele",
+ "Giant Lord": "Dev Lord",
  "Giant Sword": "Dev Kılıç",
  "Giant Tarantula": "Dev Tarantula",
  "Giant sea Serpent": "Dev Deniz Yılanı",
@@ -831,6 +833,7 @@
  "leader": "Önder",
  "minutes": "dakika",
  "ss": "ss",
+ "task reward": "Görev Ödülü",
  "title": "Unvan",
  "welcome": "Hoş geldiniz"
 }

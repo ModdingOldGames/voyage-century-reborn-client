@@ -260,6 +260,8 @@ namespace OpenVCO.UI
         // Layout after OnShow, including nested calls that dock the bag under Character Property.
         // Leave manually dragged windows alone between opens, closes and resolution changes.
         internal bool LayoutPending;
+        /// <summary>The layout moved this window aside, not the player.</summary>
+        internal bool SetAside(RectTransform frame) => _placed.Exists(p => p.Frame == frame && Mathf.Abs(p.Placed.x - frame.anchoredPosition.x) < 0.1f);
         Vector2 _layoutSize;
         readonly List<(RectTransform Frame, Vector2 Original, Vector3 Scale, Vector2 Placed)> _placed = new();
 
@@ -281,14 +283,14 @@ namespace OpenVCO.UI
             _placed.Clear();
             if (!Client070Dialogs.Available) return;
 
-            RectTransform sheet = null, tool = null, vendor = null, bag = null;
+            RectTransform sheet = null, tool = null, vendor = null, bag = null, shopFrame = null;
             bool booth = false;
             foreach (var panel in _order)
             {
                 if (!panel.IsOpen) continue;
                 var frame = (RectTransform)panel.Window.transform;
                 if (panel is CharacterPanel) sheet = frame;
-                else if (panel is ShopPanel shop) vendor = shop.ShopFrame;
+                else if (panel is ShopPanel shop) vendor = shopFrame = shop.ShopFrame;
                 else if (panel is NpcDialogPanel && vendor == null) vendor = frame;
                 else if (panel is InventoryPanel) { if (panel.Window.enabled) bag = frame; } // docked: part of the sheet
                 else if (panel.RightSlot) { tool = frame; booth = panel is BoothPanel; }
@@ -296,6 +298,19 @@ namespace OpenVCO.UI
             // the bag alone stands beside a tool window as the sheet does; it covered the lower half of the Command window
             // (UI-08 "overlapped"). The booth has the bag below itself, as drawn.
             if (sheet == null && !booth) sheet = bag;
+            if (sheet != null && tool == null && shopFrame != null)
+            {
+                // at 1024 x 768 the sheet lay over the prices of the shop ("200" read as "20"); both fit side by side
+                float shopWidth = shopFrame.rect.width * shopFrame.localScale.x, sheetSpan = sheet.rect.width * sheet.localScale.x;
+                float shopLeft = shopFrame.localPosition.x - shopFrame.pivot.x * shopWidth;
+                float moved = ShopRoom.Left(shopLeft, shopWidth, sheet.localPosition.x - sheet.pivot.x * sheetSpan, sheetSpan, bounds.xMin + 1);
+                if (moved < shopLeft)
+                {
+                    var original = shopFrame.anchoredPosition;
+                    shopFrame.anchoredPosition = original + Vector2.right * (moved - shopLeft);
+                    _placed.Add((shopFrame, original, shopFrame.localScale, shopFrame.anchoredPosition));
+                }
+            }
             if (sheet == null || tool == null) return;
 
             const float gap = 6f;

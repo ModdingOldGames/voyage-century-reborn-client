@@ -6,8 +6,11 @@ using System.Text.Json.Serialization.Metadata;
 // The few engine and client types the checked files touch.
 namespace UnityEngine
 {
+    public enum RuntimePlatform { OSXPlayer = 1, WindowsPlayer = 2 }
+
     public static class Application
     {
+        public static RuntimePlatform platform = RuntimePlatform.WindowsPlayer;
         public static string persistentDataPath = "", dataPath = "";
         public static bool isEditor = true; // so that ClientArgs reads Temp/openvco-agent/args.txt
     }
