@@ -4,8 +4,8 @@ using UnityEngine;
 namespace OpenVCO.World
 {
     /// <summary>
-    /// SHIP-14 (an OpenVCO addition; 0.70 throws with the Grappling stunt from the one grappling cell): the thrower has its
-    /// own cell (view 10, one of the auxiliary cells 7-9: ShipCells) beside the grappling hook of cell 6, and its own sea bar
+    /// SHIP-14 (an OpenVCO addition; 0.70 throws with the Grappling stunt): the thrower lies in the grappling cell (view 10
+    /// cell 6, a hook or a thrower; older servers: one of the cells 7-9, ShipCells) and has its own sea bar
     /// action "Throw" (server ClientSession.ThrowerFunction). The action sends the word as a command; the server throws with
     /// the Grappling stunt's level, SP and cooldown at the current target.
     /// </summary>
@@ -31,7 +31,7 @@ namespace OpenVCO.World
         public static string Unusable()
         {
             if (!UI.UiData.AtSea) return "A thrower is used at sea.";
-            if (CellItem == null) return "No thrower is fitted: put one into an auxiliary slot of the ship window in port.";
+            if (CellItem == null) return "No thrower is fitted: put one into the grappling hook's slot of the ship window in port.";
             return null;
         }
 

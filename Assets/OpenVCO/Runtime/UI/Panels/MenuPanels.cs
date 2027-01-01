@@ -92,10 +92,11 @@ namespace OpenVCO.UI
     {
         protected override VcoWindow Build()
         {
-            var w = UiKit.Panel("controlsHelp", "Voyage Century Online Help", 360, 412);
-            UiKit.Label(w.transform, 18, 38, 324, 352,
+            var w = UiKit.Panel("controlsHelp", "Voyage Century Online Help", 360, 470);
+            UiKit.Label(w.transform, 18, 38, 324, 410,
                 Core.Loc.Page("<color=#ffd66e>Mouse</color>  left-click selects (talk to NPCs, attack monsters and ships), left-drag turns the camera, right-click walks or sails there; the wheel zooms. Control Panel > OPERATION remaps the buttons.\n" +
                 "<color=#ffd66e>Camera keys</color>  Left/Right arrows turn, W/Up and S/Down move in and out, Shift + wheel tilts. On the world map Home brings the usual view back.\n" +
+                "<color=#ffd66e>At sea</color>  Left/Right arrows steer the ship while held, also at anchor; Up/Down set the sails higher or lower; auto fire stays on; Shift + arrows move the camera. Right-click the sea chart to sail to any point.\n" +
                 "<color=#ffd66e>Conversations</color>  1-9 choose an answer, or arrows and Enter; PageUp/PageDown scroll a long text, Esc goes back.\n" +
                 "<color=#ffd66e>Chat</color>  Enter to type; Ctrl+2 private, Ctrl+3 cities, Ctrl+4 guild, Ctrl+5 team.\n" +
                 (OpenVCO.World.WeaponsAway.Places ? "<color=#ffd66e>Weapons</color>  Z puts them away or takes them in hand.\n" : "") +

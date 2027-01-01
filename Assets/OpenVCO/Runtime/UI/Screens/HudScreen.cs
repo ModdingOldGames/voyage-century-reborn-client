@@ -63,7 +63,7 @@ namespace OpenVCO.UI
         Text[] _drums = new Text[3];
         // status (top-right)
         RectTransform _landStatus, _seaStatus;
-        Image _portrait, _provisions, _face;
+        Image _portrait, _face;
         StretchBar _hp, _sp, _sHull, _sSail, _sCrew, _sSp;
         StatusFigure _money, _sCargo, _sMoney;
         int _facePhoto;
@@ -89,6 +89,7 @@ namespace OpenVCO.UI
         // prompt
         Text _prompt, _alert, _annTitle, _annText;
         GainNotices _notices;
+        SeaFinds _seaFinds;
         bool _exploring;
         RectTransform _explorationFeed;
         readonly Queue<(Text Label, float Until)> _explorationLines = new Queue<(Text, float)>();
@@ -162,6 +163,7 @@ namespace OpenVCO.UI
             }
             // the 0.70 notice box (control.ini Other_00000808): [Gain], [Upgrade] ... at the bottom centre
             _notices = new GainNotices(_w.transform);
+            _seaFinds = new SeaFinds(_w.transform);
             _explorationFeed = UiKit.Node(_w.transform, "explorationFeed", 0, 0, 285, 0);
             _explorationFeed.anchorMin = _explorationFeed.anchorMax = new Vector2(0.5f, 0.82f);
             _explorationFeed.pivot = new Vector2(0.5f, 1f);
@@ -418,7 +420,7 @@ namespace OpenVCO.UI
         static string Tip(string section) => SuspendTips.Render(section, SuspendTips.SelfProp);
 
         /// <summary>The sea toggles on the bar (Auto fire / Pick Up) redraw when the server flips them.</summary>
-        void OnSeaToggleScript(ScriptCommand cmd, ScriptMessage m) { if (CommandPanel.ReadSeaToggles(cmd)) RefreshHotbar(); }
+        void OnSeaToggleScript(ScriptCommand cmd, ScriptMessage m) { if (_seaFinds?.Read(cmd) != true && CommandPanel.ReadSeaToggles(cmd)) RefreshHotbar(); }
 
         void OnAutoFireOff() => AddLine("<color=#ffff00>[Prompt]Close automatically fire</color>");
 
@@ -1714,7 +1716,7 @@ namespace OpenVCO.UI
             _barPicture = bg;
             for (int i = 0; i < 12; i++)
             {
-                var slot = UiKit.Slot(panel, 83 + 39 * i, 103, 34, false, "hot" + i);
+                var slot = UiKit.Slot(panel, SlotFit.Hot(i).X, SlotFit.Hot(i).Y, SlotFit.HotCell, false, "hot" + i);
                 slot.Index = i;
                 slot.Key.text = "F" + (i + 1);
                 // a left click uses the shortcut (as the F key); a drag picks it up: released on another bar cell it moves
@@ -2200,6 +2202,7 @@ namespace OpenVCO.UI
             {
                 if (m > 2011000 && m < 2012000) return m;
                 if (m > 6011000 && m < 6012000) return m - 4000000;
+                if (ItemModels.ItemModelIds.Kind(m) == ItemModels.ItemModelKind.Ship) return m;
             }
             if (shipItem != null && shipItem.TryGetValue("Name", out var n) && int.TryParse(Convert.ToString(n, CultureInfo.InvariantCulture), out int k) && k > 2011000 && k < 2012000) return k;
             return 0;
@@ -2271,15 +2274,11 @@ namespace OpenVCO.UI
             UiTooltip.Attach(iCrew, () => Tip("Other_00000577") ?? "<color=" + UiTooltip.Yellow + ">Sailors</color> " + _sCrew.Text);
             UiTooltip.Attach(iCargo, () => "<color=" + UiTooltip.Yellow + ">Cargo</color> " + _sCargo.Text);
 
-            var prov = Place("provisions", 920, 3, 39, 35, true);
-            _provisions = Pic(prov, "box", 0, 0, 39, 35, P1(840, 0, 879, 35), true);
-            _provisions.color = new Color(1, 1, 1, 0.6f);
-            UiTooltip.Attach(_provisions, "<color=" + UiTooltip.Yellow + ">Provision Insufficient</color>, please replenish as soon as possible...");
             // own buff icons: one row right of the minimap (RoleState.ini position -300,64, lineitem 8 left to right; the 0.70
             // captures put the first icon at x 186, y 64 of 1024x768, the countdown under each icon - audit 72 / 74.5)
             _selfBuffs = new BuffBar(Place("buffsSelf", 486, 0, 1, 1), "RoleState", 0, 0, "bar") { Owner = ProtocolConstants.SelfObjectId, OwnStride = true };
-            // property state icons (objstate.ini statelist + the HP/SP recovery, poison, excite, PK slots): right to left from
-            // the provisions icon's place, x = right edge - 104 - 35 n, y 3 (wn_3dwnd FUN_100f81f0)
+            // property state icons (objstate.ini statelist + the HP/SP recovery, poison, low provisions, excite, PK slots): right to
+            // left, x = right edge - 104 - 35 n, y 3 (wn_3dwnd FUN_100f81f0)
             _stateIcons = new StateIconBar(Place("stateIcons", 1024, 0, 1, 1, true), 0);
         }
 
@@ -2933,7 +2932,7 @@ namespace OpenVCO.UI
         }
 
         /// <summary>Speed level 0..8 (the dashes; two levels a sail segment); the server takes a fraction of full sail.</summary>
-        void SailStep(int delta)
+        public void SailStep(int delta)
         {
             int level = Mathf.Clamp((_speedLevel < 0 ? 0 : _speedLevel) + delta, 0, 8);
             _speedLevel = level;
@@ -3456,8 +3455,8 @@ namespace OpenVCO.UI
                 {
                     _shipPicModel = shipModel;
                     // interface/icon, not prop/ (prop/2001nn is a different small item picture)
-                    var pic = shipModel > 0 ? VcoUi.Sprites.ShipPicture(shipModel % 1000) : null;
-                    Debug.Log("[OpenVCO] HUD ship picture for model " + shipModel + ": " + (pic != null ? "icon " + (200100 + shipModel % 1000) : "item icon"));
+                    var pic = VcoUi.Sprites.ShipPictureOf(shipModel);
+                    Debug.Log("[OpenVCO] HUD ship picture for model " + shipModel + ": " + (pic != null ? pic.name : "item icon"));
                     if (pic == null && shipItem != null) pic = UiData.ItemIcon(shipItem);
                     _portrait.sprite = pic;
                     _portrait.color = pic != null ? Color.white : new Color(0, 0, 0, 0);
@@ -3479,10 +3478,6 @@ namespace OpenVCO.UI
                 _reloadR.fillAmount = _reloadREnd > now ? 1f - Mathf.Clamp01((_reloadREnd - now) / Mathf.Max(0.01f, _reloadREnd - _reloadRStart)) : 1f;
                 TickAmmo(self);
             }
-            // the 0.70 role class shows the provisions icon while SupplyDay (days of provisions left, server SupplySum /
-            // SupplyCost) is below 3 (StateIcons summary); the properties "Provision" / "Victual" read before never arrive
-            int supplyDays = self.Int("SupplyDay", -1);
-            _provisions.gameObject.SetActive(UiData.AtSea && supplyDays >= 0 && supplyDays < 3);
             // target
             var target = Ui.TargetId != 0 ? c.World.Find(Ui.TargetId) : null;
             // the one the player talks to is named in the conversation window already
@@ -3505,7 +3500,7 @@ namespace OpenVCO.UI
                 if (land)
                 {
                     int thp = target.Int("HP", -1), tmax = target.Int("MaxHP", -1);
-                    _targetHp.fillAmount = thp >= 0 && tmax > 0 ? Ratio(thp, tmax) : Mathf.Clamp01(target.Int("RatioHP", 100) / 100f);
+                    _targetHp.fillAmount = Mathf.Clamp01((thp >= 0 && tmax > 0 ? Ratio(thp, tmax) : Mathf.Clamp01(target.Int("RatioHP", 100) / 100f)) + World.CombatFx.Unseen(target));
                 }
                 else
                 {
@@ -3519,11 +3514,11 @@ namespace OpenVCO.UI
                 // the photo: a player's face (Photo), an NPC's portrait, a ship's interface/icon/2001nn picture; a player's ship at
                 // sea shows its captain's face, an NPC ship its ship picture (Soldier96 UI-10, decision 2026-12-26)
                 bool captain = !land && target.Category == EntityCategory.Player && target.Int("Photo", 0) > 0;
-                int key = !land && !captain ? -2 - (EntityView.ModelOf(target) % 1000) : target.Int("Photo", target.Model);
+                int key = !land && !captain ? -2 - EntityView.ModelOf(target) : target.Int("Photo", target.Model);
                 if (key != _targetPhotoKey)
                 {
                     _targetPhotoKey = key;
-                    Sprite pic = key >= 0 ? VcoUi.Sprites.Icon(key) : VcoUi.Sprites.ShipPicture(-2 - key);
+                    Sprite pic = key >= 0 ? VcoUi.Sprites.Icon(key) : VcoUi.Sprites.ShipPictureOf(-2 - key);
                     _targetPhoto.sprite = pic;
                     _targetPhoto.color = pic != null ? Color.white : new Color(0, 0, 0, 0);
                     // a portrait has a free border of its own; an article's picture (a plant, a tree, an ore heap shows what it gives) has none
@@ -3549,7 +3544,7 @@ namespace OpenVCO.UI
             _targetBuffs.Tick(c);
             _selfBuffs.Tick(c);
             BuffFx.Tick(c);
-            _stateIcons?.Tick(c.World.Self, _provisions != null && _provisions.gameObject.activeSelf);
+            _stateIcons?.Tick(c.World.Self);
             ConditionFx.Tick(c);
             // calendar drums
             var props = c.World.SceneProperties;
@@ -3568,6 +3563,7 @@ namespace OpenVCO.UI
             if (_prompt != null) _prompt.enabled = Time.unscaledTime < _promptUntil;
             _notices?.Between(TalkStage.Left, TalkStage.Right);
             _notices?.Tick();
+            _seaFinds?.Tick(TalkStage.On);
             TickExplorationPrompts();
             TickFlash();
             if (_annText != null) _annText.enabled = _annTitle.enabled = Time.unscaledTime < _annUntil && !TalkStage.On;
@@ -3617,24 +3613,8 @@ namespace OpenVCO.UI
 
         void TickAmmo(Entity self)
         {
-            bool IsAmmo(Dictionary<string, object> it)
-            {
-                if (it == null) return false;
-                string n = UiText.ItemName(it);
-                return n.IndexOf("Ball", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Shot", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("Ammun", StringComparison.OrdinalIgnoreCase) >= 0;
-            }
-            Dictionary<string, object> Ammo(string prop)
-            {
-                int idx = self.Int(prop, -1);
-                for (int view = 1; view <= 14; view++)
-                {
-                    if (idx >= 0 && IsAmmo(UiData.Item(view, idx))) return UiData.Item(view, idx);
-                }
-                for (int view = 1; view <= 14; view++)
-                    foreach (var pair in UiData.Items(view)) if (IsAmmo(pair.Value)) return pair.Value;
-                return null;
-            }
+            // the loaded kind in the magazine (view 9), which the guns fire from; balls in the bag are not aboard
+            Dictionary<string, object> Ammo(string prop) => self.Int(prop, -1) is int kind && kind >= 0 ? UiData.Item(9, kind) : null;
             var l = Ammo("AmmoIndexL");
             var r = Ammo("AmmoIndexR");
             _ammoIconL.sprite = l != null ? UiData.ItemIcon(l) : null; _ammoIconL.color = l != null ? Color.white : new Color(0, 0, 0, 0);

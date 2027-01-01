@@ -93,6 +93,8 @@ namespace OpenVCO.Rendering
             public OffhandArm.Weapon Second;
             /// <summary>Head models with the hair tucked into one of our hats: the hat, and the 0.70 model they were made from.</summary>
             public Dictionary<GmModel, (int Hat, GmModel Stock)> Tucked;
+            /// <summary>Under a hat: the figure's 0.70 parts without it, which say where the fist is (<see cref="FistPoint"/>); else null.</summary>
+            public List<(ActorPart Part, GmModel Model)> Bare;
         }
 
         /// <summary>ActionSets whose clips hold the weapon in the other hand, s_weapon2 (Bip01 L Hand): the two-handed axe (1)
@@ -140,20 +142,7 @@ namespace OpenVCO.Rendering
         /// skeleton within 1 cm; the female bodies (3403001 ...) have the fist 3 cm further in, 2 cm lower and 4 cm further
         /// forward than woman.GM's labels, so a weapon on s_weapon hung below and behind the visible fist (the pistol's
         /// barrel through the fingers). The hand-mounted model moves by that much.</summary>
-        static SN.Vector3 FistShift(Loaded loaded, int handBone)
-        {
-            SN.Vector3? skeleton = null, body = null;
-            foreach (var (part, model) in loaded.Models)
-            {
-                if (model.Labels == null) continue;
-                foreach (var l in model.Labels)
-                {
-                    if (l.BoneIndex != handBone + 1 || l.Name == null || !l.Name.EndsWith("Finger0Nub", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (part.Visible) body ??= l.Matrix.Translation; else skeleton ??= l.Matrix.Translation;
-                }
-            }
-            return skeleton.HasValue && body.HasValue ? body.Value - skeleton.Value : SN.Vector3.Zero;
-        }
+        static SN.Vector3 FistShift(Loaded loaded, int handBone) => FistPoint.Shift(loaded.Bare ?? loaded.Models, handBone);
 
         static ActorFactory _instance;
         public static ActorFactory Instance => _instance ??= new ActorFactory(VcoAssets.Instance);
@@ -498,6 +487,7 @@ namespace OpenVCO.Rendering
 
         Task<ActorData> GetStock(int modelId, IReadOnlyDictionary<string, int> properties)
         {
+            string grip = "";
             // Old saves can contain a style with no head mesh. Repair the render input only.
             if ((modelId == 3001001 || modelId == 3001002) && properties.TryGetValue("Face", out int face)
                 && properties.TryGetValue("Hair", out int hair))
@@ -510,7 +500,9 @@ namespace OpenVCO.Rendering
                     if (_hairStyles.TryGetValue(face, out var styles) && styles.Contains(cut)) style = cut;
                 }
                 if (hatOn && ItemModelLibrary.Ready(hat) is { } own) style = HairTuck.HeadUnder(face, style, own.Tuck != null && own.Tuck.Hides);
-                if (style != hair) properties = new Dictionary<string, int>(properties) { ["Hair"] = style };
+                int bare = hatOn ? HairStyle(face, hair) : style;
+                if (bare != style) grip = "|g" + bare.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (style != hair || bare != style) properties = new Dictionary<string, int>(properties) { ["Hair"] = style, [BareHair] = bare };
             }
             // A worn body the install cannot draw (no ini/objects recipe, no model) would leave the player rig's invisible
             // base: a floating head and hands. It is drawn in the starter clothes of its archetype instead, and logged.
@@ -519,7 +511,7 @@ namespace OpenVCO.Rendering
                 int body = DrawableBody(modelId, worn);
                 if (body != worn) properties = new Dictionary<string, int>(properties) { ["BodyType"] = body, ["TexColor"] = 0 };
             }
-            string key = modelId + "|" + AppearanceKey(properties) + "|w" + WeaponTurn;
+            string key = modelId + "|" + AppearanceKey(properties) + grip + "|w" + WeaponTurn;
             if (_actors.TryGetValue(key, out var task)) return task;
             task = LoadAsync(modelId, new Dictionary<string, int>(properties));
             _actors[key] = task;
@@ -555,6 +547,8 @@ namespace OpenVCO.Rendering
         }
 
         readonly HashSet<int> _missingBodies = new HashSet<int>();
+        /// <summary>The head the figure has without its hat, when that is another one (GetStock to LoadFiles only).</summary>
+        const string BareHair = "BareHair";
 
         public static readonly string[] AppearanceProperties =
             { "Face", "BodyType", "Hair", "HairColor", "TexColor", "Hat", "CapColor", "LeftHand", "RightHand", "ArmToxicLevel", "S/Flag", "S/SailTex", "ActionSet", "OffHandActionSet", OffhandArm.Slot, PackLoad };
@@ -588,6 +582,7 @@ namespace OpenVCO.Rendering
         Loaded LoadFiles(int modelId, Dictionary<string, int> properties)
         {
             ActorRecipe recipe;
+            Func<string, int?> look = null;
             var ours = new List<(string Slot, int Id, int Dye)>(ItemModelsOf(modelId, properties));
             if (ours.Count > 0 && ours[0].Slot == null)
             {
@@ -599,7 +594,7 @@ namespace OpenVCO.Rendering
             else
             {
                 // the slots with one of our models are empty for the resolver, which knows the install only
-                Func<string, int?> look = name => ours.Exists(o => o.Slot == name) ? 0 : properties.TryGetValue(name, out int v) ? v : (int?)null;
+                look = name => ours.Exists(o => o.Slot == name) ? 0 : properties.TryGetValue(name, out int v) ? v : (int?)null;
                 lock (_lock) recipe = _resolver.Resolve(modelId, look);
             }
             if (recipe == null) return null;
@@ -634,23 +629,16 @@ namespace OpenVCO.Rendering
                     }
                 }
             }
-            foreach (var part in recipe.Parts)
+            AddModels(recipe, loaded.Models);
+            if (properties.TryGetValue(BareHair, out int bareHair) && look != null)
             {
-                GmModel gm;
-                lock (_lock) _models.TryGetValue(part.ModelPath, out gm);
-                if (gm == null)
-                {
-                    try
-                    {
-                        gm = GmModel.Load(part.ModelPath);
-                        HeadRepairs.Apply(part.ModelPath, gm); // two 0.70 heads with a hole in the cheek
-                    }
-                    catch (Exception e) { recipe.Notes.Add(part.ModelPath + ": " + e.Message); continue; }
-                    lock (_lock) _models[part.ModelPath] = gm;
-                }
-                loaded.Models.Add((part, gm));
+                ActorRecipe bare;
+                lock (_lock) bare = _resolver.Resolve(modelId, FistPoint.Bare(look, bareHair));
+                if (bare != null) AddModels(bare, loaded.Bare = new List<(ActorPart, GmModel)>());
             }
+            int stock = loaded.Models.Count;
             AddItemModels(loaded, ours);
+            loaded.Bare?.AddRange(loaded.Models.GetRange(stock, loaded.Models.Count - stock)); // clothes of our own have a fist too
             if (properties.TryGetValue(OffhandArm.Slot, out int second) && second > 0 && !ours.Exists(o => o.Slot == OffhandArm.Slot)) AddSecondWeapon(loaded, modelId, second);
             if (loaded.Second != null)
             {
@@ -666,6 +654,26 @@ namespace OpenVCO.Rendering
             int hat = ours.FindIndex(o => o.Slot == "Hat");
             if (hat >= 0 && properties.TryGetValue("Face", out int face)) TuckHair(loaded, ours[hat].Id, face);
             return loaded;
+        }
+
+        void AddModels(ActorRecipe recipe, List<(ActorPart, GmModel)> models)
+        {
+            foreach (var part in recipe.Parts)
+            {
+                GmModel gm;
+                lock (_lock) _models.TryGetValue(part.ModelPath, out gm);
+                if (gm == null)
+                {
+                    try
+                    {
+                        gm = GmModel.Load(part.ModelPath);
+                        HeadRepairs.Apply(part.ModelPath, gm); // two 0.70 heads with a hole in the cheek
+                    }
+                    catch (Exception e) { recipe.Notes.Add(part.ModelPath + ": " + e.Message); continue; }
+                    lock (_lock) _models[part.ModelPath] = gm;
+                }
+                models.Add((part, gm));
+            }
         }
 
         /// <summary>A 0.70 pistol in the off hand. Its recipe (weapon\0\&lt;id&gt;.ini) hangs the mesh on a hidden carrier, whose label

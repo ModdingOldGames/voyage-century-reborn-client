@@ -14,7 +14,7 @@ namespace OpenVCO.UI
     /// ini/window/objstate.ini as m_ini; FUN_100f71c0 / FUN_100f7a80 / FUN_100f81f0 in the 0.70 decompile):
     /// <list type="bullet">
     /// <item>fixed slots by property: 0 HealCondition (Other_00000997HP, "Recovering HP..."), 1 FreshCondition
-    /// (Other_00000997SP), 2 ToxicCondition (Other_00000925), 3 SupplyDay below 3 (the HUD's provisions icon, kept where it is),
+    /// (Other_00000997SP), 2 ToxicCondition (Other_00000925), 3 SupplyDay below 3, here from ten minutes before the end (Other_00001000, <see cref="Provisions"/>),
     /// 6 ExciteCondition (Other_00000998); PKEnable is read by the same class and shows [PK];</item>
     /// <item>objstate.ini [define] statelist: a property per name ("S/" = the ship's) that shows its section's image while
     /// it is not 0 - the stunt states (OnUSSword1 Stab, IsUSSword3 Launch Stab, IsUSAxe3 Defensive Stance, IsUSShot4 Kiss of
@@ -22,8 +22,7 @@ namespace OpenVCO.UI
     /// SkillExpAdj, HPReduce, Palsy, HaveConsTask ...</item>
     /// </list>
     /// Layout (FUN_100f81f0): icon i at x = width x (i mod linenum) - left from the interface's right edge, y = 3 + lineheight
-    /// x row; objstate.ini width -35, left 104, linenum 8, lineheight 48: 32 x 32 icons from x 920 (1024 wide) leftwards, the
-    /// first one where the provisions icon stands. Each icon fades in by alpha_step every alpha_delay ms. The hover text is the
+    /// x row; objstate.ini width -35, left 104, linenum 8, lineheight 48: 32 x 32 icons from x 920 (1024 wide) leftwards. Each icon fades in by alpha_step every alpha_delay ms. The hover text is the
     /// Suspend.ini section of the same name (with its $n{Prop} values: PrtCardTime, PalsyT ...). No timer under these icons
     /// (the timed buffs are the table-10 rows of <see cref="BuffBar"/>).
     /// <para>OpenVCO addition (not in 0.70): the sea stance of the own ship (MarineStrategy 1 Alert, 2 Pursuit, 3 Full speed)
@@ -50,6 +49,7 @@ namespace OpenVCO.UI
             ("HealCondition", "Other_00000997HP"),
             ("FreshCondition", "Other_00000997SP"),
             ("ToxicCondition", "Other_00000925"),
+            (Provisions.Property, Provisions.Icon),
             ("ExciteCondition", "Other_00000998"),
             ("PKEnable", "PK"),
         };
@@ -153,6 +153,12 @@ namespace OpenVCO.UI
             return t + "\n" + BuffInfo.Clock(StanceLeft(name), true);
         }
 
+        static string ProvisionsTip()
+        {
+            int minutes = UiData.Self?.Int(Provisions.Minutes, 0) ?? 0;
+            return Tip(Provisions.Icon) + (minutes > 0 ? "\n" + string.Format(OpenVCO.Core.Loc.Tr("Provisions for about {0} min at this speed."), minutes) : "");
+        }
+
         static string Tip(string name)
         {
             string t = SuspendTips.Render(name, SuspendTips.SelfProp);
@@ -163,12 +169,15 @@ namespace OpenVCO.UI
         /// <summary>The names whose icons show now (QA).</summary>
         public IReadOnlyList<string> Shown => _shown;
 
-        public void Tick(Entity self, bool provisionsShown)
+        static bool On(Entity self, string prop)
+            => prop == Provisions.Property ? Provisions.Low(UiData.AtSea, self.Int(prop, -1), self.Int(Provisions.Minutes, 0)) : UiText.Int(self.Properties, prop) != 0;
+
+        public void Tick(Entity self)
         {
             var on = new List<string>();
             if (self != null)
                 foreach (var (prop, section) in _watch)
-                    if (!on.Contains(section) && UiText.Int(self.Properties, prop) != 0 && Icon(section) != null) on.Add(section);
+                    if (!on.Contains(section) && On(self, prop) && Icon(section) != null) on.Add(section);
             // OpenVCO addition: the own ship's sea stance (see the class summary)
             if (self != null && Stances.TryGetValue(OpenVCO.World.ShipStrategyFx.Strategy(self.Properties), out var stance) && Icon(stance.Stunt) != null)
                 on.Add(stance.Stunt);
@@ -178,22 +187,20 @@ namespace OpenVCO.UI
             float now = Time.unscaledTime;
             foreach (string s in on) if (!_since.ContainsKey(s)) _since[s] = now;
             foreach (string s in new List<string>(_since.Keys)) if (!on.Contains(s)) _since.Remove(s);
-            string sig = (provisionsShown ? "P|" : "|") + string.Join(";", on) + "|" + (pistol != null ? UiText.Str(pistol, "Name") : "");
+            string sig = string.Join(";", on) + "|" + (pistol != null ? UiText.Str(pistol, "Name") : "");
             if (sig != _sig)
             {
                 _sig = sig;
                 _shown.Clear();
                 _shown.AddRange(on);
                 while (_slots.Count < _shown.Count) _slots.Add((NewSlot(_slots.Count), 0f));
-                int offset = provisionsShown ? 1 : 0;
                 for (int i = 0; i < _slots.Count; i++)
                 {
                     var img = _slots[i].Icon;
                     bool show = i < _shown.Count;
                     img.gameObject.SetActive(show);
                     if (!show) continue;
-                    int k = i + offset;
-                    img.rectTransform.anchoredPosition = new Vector2(_width * (k % _perLine) - _left, -(3 + _lineHeight * (k / _perLine)));
+                    img.rectTransform.anchoredPosition = new Vector2(_width * (i % _perLine) - _left, -(3 + _lineHeight * (i / _perLine)));
                     img.sprite = Icon(_shown[i]);
                     img.name = "state-" + _shown[i];
                 }
@@ -215,7 +222,7 @@ namespace OpenVCO.UI
             var img = UiKit.Image(_root, "state" + index, 0, 0, 32, 32, null, Color.white, true);
             img.type = Image.Type.Simple;
             int slot = index;
-            UiTooltip.Attach(img, () => slot < _shown.Count ? (IsStance(_shown[slot]) ? StanceTip(_shown[slot]) : _shown[slot] == Pistol ? OffHand.StateTip() : Tip(_shown[slot])) : null);
+            UiTooltip.Attach(img, () => slot < _shown.Count ? (IsStance(_shown[slot]) ? StanceTip(_shown[slot]) : _shown[slot] == Pistol ? OffHand.StateTip() : _shown[slot] == Provisions.Icon ? ProvisionsTip() : Tip(_shown[slot])) : null);
             // seconds left under the addition icons (sea stances); empty for the 0.70 property icons
             _times.Add(UiKit.Label(img.transform, -8, 32, 48, 14, "", 12, new Color32(255, 255, 255, 255), TextAnchor.UpperCenter, "time"));
             return img;

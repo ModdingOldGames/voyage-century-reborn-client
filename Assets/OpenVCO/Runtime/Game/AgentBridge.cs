@@ -178,6 +178,9 @@ namespace OpenVCO.Game
                     var xz = rest.Split(' ');
                     return ap.SeekTo(float.Parse(xz[0], CultureInfo.InvariantCulture), float.Parse(xz[1], CultureInfo.InvariantCulture)) ? "seeking" : "refused";
                 }
+                // helm -1|0|1: the arrow keys at sea, held until the next word; sail 1|-1: one step of the sails
+                case "helm": ShipKeys.Held = int.Parse(rest, CultureInfo.InvariantCulture); return "helm " + ShipKeys.Held + " aboard " + ShipKeys.Aboard;
+                case "sailstep": (GameUi.Instance != null ? GameUi.Instance.Screen as HudScreen : null)?.SailStep(int.Parse(rest, CultureInfo.InvariantCulture)); return "ok";
                 case "autonav":
                 {
                     // autonav: state | ports [filter] | picker | select <name> | go <name> | map | mappick <name> | resume | cancel | primary | option 0|1
@@ -208,6 +211,12 @@ namespace OpenVCO.Game
                             var port = an.PortByName(arg);
                             if (port == null) return "no port " + arg;
                             return (an.SetCourse(port) ? "sailing " : "refused ") + an.Describe();
+                        }
+                        case "point":
+                        {
+                            // point <chart> <x> <z>: as a click on the sea chart
+                            var q = arg.Split(' ');
+                            return (an.SetPoint(int.Parse(q[0]), float.Parse(q[1], CultureInfo.InvariantCulture), float.Parse(q[2], CultureInfo.InvariantCulture)) ? "sailing " : "refused ") + an.Describe();
                         }
                         case "map":
                         {
@@ -1114,8 +1123,15 @@ namespace OpenVCO.Game
                     var self = NetSession.Instance?.Client?.World.Self;
                     var me = wc != null && self != null ? wc.ViewOf(self.Id) : null;
                     if (me == null || !me.TryGetComponent<OpenVCO.World.OffhandArm>(out var arm) || !arm.enabled) return "no second weapon";
+                    if (words[0] == "fight") { me.Alert(); return "stands as in a fight"; } // for films
                     if (words[0] == "show" && !arm.Show(words.Length > 1 ? words[1] : null)) return "no such movement";
                     return arm.Describe();
+                }
+                case "packhold": // packhold: both hands of the player's character pack at one pistol (World/PistolCup)
+                {
+                    var self = NetSession.Instance?.Client?.World.Self;
+                    var me = self != null ? WorldController.Instance?.ViewOf(self.Id) : null;
+                    return me ? me.GetComponentInChildren<OpenVCO.World.PackAvatar>()?.DescribeHold() ?? "no pack" : "no figure";
                 }
                 case "shafthand": // shafthand 0|1: the woman's right hand on the shaft (World/ShaftHand)
                     if (rest.Trim().Length > 0) OpenVCO.World.ActorAnimator.ShaftHolds = rest.Trim() != "0";

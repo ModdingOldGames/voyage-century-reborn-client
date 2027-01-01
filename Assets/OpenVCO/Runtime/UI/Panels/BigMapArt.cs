@@ -158,8 +158,10 @@ namespace OpenVCO.UI
 
     /// <summary>Mouse wheel and drag over a map area (a transparent raycast target): the wheel zooms about the cursor and
     /// a left drag pans a zoomed map. Clicks on marks below still go to their buttons.</summary>
-    public sealed class BigMapInput : MonoBehaviour, IScrollHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
+    public sealed class BigMapInput : MonoBehaviour, IScrollHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
     {
+        /// <summary>A click that was no drag: the place, and whether it was the right button.</summary>
+        public Action<Vector2, bool> Click;
         public Action<Vector2, float> Wheel;
         public Action<Vector2, Vector2> Drag;
         bool _dragging;
@@ -167,6 +169,12 @@ namespace OpenVCO.UI
         public void OnScroll(PointerEventData e)
         {
             if (Mathf.Abs(e.scrollDelta.y) > 0.01f) Wheel?.Invoke(e.position, Mathf.Sign(e.scrollDelta.y));
+        }
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Middle || (e.position - e.pressPosition).sqrMagnitude > 64f) return;
+            Click?.Invoke(e.position, e.button == PointerEventData.InputButton.Right);
         }
 
         public void OnBeginDrag(PointerEventData e) { _dragging = e.button == PointerEventData.InputButton.Left; }

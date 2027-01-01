@@ -32,6 +32,8 @@ namespace OpenVCO.World
         float _nextBolt = float.MaxValue;
         /// <summary>The world map's high camera: bolts strike the sea inside the view, not on the horizon.</summary>
         public bool MapView;
+        /// <summary>A storm sounds here: lightning, rain and wind of the sea.</summary>
+        public bool StormAtSea => _profile != null && _profile.Storm && !_profile.NoWeather;
         public bool Raining => _rain != null && _rain.isPlaying;
         public int Bolts { get; private set; }
 
@@ -274,8 +276,8 @@ namespace OpenVCO.World
             if (_profile != null && _profile.Storm) wind = Mathf.Max(wind, 10);
             bool windLoops = _profile != null && _profile.Storm && !_profile.NoWeather;
             string windId = !windLoops ? null : wind >= 10 ? "SE2007" : wind >= 7 ? "SE2006" : null;
-            if (rainId != _rainId) { a.StopLoop(_rainLoop); _rainLoop = rainId != null ? a.PlayLoop(rainId) : null; _rainId = rainId; }
-            if (windId != _windId) { a.StopLoop(_windLoop); _windLoop = windId != null ? a.PlayLoop(windId) : null; _windId = windId; }
+            if (rainId != _rainId) { a.StopLoop(_rainLoop); _rainLoop = rainId != null ? a.PlayLoop(rainId, null, null, StormMix.Weather) : null; _rainId = rainId; }
+            if (windId != _windId) { a.StopLoop(_windLoop); _windLoop = windId != null ? a.PlayLoop(windId, null, null, StormMix.Weather) : null; _windId = windId; }
         }
 
         void LateUpdate()
@@ -429,7 +431,7 @@ namespace OpenVCO.World
         System.Collections.IEnumerator Thunder(string id, float delay)
         {
             yield return new WaitForSeconds(delay);
-            VcoAudio.Ensure().Play(id);
+            VcoAudio.Ensure().Play(id, null, null, StormMix.Thunder);
         }
 
         void OnDestroy()

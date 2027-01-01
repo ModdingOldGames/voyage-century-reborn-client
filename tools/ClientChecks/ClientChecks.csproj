@@ -26,8 +26,22 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/World/OtherSide.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/JointStrike.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/PairGuard.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/PistolUp.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/PistolCup.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/HealthDelay.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/HatRoom.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/BodyRoom.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/ShoulderRange.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/ShaftHand.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/GainNumbers.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/SlotFit.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/ShipPictures.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/UI/Provisions.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/LentBones.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Game/EntryWait.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/LoadQueue.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/OnePerFrame.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/PackPictures.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/HammerClick.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/HandAxe.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/PetGlide.cs" LinkBase="Client" />
@@ -40,12 +54,15 @@
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/OptionTip.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/GatherDots.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/SailGroups.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/World/Sea/SailRoll.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Rendering/FistPoint.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ShopQuestion.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ShopRoom.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ItemPickup.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/GroundSeat.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ChatFaces.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/TabTarget.cs" LinkBase="Client" />
+    <Compile Include="../../Assets/OpenVCO/Runtime/Audio/StormMix.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/World/Foes.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/ItemDemands.cs" LinkBase="Client" />
     <Compile Include="../../Assets/OpenVCO/Runtime/UI/InstallNumbers.cs" LinkBase="Client" />

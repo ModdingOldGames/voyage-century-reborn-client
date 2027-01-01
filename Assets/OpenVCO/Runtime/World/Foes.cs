@@ -29,5 +29,22 @@ namespace OpenVCO.World
 
         /// <summary>Whom TAB may choose on land besides players.</summary>
         public static bool TabMayChoose(Entity e) => Fights(e) && e.Int("Dead") == 0 && e.Int("RatioHP", 100) > 0;
+
+        /// <summary>The cannon crosshair over a ship (server ClientSession.SeaHostileSelectState); 28 an ally, 12 a drifter or a crate.</summary>
+        const int Gunned = 3;
+
+        /// <summary>Which ship the client's auto fire may choose by itself. On the world map only one the server marks as this captain's
+        /// enemy (Notoriety 1, ClientSession.HostileToMe): peaceful merchants carry the same crosshair, and firing on them cost amity.
+        /// In a battle scene everybody under the crosshair is in the captain's own fight, also a merchant he attacked himself.
+        /// Never one with the server's GunsHold: a nation's ship or a peaceful one that he did not attack by hand and that has not struck
+        /// him, however hostile she is (ClientSession.HoldsFire); an older server does not send it.
+        /// The same rule as the autopilot's (SeaBattleBehaviour.Prey).</summary>
+        public static bool GunsMayChoose(Entity e)
+        {
+            if (e == null || e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) return false;
+            if (e.Int("Dead") != 0 || e.Int("RatioHP", 100) <= 0 || e.Int("SelectState", Gunned) != Gunned) return false;
+            if (e.Int("GunsHold") != 0) return false;
+            return e.Kind == ObjectKind.SeaNpc || e.Int("Notoriety", 1) > 0;
+        }
     }
 }

@@ -409,6 +409,10 @@
             <summary>Time to store: the bag is nearly full, the harvest carried reached StoreAt, or the load nears the run limit
             (the server makes a character past 90 % of its load walk, so the way to the warehouse would crawl).</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Autopilot.HarvestBehaviour.ToOwnWater(OpenVCO.Bots.BotContext)">
+            <summary>A bot fishes in a water of its own, 15 to 45 m from where the ships come in: they lay one inside another there. True
+            while it sails there, 40 s at most.</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Autopilot.Looting">
             <summary>
             The 0.70 auto play's Pick Up page: takes the spoils of a kill from the spoils window (view 25) by the
@@ -620,6 +624,10 @@
         <member name="M:OpenVCO.Bots.Autopilot.SeaBattleBehaviour.Hostiles(OpenVCO.Bots.BotContext)">
             <summary>Ships the auto battle may fight or run from: not allies, and on a world map only the server's enemies of this
             captain (Notoriety 1: pirates, his bounty targets, traffic hostile to him), never peaceful traffic.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Autopilot.SeaBattleBehaviour.Prey(OpenVCO.Bots.BotContext)">
+            <summary>Ships the auto battle may open fire on: not a nation's ship that has not struck him (the server's GunsHold), which he
+            only runs from.</summary>
         </member>
         <member name="F:OpenVCO.Bots.Autopilot.SeaBattleBehaviour.Lead">
             <summary>How far ahead a course in battle is laid: with the target ahead or abeam far enough to keep her way on; with the
@@ -1320,9 +1328,19 @@
             <summary>The city guards at the suburb gates (server CityGuards, ids 890000 up): never prey, attacking one turns the
             name pink and they arrest.</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Fighting.AttackerOf(OpenVCO.Bots.BotContext)">
+            <summary>Who strikes this bot. A monster's blow counts for everybody hit within 8 m of it, so after its own fight a bot joined its
+            neighbour's: one another bot goes for is left to that one while the bot is in good health.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.Fighting.Engage(OpenVCO.Bots.BotContext,OpenVCO.Client.World.Entity,System.Double@)">
             <summary>Walk into reach and swing (the server paces swings by weapon; extra clicks are ignored); in reach the
             shared rotation adds special skills and potions (BotCombatSkills).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Fighting.TakesPlace(OpenVCO.Bots.BotContext,OpenVCO.Client.World.Entity,System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            Two who fight the same one stand at different sides of it: from six metres on the bot goes for an open place of its own round
+            the target, and it steps aside (less and less often) when somebody stands in its place. True while it walks there.
+            </summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.Fighting.ServerReachOf(OpenVCO.Bots.BotContext)">
             <summary>The server's own reach (rules.json Combat: 2.5 and 12 m), a hand's breadth less: from here it strikes without a step.</summary>
@@ -1338,6 +1356,10 @@
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.GrindBehaviour.HuntingGround(OpenVCO.Bots.BotContext)">
             <summary>A land scene of this port (reachable on foot) with fightable monsters, nearest first.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.GrindBehaviour.Pick(OpenVCO.Bots.BotContext)">
+            <summary>The next prey: one that still pays before one that does not; the nearest, or for a bot that keeps apart a free one near
+            by, round its own spot of the area (<see cref="M:OpenVCO.Bots.Behaviours.HuntBoard.Choose(System.Random,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single,System.Boolean}})"/>).</summary>
         </member>
         <member name="M:OpenVCO.Bots.Behaviours.GrindBehaviour.LeaveInstance(OpenVCO.Bots.BotContext)">
             <summary>
@@ -1790,9 +1812,13 @@
         <member name="M:OpenVCO.Bots.Behaviours.GatherSpots.Nearest(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasNode)">
             <summary>The nearest such object of this district (inside its reach), or null (none shown: work it with "Gather").</summary>
         </member>
+        <member name="M:OpenVCO.Bots.Behaviours.GatherSpots.Own(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasNode)">
+            <summary>The bot's own tree or heap of this district: near ones likelier, one another bot works far less; kept while it works there.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Behaviours.GatherSpots.Work(OpenVCO.Bots.BotContext,OpenVCO.Bots.Knowledge.AtlasNode)">
             <summary>Works the district: at a tree or a rock a click on its nearest one, else (agriculture: the farm scripts
-            count seeds and crops from the district-wide work; no object shown) the district-wide "Gather".</summary>
+            count seeds and crops from the district-wide work; no object shown) the district-wide "Gather". False when a bot first
+            steps to another side of its tree, out of somebody who stands there.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.Gear">
             <summary>
@@ -1882,6 +1908,74 @@
         </member>
         <member name="P:OpenVCO.Bots.Behaviours.HangAroundBehaviour.Radius">
             <summary>Stroll radius around the anchor (m).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.HuntBoard">
+            <summary>
+            What the bots of this process hunt and work at, so that they spread out as polite players do (owner 2027-01-01: "bots on farming
+            script all go together"): who goes for which monster, tree or ore heap, and round which spot each one farms. A claim nobody
+            renews runs out by itself.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.HuntBoard.ClaimSeconds">
+            <summary>Seconds a claim on a target holds without being renewed.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.HuntBoard.SpotSpacing">
+            <summary>Metres between the farming spots of two bots, where the ground allows it.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.HuntBoard.FreeWay">
+            <summary>Metres farther a bot walks to a free target rather than join another's.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.HuntBoard.ChoiceWidth">
+            <summary>A target this much farther than the nearest good one is not looked at.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.HuntBoard.TakenWeight">
+            <summary>A taken target counts this much of a free one.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.HuntBoard.Claimed(System.String,System.Int32,System.Int32)">
+            <summary>Whether another bot goes for this target.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.HuntBoard.ClaimedIn(System.String,System.Int32)">
+            <summary>Everything other bots go for in this scene.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.HuntBoard.SpotDistance(System.String,System.Int32,System.Single,System.Single)">
+            <summary>Metres from here to the nearest farming spot of another bot.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.HuntBoard.Choose(System.Random,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Single,System.Single,System.Boolean}})">
+            <summary>
+            A weighted random pick, near ones likelier (-1: nothing to pick from). A free one is taken first; only when the nearest free
+            one lies more than <see cref="F:OpenVCO.Bots.Behaviours.HuntBoard.FreeWay"/> farther than the nearest of all do the taken ones count too, each far less.
+            fromSpot: metres from the bot's own farming spot.
+            </summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.HuntBoard.Reset">
+            <summary>Forgets everything (tests).</summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.Elbow">
+            <summary>Room between people: nobody stands inside another. Of two bots one makes way, and a bot always makes way for a player.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.Elbow.TooNear">
+            <summary>Somebody standing nearer than this is stood in.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.Elbow.Room">
+            <summary>The room a bot looks for when it picks a place to stand.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Elbow.Crowded(OpenVCO.Bots.BotContext,System.Boolean)">
+            <summary>Whether this bot has to make way for somebody who stands where it stands (walking: who walks where it walks).</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Behaviours.Elbow.Side(OpenVCO.Bots.BotContext,System.Single,System.Single,System.Single)">
+            <summary>
+            Where to stand round a point: on the circle, the open place nearest to the bot's own side with room to everybody who stands
+            there; with no such place the one with the most room; null when no place is open.
+            </summary>
+        </member>
+        <member name="T:OpenVCO.Bots.Behaviours.KeepApartReflex">
+            <summary>
+            A bot resting or waiting in the open country makes room when somebody already stands in its place: one step aside. Not in a
+            party (there everybody has his own place beside the captain), a fight, at work or while it talks to somebody.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Behaviours.KeepApartReflex.WorkKey">
+            <summary>Memory key: when the bot last worked at a tree, an ore heap or a field.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Behaviours.Emotes070">
             <summary>
@@ -3343,6 +3437,10 @@
             <summary>Hunts monsters that look like people too, of its own accord (server setting Population.HuntPeopleShapedMonsters). It fights them in
             any case for its captain and when they attack it.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.BotContext.KeepsApart">
+            <summary>A bot of the world: it leaves others their prey and tree and its neighbour some room (HuntBoard). The player's own autopilot does
+            not: it keeps to the nearest, as its window says.</summary>
+        </member>
         <member name="P:OpenVCO.Bots.BotContext.SecondWeaponFrom">
             <summary>Level of both weapon skills from which it takes a second weapon out of the bag: bots at 40 (rules.json Combat.OffHandBotSkillLevel), a
             player's autopilot as early as the player himself may (Combat.OffHandSkillLevel).</summary>
@@ -4076,6 +4174,10 @@
         <member name="M:OpenVCO.Bots.Navigation.Navigator.Resume">
             <summary>Picks the current goal up again after something else steered (a sea fight): re-plans from here.</summary>
         </member>
+        <member name="P:OpenVCO.Bots.Navigation.Navigator.KeepWay">
+            <summary>While set, <see cref="M:OpenVCO.Bots.Navigation.Navigator.Stop"/> gives up the goal without stopping the ship: the player has taken the helm of a
+            ship under way and she keeps her way.</summary>
+        </member>
         <member name="M:OpenVCO.Bots.Navigation.Navigator.MarkedRoute(OpenVCO.Bots.Knowledge.WorldAtlas,System.Int32,System.Int32,System.Boolean)">
             <summary>The way of a captain with a pink or red name: round the guarded towns and suburb gates, but out of a city he stands in
             through its own dock.</summary>
@@ -4353,6 +4455,29 @@
         <member name="M:OpenVCO.Bots.Navigation.NpcFinder.OnBoard(OpenVCO.Protocol.ScriptMessage)">
             <summary>A notice board answers with its sheets instead of a dialogue.</summary>
         </member>
+        <member name="T:OpenVCO.Bots.Navigation.SeaChart">
+            <summary>
+            Any point of the high-seas charts as a destination of "Auto Navigate", and the way a voyage takes over the charts. A
+            point has no name: what lies there, discovered or not, is not told.
+            </summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Navigation.SeaChart.PointName">
+            <summary>What a chosen point is called in the messages.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.SeaChart.PointAt(OpenVCO.Bots.Knowledge.WorldAtlas,System.String,System.Int32,System.Single,System.Single)">
+            <summary>The destination for a click at (x, z) on a chart; a click on land or on a lake takes the nearest sea, one
+            inside a passage or harbour mark the water before it. Null for a scene that is no chart.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.SeaChart.NearestSea(OpenVCO.Formats.Navigation.NavGrid,System.Single,System.Single)">
+            <summary>The point itself on the chart's main water, else the middle of the nearest cell of it.</summary>
+        </member>
+        <member name="M:OpenVCO.Bots.Navigation.SeaChart.Way(OpenVCO.Bots.Knowledge.WorldAtlas,System.String,System.Int32,System.Single,System.Single,OpenVCO.Bots.Navigation.PortDestination)">
+            <summary>The way from a place of a scene to a destination, as far as it lies on the charts: one line round the land for
+            each chart sailed, to the passage onto the next chart, the harbour mark or the point.</summary>
+        </member>
+        <member name="F:OpenVCO.Bots.Navigation.SeaChart.PathBudget">
+            <summary>Cells the search may look at: enough for the longest way on a chart.</summary>
+        </member>
         <member name="T:OpenVCO.Bots.Navigation.PortDestination">
             <summary>A port the "Auto Navigate" feature can sail to: a port mark on a high-seas chart and the berth behind it.</summary>
         </member>
@@ -4379,6 +4504,9 @@
         </member>
         <member name="P:OpenVCO.Bots.Navigation.PortDestination.DockerName">
             <summary>Name of the NPC the voyage stops beside ("Docker").</summary>
+        </member>
+        <member name="P:OpenVCO.Bots.Navigation.PortDestination.IsPoint">
+            <summary>No port but a point of a chart (<see cref="M:OpenVCO.Bots.Navigation.SeaChart.PointAt(OpenVCO.Bots.Knowledge.WorldAtlas,System.String,System.Int32,System.Single,System.Single)"/>): the voyage ends there at sea.</summary>
         </member>
         <member name="T:OpenVCO.Bots.Navigation.PortDirectory">
             <summary>

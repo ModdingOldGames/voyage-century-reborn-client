@@ -669,6 +669,7 @@ namespace OpenVCO.UI
             AutoLootRow(r);
             FiringArcsRow(r);
             MarketPriceRow(r);
+            SeaSpoilsRow(r);
             CheatsRow(r);
             LanguageRow(r);
             YesNo(r, "wnd_gamefun/cbxTeamAsk", () => c.AllowTeam, v => c.AllowTeam = v);
@@ -895,6 +896,27 @@ namespace OpenVCO.UI
             UiTooltip.Attach(copy, "<color=" + UiTooltip.Yellow + ">Market price in tooltips</color>\nItem tips end with the article's market price: what it traded for at\nbooths, stalls and the auction lately (OpenVCO Market Prices).");
         }
 
+        /// <summary>OpenVCO option on GAME FUNCTIONS under "Market price in tooltips": "Spoils of the sea  Yes / No" (openvco.json
+        /// SeaSpoilsWindow, default Yes): the small list of what a sunk or taken ship left (UI/SeaFinds.cs).</summary>
+        void SeaSpoilsRow(Transform r)
+        {
+            var page = r.Find("wnd_gamefun");
+            if (page == null) return;
+            var c = ClientConfig.Current;
+            var anchor = page.Find("cbxMarketPrice") as RectTransform;
+            if (anchor == null) return;
+            var copy = (RectTransform)UnityEngine.Object.Instantiate(anchor.gameObject, page).transform;
+            copy.name = "cbxSeaSpoils";
+            var wired = copy.Find("hit");
+            if (wired != null) UnityEngine.Object.DestroyImmediate(wired.gameObject);
+            copy.anchoredPosition = anchor.anchoredPosition - new Vector2(0f, 30f);
+            float y = -copy.anchoredPosition.y;
+            var caption = UiKit.Label(page, 20, y + 2, 190, 16, "Spoils of the sea", 12, Color.white, TextAnchor.MiddleLeft, "lblSeaSpoils");
+            caption.raycastTarget = false;
+            YesNo(r, "wnd_gamefun/cbxSeaSpoils", () => c.SeaSpoilsWindow, v => c.SeaSpoilsWindow = v);
+            UiTooltip.Attach(copy, "<color=" + UiTooltip.Yellow + ">Spoils of the sea</color>\nAfter a sinking or a won boarding a small list shows what the ship left, for ten seconds.\nDrag it by its title. No: the chat lines only.");
+        }
+
         /// <summary>OpenVCO option on GAME FUNCTIONS under "Enable cheats": "Language  English / Deutsch / ..." (openvco.json
         /// Language, Core/Loc.cs). A click shows the next language; OK applies it at once: the windows are retranslated and
         /// the server sends its text in that language from then on. Not in 0.70 (the English build was English only).</summary>
@@ -947,7 +969,7 @@ namespace OpenVCO.UI
             var page = r.Find("wnd_gamefun");
             if (page == null) return;
             var c = ClientConfig.Current;
-            var anchor = page.Find("cbxMarketPrice") as RectTransform;
+            var anchor = page.Find("cbxSeaSpoils") as RectTransform;
             if (anchor == null) return;
             var copy = (RectTransform)UnityEngine.Object.Instantiate(anchor.gameObject, page).transform;
             copy.name = "cbxCheats";

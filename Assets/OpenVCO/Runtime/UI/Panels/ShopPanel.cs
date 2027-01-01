@@ -266,9 +266,8 @@ namespace OpenVCO.UI
                 if (_repair) RepairBegins(Ui);
             });
             w.On("btnBack", Dismiss);
-            // Grid/GridItems at 35,41: viewrect 6,30-270,154, 6 x 3 cells of 44 x 41.33 px; the 36 px wells of the grid art
-            // start 8 px in and at the top of each row (1.21 audit: rims at x 45 + 44c, y 256 / 297 / 339)
-            var holder = UiKit.Node(w.transform, "cells", 35, 41, 302, 160);
+            // the wells are painted into the window's picture (SlotFit.Grid), as in the warehouse
+            var holder = UiKit.Node(w.transform, "cells", 35, 40, 302, 160);
             for (int r = 0; r < 3; r++)
                 for (int col = 0; col < 6; col++)
                 {
@@ -915,8 +914,8 @@ namespace OpenVCO.UI
     /// <summary>Row scrolling for the original item grids and the docked ships list.</summary>
     internal sealed class GridPager : MonoBehaviour, IScrollHandler
     {
-        public static float ItemsX(int col) => 8 + 44 * col;
-        public static float ItemsY(int row) => 30 + Mathf.Round(124f / 3f * row);
+        public static float ItemsX(int col) => SlotFit.Grid(col, 0).X;
+        public static float ItemsY(int row) => SlotFit.Grid(0, row).Y;
 
         Transform _bar;
         RectTransform _thumb;

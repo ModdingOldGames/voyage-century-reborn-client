@@ -105,7 +105,7 @@ namespace OpenVCO.UI
         static readonly (int Cell, string Words)[] GearCells =
         {
             (3, "Figurehead"), (1, "Ship Armour"), (4, "Larboard cannons"), (5, "Starboard cannons"), (2, "Ram"),
-            (6, "Grappling hook"), (7, "Thrower"), (8, "Fishing net"), (9, "Mines"),
+            (6, "Grappling hook or thrower"), (8, "Fishing net"), (9, "Mines"),
         };
         static readonly Color Ink = TimberYard.Ink, Cream = TimberYard.Cream, Gilt = TimberYard.Gilt,
             Pale = new Color32(200, 190, 165, 255), Good = new Color32(170, 230, 140, 255), Bad = new Color32(255, 140, 112, 255);

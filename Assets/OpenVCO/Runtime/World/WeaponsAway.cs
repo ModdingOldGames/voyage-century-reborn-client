@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using OpenVCO.Audio;
 using OpenVCO.Client.World;
+using OpenVCO.Formats.Animation;
 using OpenVCO.ItemModels;
 using OpenVCO.Rendering;
 using UnityEngine;
@@ -109,6 +110,7 @@ namespace OpenVCO.World
 
         /// <summary>The right arm is drawing it or putting it away.</summary>
         internal bool Moves => enabled && _now != null;
+        internal bool Drawn => _inHand;
         // The last key still has the hands at the belt. Let the empty arms
         // finish lowering before replacing the skeleton.
         internal bool Stowed => !Moves && !_inHand && _drawn <= 0f && _weight <= 0f &&
@@ -206,7 +208,9 @@ namespace OpenVCO.World
                 joint = part.Bone;
                 if (main == null || part.Length > main.Length) main = part;
                 if (string.Equals(part.Part.Section, "Weapon", StringComparison.OrdinalIgnoreCase)) blade = part;
-                _items.Add((r, r.bones, null));
+                var own = r.bones;
+                LentBones<SkinnedMeshRenderer, Transform>.Heal(own, animator.Bones, b => b);
+                _items.Add((r, own, null));
             }
             if (main == null) return;
             string kind = KindOf(_view.PreviewSet, (_view.Entity.Int(WeaponsAway.Property) & 2) != 0, main.Length);
@@ -218,6 +222,8 @@ namespace OpenVCO.World
             int hand = _view.RightModel;
             _place.Add(OffhandArm.Load("wear_model_push.json", modern), ItemModelIds.Model(hand > 0 ? hand : _view.Entity.Int("LeftHand"), out _));
             if (kind == "handaxe") _place.Add((blade ?? main).Axe, true); // it hangs as a sabre does, by the grip
+            _up = _view.PreviewSet == 5 && _data.Second == null ? UpOf(_data, sex, modern) : null;
+            _upGun = _up != null ? OffhandArm.RightBarrel(sex, modern) : Vector3.zero;
             _sound = SoundOf(kind);
             // [estimate] Straight travel before the blade or axe can turn clear.
             _pullDistance = DrawStroke.Travel(kind);
@@ -337,6 +343,13 @@ namespace OpenVCO.World
             var animator = _view ? _view.Animator : null;
             if (!animator || _view.Entity == null) { enabled = false; return; }
             if (animator != _for || _place == null || !animator.isActiveAndEnabled) return;
+            if (!_hand || !_holder)
+            {
+                // the hand it hung on is gone: once more on the figure as it is now, and if that fails it is left alone
+                Bind(animator);
+                if (_place == null) return;
+                if (!_hand || !_holder) { Drop(); return; }
+            }
             bool down = _view.State is "dying" or "corpse" or "fading"; // whoever falls keeps it where it is
             if (animator.OnChair)
             {
@@ -377,6 +390,73 @@ namespace OpenVCO.World
             else if (_place.Hip && _data.Second == null && shown && _strideWeight > 0f &&
                      !animator.OnChair && !animator.HandsFree && !down && !_view.InAction && !_view.StartingBlow && !_view.Reacting)
                 ClearBelt(animator);
+            HoldUp(animator);
+        }
+
+        static readonly Dictionary<string, PistolUp> Ups = new Dictionary<string, PistolUp>();
+        readonly System.Numerics.Quaternion[] _upPose = new System.Numerics.Quaternion[26];
+        PistolUp _up;
+        float _upWeight;
+        Vector3 _upGun; // its barrel in the right hand
+        readonly WornHat _hat = new WornHat();
+
+        /// <summary>0.70's two-handed hold of a pistol, read once from the player's own files of the newer movement set; null without them.</summary>
+        internal static PistolUp UpOf(ActorFactory.ActorData data, string sex, bool modern)
+        {
+            string key = sex + modern;
+            if (Ups.TryGetValue(key, out var up)) return up;
+            try
+            {
+                string an = data.Recipe.AnPath, ani = data.Recipe.AniPath;
+                if (!modern)
+                {
+                    string Newer(string path) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(path)), "animation_new", System.IO.Path.GetFileName(path));
+                    an = Newer(an); ani = Newer(ani);
+                }
+                if (System.IO.File.Exists(an) && System.IO.File.Exists(ani))
+                {
+                    var turns = modern ? data.Skeleton.Skeleton.Animation : AnFile.Load(an);
+                    var clip = (modern ? data.Skeleton.Clips : AniFile.Load(ani)).Find(PistolUp.Clip);
+                    if (clip != null && clip.StartFrame >= 0 && clip.StartFrame < turns.FrameCount && turns.BoneCount == data.Skeleton.Skeleton.Animation.BoneCount)
+                        up = new PistolUp(data.Skeleton.Skeleton, turns, clip.StartFrame);
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[OpenVCO] the upright pistol: " + e.Message); }
+            return Ups[key] = up;
+        }
+
+        float _upMoves;
+        string _upClip;
+        bool _upLays;
+        readonly DrawnBody _body = new DrawnBody();
+
+        // The walks and runs of 0.70 that let a pistol hang. The newer male run has it upright already and stays as it is.
+        bool Carries(string clip)
+        {
+            if (clip == _upClip) return _upLays;
+            _upClip = clip; _upLays = false;
+            if (!clip.StartsWith("walking", StringComparison.OrdinalIgnoreCase) && !clip.StartsWith("running", StringComparison.OrdinalIgnoreCase)) return false;
+            var found = _data.Skeleton.Clips.Find(clip);
+            return _upLays = found != null && _upGun != Vector3.zero && !PistolUp.Upright(_data.Skeleton.Skeleton, found, LeftBlow.N(_upGun));
+        }
+
+        // One pistol outside a fight: upright in both hands while he stands, walks and runs.
+        void HoldUp(ActorAnimator animator)
+        {
+            if (_up == null) return;
+            bool goes = _view.State is "walk" or "run";
+            bool stands = _inHand && _drawn >= 1f && _now == null && (goes || _view.State == "stand") && !animator.HandsFree && !animator.OnChair && !animator.Overlaid &&
+                !_view.ChangingWeapons && !_view.StartingBlow && (goes ? Carries(animator.CurrentClip ?? "") : (animator.CurrentClip ?? "").StartsWith("standing", StringComparison.OrdinalIgnoreCase));
+            _upMoves = Mathf.MoveTowards(_upMoves, goes ? 1f : 0f, Time.deltaTime / .3f);
+            _upWeight = Mathf.MoveTowards(_upWeight, stands ? 1f : 0f, Time.deltaTime / (stands || _view.State is "walk" or "run" ? .4f : .2f));
+            if (_upWeight <= 0f) return;
+            var bones = animator.Bones;
+            for (int b = 0; b < _upPose.Length; b++) _upPose[b] = LeftBlow.N(bones[b].localRotation);
+            _up.Lay(_upPose, _upWeight, Mathf.SmoothStep(0f, 1f, _upMoves));
+            if (_upGun != Vector3.zero) _hat.Of(animator.gameObject, _data, bones[15])?.Clear(_data.Skeleton.Skeleton, _upPose, false, LeftBlow.N(_upGun), _upWeight, Time.time);
+            if (_upGun != Vector3.zero && _body.Of(animator.gameObject, _data) is { } room)
+                BodyRoom.Follow(_data.Skeleton.Skeleton, _upPose, true, room.Clear(_data.Skeleton.Skeleton, _upPose, false, LeftBlow.N(_upGun), Mathf.SmoothStep(0f, 1f, _upWeight), Time.time));
+            for (int b = 12; b < _upPose.Length; b++) bones[b].localRotation = LeftBlow.Q(_upPose[b]);
         }
 
         // [estimate] Preserve the free arm's stride, swinging outside the

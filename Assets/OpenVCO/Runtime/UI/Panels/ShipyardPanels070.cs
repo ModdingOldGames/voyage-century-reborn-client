@@ -358,9 +358,25 @@ namespace OpenVCO.UI
             var all = UiData.Items(View);
             if (_kind >= 0) all.RemoveAll(p => UiText.Int(p.Value, "ShipKind") != _kind);
             // the classic window has five places: only what can be done now
-            if (!_wood) all.RemoveAll(p => UiText.Int(p.Value, "Level") != _next);
+            if (!_wood) all.RemoveAll(p => !NextFor(p.Value));
             else all.Sort((a, b) => UiText.Int(a.Value, "Level") != UiText.Int(b.Value, "Level") ? UiText.Int(a.Value, "Level").CompareTo(UiText.Int(b.Value, "Level")) : a.Key.CompareTo(b.Key));
             return all;
+        }
+
+        /// <summary>Her flagship is one of the three between level 10 and 11.</summary>
+        static bool HalfNow => UiText.HalfLevel(UiText.Int(UiData.Item(ViewId.Ship, 1), "ShipModel"));
+
+        /// <summary>This yard can make her into this ship now: one of the next level, or from 10 also the half level between.</summary>
+        bool NextFor(IDictionary<string, object> ship)
+        {
+            int grade = UiText.Int(ship, "Level");
+            return UiText.HalfLevel(UiText.Int(ship, "ShipModel")) ? grade == _tier && !HalfNow : _here && grade == _next;
+        }
+
+        bool Passed(IDictionary<string, object> ship)
+        {
+            int grade = UiText.Int(ship, "Level");
+            return grade < _tier || grade == _tier && (HalfNow || !UiText.HalfLevel(UiText.Int(ship, "ShipModel")));
         }
 
         /// <summary>The first ship of the class she can become now is chosen by itself; without one the list stands at her level.</summary>
@@ -368,7 +384,7 @@ namespace OpenVCO.UI
         {
             if (!_wood || Window == null) return;
             var offers = Offers();
-            int at = _here ? offers.FindIndex(p => UiText.Int(p.Value, "Level") == _next) : -1;
+            int at = offers.FindIndex(p => NextFor(p.Value));
             int beside = at >= 0 ? at : offers.FindIndex(p => UiText.Int(p.Value, "Level") > _tier);
             _top = (beside >= 0 ? beside : offers.Count) - 1; // the row before it stays in sight; Refresh keeps it inside the list
             if (at >= 0) Choose(offers[at].Key);
@@ -417,7 +433,7 @@ namespace OpenVCO.UI
                 {
                     var s = offers[i].Value;
                     _ships[i].Index = offers[i].Key;
-                    _ships[i].Set(UiData.ItemIcon(s), 0, s, "<b>" + UiText.Get(UiText.Str(s, "Name")) + "</b>\nLevel " + UiText.Int(s, "Level")
+                    _ships[i].Set(UiData.ItemIcon(s), 0, s, "<b>" + UiText.Get(UiText.Str(s, "Name")) + "</b>\nLevel " + UiText.ShipLevel(s)
                         + "\nRebuild: " + UiText.Money(UiText.Int(s, "ShipRebuildCost")) + " silver coins");
                     _ships[i].Frame.color = offers[i].Key == _selected ? new Color(1f, 0.85f, 0.3f) : Color.white;
                 }

@@ -5,8 +5,8 @@ namespace OpenVCO.World
 {
     /// <summary>
     /// OpenVCO addition: the server sends a special skill's movement and its blows in the same moment, so the number stood
-    /// over the target before the weapon had moved (skill4_1 strikes half way through its clip). The blow's number, flash and
-    /// wound wait here for the strike the clip itself marks (its hit sounds and gunfire, ActorAnimator.StrikeTimes); several
+    /// over the target before the weapon had moved (skill4_1 strikes half way through its clip). The blow's number, flash,
+    /// wound and what it takes from the health bar wait here for the strike the clip itself marks (its hit sounds and gunfire, ActorAnimator.StrikeTimes); several
     /// blows (Sword Dance) are spread over the clip's strikes. Only the picture waits: the damage has been done. A blow is
     /// shown at once when its target falls or goes, or when the movement is broken off.
     /// </summary>
@@ -24,20 +24,34 @@ namespace OpenVCO.World
         sealed class Blow
         {
             public EntityView Victim; public Vector3 Head; public string Info; public Color Colour; public string Effect; public Vector3? From;
-            public float At;
+            public float At; public HealthDelay.Taken Took;
         }
 
         sealed class Move
         {
-            public EntityView Actor; public string Clip; public float Begun; public float[] Strikes; public bool Open = true, Timed, Creature;
+            public EntityView Actor; public string Clip; public float Begun; public float[] Strikes; public bool Open = true, Timed, Creature, Plain;
             public readonly List<Blow> Blows = new List<Blow>();
         }
 
         readonly List<Move> _moves = new List<Move>();
+        readonly HealthDelay _health = new HealthDelay();
+
+        /// <summary>A foe's health, 0 to 1, as the bars read it.</summary>
+        static float HealthOf(OpenVCO.Client.World.Entity e)
+        {
+            int now = e.Int("HP", -1), most = e.Int("MaxHP", -1);
+            return Mathf.Clamp01(now >= 0 && most > 0 ? (float)now / most : e.Int("RatioHP", 100) / 100f);
+        }
+
+        /// <summary>What blows still on their way have taken of his health: the bar shows so much more (0 to 1). Not for the player himself.</summary>
+        internal float Unseen(OpenVCO.Client.World.Entity e) => _moves.Count == 0 || e == null ? 0f : _health.More(e, HealthOf(e), Time.time);
+
+        HealthDelay.Taken Take(EntityView victim) => victim.IsSelf || victim.Entity == null ? null : _health.Hold(victim.Entity, HealthOf(victim.Entity), Time.time);
 
         /// <summary>An actor begins a skill's movement. One without a strike (a stance) holds nothing back. creature: the plain blow of
-        /// a creature of our own, whose file says when it lands (ItemModels/OwnRig).</summary>
-        public void Begin(EntityView actor, string clip, float[] strikes, bool creature = false)
+        /// a creature of our own, whose file says when it lands (ItemModels/OwnRig). plain: a captain's ordinary blow, whose number stood
+        /// there up to 1.3 s before the blade or the shot.</summary>
+        public void Begin(EntityView actor, string clip, float[] strikes, bool creature = false, bool plain = false)
         {
             for (int i = _moves.Count - 1; i >= 0; i--)
             {
@@ -45,7 +59,29 @@ namespace OpenVCO.World
                 ShowAll(_moves[i]);
                 _moves.RemoveAt(i);
             }
-            if (strikes.Length > 0) _moves.Add(new Move { Actor = actor, Clip = clip, Begun = Time.time, Strikes = strikes, Creature = creature });
+            if (strikes.Length > 0) _moves.Add(new Move { Actor = actor, Clip = clip, Begun = Time.time, Strikes = strikes, Creature = creature, Plain = plain });
+        }
+
+        /// <summary>A plain blow that struck him is still on its way: he does not fall before it arrives.</summary>
+        internal bool Awaits(EntityView victim)
+        {
+            foreach (var move in _moves)
+                if (move.Plain) foreach (var blow in move.Blows) if (blow.Victim == victim) return true;
+            return false;
+        }
+
+        /// <summary>He goes: what was still to come is shown now.</summary>
+        internal void Release(EntityView victim)
+        {
+            foreach (var move in _moves)
+                for (int b = move.Blows.Count - 1; b >= 0; b--)
+                {
+                    var blow = move.Blows[b];
+                    if (blow.Victim != victim) continue;
+                    move.Blows.RemoveAt(b);
+                    blow.Head = HeadOf(victim);
+                    Show(blow);
+                }
         }
 
         /// <summary>The actor swings again: what comes now is that swing's.</summary>
@@ -65,12 +101,13 @@ namespace OpenVCO.World
             if (!miss && effect != "wound" && effect != "ward") return false;
             // a number is the player's own blow, a wound without one is somebody else's
             bool own = !string.IsNullOrEmpty(info);
-            if (own && !miss && !SameColour(colour, SkillColour)) return false;
+            bool skill = !own || miss || SameColour(colour, SkillColour);
             foreach (var move in _moves)
             {
+                if (!skill && !move.Plain) continue;
                 if (move.Creature || !move.Open || Time.time - move.Begun > Gather || !move.Actor || move.Actor == victim || move.Actor.IsSelf != own) continue;
                 if ((victim.transform.position - move.Actor.transform.position).sqrMagnitude > Reach * Reach) continue;
-                move.Blows.Add(new Blow { Victim = victim, Head = HeadOf(victim), Info = info, Colour = colour, Effect = effect, From = from });
+                move.Blows.Add(new Blow { Victim = victim, Head = HeadOf(victim), Info = info, Colour = colour, Effect = effect, From = from, Took = Take(victim) });
                 return true;
             }
             return false;
@@ -88,7 +125,7 @@ namespace OpenVCO.World
                 if ((victim.transform.position - move.Actor.transform.position).sqrMagnitude > Reach * Reach) continue;
                 if (from is { } at && !Near(at, move.Actor.transform.position)) continue;
                 move.Open = false; // one blow each
-                move.Blows.Add(new Blow { Victim = victim, Head = HeadOf(victim), Info = info, Colour = colour, Effect = effect, From = from });
+                move.Blows.Add(new Blow { Victim = victim, Head = HeadOf(victim), Info = info, Colour = colour, Effect = effect, From = from, Took = Take(victim) });
                 return true;
             }
             return false;
@@ -120,7 +157,7 @@ namespace OpenVCO.World
                     var blow = move.Blows[b];
                     bool there = blow.Victim;
                     if (there) blow.Head = HeadOf(blow.Victim);
-                    if (there && !blow.Victim.Fallen && (!move.Timed || age < blow.At)) continue;
+                    if (there && !(move.Plain ? blow.Victim.Down : blow.Victim.Fallen) && (!move.Timed || age < blow.At)) continue;
                     move.Blows.RemoveAt(b--);
                     Show(blow);
                 }
@@ -143,7 +180,7 @@ namespace OpenVCO.World
 
         static bool SameColour(Color32 a, Color32 b) => a.r == b.r && a.g == b.g && a.b == b.b;
 
-        static void ShowAll(Move move)
+        void ShowAll(Move move)
         {
             foreach (var blow in move.Blows)
             {
@@ -153,8 +190,9 @@ namespace OpenVCO.World
             move.Blows.Clear();
         }
 
-        static void Show(Blow blow)
+        void Show(Blow blow)
         {
+            if (blow.Took != null) _health.Land(blow.Took);
             if (CombatFx.Instance != null) CombatFx.Instance.ShowBlow(blow.Victim, blow.Head, blow.Info, blow.Colour, blow.Effect, blow.From);
         }
     }

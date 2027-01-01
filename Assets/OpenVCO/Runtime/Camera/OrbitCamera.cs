@@ -245,7 +245,8 @@ namespace OpenVCO.CameraRig
             float dt = Time.unscaledDeltaTime;
             if (kb != null && !typing)
             {
-                bool timber = UI.UiPanel.AnyArrows();
+                // aboard ship the arrows are the helm and the sails (Game/ShipKeys); with Shift they stay the camera's
+                bool timber = UI.UiPanel.AnyArrows() || Game.ShipKeys.Aboard && !VcoInput.Shift(kb);
                 float yawDir = timber ? 0f : (kb.leftArrowKey.isPressed ? -1f : 0f) + (kb.rightArrowKey.isPressed ? 1f : 0f);
                 if (yawDir != 0f)
                 {

@@ -447,8 +447,9 @@ namespace OpenVCO.UI
                 if (string.IsNullOrEmpty(draw)) break;
                 int at = Place(role, i);
                 float x = RoleNum(role, "RoleEquip" + at + ".x", 3), y = RoleNum(role, "RoleEquip" + at + ".y", 12);
-                var pic = D(draw);
-                var cell = UiKit.Slot(box, x, y, 37, true, "RoleEquip" + i);
+                var pic = UiKit.RimOf(D(draw));
+                // the rim starts one line inside the 0.70 pictures
+                var cell = UiKit.Slot(box, x + 1, y + 1, SlotFit.Rim, true, "RoleEquip" + i);
                 if (pic != null) { cell.Frame.sprite = pic; cell.Frame.type = Image.Type.Simple; cell.Frame.color = Color.white; }
                 WireEquip(cell, i);
             }
@@ -897,7 +898,7 @@ namespace OpenVCO.UI
                 float x = raw ? Mathf.Clamp(xs[i], 0, 108) : xs[i] < midX ? 4 : 104;
                 float y = raw ? Mathf.Clamp(ys[i] - 4, 0, 230) : 8 + (maxY > minY ? (ys[i] - minY) / (maxY - minY) : i / 7f) * 218;
                 var cell = UiKit.Slot(area, x, y, 36, true, "RoleEquip" + i);
-                var pic = !string.IsNullOrEmpty(draw) ? VcoUi.Sprites.Draw(draw) : null;
+                var pic = !string.IsNullOrEmpty(draw) ? UiKit.RimOf(VcoUi.Sprites.Draw(draw)) : null;
                 if (pic != null) { cell.Frame.sprite = pic; cell.Frame.type = Image.Type.Simple; }
                 cell.View = ViewId.Equipped;
                 cell.Index = i + 1;
@@ -1160,6 +1161,7 @@ namespace OpenVCO.UI
             go.transform.position = pet ? Origin + Vector3.down * 400 : Origin;
             var d = go.AddComponent<PaperDoll>();
             d._pet = pet;
+            d._fixed = !pet && width > height * 0.45f; // the 0.70 window's picture; our older narrow one keeps its own fit
             if (pet) d._yaw = -42;
             // Pet previews are composited over the animated window backdrop.
             var format = pet ? RenderTextureFormat.ARGB32 :
@@ -1198,11 +1200,12 @@ namespace OpenVCO.UI
             string key = model + "|" + ActorFactory.AppearanceKey(props) + "|" + pack;
             if (key != _key && !_building && model != 0 && !ShipFactory.IsShipModel(model)) Build(model, props, key, pack);
             // ActionSet can arrive separately from the hand meshes.
-            int stance = _pet ? 0 : self.Int("ActionSet");
+            int stance = _pet ? 0 : DrawStroke.CarrySet(self.Int("ActionSet"), (self.Int(WeaponsAway.Property) & 2) != 0);
             if (_model != null && _stance != stance)
             {
                 _stance = stance;
                 if (_model.TryGetComponent(out ActorAnimator anim)) EntityView.PlayStanding(anim, stance);
+                if (_data != null) PistolRest.Hold(_model, _data, stance);
                 _fitIn = 3;
             }
             if (_model != null && _fitIn > 0 && --_fitIn == 0) Fit();
@@ -1217,6 +1220,7 @@ namespace OpenVCO.UI
         /// </summary>
         void Fit()
         {
+            if (_fixed) { Frame(); return; }
             var keep = _model.transform.localRotation;
             _model.transform.localRotation = Quaternion.Euler(0, _pet ? -42 : Front, 0);
             var toDoll = transform.worldToLocalMatrix;
@@ -1263,11 +1267,37 @@ namespace OpenVCO.UI
             _cam.transform.localRotation = Quaternion.Euler(0, 180, 0);
         }
 
+        /// <summary>The captain in the 0.70 window has one size whatever the hands hold, so that nothing jumps when weapons change (ours; owner,
+        /// 2027-01-01): the picture is Tall metres high at the body, the soles stand Below of them over its lower edge, free of the sextant cell.
+        /// Two upright pistols fit between the cells, one fits under the upper edge.</summary>
+        const float Tall = 2.8f, Below = 0.155f;
+        bool _fixed;
+
+        void Frame()
+        {
+            // only a figure that would not fit otherwise (a tall character pack, a very high hat) is drawn smaller
+            float top = 0f;
+            var baked = new Mesh();
+            foreach (var r in _model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!r.enabled || !r.sharedMesh || _data != null && _data.Parts.Exists(p => p.Mesh == r.sharedMesh && p.IsHandItem)) continue;
+                r.BakeMesh(baked, true);
+                var m = transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                foreach (var v in baked.vertices) top = Mathf.Max(top, m.MultiplyPoint3x4(v).y);
+            }
+            Destroy(baked);
+            float tall = Mathf.Max(Tall, top / (1f - Below - 0.03f));
+            _cam.transform.localPosition = new Vector3(0f, (0.5f - Below) * tall, tall * 0.5f / Mathf.Tan(_cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            _cam.transform.localRotation = Quaternion.Euler(0, 180, 0);
+        }
+
         /// <summary>Turns the model by degrees (left-drag on the doll).</summary>
         public void Turn(float degrees) => _yaw = Mathf.Repeat(_yaw + degrees, 360f);
 
         /// <summary>Faces the player again.</summary>
         public void ResetView() => _yaw = Front;
+
+        ActorFactory.ActorData _data; // of the figure shown
 
         async void Build(int model, Dictionary<string, int> props, string key, string pack)
         {
@@ -1281,12 +1311,14 @@ namespace OpenVCO.UI
                 _model = ActorFactory.Instance.Instantiate(data, transform);
                 if (loaded != null) PackAvatar.Attach(_model, data, loaded, props);
                 OffhandArm.Rest(_model, data);
+                _data = data;
                 _model.transform.localPosition = Vector3.zero;
                 foreach (var t in _model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
                 _stance = -1;
                 float h = data.Recipe.Height > 0.2f ? data.Recipe.Height : 1.8f;
                 _cam.transform.localPosition = new Vector3(0, h * 0.58f, h * 3.3f);
                 _cam.transform.localRotation = Quaternion.Euler(0, 180, 0);
+                if (_fixed) Frame();
                 _key = key;
             }
             catch (System.Exception e) { Debug.LogWarning("[OpenVCO.UI] paper doll: " + e.Message); }

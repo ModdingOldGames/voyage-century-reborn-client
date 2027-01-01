@@ -6,18 +6,18 @@ using UnityEngine;
 namespace OpenVCO.UI
 {
     /// <summary>
-    /// The three equal auxiliary cells of the ship window (view 10 cells 7-9): a thrower, a fishing net and sea mines, one of
+    /// The three equal auxiliary cells of the ship window (view 10 cells 7-9): the Sea Mermaid, a fishing net and sea mines, one of
     /// each, in any of them (server ClientSession.AuxiliaryCells). What lies where is found by the article, never by the cell:
-    /// its FitCells property ends with the kind ("S7,8,9:MINE"). An older server names one cell and no kind.
+    /// its FitCells property ends with the kind ("S7,8,9:MINE"). A thrower lies in the grappling hook's cell, one of the two ("S6:THROWER"). An older server names one cell and no kind.
     /// </summary>
     public static class ShipCells
     {
-        public const int View = 10, First = 7, Last = 9;
-        public const string Mine = "MINE", Thrower = "THROWER";
+        public const int View = 10, First = 7, Last = 9, Hook = 6;
+        public const string Mine = "MINE", Thrower = "THROWER", Mermaid = "MERMAID";
 
         public static bool Auxiliary(int cell) => cell >= First && cell <= Last;
 
-        /// <summary>"MINE", "NET" or "THROWER", "" for any other article.</summary>
+        /// <summary>"MINE", "NET", "MERMAID" or "THROWER", "" for any other article.</summary>
         public static string Kind(IDictionary<string, object> item)
         {
             string fits = item != null ? UiText.Str(item, "FitCells") : "";
@@ -28,7 +28,7 @@ namespace OpenVCO.UI
         /// <summary>The fitted article of a kind, null without one; <paramref name="olderCell"/>: its cell on a server that names no kinds.</summary>
         public static Dictionary<string, object> Find(string kind, int olderCell)
         {
-            for (int cell = First; cell <= Last; cell++)
+            for (int cell = Hook; cell <= Last; cell++)
                 if (UiData.Item(View, cell) is { } item && (Kind(item) is { Length: > 0 } named ? named == kind : cell == olderCell)) return item;
             return null;
         }

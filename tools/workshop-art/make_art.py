@@ -67,4 +67,4 @@ def drawing(n=48, k=8):
     return m.resize((n, n), Image.LANCZOS)
 
 if __name__ == '__main__':
-    save(icon(), 'workshop.png'); save(lack(), 'mark-lack.png'); save(drawing(), 'mark-drawing.png')
+    save(lack(), 'mark-lack.png'); save(drawing(), 'mark-drawing.png')

@@ -31,7 +31,13 @@ namespace OpenVCO.World
         // ready, low, raised or open
         static readonly Hold[] Axe = { new Hold(.31f, -.95f, -.07f, .09f, .31f, .95f, .07f, .91f, .41f), new Hold(.25f, -.95f, .05f, .12f, -.35f, .93f, .12f, .5f, .86f), new Hold(.43f, -.86f, .27f, .07f, .74f, .67f, .22f, .97f, -.12f) };
         static readonly Hold[] Sword = { new Hold(.22f, -.96f, -.10f, .08f, -.05f, 1f, -.05f, .45f, .89f), new Hold(.25f, -.95f, 0f, .15f, -.62f, .77f, 0f, .05f, 1f), new Hold(.40f, -.88f, .20f, .25f, -.25f, .93f, -.05f, .30f, .95f) };
-        static readonly Hold[] Pistol = { new Hold(.27f, -.96f, .07f, .1f, .75f, .66f, -.07f, .77f, .64f), new Hold(.22f, -.95f, .05f, .12f, -.62f, .77f, .08f, -.42f, .9f), new Hold(.3f, -.92f, .23f, .08f, -.04f, 1f, -.02f, .13f, .99f) };
+        // a pistol is upright in all three, beside the face, the elbow bent and close (owner, 2027-01-01)
+        static readonly Hold[] Pistol = { new Hold(.25f, -.93f, -.05f, .34f, .9f, .6f, .10f, .95f, .25f), new Hold(.32f, -.90f, .22f, .26f, .92f, .42f, .06f, .95f, .28f), new Hold(.36f, -.93f, .06f, .24f, .72f, .72f, .05f, .88f, .45f) };
+        /// <summary>The left pistol's hold in a fight, while and shortly after the other hand strikes.</summary>
+        static readonly Hold Level = new Hold(.3f, -.92f, .23f, .08f, -.04f, 1f, -.02f, .13f, .99f);
+        /// <summary>Two pistols outside a fight (ours; owner, 2027-01-01): over 0.70's plain standing clip, the upper arms hanging at the body, the elbows bent, the
+        /// pistols upright in front of the shoulders. The <see cref="Forms"/> are for the fight.</summary>
+        static readonly Hold Calm = new Hold(.20f, -.97f, .06f, .08f, .85f, .72f, .08f, .93f, .34f);
         static Hold[] Of(int school) => school == 8 ? Axe : school == 5 ? Pistol : Sword;
 
         /// <summary>Which hold the right and the left arm take in a form: never the same on both sides.</summary>
@@ -101,19 +107,21 @@ namespace OpenVCO.World
 
         /// <summary><paramref name="blend"/>: from form <paramref name="from"/> to <paramref name="to"/>, 0 to 1.
         /// <paramref name="right"/> and <paramref name="left"/>: the weapons' directions in their hands. <paramref name="level"/>: how far a left pistol
-        /// stays in its level hold.</summary>
+        /// stays in its level hold. <paramref name="calm"/>: 1 outside a fight, 0 in it (two pistols).</summary>
         public void Lay(Quaternion[] pose, ref Vector3 root, float time, float weight, int from, int to, float blend,
-            int main, int second, Vector3 right, Vector3 left, float leftArm = -1f, float level = 0f)
+            int main, int second, Vector3 right, Vector3 left, float leftArm = -1f, float level = 0f, float calm = 0f)
         {
             if (weight <= 0f && leftArm <= 0f) return;
             float w = Even(weight), t = Even(blend);
             float breath = MathF.Sin(time * 1.55f), shift = MathF.Sin(time * .63f) + .45f * MathF.Sin(time * 1.01f + 1.3f);
             var ankles = _legs.Ankles(pose, root);
+            // outside a fight he only breathes
+            float rest = main == 5 && second == 5 ? Even(calm) : 0f, alert = w * (1f - rest);
             // weight on one leg, then on the other; the knees give with it
-            root += w * new Vector3(.017f * shift, -.036f - .005f * breath - .004f * MathF.Abs(shift), .010f * MathF.Sin(time * .81f + .6f));
-            Turn(pose, 3, Vector3.UnitY, .020f * shift * w);
-            Turn(pose, 13, Vector3.UnitX, (.055f + .018f * breath) * w);
-            Turn(pose, 14, Vector3.UnitY, -.028f * shift * w);
+            root += alert * new Vector3(.017f * shift, -.036f - .005f * breath - .004f * MathF.Abs(shift), .010f * MathF.Sin(time * .81f + .6f));
+            Turn(pose, 3, Vector3.UnitY, .020f * shift * alert);
+            Turn(pose, 13, Vector3.UnitX, (.055f + .018f * breath) * alert);
+            Turn(pose, 14, Vector3.UnitY, -.028f * shift * alert);
             Turn(pose, 14, Vector3.UnitX, .016f * breath * w);
             // a stance with one shoulder far back is squared up from the waist, or that arm would have to reach through the ribs
             float yaw = Yaw(pose), square = -Squared(yaw) * w;
@@ -123,7 +131,7 @@ namespace OpenVCO.World
                 Turn(pose, 15, Vector3.UnitY, -square);
             }
             // the eyes stay on the enemy
-            Turn(pose, 15, Vector3.UnitX, -(.055f + .034f * breath) * .8f * w);
+            Turn(pose, 15, Vector3.UnitX, -(.055f + .034f * breath) * .8f * alert - .013f * breath * (w - alert));
             _legs.Plant(pose, root, ankles);
             // while the right hand strikes the left arm alone stays in the guard: the upper arm goes with the chest, the weapon half of it
             var along = Quaternion.Identity;
@@ -142,16 +150,46 @@ namespace OpenVCO.World
                 if (chest.W < 0f) chest = -chest;
                 along = Quaternion.Slerp(Quaternion.Identity, chest, 1f - Even(weight));
             }
-            Arm(pose, 17, -1f, Hold.Mix(Of(main)[Pairs[from].right], Of(main)[Pairs[to].right], t), right, w, breath, Quaternion.Identity);
+            Arm(pose, 17, -1f, Hold.Mix(Hold.Mix(Of(main)[Pairs[from].right], Of(main)[Pairs[to].right], t), Calm, rest), right, w, breath, Quaternion.Identity);
             var other = Hold.Mix(Of(second)[Pairs[from].left], Of(second)[Pairs[to].left], t);
-            if (leftArm >= 0f && second == 5) other = Hold.Mix(other, Pistol[2], MathF.Max(1f - Even(weight), Even(level))); // level: a forearm raised steeply wrings the shoulder of a bowed man
+            other = Hold.Mix(other, Calm, rest);
+            if (leftArm >= 0f && second == 5) other = Hold.Mix(other, Level, MathF.Max(1f - Even(weight), Even(level))); // level: a forearm raised steeply wrings the shoulder of a bowed man
             if (leftArm >= 0f) w = Even(leftArm);
             Arm(pose, 22, 1f, other, left, w, breath, along);
+            if (rest > 0f) { Unwring(pose, 17, rest * w); Unwring(pose, 22, rest * w); }
             // on the way in and out of the guard as well
             float way = Even(weight); way = MathF.Min(1f, 4f * way * (1f - way));
             ShoulderRange.Keep(_skeleton, pose, true, weight > 0f ? way : w, 60f);
             if (way > 0f) ShoulderRange.Keep(_skeleton, pose, false, way, 60f);
+            if (Hat == null || weight <= 0f) return;
+            if (main == 5) Hat.Clear(_skeleton, pose, false, right, Even(weight), time);
+            if (second == 5) Hat.Clear(_skeleton, pose, true, left, Even(weight) * (1f - Even(level)), time); // not while it is level after a shot
         }
+
+        /// <summary>Two pistols on the move: the arms alone, in the hold they have in the guard, so that he starts and stops without a jump
+        /// (ours; owner, 2027-01-01). Legs, hips and back stay the clip's. The arms give a little with the step, each against the
+        /// leg of its own side, more the longer the stride.</summary>
+        public void Carry(Quaternion[] pose, float time, float weight, float leftToo, int from, int to, float blend, Vector3 right, Vector3 left)
+        {
+            if (weight <= 0f) return;
+            float w = Even(weight), t = Even(blend);
+            float Ahead(int thigh) => Vector3.Normalize(Vector3.Transform(_skeleton.Offsets[thigh + 1], World(pose, thigh))).Z;
+            float stride = Math.Clamp(Ahead(4) - Ahead(8), -1.2f, 1.2f), dip = stride * stride;
+            // half of a small turn of the chest and never more than 11 degrees, so the hands stay in front of him and do not stand still in the air either
+            var along = Quaternion.CreateFromAxisAngle(Vector3.UnitY, .2f * MathF.Tanh(Yaw(pose) * 2.5f));
+            Hold Given(Hold h, float side) => new Hold(h.Upper + new Vector3(0f, 0f, .05f * side * stride), h.Fore + new Vector3(0f, .05f - .09f * dip, .03f * side * stride), h.Point + new Vector3(0f, 0f, .05f * dip));
+            Arm(pose, 17, -1f, Given(Hold.Mix(Pistol[Pairs[from].right], Pistol[Pairs[to].right], t), CarrySide), right, w, 0f, along);
+            Arm(pose, 22, 1f, Given(Hold.Mix(Pistol[Pairs[from].left], Pistol[Pairs[to].left], t), -CarrySide), left, w * Even(leftToo), 0f, along);
+            ShoulderRange.Keep(_skeleton, pose, true, w, 60f);
+            ShoulderRange.Keep(_skeleton, pose, false, w, 60f);
+            if (Hat == null) return;
+            Hat.Clear(_skeleton, pose, false, right, w, time);
+            Hat.Clear(_skeleton, pose, true, left, w * Even(leftToo), time);
+        }
+        const float CarrySide = -1f; // bones 4 and 17 are both on the right: an arm goes with the other leg
+
+        /// <summary>The hat an upright pistol keeps clear of; null without one.</summary>
+        public HatRoom Hat { get; set; }
 
         /// <summary>By how much a stance turned from the enemy is squared up.</summary>
         internal static float Squared(float yaw) => MathF.Sign(yaw) * Math.Clamp(MathF.Abs(yaw) - .18f, 0f, Square);
@@ -178,6 +216,23 @@ namespace OpenVCO.World
             pose[shoulder + 1] = Quaternion.Slerp(pose[shoulder + 1], Quaternion.Normalize(Quaternion.Inverse(newUpper) * newLower), w);
             pose[shoulder + 2] = Quaternion.Slerp(pose[shoulder + 2], Quaternion.Normalize(Quaternion.Inverse(newLower) * hand), w);
         }
+
+        /// <summary>0.70's upper arm tears open at the back of the shoulder when it is turned far about itself. With a bent elbow before the body the forearm
+        /// takes most of that turn instead; where the arm points, and the forearm and hand, stay.</summary>
+        void Unwring(Quaternion[] pose, int upper, float share)
+        {
+            Quaternion Rest(int bone) => Quaternion.CreateFromRotationMatrix(_skeleton.BindWorld[bone]);
+            var axis = Vector3.Normalize(_skeleton.Offsets[upper + 1]);
+            var turned = Quaternion.Inverse(Quaternion.Inverse(Rest(upper - 1)) * Rest(upper)) * pose[upper];
+            float roll = 2f * MathF.Atan2(Vector3.Dot(new Vector3(turned.X, turned.Y, turned.Z), axis), turned.W);
+            if (roll > MathF.PI) roll -= 2f * MathF.PI; else if (roll < -MathF.PI) roll += 2f * MathF.PI;
+            float over = MathF.Abs(roll) - FreeTurn;
+            if (over <= 0f) return;
+            var back = Quaternion.CreateFromAxisAngle(axis, MathF.Sign(roll) * over * .75f * share);
+            pose[upper] = Quaternion.Normalize(pose[upper] * Quaternion.Inverse(back));
+            pose[upper + 1] = Quaternion.Normalize(back * pose[upper + 1]);
+        }
+        const float FreeTurn = .52f;
 
         /// <summary>Turns one direction onto another and the second, as far as it goes, onto a fourth.</summary>
         internal static Quaternion Laid(Vector3 main, Vector3 second, Vector3 onto, Vector3 towards)

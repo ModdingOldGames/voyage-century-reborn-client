@@ -28,6 +28,11 @@ namespace OpenVCO.Game
         readonly float _rootScale;
         readonly Transform _cutlassThumb;
         readonly Quaternion _thumbRest;
+        readonly Transform[,,] _fingers = new Transform[2,4,3];
+        readonly Quaternion[,,] _fingersRest = new Quaternion[2,4,3];
+        readonly Transform[,] _thumbs = new Transform[2,3];
+        readonly Quaternion[,] _thumbsRest = new Quaternion[2,3];
+        bool _closed;
         readonly Transform[] _arms = new Transform[2], _elbows = new Transform[2], _hands = new Transform[2];
 
         public PlayerRigRetarget(Transform stage, GameObject model, IReadOnlyList<Transform> bones)
@@ -81,6 +86,19 @@ namespace OpenVCO.Game
                 _arms[index]=Target(side+"Arm");
                 _elbows[index]=Target(side+"ForeArm");
                 _hands[index]=Target(side+"Hand");
+                for (int j=0;j<3;j++)
+                    if (targets.TryGetValue(side+"HandThumb"+(j+1),out var thumb)) { _thumbs[index,j]=thumb; _thumbsRest[index,j]=thumb.localRotation; }
+                int digits=0;
+                foreach (string digit in new[]{"Index","Middle","Ring","Pinky"})
+                {
+                    for (int j=0;j<3;j++)
+                        if (targets.TryGetValue(side+"Hand"+digit+(j+1),out var joint))
+                        {
+                            _fingers[index,digits,j]=joint;
+                            _fingersRest[index,digits,j]=joint.localRotation;
+                        }
+                    digits++;
+                }
                 Bind(side+"UpLeg", leg, side+"Leg", leg+1);
                 Bind(side+"Leg", leg+1, side+"Foot", leg+2);
                 Bind(side+"Foot", leg+2);
@@ -127,6 +145,15 @@ namespace OpenVCO.Game
 
         public void Apply(int supportSide=-1, Vector3 nativeWristOffset=default, Vector3 cutlassAxis=default, float cutlassAngle=10f, Vector3 middleAxis=default, float middleAngle=0f)
         {
+            if (_closed)
+            {
+                _closed=false;
+                for(int s=0;s<2;s++) for(int j=0;j<3;j++)
+                {
+                    for(int i=0;i<4;i++) if(_fingers[s,i,j]) _fingers[s,i,j].localRotation=_fingersRest[s,i,j];
+                    if(_thumbs[s,j]) _thumbs[s,j].localRotation=_thumbsRest[s,j];
+                }
+            }
             _cutlassThumb.localRotation = cutlassAxis == Vector3.zero ? _thumbRest : _thumbRest * Quaternion.AngleAxis(cutlassAngle,cutlassAxis);
             _mover.position = _stage.TransformPoint(_hipsRest + _rootScale *
                 (_stage.InverseTransformPoint(_pelvis.position) - _pelvisRest));
@@ -160,6 +187,96 @@ namespace OpenVCO.Game
         {
             if(by.sqrMagnitude<1e-8f) return;
             BendArm(side,_hands[side].position+by-_arms[side].position);
+            Twist();
+        }
+
+        // A hand's own space: along it, towards the forefinger, across both. The origin is the middle of the knuckles.
+        bool Palm(int side, out Vector3 knuckles, out Quaternion turn)
+        {
+            knuckles=Vector3.zero; turn=Quaternion.identity;
+            for(int i=0;i<4;i++)
+            {
+                if(!_fingers[side,i,0] || !_fingers[side,i,1] || !_fingers[side,i,2]) return false;
+                knuckles+=_fingers[side,i,0].position*.25f;
+            }
+            var along=(knuckles-_hands[side].position).normalized;
+            var fore=Vector3.ProjectOnPlane(_fingers[side,0,0].position-_fingers[side,3,0].position,along).normalized;
+            if(along==Vector3.zero || fore==Vector3.zero) return false;
+            turn=Quaternion.LookRotation(Vector3.Cross(along,fore),fore);
+            return true;
+        }
+
+        /// <summary>The weapon hand closes round the pistol's grip. Returns how far the pistol moves with it. After Apply, before <see cref="Cup"/>.</summary>
+        public Vector3 Grip(float share)
+        {
+            if(share<=0f || !Palm(0,out var knuckles,out var holds)) return Vector3.zero;
+            var hand=_hands[0];
+            float scale=_stage.lossyScale.y;
+            var cup=Hold((knuckles-hand.position).magnitude/Mathf.Max(1e-4f,scale));
+            var shift=holds*new Vector3(cup.Shift.X,cup.Shift.Y,cup.Shift.Z)*scale*share;
+            hand.rotation=Quaternion.AngleAxis(cup.Lean*share*Mathf.Rad2Deg,holds*Vector3.forward)*hand.rotation;
+            if(!Palm(0,out _,out holds)) return shift;
+            for(int i=0;i<4;i++) Close(0,i,holds*Vector3.up,cup.First*share*(i==0?cup.Fore:1f),cup.Second*share*(i==0?cup.Fore:1f));
+            Thumb(0,0,holds,cup.GripThumb,share);
+            for(int j=1;j<3;j++) Thumb(0,j,holds,new System.Numerics.Vector3(0f,cup.ThumbEnds,0f),share);
+            _closed=true;
+            Twist();
+            return shift;
+        }
+
+        // The figures stand under a mirrored root: cross products and turns in world space go the other way there.
+        World.PistolCup Hold(float palm)
+        {
+            var hold=World.PistolCup.Of(palm);
+            return _stage.localToWorldMatrix.determinant<0f ? hold.Mirrored() : hold;
+        }
+
+        void Close(int side, int finger, Vector3 hinge, float near, float middle)
+        {
+            for(int j=0;j<3;j++)
+            {
+                float close=j==0?near:j==1?middle:middle*World.PistolCup.Tip;
+                _fingers[side,finger,j].rotation=Quaternion.AngleAxis(close*Mathf.Rad2Deg,hinge)*_fingers[side,finger,j].rotation;
+            }
+        }
+
+        void Thumb(int side, int joint, Quaternion palm, System.Numerics.Vector3 turn, float share)
+        {
+            var thumb=_thumbs[side,joint];
+            float angle=turn.Length();
+            if(!thumb || angle<1e-4f) return;
+            thumb.rotation=Quaternion.AngleAxis(angle*share*Mathf.Rad2Deg,palm*new Vector3(turn.X,turn.Y,turn.Z))*thumb.rotation;
+        }
+
+        /// <summary>For films and measurements: where the second hand's knuckles are in the weapon hand's own space (centimetres) and how far its wrist bends.</summary>
+        internal string DescribeHands()
+        {
+            if(!Palm(0,out var at,out var holds) || !Palm(1,out var knuckles,out _)) return "no fingers";
+            var d=Quaternion.Inverse(holds)*(knuckles-at)*(100f/_stage.lossyScale.y);
+            if(_stage.localToWorldMatrix.determinant<0f) d.z=-d.z;
+            return FormattableString.Invariant($"knuckles {d.x:0.0} {d.y:0.0} {d.z:0.0} wrist {Vector3.Angle(knuckles-_hands[1].position,_hands[1].position-_elbows[1].position):0}");
+        }
+
+        /// <summary>The second hand closes round the weapon hand (<see cref="World.PistolCup"/>); the arm follows. After Apply.</summary>
+        public void Cup(float share)
+        {
+            if(share<=0f || !Palm(0,out var at,out var holds) || !Palm(1,out var knuckles,out var turn)) return;
+            var hand=_hands[1];
+            float scale=_stage.lossyScale.y;
+            var cup=Hold((knuckles-hand.position).magnitude/Mathf.Max(1e-4f,scale));
+            var goal=holds*new Quaternion(cup.Turn.X,cup.Turn.Y,cup.Turn.Z,cup.Turn.W);
+            var by=goal*Quaternion.Inverse(turn);
+            var wrist=at+holds*new Vector3(cup.Knuckles.X,cup.Knuckles.Y,cup.Knuckles.Z)*scale+by*(hand.position-knuckles);
+            var rotation=Quaternion.Slerp(hand.rotation,by*hand.rotation,share);
+            BendArm(1,Vector3.Lerp(hand.position,wrist,share)-_arms[1].position);
+            hand.rotation=rotation;
+            if(!Palm(1,out _,out turn)) return;
+            Close(1,0,turn*Vector3.up,-cup.Near.X*share,-cup.Middle.X*share);
+            Close(1,1,turn*Vector3.up,-cup.Near.Y*share,-cup.Middle.Y*share);
+            Close(1,2,turn*Vector3.up,-cup.Near.Z*share,-cup.Middle.Z*share);
+            Close(1,3,turn*Vector3.up,-cup.Near.W*share,-cup.Middle.W*share);
+            Thumb(1,0,turn,cup.Thumb,share);
+            _closed=true;
             Twist();
         }
 

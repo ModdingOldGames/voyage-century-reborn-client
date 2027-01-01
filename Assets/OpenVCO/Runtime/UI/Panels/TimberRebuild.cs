@@ -127,8 +127,8 @@ namespace OpenVCO.UI
                 int key = offers[_top + i].Key;
                 var s = offers[_top + i].Value;
                 int grade = UiText.Int(s, "Level");
-                bool past = grade <= _tier, now = _here && grade == _next;
-                string mark = UiText.Int(s, "ShipModel") == mine ? "your ship" : grade == _tier ? "her level now" : past ? "passed" : now ? "next" : "";
+                bool past = Passed(s), now = NextFor(s);
+                string mark = UiText.Int(s, "ShipModel") == mine ? "your ship" : grade == _tier && !UiText.HalfLevel(UiText.Int(s, "ShipModel")) ? "her level now" : past ? "passed" : now ? "next" : "";
                 var row = Board(_body, "rebuildShip" + i, x, y + i * RowH, wide, RowH - 2, "tall");
                 row.Answer.Chosen = key == _selected;
                 var icon = UiData.ItemIcon(s);
@@ -137,7 +137,7 @@ namespace OpenVCO.UI
                 Smaller(name, wide - 60, 11);
                 var price = Write(row.Words, wide - 164, 22, 150, 19, string.Format(Loc.Tr("{0} silver"), UiText.Money(UiText.Int(s, "ShipRebuildCost"))), 15, past ? Past : Gilt, TextAnchor.MiddleRight, true);
                 float left = wide - 68 - price.preferredWidth;
-                var level = Write(row.Words, 48, 22, left, 19, string.Format(Loc.Tr("level {0}"), grade) + (mark.Length > 0 ? ", " + Loc.Tr(mark) : ""), 14, past ? Past : now ? Now : Cream, TextAnchor.MiddleLeft);
+                var level = Write(row.Words, 48, 22, left, 19, string.Format(Loc.Tr("level {0}"), UiText.ShipLevel(s)) + (mark.Length > 0 ? ", " + Loc.Tr(mark) : ""), 14, past ? Past : now ? Now : Cream, TextAnchor.MiddleLeft);
                 Smaller(level, left, 10);
                 foreach (var t in new[] { name, level, price }) Outlined(t);
                 row.Lay(name, null, () => Choose(key));
@@ -185,9 +185,9 @@ namespace OpenVCO.UI
             Sheet(paper, Wide - 8, high);
             y += high + 9;
 
-            bool may = sel != null && UiText.Int(sel, "Level") == _next && !_needLines.Exists(l => l.StartsWith("-")); // what is missing stands in red above
+            bool may = sel != null && NextFor(sel) && !_needLines.Exists(l => l.StartsWith("-")); // what is missing stands in red above
             // a level she has, or one further on, says so on the button itself; what is missing for the next stands on the paper
-            bool other = sel != null && UiText.Int(sel, "Level") != _next && _needLines.Count > 0;
+            bool other = sel != null && !NextFor(sel) && _needLines.Count > 0;
             var go = Button(_body, "btnOk", At, y, Wide / 2 - 2, 34, other ? Need(_needLines[0].TrimStart('-')) : Loc.Tr("Rebuild"), may ? Rebuild : (Action)null);
             go.Answer.Off = !may;
             _keys.Add(go.Answer, may ? Rebuild : (Action)null);

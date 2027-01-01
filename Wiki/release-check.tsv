@@ -3,3 +3,4 @@
 # needs its own line. Columns (tab-separated): release, section, entries online, entries now, reason.
 0.1.0-rc12	table Items	4544	2890	The 1654 discovery records of the Logbook moved to their own section, Discoveries (1654); no article is lost and their #item/ pages stay.
 0.2.0	table Sea enemies	148	137	The 11 Smuggling Ships of the random encounters are gone: a random attacker is a single Raiding ship, and smugglers only show up as ships sighted for a task. The night smugglers of the sea traffic stay in the list.
+0.4.1	table Places	299	274	25 maps nobody can enter have no page any more: the six maps closed in 0.4.1, the deck ships are boarded on, two unused seas, the test copy of Algiers and 15 unused scenes of the prologue. Every place a captain can reach keeps its page.

@@ -233,11 +233,20 @@ namespace OpenVCO.UI
         public static bool IsShipGear(IDictionary<string, object> item)
         {
             // the story's articles (treasure map pieces, letters) are type 13 as well: nothing to fit
+            if (SeaMermaid(item)) return true;
             if (item == null || Str(item, "GoodsType") == "Task") return false;
             if (Int(item, "ItemType") == 13 || Int(item, "ShipArmType") > 0) return true;
             string type = Str(item, "GoodsType");
             return type == "Ram" || type == "Hook" || FishingNets.Contains(Str(item, "Name")) || Str(item, "GatherSkill") == "SKILL_HALIEUTICS";
         }
+
+        /// <summary>The Sea Mermaid is a quest article by her type and yet belongs into an auxiliary cell of the ship, in port and at sea.</summary>
+        public static bool SeaMermaid(IDictionary<string, object> item) => item != null && (Str(item, "Name") == "DJ006717" || Str(item, "Name") == "DJ007074");
+
+        /// <summary>A ship's level as the yards call it: the three ships between 10 and 11 (server ShipDefinition.Half) are sent as 10.</summary>
+        public static string ShipLevel(IDictionary<string, object> ship, string model = "ShipModel") => Int(ship, "Level") + (HalfLevel(Int(ship, model)) ? ".5" : "");
+
+        public static bool HalfLevel(int shipModel) => shipModel >= 2011047 && shipModel <= 2011049;
 
         public static bool IsProvision(IDictionary<string, object> item)
             => Str(item, "Name") == "IDName00004590";
@@ -253,6 +262,7 @@ namespace OpenVCO.UI
             if (MapPieces.Contains(Str(item, "Name"))) return TipText.Hint("The Treasure Hunter in Barcelona puts pieces of one kind together into a treasure map.");
             // the maps share the ship articles' item type 13
             if (Str(item, "Name").StartsWith("TreasureMap", StringComparison.Ordinal)) return TipText.Hint("Right-click: use");
+            if (SeaMermaid(item)) return TipText.Hint("Right-click: fit to your ship (in port or at sea)");
             if (IsShipGear(item)) return TipText.Hint("Right-click: fit to your ship (in port)");
             if (Wearable(item)) return TipText.Hint("Right-click: equip");
             if (SlotUnlocks.Of(item) is SlotUnlocks.Entry unlock) return SlotUnlocks.Hint(unlock);

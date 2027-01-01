@@ -392,6 +392,32 @@ namespace OpenVCO.UI
             return ItemSlot.Create(rt, frame);
         }
 
+        /// <summary>A cell over a picture that already shows one: it takes the place of the painted rim (<see cref="SlotFit.RimIn"/>).</summary>
+        public static ItemSlot SlotOn(RectTransform picture, string name)
+        {
+            var (x, y, size) = SlotFit.RimIn(Mathf.RoundToInt(picture.rect.width), Mathf.RoundToInt(picture.rect.height));
+            return Slot(picture, x, y, size, false, name);
+        }
+
+        static readonly System.Collections.Generic.Dictionary<Sprite, Sprite> Rims = new System.Collections.Generic.Dictionary<Sprite, Sprite>();
+
+        /// <summary>A 0.70 cell picture cut to its rim, so that the well is in its middle.</summary>
+        public static Sprite RimOf(Sprite picture)
+        {
+            if (picture == null) return null;
+            if (Rims.TryGetValue(picture, out var cached) && cached != null) return cached;
+            var r = picture.rect;
+            var (x, y, size) = SlotFit.RimIn(Mathf.RoundToInt(r.width), Mathf.RoundToInt(r.height));
+            var cut = picture;
+            if (size == SlotFit.Rim && (r.width > size || r.height > size))
+            {
+                // texture rects count from the bottom
+                cut = Sprite.Create(picture.texture, new Rect(r.x + x, r.yMax - y - size, size, size), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
+                cut.name = picture.name;
+            }
+            return Rims[picture] = cut;
+        }
+
         /// <summary>Fit all artwork inside the actual parent. Startup uses a pixel canvas,
         /// while scene loading uses the scaled UI canvas. Both resize with the window.</summary>
         public static RawImage Backdrop(Transform parent, Sprite sprite, Color? tint = null)

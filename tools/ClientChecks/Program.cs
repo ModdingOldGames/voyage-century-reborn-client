@@ -33,6 +33,7 @@ namespace OpenVCO.ClientChecks
         static int Main()
         {
             if (Environment.GetEnvironmentVariable("ONLY_LEFT_SOUNDS") != null) { LeftSounds.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", ".."))); return _failed == 0 ? 0 : 1; }
+            if (Environment.GetEnvironmentVariable("ONLY_BODIES") != null) { BodyRoomChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", ".."))); return _failed == 0 ? 0 : 1; }
             if (Environment.GetEnvironmentVariable("ONLY_SHOULDERS") != null) { ShoulderLimits.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", ".."))); return _failed == 0 ? 0 : 1; }
             _root = Path.Combine(Path.GetTempPath(), "openvco-clientchecks-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
@@ -56,16 +57,26 @@ namespace OpenVCO.ClientChecks
                 TownChecks.Run(Check);
                 ArmChecks.Run(Check);
                 CreatureChecks.Run(Check);
+                StanceChecks.Run(Check);
+                HealthDelayChecks.Run(Check);
                 PackTrailChecks.Run(Check);
                 PackGaitChecks.Run(Check);
                 OwnRigChecks.Run(Check, _root);
                 LeftBlowChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 ShaftHandChecks.Run(Check);
+                FistPointChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
+                GainNumberChecks.Run(Check);
+                SlotFitChecks.Run(Check);
+                ShipPictureChecks.Run(Check);
+                ProvisionsChecks.Run(Check);
+                LentBonesChecks.Run(Check, Runtime());
+                EntryWaitChecks.Run(Check);
                 HammerClickChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 WearFileChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 HandAxeChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 ArmLimits.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 ShoulderLimits.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
+                BodyRoomChecks.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 LeftSounds.Run(Check, Path.GetFullPath(Path.Combine(Runtime(), "..", "..")));
                 SkinChecks.Run(Check);
                 TextureSizeChecks.Run(Check, _root);
@@ -82,11 +93,12 @@ namespace OpenVCO.ClientChecks
                 ShopRoomChecks.Run(Check, Runtime());
                 ShipWindowChecks.Run(Check, Runtime());
                 CompanyShipChecks.Run(Check, Runtime());
-                SailChecks.Run(Check);
+                SailChecks.Run(Check, Runtime());
                 SeaHudChecks.Run(Check, Runtime());
                 GroundSeatChecks.Run(Check);
                 ChatChecks.Run(Check, Runtime());
                 TabTargetChecks.Run(Check);
+                StormMixChecks.Run(Check);
                 FoeChecks.Run(Check, Runtime());
                 DemandChecks.Run(Check);
                 WallRiseChecks.Run(Check);

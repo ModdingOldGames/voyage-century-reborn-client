@@ -54,10 +54,37 @@ namespace OpenVCO.ClientChecks
                 return (way, collar, turn);
             }
         }
+        static List<(string, List<V>)> _hats;
+        // 0.70 mounts a hat on the head joint, upright
+        static IEnumerable<(string, HatRoom)> Hats(Q toHead)
+        {
+            if (_hats == null)
+            {
+                _hats = new List<(string, List<V>)>();
+                string resource = Path.Combine(Environment.GetEnvironmentVariable("VCO_CLIENT_PATH"), "resource"), models = Path.Combine(resource, "MODELS", "object");
+                foreach (string ini in Directory.GetFiles(Path.Combine(resource, "ini", "objects", "hat"), "*.ini"))
+                {
+                    var m = Regex.Match(File.ReadAllText(ini), @"^MODEL\s*=\s*object\\(\S+)", RegexOptions.Multiline);
+                    string gm = m.Success ? Path.Combine(models, m.Groups[1].Value + ".GM") : "";
+                    if (!File.Exists(gm) || m.Groups[1].Value == "4000000" || _hats.Any(h => h.Item1 == m.Groups[1].Value)) continue; // 4000000 is a test cube
+                    var model = OpenVCO.Formats.Models.GmModel.Load(gm); var corners = new List<V>();
+                    foreach (var o in model.Objects) foreach (var (a, b, c) in model.ObjectTriangles(o)) { var at = model.Buffers[o.BufferIndex].Positions; corners.Add(at[a]); corners.Add(at[b]); corners.Add(at[c]); }
+                    _hats.Add((m.Groups[1].Value, corners));
+                }
+                var brim = new List<V>();
+                for (int i = 0; i < 36; i++) { V At(int k) => new V(.30f * MathF.Cos(k * MathF.PI / 18f), .10f, .30f * MathF.Sin(k * MathF.PI / 18f)); brim.Add(new V(0f, .10f, 0f)); brim.Add(At(i)); brim.Add(At(i + 1)); }
+                _hats.Add(("a brim of 60 cm", brim));
+            }
+            foreach (var (name, corners) in _hats) yield return (name, new HatRoom(corners.Select(v => V.Transform(v, toHead)).ToList()));
+        }
         static float Between(V a, V b) => MathF.Acos(Math.Clamp(V.Dot(V.Normalize(a), V.Normalize(b)), -1f, 1f)) * 57.3f;
         static float Turned(Q a, Q b) => 2f * MathF.Acos(Math.Min(1f, MathF.Abs(Q.Dot(a, b)))) * 57.3f;
 
-        public static void Run(Action<bool, string> check, string assets)
+        /// <summary>How far that arm is outside 0.70's directions, and how far the upper arm is turned (degrees), by movement file.</summary>
+        internal static Dictionary<string, Func<Q[], bool, (float way, float turn)>> Measures(string assets) => Rigs(assets).ToDictionary(g => g.Moves.File,
+            g => (Func<Q[], bool, (float, float)>)((pose, left) => { var o = g.Off(g.World(pose), left, out _); return (o.way, o.turn); }));
+
+        static List<Rig> Rigs(string assets)
         {
             var rigs = new List<Rig>();
             foreach (var moves in CaptainMoves.All("the shoulders"))
@@ -84,6 +111,12 @@ namespace OpenVCO.ClientChecks
                 }
                 Console.WriteLine($"shoulder {moves.File}: {g.Ways.Count} directions, {g.Collars.Count} collar poses, collar to {most:0} degrees, back to {back:0.00}");
             }
+            return rigs;
+        }
+
+        public static void Run(Action<bool, string> check, string assets)
+        {
+            var rigs = Rigs(assets);
             string film = Environment.GetEnvironmentVariable("SHOULDER_FILM");
             foreach (var g in rigs)
             {
@@ -107,6 +140,84 @@ namespace OpenVCO.ClientChecks
                     for (int s = right ? 0 : 1; s < 2; s++)
                         check(worst[s].Item1 <= WayOff && worst[s].Item2 <= CollarOff && twist[s] <= TurnOff, $"{g.Moves.File} {what} {(s == 1 ? "left" : "right")} shoulder: upper arm {worst[s].Item1:0} degrees outside 0.70's directions (frame {worst[s].Item3}, {worst[s].Item5.X:0.00} {worst[s].Item5.Y:0.00} {worst[s].Item5.Z:0.00}), collar bone {worst[s].Item2:0} (frame {worst[s].Item4}), upper arm turned {twist[s]:0} (frame {when[s]})");
                 }
+                // a pistol he stands with is upright beside the face: hand near its height, barrel up and clear of head, hair and hat
+                string Upright(Q[] pose, bool left)
+                {
+                    var t = g.World(pose); int bone = left ? 24 : 19;
+                    V hand = g.At(t, bone) - g.At(t, 15), barrel = V.Transform(left ? g.Barrel : new V(g.Barrel.X, -g.Barrel.Y, g.Barrel.Z), t[bone]);
+                    float up = MathF.Asin(Math.Clamp(barrel.Y, -1f, 1f)) * 57.3f, near = 9f;
+                    for (int i = 0; i < 10; i++) { var at = hand + barrel * (.05f * i); if (at.Y > -.12f) near = Math.Min(near, MathF.Sqrt(at.X * at.X + at.Z * at.Z)); }
+                    return (up >= 55f && hand.Y is > -.30f and < .10f && near >= .21f ? "" : "NOT ") + $"upright: barrel {up:0} degrees up, hand {hand.Y * 100:0} cm to the head, nearest {near * 100:0} cm from its axis";
+                }
+                {
+                    var newer = rigs.Find(r => r.Moves.Modern && r.Moves.Sex == g.Moves.Sex);
+                    var own = g.Moves.Clips.Find("standing5");
+                    var up = new PistolUp(g.S, newer.S.Animation, newer.Moves.Clips.Find(PistolUp.Clip).StartFrame);
+                    var poses = new List<Q[]>();
+                    for (int f = own.StartFrame; f <= own.EndFrame; f++) { var p = g.Clip(f); up.Lay(p, 1f); poses.Add(p); }
+                    Say("one pistol upright", poses);
+                    foreach (var p in poses.Where((_, i) => i % 8 == 0))
+                    {
+                        var t = g.World(p); float apart = (g.At(t, 19) - g.At(t, 24)).Length(); string said = Upright(p, false);
+                        check(!said.StartsWith("NOT") && apart < .20f, $"{g.Moves.File} one pistol {said}, hands {apart * 100:0} cm apart");
+                    }
+                    var way = Enumerable.Range(0, 11).Select(i => { var p = g.Clip(own.StartFrame); up.Lay(p, i / 10f); return p; }).ToList();
+                    Say("one pistol on its way up", way);
+                    check(way.All(p => Enumerable.Range(0, 12).All(b => p[b] == way[0][b])), $"{g.Moves.File} one pistol upright: hips, legs and feet stay as 0.70 has them");
+                }
+                // no barrel through a hat: every hat of 0.70, and a brim 60 cm wide
+                {
+                    var newer = rigs.Find(r => r.Moves.Modern && r.Moves.Sex == g.Moves.Sex);
+                    var up = new PistolUp(g.S, newer.S.Animation, newer.Moves.Clips.Find(PistolUp.Clip).StartFrame);
+                    var one = g.Clip(g.Moves.Clips.Find("standing5").StartFrame); up.Lay(one, 1f);
+                    var poses = new List<(string what, bool left, Q[] pose)> { ("one pistol", false, one) };
+                    V own = new V(g.Barrel.X, -g.Barrel.Y, g.Barrel.Z);
+                    var guard = g.Moves.Clips.Find(OtherSide.JointGuard(5));
+                    for (int form = 0; form < PairGuard.Forms; form++)
+                    {
+                        var p = g.Clip(guard.StartFrame); var root = V.Zero;
+                        new PairGuard(g.S, guard).Lay(p, ref root, 1f, 1f, form, form, 0f, 5, 5, own, g.Barrel);
+                        poses.Add(($"two pistols form {form}, right", false, p)); poses.Add(($"two pistols form {form}, left", true, p));
+                    }
+                    {
+                        var p = g.Clip(g.Moves.Clips.Find("standing0").StartFrame); var root = V.Zero;
+                        new PairGuard(g.S, guard).Lay(p, ref root, 1f, 1f, 0, 0, 0f, 5, 5, own, g.Barrel, calm: 1f);
+                        poses.Add(("pair at rest, right", false, p)); poses.Add(("pair at rest, left", true, p));
+                    }
+                    foreach (var (what, left, pose) in poses)
+                    {
+                        float least = 9f, most = 0f, before = 9f, wrist = 0f, still = 0f; string tight = "", leant = ""; int bone = left ? 24 : 19, met = 0;
+                        foreach (var (name, hat) in Hats(Q.Inverse(g.Bind[15])))
+                        {
+                            var gun = left ? g.Barrel : own;
+                            var p = (Q[])pose.Clone();
+                            float was = hat.Nearest(g.S, p, left, gun), need = hat.Need(g.S, p, left, gun);
+                            hat.Clear(g.S, p, left, gun, 1f, 1f);
+                            float now = hat.Nearest(g.S, p, left, gun);
+                            before = Math.Min(before, was); if (was < .02f) met++;
+                            if (now < least) { least = now; tight = name; }
+                            if (need > most) { most = need; leant = name; }
+                            wrist = Math.Max(wrist, Between(V.Transform(g.S.Offsets[bone], g.World(p)[bone - 1]), V.Transform(V.Transform(g.S.Offsets[bone], Q.Inverse(g.Bind[bone]) * g.Bind[bone - 1]), g.World(p)[bone])));
+                            for (int b = 0; b < Bones; b++) if (b != bone) still = Math.Max(still, Turned(p[b], pose[b]));
+                            hat.Clear(g.S, p = (Q[])pose.Clone(), left, gun, 0f, 9f);
+                            still = Math.Max(still, Turned(p[bone], pose[bone]));
+                        }
+                        if (what.StartsWith("two"))
+                        {
+                            // as the game calls it, the left arm in the guard too
+                            var hat = Hats(Q.Inverse(g.Bind[15])).Last().Item2; float closest = 9f;
+                            var layer = new PairGuard(g.S, guard) { Hat = hat };
+                            for (int i = 0; i < 90; i++)
+                            {
+                                var p = g.Clip(guard.StartFrame); var root = V.Zero; int form = what[what.IndexOf("form ") + 5] - '0';
+                                layer.Lay(p, ref root, i / 30f, 1f, form, form, 0f, 5, 5, own, g.Barrel, 1f);
+                                if (i >= 30) closest = Math.Min(closest, hat.Nearest(g.S, p, left, left ? g.Barrel : own));
+                            }
+                            check(closest >= .03f, $"{g.Moves.File} {what} standing with a brim of 60 cm: nearest {closest * 100:0.0} cm");
+                        }
+                        check(least >= .03f && most <= HatRoom.Most && wrist <= 60f && still < .1f, $"{g.Moves.File} {what} beside all hats: nearest {least * 100:0.0} cm ({tight}), before {before * 100:0.0} cm, {met} met; leans to {most:0} degrees ({leant}), wrist to {wrist:0}, rest of the body {still:0.0}");
+                    }
+                }
                 foreach (int main in new[] { 2, 4, 5, 8 })
                 {
                     var guard = g.Moves.Clips.Find(OtherSide.JointGuard(main));
@@ -120,6 +231,13 @@ namespace OpenVCO.ClientChecks
                         }
                         Q[] Laid(Q[] pose, float share, int form) { var root = V.Zero; layer.Lay(pose, ref root, 1f, share, form, form, 0f, main, second, Axis(main, false), Axis(second, true), 1f); return pose; }
                         for (int form = 0; form < PairGuard.Forms; form++) Say($"guard {main} + {second} form {form}", new[] { Laid(g.Clip(guard.StartFrame), 1f, form) });
+                        for (int form = 0; form < PairGuard.Forms; form++)
+                            foreach (bool left in new[] { false, true })
+                            {
+                                if ((left ? second : main) != 5) continue;
+                                string said = Upright(Laid(g.Clip(guard.StartFrame), 1f, form), left);
+                                check(!said.StartsWith("NOT"), $"{g.Moves.File} guard {main} + {second} form {form} {(left ? "left" : "right")} pistol {said}");
+                            }
                         // cocking the left pistol in the guard: at the height of the chest, the barrel beside the face and never at it
                         if (second == 5)
                         {

@@ -713,7 +713,7 @@ namespace OpenVCO.UI
                 int slot = i;
                 var back = w.Find("AutoUseBack" + i);
                 if (back == null) continue;
-                var s = UiKit.Slot(back, 0, 0, Mathf.Min(back.rect.width, back.rect.height), false, "auto" + i);
+                var s = UiKit.SlotOn(back, "auto" + i);
                 s.RightClick = _ => Feeds.Send("csRemoveAutoSkill " + slot);
             }
             // the orders (PetCmd [Suspend.ini]); the photo opens the pet window (dlgPet)
@@ -983,7 +983,7 @@ namespace OpenVCO.UI
             var bk = w.Find("bkCurSellGoods");
             if (bk != null)
             {
-                _consign = UiKit.Slot(bk, 0, 0, Mathf.Min(bk.rect.width, bk.rect.height), false, "consign");
+                _consign = UiKit.SlotOn(bk, "consign");
                 _consign.View = 40; _consign.Index = 1;
                 // the sale slot only shows the article (it stays in the bag until sold): never picked up from here
                 _consign.Draggable = false;
@@ -1003,7 +1003,7 @@ namespace OpenVCO.UI
                 var pic = w.Find("imgBKSellTGPic" + i);
                 if (pic != null)
                 {
-                    var s = UiKit.Slot(pic, 0, 0, Mathf.Min(pic.rect.width, pic.rect.height), false, "lot" + i);
+                    var s = UiKit.SlotOn(pic, "lot" + i);
                     s.Index = i + 1; s.Draggable = false;
                     _sellIcons.Add(s);
                     s.LeftClick = _ => SelectSell(k + 1);
@@ -1020,7 +1020,7 @@ namespace OpenVCO.UI
                 var pic = w.Find("imgBKBuyTGPic" + i);
                 if (pic != null)
                 {
-                    var s = UiKit.Slot(pic, 0, 0, Mathf.Min(pic.rect.width, pic.rect.height), false, "res" + i);
+                    var s = UiKit.SlotOn(pic, "res" + i);
                     s.Index = i + 1; s.Draggable = false;
                     _buyIcons.Add(s);
                     s.LeftClick = _ => SelectBuy(k + 1);
@@ -1569,7 +1569,7 @@ namespace OpenVCO.UI
                 int slot = i;
                 var img = w.Find("imageArm" + i);
                 if (img == null) continue;
-                var cell = UiKit.Slot(img, 0, 0, Mathf.Min(img.rect.width, img.rect.height), false, "arm" + i);
+                var cell = UiKit.SlotOn(img, "arm" + i);
                 cell.Dropped = (target, source) =>
                 {
                     var item = source.Payload as Dictionary<string, object>;

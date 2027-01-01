@@ -179,6 +179,13 @@ namespace OpenVCO.UI
         public Sprite ShipPicture(int number)
             => File("TEXTURES/interface/icon/" + (200100 + number) + ".tga") ?? File("TEXTURES/interface/icon/" + (2011000 + number) + ".tga");
 
+        /// <summary>The picture of a ship, 0.70's or our own (the 0.70 hull ours stands in for).</summary>
+        public Sprite ShipPictureOf(int model)
+        {
+            int number = ShipPictures.Number(model, ItemModels.ItemModelIds.IsOurs(model) ? ItemModels.ItemModelLibrary.Fallback(model) : 0);
+            return number > 0 ? ShipPicture(number) : null;
+        }
+
         /// <summary>The 0.70 creature icons have a 7 px matte around a 50 px portrait.
         /// Use just the portrait for pets, leaving prop icons and other HUD uses unchanged.</summary>
         public Sprite PetPortrait(int photo)

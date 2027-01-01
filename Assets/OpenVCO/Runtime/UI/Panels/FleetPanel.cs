@@ -88,7 +88,7 @@ namespace OpenVCO.UI
             ("CANNON", 4, "Other_00000277_Other_00000457", "Port cannons"),
             ("CANNONR", 5, "Other_00000277_Other_00000457", "Starboard cannons"),
             // Soldier96 2026-12-27: the plain hook, not 0.70's "adminicleOnly" with the words "Grappling Only" painted into it
-            ("OTHER3", 6, "Other_00000277_S/Hook", "Grappling hook (one only)"),
+            ("OTHER3", 6, "Other_00000277_S/Hook", "Grappling hook or thrower (one of the two)"),
             // Three equal cells: 0.70 gives them one hover text (Suspend.ini Other_000010516-18: fishing net, torpedo, grappling,
             // one of each type). So they look alike: the empty frame (part2.tga 473,402) with a round shield we drew ourselves
             // (tools/ship-window-art; a later version of the game shows a shield there too, its picture is not used). Before, a
@@ -99,7 +99,7 @@ namespace OpenVCO.UI
             ("TORPEDO", 9, EmptyFrame, AuxiliaryTip),
         };
 
-        const string EmptyFrame = "Other_00000277_Other_00000458", AuxiliaryTip = "Auxiliary slot: fishing net, sea mines or a thrower, one of each";
+        const string EmptyFrame = "Other_00000277_Other_00000458", AuxiliaryTip = "Auxiliary slot: fishing net, sea mines or the Sea Mermaid, one of each";
         /// <summary>The shields of the empty auxiliary cells by slot, hidden while something is fitted there.</summary>
         readonly Dictionary<int, Image> _shields = new Dictionary<int, Image>();
 
@@ -321,8 +321,9 @@ namespace OpenVCO.UI
 
         static ItemSlot Cell(Transform parent, float x, float y, string name, Sprite empty)
         {
-            var cell = UiKit.Slot(parent, x, y, 36, true, name);
-            if (empty != null) { cell.Frame.sprite = empty; cell.Frame.type = Image.Type.Simple; cell.Frame.color = Color.white; }
+            var (dx, dy, _) = empty != null ? SlotFit.RimIn(Mathf.RoundToInt(empty.rect.width), Mathf.RoundToInt(empty.rect.height)) : (0, 0, 0);
+            var cell = UiKit.Slot(parent, x + dx, y + dy, SlotFit.Rim, true, name);
+            if (empty != null) { cell.Frame.sprite = UiKit.RimOf(empty); cell.Frame.type = Image.Type.Simple; cell.Frame.color = Color.white; }
             return cell;
         }
 
@@ -553,7 +554,8 @@ namespace OpenVCO.UI
             for (int r = 0; r < 4; r++)
                 for (int c = 0; c < 9; c++)
                 {
-                    var cell = UiKit.Slot(_bagHolder, Mathf.Round(19 + c * 325f / 9), Mathf.Round(31 + r * 150f / 4), 34, false, "cell" + (r * 9 + c));
+                    var at = SlotFit.Bag(c, r);
+                    var cell = UiKit.Slot(_bagHolder, at.X, at.Y, SlotFit.BagCell, false, "cell" + (r * 9 + c));
                     cell.ShowDurability = true;
                     cell.Index = r * 9 + c + 1;
                     // right-click: ship equipment (armour, figurehead, ram, hook, net, cannons, mines: ItemType 13) is fitted to the
@@ -588,7 +590,7 @@ namespace OpenVCO.UI
             _sixHolder = UiKit.Node(host, "sixCells", 0, 0, 349, GoodsH);
             for (int i = 0; i < 6; i++)
             {
-                var cell = UiKit.Slot(_sixHolder, 46 + i * 46, 84, 34, false, "six" + i);
+                var cell = UiKit.Slot(_sixHolder, 46 + i * 46, 84, SlotFit.Rim, false, "six" + i);
                 // a click acts (loads the ammunition, changes the flagship); a drag takes goods or rounds out of the window to
                 // throw them away after a confirmation, and in a shop's Sell mode a click sells them (Soldier96 2026-12-18
                 // SHIP-10: "u cant sell ammo and goods, nor drop them to destroy them")
@@ -631,7 +633,7 @@ namespace OpenVCO.UI
         /// <summary>What the right click really does on the ship's Equip and Article pages: equipment is fitted, provisions stay,
         /// everything else goes into the bag. (The bag's own hint promised "use" or "equip" here.)</summary>
         static string ShipPageHint(IDictionary<string, object> item)
-            => UiText.Int(item, "ItemType") == ShipEquipmentType || UiText.IsProvision(item) ? UiText.RightClickHint(item)
+            => UiText.Int(item, "ItemType") == ShipEquipmentType || UiText.SeaMermaid(item) || UiText.IsProvision(item) ? UiText.RightClickHint(item)
                 : TipText.Hint("Right-click: take it into your bag (aboard or at the Docker)");
 
         static readonly string DiscardHint = TipText.Hint("Drag it out of the window to destroy it");

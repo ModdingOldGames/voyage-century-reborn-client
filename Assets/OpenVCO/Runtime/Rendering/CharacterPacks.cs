@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using GLTFast;
 using GLTFast.Logging;
 using GLTFast.Materials;
+using Unity.Collections;
 using MaterialBase = GLTFast.Schema.MaterialBase;
 using Material = UnityEngine.Material;
 using Mesh = UnityEngine.Mesh;
@@ -86,6 +87,9 @@ namespace OpenVCO.Rendering
         internal Vector4 SkinGain = new Vector4(1, 1, 1, 1);
         internal readonly Dictionary<string, Mesh> Fits = new Dictionary<string, Mesh>();
         internal readonly Dictionary<string, Mesh> Cuts = new Dictionary<string, Mesh>();
+        /// <summary>Fits read ahead (PackAvatar.Prepare), still without bind poses; the first wearer gives them those. And what is being prepared.</summary>
+        internal readonly Dictionary<string, Mesh> Shapes = new Dictionary<string, Mesh>();
+        internal readonly Dictionary<string, Task> Prepared = new Dictionary<string, Task>();
         readonly Dictionary<string, Texture2D> _textures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<int, Dictionary<string, (int count, byte[] hidden)>> _exposed = new Dictionary<int, Dictionary<string, (int, byte[])>>();
 
@@ -107,11 +111,37 @@ namespace OpenVCO.Rendering
             return tex;
         }
 
+        /// <summary>Reads such a picture beside the game, for <see cref="Texture"/> to find it ready.</summary>
+        internal async Task ReadTexture(string relative)
+        {
+            string file = Path(relative);
+            if (_textures.ContainsKey(relative) || !File.Exists(file)) return;
+            var tex = await PackPictureLoader.FromFile(file, false, false, true);
+            if (tex == null) return;
+            if (_textures.ContainsKey(relative)) { UnityEngine.Object.Destroy(tex); return; }
+            tex.name = System.IO.Path.GetFileNameWithoutExtension(file);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            _textures[relative] = tex;
+        }
+
         /// <summary>Hidden-vertex masks of an outfit (Outfits/&lt;id&gt;/Exposed.bytes, EXP1) by renderer or mesh name, keyed
         /// "name" and "name#vertexCount" (glTFast can split one glTF mesh into several Unity meshes); null without data.</summary>
         internal Dictionary<string, (int count, byte[] hidden)> Exposed(int outfit)
         {
             if (_exposed.TryGetValue(outfit, out var cached)) return cached;
+            return _exposed[outfit] = ReadExposed(outfit);
+        }
+
+        /// <summary>Reads them beside the game, for <see cref="Exposed"/> to find them ready.</summary>
+        internal async Task ReadExposedAhead(int outfit)
+        {
+            if (_exposed.ContainsKey(outfit)) return;
+            var read = await Task.Run(() => ReadExposed(outfit));
+            _exposed.TryAdd(outfit, read);
+        }
+
+        Dictionary<string, (int count, byte[] hidden)> ReadExposed(int outfit)
+        {
             Dictionary<string, (int, byte[])> result = null;
             string file = Path("Outfits", outfit.ToString(), "Exposed.bytes");
             if (outfit != 0 && File.Exists(file))
@@ -130,13 +160,24 @@ namespace OpenVCO.Rendering
                     }
                 }
             }
-            _exposed[outfit] = result;
             return result;
         }
 
         HashSet<string> _masks;
         /// <summary>Exposed-skin mask of a stock outfit texture (SkinMasks/&lt;outfit&gt;-&lt;texture&gt;.png), or null.</summary>
         internal Texture2D SkinMask(int outfit, string textureStem)
+            => SkinMaskFile(outfit, textureStem) is string file ? Texture(file) : null;
+
+        internal static string SkinToneFile(string textureStem) => System.IO.Path.Combine("SkinTones", textureStem + ".png");
+
+        /// <summary>Reads the skin pictures a garment's texture needs beside the game.</summary>
+        internal async Task ReadSkin(int outfit, string textureStem)
+        {
+            if (File.Exists(Path(SkinToneFile(textureStem)))) await ReadTexture(SkinToneFile(textureStem));
+            else if (SkinMaskFile(outfit, textureStem) is string file) await ReadTexture(file);
+        }
+
+        string SkinMaskFile(int outfit, string textureStem)
         {
             if (_masks == null)
             {
@@ -146,7 +187,7 @@ namespace OpenVCO.Rendering
                     foreach (string f in Directory.EnumerateFiles(dir, "*.png")) _masks.Add(System.IO.Path.GetFileNameWithoutExtension(f));
             }
             string key = outfit + "-" + textureStem;
-            return _masks.Contains(key) ? Texture(System.IO.Path.Combine("SkinMasks", key + ".png")) : null;
+            return _masks.Contains(key) ? System.IO.Path.Combine("SkinMasks", key + ".png") : null;
         }
     }
 
@@ -159,7 +200,8 @@ namespace OpenVCO.Rendering
     {
         public const int Format = 1;
         static Dictionary<string, CharacterPack> _packs;
-        static readonly Dictionary<string, Task<CharacterPack>> Loads = new Dictionary<string, Task<CharacterPack>>();
+        /// <summary>Two share the time while the loading picture is up, one at a time while somebody plays.</summary>
+        static readonly LoadQueue<CharacterPack> Loads = new LoadQueue<CharacterPack>(id => Load(Find(id)), () => PackPace.Hurry ? 2 : 1);
         static readonly Regex IdPattern = new Regex("^[a-z0-9_-]{1,32}$");
 
         public static bool ValidId(string id) => id != null && IdPattern.IsMatch(id);
@@ -222,35 +264,101 @@ namespace OpenVCO.Rendering
         }
 
         /// <summary>The pack with its model loaded (main thread; cached), or null when it is not installed or fails to load.</summary>
-        public static Task<CharacterPack> LoadAsync(string id)
-        {
-            var pack = Find(id);
-            if (pack == null) return Task.FromResult<CharacterPack>(null);
-            if (!Loads.TryGetValue(id, out var task)) Loads[id] = task = Load(pack);
-            return task;
-        }
+        /// far: how far its wearer stands from the player, the nearest is loaded first; null: at once.
+        public static Task<CharacterPack> LoadAsync(string id, Func<float> far = null)
+            => Find(id) == null ? Task.FromResult<CharacterPack>(null) : Loads.Get(id, far);
 
         /// <summary>The loaded pack when its model is ready, else null (no load is started).</summary>
         public static CharacterPack Loaded(string id)
-            => id != null && Loads.TryGetValue(id, out var t) && t.IsCompleted && !t.IsFaulted ? t.Result : null;
+            => Loads.Ready(id);
+
+        /// <summary>The model file as glTFast reads it, without the pictures that are never drawn (any thread).</summary>
+        static (NativeArray<byte> data, int left) Read(string path)
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+            var head = PackPictures.Head(file, out int left);
+            if (head == null) { file.Position = 0; head = Array.Empty<byte>(); }
+            var data = new NativeArray<byte>(checked((int)(head.Length + file.Length - file.Position)), Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            try
+            {
+                var to = data.AsSpan();
+                head.CopyTo(to);
+                for (int at = head.Length; at < to.Length;)
+                {
+                    int n = file.Read(to.Slice(at));
+                    if (n <= 0) throw new IOException("the model file is cut off");
+                    at += n;
+                }
+                return (data, left);
+            }
+            catch { data.Dispose(); throw; }
+        }
+
+        static readonly OnePerFrame Dressing = new OnePerFrame();
+
+        /// <summary>Waits until this frame may dress somebody in a pack: one a frame while somebody plays. A pack that is ready
+        /// has all who wait for it at once.</summary>
+        public static async Task DressTurn()
+        {
+            while (!PackPace.Hurry && !Dressing.Take(Time.frameCount)) await Task.Yield();
+        }
+
+        /// <summary>Notes in the log what of the packs held the game up (30 ms or more in one go) while somebody plays.</summary>
+        internal static void Slow(string what, float from)
+        {
+            float ms = (Time.realtimeSinceStartup - from) * 1000f;
+            if (ms >= 30f && !PackPace.Hurry) Debug.Log($"[OpenVCO] character packs: {what} took {ms:0} ms in one go");
+        }
+
+        /// <summary>How much of a frame the unpacking of a pack may take: most of it under the loading picture, where nobody
+        /// sees a slow frame, and a few milliseconds while somebody plays.</summary>
+        internal sealed class PackPace : IDeferAgent
+        {
+            public static readonly PackPace Instance = new PackPace();
+            public static bool Hurry => World.SceneReveal.Covered || Game.WorldController.Instance is Game.WorldController w && w && w.Loading;
+            int _frame = -1;
+            float _from;
+
+            public bool ShouldDefer() => ShouldDefer(0f);
+            public bool ShouldDefer(float duration)
+            {
+                float now = Time.realtimeSinceStartup;
+                if (_frame != Time.frameCount) { _frame = Time.frameCount; _from = now; }
+                float share = Hurry ? 0.06f : 0.004f;
+                // the first piece of a frame always goes, or one longer than the share would wait for ever
+                return now > _from && now - _from + duration > share;
+            }
+            /// <summary>Waits for a frame with time left.</summary>
+            public static async Task Turn() { while (Instance.ShouldDefer()) await Task.Yield(); }
+            public async Task BreakPoint() { if (ShouldDefer()) await Task.Yield(); }
+            public async Task BreakPoint(float duration) { if (ShouldDefer(duration)) await Task.Yield(); }
+        }
 
         static async Task<CharacterPack> Load(CharacterPack pack)
         {
             var m = pack.Manifest;
             try
             {
-                var gltf = new GltfImport(materialGenerator: new PackMaterials(m.blendOrder), logger: new ConsoleLogger());
+                float start = Time.realtimeSinceStartup;
+                var gltf = new GltfImport(deferAgent: PackPace.Instance, materialGenerator: new PackMaterials(m.blendOrder), logger: new ConsoleLogger());
+                gltf.AddImportAddonInstance(new PackPictureLoader());
                 var settings = new ImportSettings
                 {
                     NodeNameMethod = NameImportMethod.OriginalUnique,
                     AnimationMethod = AnimationMethod.None,
                     GenerateMipMaps = true,
                 };
-                if (!await gltf.LoadFile(pack.Path(m.model), null, settings)) throw new IOException("the model could not be read");
-                var holder = new GameObject("[character pack " + m.id + "]");
-                holder.SetActive(false);
-                UnityEngine.Object.DontDestroyOnLoad(holder);
-                if (!await gltf.InstantiateMainSceneAsync(holder.transform)) { UnityEngine.Object.Destroy(holder); throw new IOException("the model has no scene"); }
+                var (data, left) = await Task.Run(() => Read(pack.Path(m.model)));
+                GameObject holder;
+                try
+                {
+                    if (!await gltf.Load(data.AsReadOnly(), null, settings)) throw new IOException("the model could not be read");
+                    holder = new GameObject("[character pack " + m.id + "]");
+                    holder.SetActive(false);
+                    UnityEngine.Object.DontDestroyOnLoad(holder);
+                    if (!await gltf.InstantiateMainSceneAsync(holder.transform)) { UnityEngine.Object.Destroy(holder); throw new IOException("the model has no scene"); }
+                }
+                finally { data.Dispose(); }
                 pack.Template = holder;
                 pack.Gltf = gltf;
                 if (!string.IsNullOrEmpty(m.costumeJoints) && File.Exists(pack.Path(m.costumeJoints)))
@@ -259,7 +367,9 @@ namespace OpenVCO.Rendering
                 pack.ExposureMeshes = string.IsNullOrEmpty(m.exposureMeshes) ? null : new Regex(m.exposureMeshes);
                 if (m.outfitSkinGain != null && m.outfitSkinGain.Length >= 3)
                     pack.SkinGain = new Vector4(m.outfitSkinGain[0], m.outfitSkinGain[1], m.outfitSkinGain[2], 1);
-                Debug.Log($"[OpenVCO] character pack {m.id} loaded: {holder.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length} meshes");
+                // every wearer needs it, and it is one of the biggest pictures
+                if (!string.IsNullOrEmpty(m.dressedSkin)) await pack.ReadTexture(m.dressedSkin);
+                Debug.Log($"[OpenVCO] character pack {m.id} loaded: {holder.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length} meshes, {Time.realtimeSinceStartup - start:0.00} s, {left} pictures nobody sees left out");
                 return pack;
             }
             catch (Exception e)

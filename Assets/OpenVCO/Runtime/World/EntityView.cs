@@ -91,6 +91,8 @@ namespace OpenVCO.World
         public bool HasModel => _model != null;
         /// <summary>The first appearance build has finished (model drawn, an invisible marker, or unresolved): name plates wait for it.</summary>
         public bool Loaded { get; private set; }
+        /// <summary>Only its character pack is still being read: it may appear after the loading picture has gone.</summary>
+        public bool AwaitsPack { get; private set; }
         public float LabelHeight => _labelHeight;
         public float LastWound { get; private set; } = -100f;
         public ShipView Ship => _ship;
@@ -174,6 +176,7 @@ namespace OpenVCO.World
         void Update()
         {
             if (_dying) { FadeTick(); return; }
+            if (_appearStart >= 0f) AppearTick();
             Place(false);
             if (Time.unscaledTime >= _nextAppearanceCheck) { CheckAppearance(false); Cull(); }
             if (ChangingWeapons && (!_sheathed || _sheathed.Stowed || Time.time >= _swapUntil || Entity.Int("Dead") != 0))
@@ -552,10 +555,21 @@ namespace OpenVCO.World
             try
             {
                 data = await ActorFactory.Instance.GetAsync(model, props);
-                if (packId != null) pack = await CharacterPacks.LoadAsync(packId);
+                if (packId != null && this != null && version == _buildVersion)
+                {
+                    AwaitsPack = true;
+                    pack = await CharacterPacks.LoadAsync(packId, IsSelf ? null : () => FarFromPlayer(version));
+                    if (pack != null)
+                    {
+                        await PackAvatar.Prepare(data, pack, props);
+                        await CharacterPacks.DressTurn();
+                    }
+                }
             }
             catch (Exception ex) { error = ex.Message; }
             if (this == null || version != _buildVersion) return;
+            bool late = AwaitsPack && !Loaded && !SceneReveal.Covered && !(Game.WorldController.Instance && Game.WorldController.Instance.Loading);
+            AwaitsPack = false;
             if (_fx) Destroy(_fx);
             _fx = null;
             if (data != null && (data.Drawable || AllHidden(data.Recipe)))
@@ -622,7 +636,63 @@ namespace OpenVCO.World
                 return;
             }
             Install(model, props, selling, data, pack, false);
+            if (late && _model) Appear();
         }
+
+        /// <summary>Metres to the player for the order in which packs are read; infinite once this figure wants none any more.</summary>
+        float FarFromPlayer(int version)
+        {
+            if (!this || version != _buildVersion) return float.PositiveInfinity;
+            var me = Game.WorldController.Instance ? Game.WorldController.Instance.SelfTransform : null;
+            return me ? (transform.position - me.position).magnitude : 0f;
+        }
+
+        const float AppearSeconds = 0.6f; // [estimate]
+        float _appearStart = -1f;
+        Renderer[] _appearing;
+        bool[] _ownBlock;
+
+        /// <summary>Somebody whose pack came after the loading picture had gone comes in softly, dressed and whole.</summary>
+        void Appear()
+        {
+            _appearing = _model.GetComponentsInChildren<Renderer>(true);
+            _ownBlock = Array.ConvertAll(_appearing, r => r.HasPropertyBlock());
+            _appearStart = Time.time;
+            AppearTick();
+        }
+
+        void AppearTick()
+        {
+            float k = Mathf.Clamp01((Time.time - _appearStart) / AppearSeconds);
+            for (int i = 0; i < _appearing.Length; i++)
+            {
+                var r = _appearing[i];
+                if (!r) continue;
+                Dissolve(r, 1f - k);
+                if (k >= 1f && !_ownBlock[i]) r.SetPropertyBlock(null); // as it was, drawn together with its like again
+            }
+            if (k < 1f) return;
+            _appearStart = -1f;
+            _appearing = null;
+        }
+
+        /// <summary>A pack's garments carry values of their own per material, which stand before those of the whole mesh.</summary>
+        static void Dissolve(Renderer r, float k)
+        {
+            if (r is ParticleSystemRenderer or TrailRenderer or LineRenderer) return;
+            s_dissolve ??= new MaterialPropertyBlock();
+            r.GetPropertyBlock(s_dissolve);
+            s_dissolve.SetFloat(DissolveId, k);
+            r.SetPropertyBlock(s_dissolve);
+            for (int m = r.sharedMaterials.Length - 1; m >= 0; m--)
+            {
+                r.GetPropertyBlock(s_dissolve, m);
+                if (s_dissolve.isEmpty) continue;
+                s_dissolve.SetFloat(DissolveId, k);
+                r.SetPropertyBlock(s_dissolve, m);
+            }
+        }
+        static MaterialPropertyBlock s_dissolve;
 
         Action _installSwap;
         int _swapVersion;
@@ -664,7 +734,12 @@ namespace OpenVCO.World
             if (_fx != null && ObjectEffects.MotiveSections(model) is HashSet<string> blended)
                 foreach (var rr in _model.GetComponentsInChildren<Renderer>(true))
                     if (blended.Contains(rr.name)) rr.enabled = false;
-            if (pack != null) PackAvatar.Attach(_model, data, pack, props);
+            if (pack != null)
+            {
+                float from = Time.realtimeSinceStartup;
+                PackAvatar.Attach(_model, data, pack, props);
+                CharacterPacks.Slow("dressing somebody in " + pack.Id, from);
+            }
             OffhandArm.Follow(this, _anim, Time.time - _spawnedAt > 3f);
             SheathedWeapon.Follow(this, _anim);
             TryGetComponent(out _sheathed);
@@ -735,9 +810,39 @@ namespace OpenVCO.World
         internal bool Reacting => InAction && _anim.Once == _woundedOnce && _anim == _woundedAnim;
         internal bool StartingBlow => Time.frameCount == _attackFrame;
 
+        /// <summary>Seconds after the last blow, given or taken, until he stands at ease again (ours).</summary>
+        const float AtEase = 6f;
+        float _lastBlow = -100f;
+        /// <summary>He is in a fight: two pistols are then held in the guard, else at rest.</summary>
+        internal bool Fights => Time.time - Mathf.Max(_lastBlow, LastWound) < AtEase || IsSelf && Game.WorldController.AttackTarget != 0;
+        bool _atEase, _ready;
+
+        /// <summary>The set of a blow. A blade for two hands strikes with the clips it is carried with (0.70's sets 9 and 11): with those
+        /// of its school (2, 4) he struck with one hand and stood with both at the hilt. What that set has no clip for stays the school's.</summary>
+        int BlowSet(string code)
+        {
+            int school = PreviewSet, set = CarrySet;
+            if (set == school) return school;
+            string clip = ActGroup.ClipForCode(code, set);
+            return clip != null && _anim.HasClip(clip) ? set : school;
+        }
+
+        /// <summary>0.70's fighting stance (ActGroup 103, attackingN) of this set, between the blows and until he is at ease; null when he
+        /// has none. Two weapons have their own guard, and the pistol is held up in both hands.</summary>
+        string ReadyClip(int set)
+        {
+            if (set == 5 || BodyData?.Second != null || Entity.IsCityGuard || BareHands("stand")) return null;
+            bool person = IsSelf || Entity.Category == EntityCategory.Player;
+            if (!person && (set == 0 || Entity.Category != EntityCategory.Monster)) return null;
+            string clip = ActGroup.ClipForCode("103", set);
+            return clip != null && clip.StartsWith("attacking", System.StringComparison.OrdinalIgnoreCase) && _anim.HasClip(clip) ? clip : null;
+        }
+        internal void Alert() => _lastBlow = Time.time;
+
         void BeginBlow()
         {
             _attackFrame = Time.frameCount;
+            _lastBlow = Time.time;
             if (IsSelf) WeaponsAway.Attack();
         }
 
@@ -775,6 +880,7 @@ namespace OpenVCO.World
                 float[] strikes = arm.Strike(skill);
                 _petStruckAt = Time.time;
                 if (skill != null) skillHits?.Begin(this, arm.Known(skill), strikes);
+                else skillHits?.Begin(this, arm.Asked, strikes, plain: true);
                 return;
             }
             if (IsLocomotion(code) && !attack) return;
@@ -789,7 +895,7 @@ namespace OpenVCO.World
                     PlayGesture(gesture);
                 return;
             }
-            int set = PreviewSet;
+            int set = attack ? BlowSet(code) : PreviewSet;
             string clip = ActGroup.ClipForCode(code, set);
             if (!attack && clip != null && clip == LastAction && State == "action" && Time.time < _actionUntil) return;
             // A special skill's clip (skill<set>_<n>) plays out: the server's next plain swing (every 0.75 s while the fight
@@ -828,6 +934,8 @@ namespace OpenVCO.World
                 skillHits.Begin(this, played.Name, _anim.StrikeTimes(played.Name));
             else if (skillHits != null && BodyData?.Fit is { Own: true } && !IsSelf)
                 skillHits.Begin(this, played.Name, _anim.StrikeTimes(played.Name), creature: true);
+            else if (skillHits != null && attack && (IsSelf || Entity.Category == EntityCategory.Player))
+                skillHits.Begin(this, played.Name, _anim.StrikeTimes(played.Name), plain: true);
         }
 
         /// <summary>How far away the one is whom he strikes, -1 when that is not known. The server names only our own captain's target;
@@ -861,6 +969,7 @@ namespace OpenVCO.World
         internal bool Performs(string clip) => TryGetComponent<OffhandArm>(out var arm) && arm.Performs(clip) || _anim != null && !_dying && !_corpse && string.Equals(_anim.CurrentClip, clip, System.StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Dead or on the way down.</summary>
+        internal bool Down => _dying || _corpse || Entity == null;
         internal bool Fallen => _dying || _corpse || Entity == null || Entity.Int("Dead") != 0;
 
         /// <summary>Body-language emote by its Action.ini name (wave_1, salute ...): the action set 0 animation is the name
@@ -916,6 +1025,7 @@ namespace OpenVCO.World
                 return true;
             }
             if (_anim == null) return false;
+            if (CombatFx.Instance != null) CombatFx.Instance.SkillHits.Release(this);
             float delay = 0f;
             if (!_corpse)
             {
@@ -955,7 +1065,6 @@ namespace OpenVCO.World
         float _fadeStart = -1f;
         Renderer[] _fadeRenderers;
         BlobShadow _fadeShadow;
-        MaterialPropertyBlock _fadeBlock;
 
         /// <summary>A land entity with Dead set: drawn lying, not pickable.</summary>
         public bool IsCorpse => _corpse;
@@ -963,6 +1072,8 @@ namespace OpenVCO.World
         void CorpseTick(bool deathNow)
         {
             bool dead = Entity != null && !IsShip && Entity.Int("Dead") != 0;
+            // he falls when the blow that felled him arrives, not when it is begun
+            if (dead && !_corpse && CombatFx.Instance != null && CombatFx.Instance.SkillHits.Awaits(this)) return;
             if (dead != _corpse)
             {
                 _corpse = dead;
@@ -1008,14 +1119,10 @@ namespace OpenVCO.World
             float k = Mathf.Clamp01((Time.time - _fadeStart) / CorpseFadeSeconds);
             if (_corpsePose == 1 && _anim != null && Time.time >= _corpseLieAt) Lie(PreviewSet);
             if (k <= 0f) return;
-            _fadeBlock ??= new MaterialPropertyBlock();
             var shadow = _fadeShadow != null ? _fadeShadow.GetComponent<Renderer>() : null;
             foreach (var r in _fadeRenderers)
             {
-                if (r == null || r == shadow || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
-                r.GetPropertyBlock(_fadeBlock);
-                _fadeBlock.SetFloat(DissolveId, k);
-                r.SetPropertyBlock(_fadeBlock);
+                if (r != null && r != shadow) Dissolve(r, k);
             }
             if (_fadeShadow != null) _fadeShadow.Fade = 1f - k;
         }
@@ -1086,7 +1193,9 @@ namespace OpenVCO.World
             // the old pair in its own stance until it starts to go away.
             bool awaitingBack = BodyData?.Second != null && (Entity.Int(WeaponsAway.Property) & 2) != 0;
             int set = IsShip || smokes || BareHands(state) ? 0 : awaitingBack ? _locomotionSet : CarrySet;
-            if (state == State && set == _locomotionSet)
+            bool atEase = set == 5 && BodyData?.Second is { Blade: false } && !Fights;
+            string ready = state == "stand" && !smokes && Fights ? ReadyClip(set) : null;
+            if (state == State && set == _locomotionSet && (state != "stand" || atEase == _atEase && ready != null == _ready))
             {
                 if (state == "talk" && _talkIndex >= 0 && _anim.CurrentStopped) NextTalkClip(set);
                 else if (state == "stand") _idle?.Stand(set, LastWound);
@@ -1095,9 +1204,11 @@ namespace OpenVCO.World
             bool sameStep = state == State && (state == "run" || state == "walk") &&
                 _sheathed && _sheathed.Has;
             bool changeGuard = state == "stand" && State == state && BodyData?.Second != null &&
-                ((_locomotionSet == 5 && set == 0) || (_locomotionSet == 0 && set == 5));
+                ((_locomotionSet == 5 && set == 0) || (_locomotionSet == 0 && set == 5) || atEase != _atEase);
             State = state;
             _locomotionSet = set;
+            _atEase = atEase;
+            _ready = ready != null;
             switch (state)
             {
                 // sea creatures (0.70 turtle 3300006, plesiosaur 3300007, whale 3300010, fish 3300013 / 3300014, 3300065)
@@ -1108,6 +1219,8 @@ namespace OpenVCO.World
                 case "talk": _talkIndex = 0; NextTalkClip(set); break;
                 default:
                     if (set == HandAxe.Set && BodyData?.Second != null) _anim.Play(true, OtherSide.GuardClip(8));
+                    else if (ready != null) _anim.Play(true, ready);
+                    else if (atEase) PlayStanding(_anim, 0);
                     else if (set == 5 && BodyData?.Second != null) _anim.Play(true, OtherSide.GuardClip(set));
                     else PlayStanding(_anim, set);
                     break;
@@ -1282,6 +1395,8 @@ namespace OpenVCO.World
         public float ShipHeel => _motion.Heel;
         public ShipMotion ShipMotionState => _motion;
 
+        readonly SailRoll _sails = new SailRoll();
+
         bool SmoothShip(ref Vector3 target, bool snap, double now)
         {
             const float snapDistance = 70f; // a jump (teleport, scene placement) is not sailed
@@ -1307,7 +1422,12 @@ namespace OpenVCO.World
             _yaw = _motion.Yaw;
             target = _motion.Position;
             transform.rotation = Quaternion.Euler(0, _motion.Yaw, 0);
-            if (_ship != null) _ship.HeelDegrees = _motion.Heel;
+            if (_ship != null)
+            {
+                _ship.HeelDegrees = _motion.Heel;
+                // sails set under way or with orders to sail, furled at rest; a sinking ship's stay as they are
+                if (!_ship.Sinking) _ship.Furl = _sails.Step(Entity.Int("AutoDrive") > 0 || Entity.IsMoving(now), Time.deltaTime);
+            }
             return true;
         }
 

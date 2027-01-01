@@ -197,6 +197,8 @@ namespace OpenVCO.World
                 }
             }
             if (victim == null) return;
+            Color32 seen = colour;
+            if (!GainNumbers.Drawn(info, seen.r << 16 | seen.g << 8 | seen.b, victim.IsSelf)) info = null;
             var from = hasFrom ? new Vector3(ax, ay, az) : (Vector3?)null;
             // the number and the hit of a special skill wait for its blow
             if (SkillHits.Hold(victim, info, colour, effect, from)) return;
@@ -266,6 +268,9 @@ namespace OpenVCO.World
 
         /// <summary>Blows of special skills whose strike has not come yet.</summary>
         internal readonly SkillHits SkillHits = new SkillHits();
+
+        /// <summary>How much more of his health a foe's bar still shows (0 to 1): blows on their way have not landed yet.</summary>
+        internal static float Unseen(OpenVCO.Client.World.Entity foe) => Instance != null ? Instance.SkillHits.Unseen(foe) : 0f;
 
         void Update() => SkillHits.Tick(Time.time);
 

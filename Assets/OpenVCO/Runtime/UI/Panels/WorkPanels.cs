@@ -102,7 +102,7 @@ namespace OpenVCO.UI
             _skillCaption = Picker(w, "pickSkill", rs, () => OpenPopup(w, rs, Skills(), k => { _skill = k; _recipe = null; Refresh(); }));
             _articleCaption = Picker(w, "pickArticle", rg, () => OpenPopup(w, rg, Recipes(_skill), k => Pick(k)));
             var icon = w.Find("GoodsIcon");
-            _icon = UiKit.Slot(icon != null ? icon : (RectTransform)w.transform, 1, 1, 32, false, "productIcon");
+            _icon = UiKit.Slot(icon != null ? icon : (RectTransform)w.transform, 1, 1, SlotFit.Rim, false, "productIcon");
             _icon.Draggable = false;
             // 0.70 leaves the head empty until an article is chosen: the craft's name tells the six windows apart (UI-08)
             _craftTitle = UiKit.Label(w.transform, 0, 5, 346, 18, "", 14, CharacterPanel.TitleColor, TextAnchor.MiddleCenter, "craftTitle");
@@ -398,11 +398,11 @@ namespace OpenVCO.UI
             var bar = grid != null ? grid.Find("scrollbar") : null;
             if (bar != null) bar.gameObject.SetActive(false);
             Transform parent = grid != null ? (Transform)grid : w.transform;
-            // viewrect 6,30 + offset 6,3 inside the grid; 6 x 3 cells 44.5 x 41 apart (the original's capture)
-            float x0 = grid != null ? 12 : 47, y0 = grid != null ? 33 : 70;
+            // the grid stands at 35,40; its wells are painted into the window's picture
+            float x0 = grid != null ? 0 : 35, y0 = grid != null ? 0 : 40;
             for (int i = 0; i < 18; i++)
             {
-                var cell = UiKit.Slot(parent, x0 + (i % 6) * 44.5f, y0 + (i / 6) * 41f, 36, false, "stall" + i);
+                var cell = UiKit.Slot(parent, x0 + GridPager.ItemsX(i % 6), y0 + GridPager.ItemsY(i / 6), 36, false, "stall" + i);
                 cell.Index = i + 1;
                 cell.View = OpenVCO.Protocol.ViewId.Booth;
                 cell.Draggable = false;

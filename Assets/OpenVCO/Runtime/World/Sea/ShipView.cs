@@ -208,6 +208,17 @@ namespace OpenVCO.World
             Flotsam.Scatter(transform.position, 5f, 6);
         }
 
+        SailFlutter[] _cloth;
+        /// <summary>How far her sails are taken in (<see cref="SailRoll"/>): 0 set, 1 furled. A ship nobody tells keeps them set.</summary>
+        public float Furl
+        {
+            set
+            {
+                _cloth ??= Model != null ? Model.GetComponentsInChildren<SailFlutter>(true) : System.Array.Empty<SailFlutter>();
+                foreach (var c in _cloth) if (c != null) c.Furl = value;
+            }
+        }
+
         /// <summary>Heel set by the ship's motion (EntityView / ShipMotion, the original's TURN heel); null = from the yaw rate.</summary>
         public float? HeelDegrees;
 

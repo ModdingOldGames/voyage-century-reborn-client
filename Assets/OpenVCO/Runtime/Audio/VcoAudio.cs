@@ -403,8 +403,10 @@ namespace OpenVCO.Audio
             if (_planned != null) return _planned.Gain;
             var flow = GameFlow.Instance;
             bool world = flow != null && (flow.State == FlowState.InWorld || (flow.State == FlowState.Busy && flow.Previous == FlowState.InWorld));
-            return MusicLevel.Gain(file, !world ? MusicLevel.Login : ServerBattle && file == BattleMusic ? MusicLevel.Battle : MusicLevel.Peace);
+            return MusicLevel.Gain(file, !world ? MusicLevel.Login : ServerBattle && file == BattleMusic ? MusicLevel.Battle : StormAtSea ? StormMix.Music : MusicLevel.Peace);
         }
+
+        static bool StormAtSea => World.SceneEnvironment.Instance is World.SceneEnvironment sky && sky && sky.Fx && sky.Fx.StormAtSea;
 
         string WantedMusic()
         {

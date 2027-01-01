@@ -213,6 +213,9 @@ namespace OpenVCO.Core
         /// taken at once, without the window, each article with its "[Gain]" notice (UI/GainNotices.cs); false = the original
         /// spoils window (dlgCollect, item view 25: a click takes an item) (UI/Panels/LootPanel.cs).</summary>
         public bool AutoLoot = true;
+        /// <summary>Game option "Spoils of the sea" (Control Panel GAME FUNCTIONS): the small list of what a sunk or taken ship left
+        /// (UI/SeaFinds.cs). No: the chat lines and the notice boxes only.</summary>
+        public bool SeaSpoilsWindow = true;
         /// <summary>Control Panel OPERATION "Camera collision": the follow camera stops at the solid geometry of every land
         /// scene, towns included (CameraRig.CameraPatches). No = the original (collision in caves, interiors and the wild only).</summary>
         public bool CameraCollision = true;

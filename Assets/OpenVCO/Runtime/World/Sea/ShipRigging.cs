@@ -42,6 +42,8 @@ namespace OpenVCO.World
             WindQnt = Mathf.Max(8, VcoIni.I(s, "WINDVECTOR_QNT", WindQnt));
             SIncr = VcoIni.I(s, "WINDVECTOR_SINCR", SIncr); SAdd = VcoIni.I(s, "WINDVECTOR_SADD", SAdd);
             TIncr = VcoIni.I(s, "WINDVECTOR_TINCR", TIncr); TAdd = VcoIni.I(s, "WINDVECTOR_TADD", TAdd);
+            SailRoll.Seconds = 1f / (Mathf.Max(0.00001f, VcoIni.F(s, "ROLLINGSPEED", 0.0003f)) * 1000f);
+            SailRoll.RollZ = VcoIni.F(s, "ROLL_Z_VAL", SailRoll.RollZ); SailRoll.RollY = VcoIni.F(s, "ROLL_Y_VAL", SailRoll.RollY);
             var r = ini.GetSection("ROPES");
             RopeWidth = VcoIni.F(r, "fWIDTH", RopeWidth);
             RopeSegLength = Mathf.Max(0.2f, VcoIni.F(r, "fSEG_LENGTH", RopeSegLength));
@@ -92,7 +94,9 @@ namespace OpenVCO.World
         const int Edge = 6;
         static Material _ropeMat, _vantMat;
 
-        public static void Build(Transform root, List<(string Node, string Name, Vector3 Pos)> labels)
+        /// <param name="clews">the lower corners of the sails: "101_3" is corner 3 of sail 101, where it is with the sail set and
+        /// furled. A rope named for a corner and made fast to it goes up to the yard with it.</param>
+        public static void Build(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, List<(string Name, Vector3 Set, Vector3 Furled)> clews = null)
         {
             RiggingIni.Ensure();
             var starts = new Dictionary<string, Vector3>(StringComparer.OrdinalIgnoreCase);
@@ -112,12 +116,18 @@ namespace OpenVCO.World
             }
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
             var rng = new System.Random(labels.Count * 7919 + 17);
+            var sv = new List<Vector3>(); var suv = new List<Vector2>(); var st = new List<int>(); // ropes on the sails' corners
+            var up3 = new List<Vector3>();
             float r = RiggingIni.RopeWidth * 0.5f;
             foreach (var s in starts)
             {
                 if (!ends.TryGetValue(s.Key, out var e) || (e - s.Value).sqrMagnitude < 0.01f) continue;
                 float deep = RiggingIni.RopeWave * (RiggingIni.MinDeepMul + RiggingIni.VarDeepMul * Mathf.Sin((float)rng.NextDouble() * Mathf.PI * 2f));
-                Tube(s.Value, e, r, deep, v, uv, t);
+                Vector3 a2 = WithSail(s.Key, s.Value, clews), e2 = WithSail(s.Key, e, clews);
+                if (a2 == s.Value && e2 == e) { Tube(s.Value, e, r, deep, v, uv, t); continue; }
+                int seg = Tube(s.Value, e, r, deep, sv, suv, st);
+                if ((e2 - a2).sqrMagnitude < 0.01f) e2 = a2 + (e - s.Value).normalized * 0.1f;
+                Tube(a2, e2, r, deep, up3, new List<Vector2>(), new List<int>(), seg);
             }
             // shrouds
             var vv = new List<Vector3>(); var vuv = new List<Vector2>(); var vt = new List<int>();
@@ -163,6 +173,13 @@ namespace OpenVCO.World
                 mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
                 Add(root, "rigging", mesh, RopeMaterial());
             }
+            if (st.Count > 0)
+            {
+                var mesh = new Mesh { name = "sheets" };
+                mesh.SetVertices(sv); mesh.SetUVs(0, suv); mesh.SetTriangles(st, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+                mesh.SetUVs(SailFlutter.FurledPlace, up3);
+                Add(root, "sheets", mesh, RopeMaterial()).AddComponent<SailFlutter>();
+            }
             if (vt.Count > 0)
             {
                 var mesh = new Mesh { name = "vants" };
@@ -172,7 +189,18 @@ namespace OpenVCO.World
             }
         }
 
-        static void Add(Transform root, string name, Mesh mesh, Material mat)
+        /// <summary>Where the end of a rope is with the sails furled: with the sail's corner it is made fast to, else where it was.</summary>
+        static Vector3 WithSail(string rope, Vector3 end, List<(string Name, Vector3 Set, Vector3 Furled)> clews)
+        {
+            if (clews == null) return end;
+            float near = 0.5f * 0.5f;
+            var to = end;
+            foreach (var c in clews)
+                if ((c.Set - end).sqrMagnitude < near && string.Equals(c.Name, rope, StringComparison.OrdinalIgnoreCase)) { near = (c.Set - end).sqrMagnitude; to = end + (c.Furled - c.Set); }
+            return to;
+        }
+
+        static GameObject Add(Transform root, string name, Mesh mesh, Material mat)
         {
             var go = new GameObject(name);
             go.transform.SetParent(root, false);
@@ -181,15 +209,17 @@ namespace OpenVCO.World
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
+            return go;
         }
 
-        /// <summary>A rope tube a -> b, sagging by deep x 4 t (1 - t) (Storm ROPE::SetVertexes).</summary>
-        static void Tube(Vector3 a, Vector3 b, float radius, float deep, List<Vector3> v, List<Vector2> uv, List<int> t)
+        /// <summary>A rope tube a -> b, sagging by deep x 4 t (1 - t) (Storm ROPE::SetVertexes). Returns its number of segments.</summary>
+        static int Tube(Vector3 a, Vector3 b, float radius, float deep, List<Vector3> v, List<Vector2> uv, List<int> t, int segments = 0)
         {
             Vector3 dir = b - a;
             float len = dir.magnitude;
             int seg = Mathf.Clamp(Mathf.CeilToInt(len / RiggingIni.RopeSegLength), 1, 32);
             if (deep == 0f) seg = 1;
+            if (segments > 0) seg = segments;
             Vector3 fwd = dir / len;
             Vector3 side = Vector3.Cross(fwd, Mathf.Abs(fwd.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
             Vector3 up2 = Vector3.Cross(side, fwd);
@@ -212,6 +242,7 @@ namespace OpenVCO.World
                 int j0 = i0 + Edge, j1 = i1 + Edge;
                 t.Add(i0); t.Add(j0); t.Add(i1); t.Add(i1); t.Add(j0); t.Add(j1);
             }
+            return seg;
         }
 
         static Material RopeMaterial()
@@ -240,6 +271,8 @@ namespace OpenVCO.World
     /// entries; a column's bulge is sin(phase) x the amplitude fSsailWindDepend x height x (wind + fWindAdding) /
     /// (fWindAdding + 1) / 8 x (k + 1/13) x (0.5 wind + 0.1), k = 0 at the leeches, 0.5 in the middle, integrated down the
     /// column (strongest at the foot). Vertex data (column, profile, kind) is baked into UV2 by ShipFactory.
+    /// It also takes the cloth in and lets it fall (<see cref="Furl"/>): every vertex goes from its place in the set sail to the one it
+    /// has in the roll under the yard. Modelled sails and the ropes on the sails' corners have only that second place.
     /// </summary>
     public sealed class SailFlutter : MonoBehaviour
     {
@@ -247,6 +280,13 @@ namespace OpenVCO.World
         Vector3[] _base, _normals, _work;
         Vector4[] _data; // x: column 0..12, y: profile weight, z: 1 square / 0 triangle, w: sail height
         float _idxS, _idxT;
+        /// <summary>Texture channels of the mesh that hold each vertex' place and normal with the sails furled.</summary>
+        public const int FurledPlace = 3, FurledNormal = 4;
+        Vector3[] _rolled, _rolledNormals, _light;
+        float _shown;
+
+        /// <summary>How far the sails are taken in (<see cref="SailRoll"/>): 0 set, 1 furled.</summary>
+        [System.NonSerialized] public float Furl;
 
         void Start()
         {
@@ -258,9 +298,19 @@ namespace OpenVCO.World
             _base = _mesh.vertices;
             _normals = _mesh.normals;
             _work = new Vector3[_base.Length];
+            var places = new List<Vector3>(); _mesh.GetUVs(FurledPlace, places);
+            if (places.Count == _base.Length)
+            {
+                _rolled = places.ToArray();
+                var bounds = _mesh.bounds;
+                foreach (var p in _rolled) bounds.Encapsulate(p);
+                _mesh.bounds = bounds;
+                var n = new List<Vector3>(); _mesh.GetUVs(FurledNormal, n);
+                if (n.Count == _base.Length) { _rolledNormals = n.ToArray(); _light = (Vector3[])_normals.Clone(); }
+            }
             var d = new List<Vector4>();
             _mesh.GetUVs(2, d);
-            if (d.Count != _base.Length) { enabled = false; return; }
+            if (d.Count != _base.Length) { if (_rolled == null) enabled = false; return; }
             _data = d.ToArray();
             _idxS = UnityEngine.Random.value * RiggingIni.WindQnt;
             _idxT = UnityEngine.Random.value * RiggingIni.WindQnt;
@@ -272,10 +322,23 @@ namespace OpenVCO.World
         {
             if (_mesh == null) return;
             // only animate what is on screen and near enough to see cloth move
+            float furl = _rolled != null ? Mathf.Clamp01(Furl) : 0f;
+            bool turned = furl != _shown;
             var cam = Camera.main;
-            if (cam == null) return;
-            float dist = (cam.transform.position - transform.position).sqrMagnitude;
-            if (dist > 400f * 400f) return;
+            bool wave = _data != null && furl < 1f && cam != null && (cam.transform.position - transform.position).sqrMagnitude <= 400f * 400f;
+            if (!wave && !turned) return;
+            _shown = furl;
+            if (turned && _rolledNormals != null)
+            {
+                for (int i = 0; i < _light.Length; i++) _light[i] = Vector3.Lerp(_normals[i], _rolledNormals[i], furl).normalized;
+                _mesh.normals = _light;
+            }
+            if (!wave)
+            {
+                for (int i = 0; i < _base.Length; i++) _work[i] = Vector3.LerpUnclamped(_base[i], _rolled[i], furl);
+                _mesh.vertices = _work;
+                return;
+            }
             float dt = Mathf.Min(Time.deltaTime, 0.1f) * 1000f;
             int q = RiggingIni.WindQnt;
             _idxS = Mathf.Repeat(_idxS + RiggingIni.SAdd * dt * 0.02f, q);
@@ -292,6 +355,7 @@ namespace OpenVCO.World
                 float depend = square ? RiggingIni.SsailWindDepend : RiggingIni.TsailWindDepend;
                 float amp = depend * dd.w * (wb + add) / (add + 1f) / 8f * windComp;
                 _work[i] = _base[i] + _normals[i] * (s * amp * dd.y);
+                if (furl > 0f) _work[i] = Vector3.LerpUnclamped(_work[i], _rolled[i], furl);
             }
             _mesh.vertices = _work;
         }

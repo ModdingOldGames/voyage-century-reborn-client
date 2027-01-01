@@ -61,7 +61,7 @@ namespace OpenVCO.UI
         /// <summary>A line under an article's 0.70 description, else null.</summary>
         public static string Note(string article) => article == Gingerbread ? PlayersNote
             // our Sea Mermaid has no 24 hours, and a storm she keeps off pays nothing for its danger (owner 2026-12-29)
-            : article == "DJ006717" || article == "DJ007074" ? Paint(UiTooltip.Bright, "No time limit, and she is never used up. Right-click to put her up at the bow or take her down.") + "\n"
+            : article == "DJ006717" || article == "DJ007074" ? Paint(UiTooltip.Bright, "No time limit, and she is never used up. Right-click her, or drag her into the ship window, and she stands there in an auxiliary slot. Right-click her there to take her down.") + "\n"
                 + Paint(UiTooltip.Bright, "A storm in which she was up at any time brings no extra Voyage EXP.")
             // the made Secondary Antidote has no lines of its own in 0.70, its twin says this
             : article == "IDName00003657" ? Paint(UiTooltip.Bright, "Relieve Poisoned State")

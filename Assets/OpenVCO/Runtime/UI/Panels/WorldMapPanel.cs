@@ -66,6 +66,7 @@ namespace OpenVCO.UI
             var input = _view.gameObject.AddComponent<BigMapInput>();
             input.Wheel = OnWheel;
             input.Drag = OnDrag;
+            input.Click = OnClick;
             _content = UiKit.Node(_view, "chart", 0, 0, 760, 760);
             _content.anchorMin = _content.anchorMax = new Vector2(0.5f, 0.5f);
             _content.pivot = new Vector2(0.5f, 0.5f);
@@ -81,6 +82,13 @@ namespace OpenVCO.UI
             _self.rectTransform.anchorMin = _self.rectTransform.anchorMax = Vector2.zero;
             _self.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             _bounty = BountyMark.Make(_content, Vector2.zero);
+            _wayRoot = UiKit.Node(_content, "way", 0, 0, 1, 1);
+            _wayRoot.anchorMin = _wayRoot.anchorMax = Vector2.zero;
+            var goal = UiKit.Image(_content, "voyageMark", 0, 0, 29, 29, UiStyle.Destination, new Color(0.45f, 1f, 0.5f), false);
+            _goal = goal.rectTransform;
+            _goal.anchorMin = _goal.anchorMax = Vector2.zero;
+            _goal.pivot = new Vector2(0.5f, 0.5f);
+            _goal.gameObject.SetActive(false);
             var op = w.Find("wndOperate");
             if (op != null) op.SetAsLastSibling();
             else op = BigMapArt.Cluster(w.transform, () => w.RequestClose(), () => Zoom(+1), () => Zoom(-1), () => _follow = true);
@@ -98,6 +106,7 @@ namespace OpenVCO.UI
             _title.rectTransform.anchorMin = new Vector2(0, 1);
             _title.rectTransform.anchorMax = new Vector2(1, 1);
             _title.rectTransform.sizeDelta = new Vector2(0, 20);
+            _other = UiKit.Button(w.transform, 20, 8, 150, 24, "The other ocean", OtherOcean, "btnOtherOcean");
             return w;
         }
 
@@ -108,6 +117,7 @@ namespace OpenVCO.UI
             _pick = onPick;
             _pickMap = scene / 1000 == 1000 && UiText.IniOf("map/" + scene + ".ini") != null ? scene : OceanMap;
             _shownMap = -1;
+            _wish = 0;
             Show();
         }
 
@@ -122,9 +132,75 @@ namespace OpenVCO.UI
             callback(name, map, x, z);
         }
 
+        // ---- any point of the sea as Auto Navigate's destination ------------------------------------------------------
+
+        const int EastMap = 1000003;
+        RectTransform _wayRoot, _goal;
+        Button _other;
+        int _wish, _wishFrom;
+        readonly List<Vector2> _line = new List<Vector2>();
+        readonly List<RectTransform> _dots = new List<RectTransform>();
+
+        /// <summary>West and east chart in turn, to choose a point on the ocean the ship is not on.</summary>
+        void OtherOcean()
+        {
+            int to = _shownMap == EastMap ? OceanMap : EastMap;
+            if (_pick != null) _pickMap = to;
+            _wish = to;
+            _wishFrom = Client?.World.SceneId ?? 0;
+            _level = 0;
+        }
+
+        /// <summary>A right click on the chart, or any click on it while a destination is asked for: the ship sails there.</summary>
+        void OnClick(Vector2 screen, bool right)
+        {
+            if (!right && _pick == null || _shownMap == 0 || !ToUv(screen, out var uv) || uv.x < 0f || uv.x > 1f || uv.y < 0f || uv.y > 1f) return;
+            // the inverse of Uv, which is a straight scale on each axis
+            Vector2 zero = Uv(0f, 0f), one = Uv(1000f, 1000f);
+            float x = (uv.x - zero.x) / (one.x - zero.x) * 1000f, z = (uv.y - zero.y) / (one.y - zero.y) * 1000f;
+            int chart = _shownMap;
+            if (!OpenVCO.Game.AutoNavigator.Instance.SetPoint(chart, x, z)) return;
+            // the map stays open and shows the mark and the way
+            _pick = null;
+            _wish = chart;
+            _wishFrom = Client?.World.SceneId ?? 0;
+        }
+
+        /// <summary>The voyage's mark and its way, as a row of dots.</summary>
+        void PlaceWay(int chart, float s)
+        {
+            bool any = OpenVCO.Game.AutoNavigator.Instance.WayOn(chart, _line, out var at, out bool marked);
+            if (_goal.gameObject.activeSelf != (any && marked)) _goal.gameObject.SetActive(any && marked);
+            if (any && marked) { _goal.anchoredPosition = Uv(at.x, at.y) * s; _goal.SetAsLastSibling(); }
+            int used = 0;
+            const float Gap = 12f;
+            float left = Gap;
+            for (int i = 1; any && i < _line.Count; i++)
+            {
+                Vector2 a = Uv(_line[i - 1].x, _line[i - 1].y) * s, b = Uv(_line[i].x, _line[i].y) * s;
+                float length = (b - a).magnitude;
+                for (; left <= length && used < 600; left += Gap)
+                {
+                    if (used == _dots.Count)
+                    {
+                        var dot = UiKit.Image(_wayRoot, "dot", 0, 0, 4, 4, UiStyle.Circle, new Color(0.55f, 1f, 0.6f, 0.9f), false).rectTransform;
+                        dot.anchorMin = dot.anchorMax = Vector2.zero;
+                        dot.pivot = new Vector2(0.5f, 0.5f);
+                        _dots.Add(dot);
+                    }
+                    _dots[used].anchoredPosition = a + (b - a) * (left / length);
+                    if (!_dots[used].gameObject.activeSelf) _dots[used].gameObject.SetActive(true);
+                    used++;
+                }
+                left -= length;
+            }
+            for (int i = used; i < _dots.Count && _dots[i].gameObject.activeSelf; i++) _dots[i].gameObject.SetActive(false);
+        }
+
         int WantedMap()
         {
             if (_pick != null) return _pickMap;
+            if (_wish != 0 && BountyMark.Chart == 0 && Client != null && Client.World.SceneId == _wishFrom) return _wish;
             if (BountyMark.Chart != 0) return BountyMark.Chart;
             var c = Client;
             int scene = c?.World.SceneId ?? 0;
@@ -364,6 +440,7 @@ namespace OpenVCO.UI
         {
             SaveFog();
             _pick = null;
+            _wish = 0;
             BountyMark.Clear();
         }
 
@@ -379,7 +456,8 @@ namespace OpenVCO.UI
             _content.sizeDelta = new Vector2(size * _zoom, size * _zoom);
             var (x, z) = c.World.Self.PositionAt(GameClient.Now);
             // a bounty's chart may be another ocean's than the captain's
-            bool onChart = BountyMark.Chart != 0 ? want == c.World.SceneId : want != OceanMap || c.World.SceneId / 1000 == 1000;
+            bool high = c.World.SceneId / 1000 == 1000;
+            bool onChart = high || BountyMark.Chart != 0 ? want == c.World.SceneId : want != OceanMap;
             Vector2 selfUv = Uv(x, z);
             if (!onChart)
             {
@@ -399,6 +477,8 @@ namespace OpenVCO.UI
             var markUv = wanted ? Uv(at.x, at.y) : Vector2.zero;
             BountyMark.Place(_bounty, wanted, markUv * s);
             PlaceLabels(s);
+            PlaceWay(want, s);
+            if (_other.gameObject.activeSelf != high) _other.gameObject.SetActive(high);
             if (_level == 0) _centreUv = new Vector2(0.5f, 0.5f);
             else
             {
@@ -407,7 +487,7 @@ namespace OpenVCO.UI
                 _centreUv = new Vector2(Mathf.Clamp(_centreUv.x, m, 1f - m), Mathf.Clamp(_centreUv.y, m, 1f - m));
             }
             _content.anchoredPosition = new Vector2((0.5f - _centreUv.x) * s, (0.5f - _centreUv.y) * s);
-            _title.text = _pick != null ? "Auto Navigate: click a port to sail there" : want == OceanMap ? "Sea chart" : UiData.SceneName(want);
+            _title.text = _pick != null ? "Auto Navigate: click a port or any point of the sea to sail there" : high && OpenVCO.Game.AutoNavigator.OptionOn ? "Sea chart: right-click any point to sail there" : want == OceanMap ? "Sea chart" : UiData.SceneName(want);
         }
     }
 }

@@ -81,11 +81,13 @@ namespace OpenVCO.UI
             ItemUsability.EnsureRunner();
             var bg = UiKit.Paint(rt.gameObject, frame ? UiStyle.Slot : UiStyle.White, frame ? Color.white : new Color(0, 0, 0, 0.001f), true);
             slot.Frame = bg;
-            var icon = UiKit.Stretch(rt, "icon", 2, 2, 2, 2);
+            float inset = SlotFit.Inset(Mathf.Min(rt.rect.width, rt.rect.height));
+            var icon = UiKit.Stretch(rt, "icon", inset, inset, inset, inset);
+            icon.pivot = new Vector2(0.5f, 0.5f); // a picture that is not square stands in the middle, too
             slot.Icon = UiKit.Paint(icon.gameObject, null, Color.white);
             slot.Icon.preserveAspect = true;
             slot.Icon.enabled = false;
-            var cd = UiKit.Stretch(rt, "cooldown", 2, 2, 2, 2);
+            var cd = UiKit.Stretch(rt, "cooldown", inset, inset, inset, inset);
             slot.Cooldown = UiKit.Paint(cd.gameObject, UiStyle.White, new Color(0, 0, 0, 0.62f));
             slot.Cooldown.type = Image.Type.Filled;
             slot.Cooldown.fillMethod = Image.FillMethod.Radial360;
@@ -102,6 +104,43 @@ namespace OpenVCO.UI
             return slot;
         }
 
+        static readonly Vector3[] Corners = new Vector3[4];
+
+        void LateUpdate()
+        {
+            if (!transform.hasChanged) return;
+            transform.hasChanged = false;
+            Fit();
+        }
+
+        /// <summary>Puts the picture, the cooldown and the durability strip on whole screen pixels, with the same edge on all four
+        /// sides (<see cref="SlotFit"/>); again whenever the window moves or the screen changes its size.</summary>
+        void Fit()
+        {
+            var rt = (RectTransform)transform;
+            float scale = rt.lossyScale.x;
+            if (scale <= 0.01f) return;
+            rt.GetWorldCorners(Corners);
+            Vector2 min = Corners[0], max = Corners[2];
+            float inset = SlotFit.Inset(Mathf.Min(rt.rect.width, rt.rect.height));
+            var (left, right) = SlotFit.Edges(min.x, max.x, inset, scale);
+            var (bottom, top) = SlotFit.Edges(min.y, max.y, inset, scale);
+            var low = new Vector2(left - min.x, bottom - min.y) / scale;
+            var high = new Vector2(right - max.x, top - max.y) / scale;
+            Place(Icon.rectTransform, low, high);
+            Place(Cooldown.rectTransform, low, high);
+            if (_durability == null) return;
+            var track = (RectTransform)_durability.transform.parent;
+            Place(track, low, new Vector2(high.x, low.y + SlotFit.Thick(SlotFit.Strip, scale) / scale));
+            Place(_durability.rectTransform, Vector2.zero, new Vector2(0, -SlotFit.Thick(SlotFit.StripLine, scale) / scale));
+        }
+
+        static void Place(RectTransform rt, Vector2 low, Vector2 high)
+        {
+            rt.offsetMin = low;
+            rt.offsetMax = high;
+        }
+
         public void Set(Sprite icon, int count, object payload, string tooltip)
         {
             if (_hovered && tooltip != Tooltip)
@@ -114,6 +153,7 @@ namespace OpenVCO.UI
             Tooltip = tooltip;
             if (ShowDurability) UpdateDurability(payload as System.Collections.Generic.IDictionary<string, object>);
             Icon.sprite = icon;
+            Icon.preserveAspect = icon == null || !SlotFit.Square(icon.rect.width, icon.rect.height);
             Icon.enabled = icon != null;
             if (icon == null && payload != null)
             {
@@ -139,18 +179,18 @@ namespace OpenVCO.UI
             if (max <= 0 && _durability == null) return;
             if (_durability == null)
             {
-                var track = UiKit.Stretch(transform, "durability", 2, 0, 2, 1);
+                // over the picture's lower edge: under it the strip pushed the picture up and out of the middle
+                var track = UiKit.Stretch(transform, "durability");
                 track.anchorMax = new Vector2(1, 0);
-                track.offsetMax = new Vector2(-2, 5);
                 UiKit.Paint(track.gameObject, UiStyle.White, new Color(0.06f, 0.045f, 0.02f));
-                var fill = UiKit.Stretch(track, "remaining", 1, 1, 1, 1);
+                var fill = UiKit.Stretch(track, "remaining");
                 _durability = UiKit.Paint(fill.gameObject, UiStyle.White, Color.white);
                 _durability.type = Image.Type.Filled;
                 _durability.fillMethod = Image.FillMethod.Horizontal;
                 _durability.fillOrigin = (int)Image.OriginHorizontal.Left;
+                Fit();
             }
             _durability.transform.parent.gameObject.SetActive(max > 0);
-            Icon.rectTransform.offsetMin = new Vector2(2, max > 0 ? 5 : 2);
             if (max <= 0) return;
             float fraction = Mathf.Clamp01((float)UiText.Int(item, "DFG", max) / max);
             _durability.fillAmount = fraction;

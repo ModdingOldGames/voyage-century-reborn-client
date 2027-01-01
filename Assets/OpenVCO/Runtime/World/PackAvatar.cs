@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using OpenVCO.Game;
 using OpenVCO.ItemModels;
 using OpenVCO.Rendering;
@@ -34,13 +36,29 @@ namespace OpenVCO.World
         internal void MoveHand(Vector3 by) => _retarget.MoveHand(0, by);
 
         PlayerRigRetarget _retarget;
+        string[] _slots;
+        /// <summary>The pack's own arms at rest, right and left, in the figure's space (<see cref="BodyRoom"/>).</summary>
+        internal BodyRoom.Arm[] RestArms { get; private set; }
+        /// <summary>The drawn torso: the fitted garment and the body itself.</summary>
+        internal IEnumerable<(Mesh mesh, Transform[] bones)> Torso()
+        {
+            foreach (var go in _added) if (go && go.TryGetComponent<SkinnedMeshRenderer>(out var fitted) && fitted.sharedMesh) yield return (fitted.sharedMesh, fitted.bones);
+            if (Pack.BodyMeshes == null || !Model) yield break;
+            foreach (var r in Model.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (r.enabled && r.sharedMesh && Pack.BodyMeshes.IsMatch(r.name)) yield return (r.sharedMesh, r.bones);
+        }
+        /// <summary>The player's bone a joint of the pack goes with.</summary>
+        internal int SlotOf(Transform joint)
+        {
+            for (var t = joint; t && t != Model.transform; t = t.parent) { int slot = Array.IndexOf(_slots, t.name); if (slot >= 0) return slot; }
+            return 0;
+        }
         readonly List<(Transform socket, Transform driver, Transform wrist, Transform nativeWrist)> _sockets =
             new List<(Transform, Transform, Transform, Transform)>();
         bool _counted;
 
         // These five 0.70 body recipes store gloss in alpha despite TECHNIC 0 (stock data, not pack data).
         static readonly int[] GlossAlphaOutfits = { 3403064, 3403066, 3403070, 3403301, 3403305 };
-        static readonly Dictionary<string, byte[]> ModelHashes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        static readonly ConcurrentDictionary<string, byte[]> ModelHashes = new ConcurrentDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Character pack id of an entity (server property CharModel), or null.</summary>
         public static string PackIdOf(IReadOnlyDictionary<string, object> properties)
@@ -88,10 +106,12 @@ namespace OpenVCO.World
 
         readonly List<Renderer> _hidden = new List<Renderer>();
         readonly List<GameObject> _added = new List<GameObject>();
+        readonly LentBones<SkinnedMeshRenderer, Transform> _lent = new LentBones<SkinnedMeshRenderer, Transform>((mesh, bones) => { if (mesh) mesh.bones = bones; });
 
         void Undo(GameObject actor)
         {
             foreach (var r in _hidden) if (r) r.enabled = true;
+            _lent.GiveBack(); // before the sockets go: weapon and hat hang on the figure's own bones again
             foreach (var go in _added) if (go) Destroy(go);
             if (Model) Destroy(Model);
             Destroy(this);
@@ -101,7 +121,9 @@ namespace OpenVCO.World
         {
             Pack = pack;
             var root = actor.transform;
+            float began = Time.realtimeSinceStartup;
             var model = Instantiate(pack.Template, root, false);
+            CharacterPacks.Slow("a copy of " + pack.Id, began);
             model.name = "character pack " + pack.Id;
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
@@ -136,6 +158,12 @@ namespace OpenVCO.World
                 }
             }
             _retarget = new PlayerRigRetarget(root, model, anim.Bones);
+            _slots = pack.Manifest.slotJoints;
+            _for = anim;
+            _pistol = data.Second == null && data.Parts.Exists(p => p.IsHandItem && p.Part.Section == "Weapon" && p.Axis == Vector3.right && p.Bone is 19 or 20);
+            System.Numerics.Vector3 Rest(int slot) => LeftBlow.N(root.InverseTransformPoint(Joint(_slots[slot]).position));
+            BodyRoom.Arm RestArm(int first) => new BodyRoom.Arm { Collar = Rest(first), Shoulder = Rest(first + 1), Elbow = Rest(first + 2), Wrist = Rest(first + 3) };
+            RestArms = new[] { RestArm(16), RestArm(21) };
             Head = Joint(pack.Manifest.slotJoints[15]);
             foreach (var r in parts)
             {
@@ -190,7 +218,11 @@ namespace OpenVCO.World
             var packHead = Joint(pack.Manifest.slotJoints[15]);
             var socket = HatSocket(hats, bones[15], packHead, root, offset);
             if (tuck && socket && data.Skeleton != null)
+            {
+                began = Time.realtimeSinceStartup;
                 TuckHair(pack, parts, ownHat, socket.localToWorldMatrix * data.Skeleton.Bindposes[15] * ActorFactory.ToUnity(hatPart.Mount), packHead);
+                CharacterPacks.Slow("the hair of " + pack.Id + " under a hat", began);
+            }
             return true;
         }
 
@@ -308,11 +340,7 @@ namespace OpenVCO.World
             socket.localScale = new Vector3(n.x / p.x, n.y / p.y, n.z / p.z);
             _added.Add(socket.gameObject);
             foreach (var hat in hats)
-            {
-                var b = hat.bones;
-                for (int i = 0; i < b.Length; i++) if (b[i] == nativeHead) b[i] = socket;
-                hat.bones = b;
-            }
+                _lent.Lend(hat, hat.bones, (_, bone) => bone == nativeHead, socket);
             return socket;
         }
 
@@ -328,9 +356,7 @@ namespace OpenVCO.World
             var socket = new GameObject("pack weapon socket").transform;
             socket.SetParent(transform, false);
             _added.Add(socket.gameObject);
-            var b = weapon.bones;
-            b[joint] = socket;
-            weapon.bones = b;
+            _lent.Lend(weapon, weapon.bones, (i, _) => i == joint, socket);
             _sockets.Add((socket, bones[joint], wrist, bones[hand]));
         }
 
@@ -343,7 +369,12 @@ namespace OpenVCO.World
             if (pack.Fits.TryGetValue(cacheKey, out var cached)) return cached;
             Mesh mesh = null;
             string file = pack.Path("Outfits", outfit.ToString(), key + ".bytes");
-            if (File.Exists(file))
+            if (pack.Shapes.TryGetValue(cacheKey, out var ready) && ready)
+            {
+                pack.Shapes.Remove(cacheKey);
+                mesh = ready;
+            }
+            else if (File.Exists(file))
             {
                 using var r = new BinaryReader(File.OpenRead(file));
                 string format = new string(r.ReadChars(4));
@@ -353,9 +384,10 @@ namespace OpenVCO.World
                 else
                 {
                     int count = r.ReadInt32();
-                    if (count == part.Mesh.subMeshCount) mesh = ReadFit(r, count, key, bind);
+                    if (count == part.Mesh.subMeshCount) mesh = FitShape.Read(r, count).Make(key);
                 }
             }
+            if (mesh) mesh.bindposes = bind;
             pack.Fits[cacheKey] = mesh;
             return mesh;
         }
@@ -377,38 +409,124 @@ namespace OpenVCO.World
             return ModelHashes[key] = hash;
         }
 
-        static Mesh ReadFit(BinaryReader r, int count, string key, Matrix4x4[] bind)
+        /// <summary>A fit as read from its file, by any thread.</summary>
+        sealed class FitShape
         {
-            var pos = new List<Vector3>(); var normals = new List<Vector3>(); var uv = new List<Vector2>();
-            var weights = new List<BoneWeight>(); var faces = new List<int[]>(count);
-            for (int s = 0; s < count; s++)
+            readonly List<Vector3> _pos = new List<Vector3>(), _normals = new List<Vector3>();
+            readonly List<Vector2> _uv = new List<Vector2>();
+            BoneWeight[] _weights;
+            readonly List<int[]> _faces = new List<int[]>();
+
+            public static FitShape Read(BinaryReader r, int count)
             {
-                int n = r.ReadInt32(), nt = r.ReadInt32(), offset = pos.Count;
-                for (int i = 0; i < n; i++)
+                var shape = new FitShape();
+                var weights = new List<BoneWeight>();
+                for (int s = 0; s < count; s++)
                 {
-                    pos.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
-                    normals.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
-                    uv.Add(new Vector2(r.ReadSingle(), r.ReadSingle()));
-                }
-                var indices = r.ReadBytes(4 * n);
-                for (int i = 0; i < n; i++)
-                    weights.Add(new BoneWeight
+                    int n = r.ReadInt32(), nt = r.ReadInt32(), offset = shape._pos.Count;
+                    for (int i = 0; i < n; i++)
                     {
-                        boneIndex0 = indices[4 * i], boneIndex1 = indices[4 * i + 1], boneIndex2 = indices[4 * i + 2], boneIndex3 = indices[4 * i + 3],
-                        weight0 = r.ReadSingle(), weight1 = r.ReadSingle(), weight2 = r.ReadSingle(), weight3 = r.ReadSingle(),
-                    });
-                var tris = new int[3 * nt];
-                for (int i = 0; i < tris.Length; i++) tris[i] = offset + r.ReadInt32();
-                faces.Add(tris);
+                        shape._pos.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
+                        shape._normals.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
+                        shape._uv.Add(new Vector2(r.ReadSingle(), r.ReadSingle()));
+                    }
+                    var indices = r.ReadBytes(4 * n);
+                    for (int i = 0; i < n; i++)
+                        weights.Add(new BoneWeight
+                        {
+                            boneIndex0 = indices[4 * i], boneIndex1 = indices[4 * i + 1], boneIndex2 = indices[4 * i + 2], boneIndex3 = indices[4 * i + 3],
+                            weight0 = r.ReadSingle(), weight1 = r.ReadSingle(), weight2 = r.ReadSingle(), weight3 = r.ReadSingle(),
+                        });
+                    var tris = new int[3 * nt];
+                    for (int i = 0; i < tris.Length; i++) tris[i] = offset + r.ReadInt32();
+                    shape._faces.Add(tris);
+                }
+                shape._weights = weights.ToArray();
+                return shape;
             }
-            var mesh = new Mesh { name = "fitted " + key, indexFormat = pos.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertices(pos); mesh.SetNormals(normals); mesh.SetUVs(0, uv);
-            mesh.boneWeights = weights.ToArray();
-            mesh.bindposes = bind;
-            mesh.subMeshCount = count;
-            for (int s = 0; s < count; s++) mesh.SetTriangles(faces[s], s);
-            mesh.RecalculateBounds();
-            return mesh;
+
+            /// <summary>The mesh, still without bind poses.</summary>
+            public Mesh Make(string key)
+            {
+                var mesh = new Mesh { name = "fitted " + key, indexFormat = _pos.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                mesh.SetVertices(_pos); mesh.SetNormals(_normals); mesh.SetUVs(0, _uv);
+                mesh.boneWeights = _weights;
+                mesh.subMeshCount = _faces.Count;
+                for (int s = 0; s < _faces.Count; s++) mesh.SetTriangles(_faces[s], s);
+                mesh.RecalculateBounds();
+                return mesh;
+            }
+        }
+
+        /// <summary>
+        /// Gets ready what dressing somebody in this pack and garment needs, so that <see cref="Attach"/> finds it: the files are
+        /// read beside the game, the meshes made one at a time within the share of a frame (PackPace). Whatever it leaves out
+        /// (a fit made from other game data) Attach reads and reports itself, as it does everything where nothing is prepared.
+        /// </summary>
+        public static Task Prepare(ActorFactory.ActorData data, CharacterPack pack, IReadOnlyDictionary<string, int> props)
+        {
+            int outfit = props != null && props.TryGetValue("BodyType", out int bt) ? bt : 0;
+            if (data == null || pack?.Template == null || !pack.HasOutfit(outfit)) return Task.CompletedTask;
+            var worn = data.Parts.Where(p => Garment(p, outfit)).ToList();
+            string key = outfit + "/" + string.Join("|", worn.Select(p => p.Part.ModelPath));
+            if (!pack.Prepared.TryGetValue(key, out var task)) pack.Prepared[key] = task = PrepareNow(pack, outfit, worn);
+            return task;
+        }
+
+        /// <summary>The worn garment itself: what the pack has a fit for.</summary>
+        static bool Garment(ActorFactory.PartData part, int outfit)
+            => part.Skinned && !part.UsesAttachmentSocket && !part.IsHandItem && part.Part.Section != OffhandArm.Sheath
+               && int.TryParse(Path.GetFileNameWithoutExtension((part.Part.Source ?? "").Replace('\\', '/')), out int id) && id == outfit;
+
+        static async Task PrepareNow(CharacterPack pack, int outfit, List<ActorFactory.PartData> worn)
+        {
+            try
+            {
+                await pack.ReadExposedAhead(outfit);
+                foreach (var part in worn)
+                {
+                    string key = Path.GetFileNameWithoutExtension(part.Part.ModelPath), cacheKey = outfit + "/" + key;
+                    string file = pack.Path("Outfits", outfit.ToString(), key + ".bytes"), model = part.Part.ModelPath;
+                    int count = part.Mesh.subMeshCount;
+                    if (!pack.Fits.ContainsKey(cacheKey) && !pack.Shapes.ContainsKey(cacheKey) && File.Exists(file))
+                    {
+                        // one of our own models is asked for its shape in the game's own thread, a 0.70 file beside it
+                        var own = ItemModelLibrary.IsKey(model) ? ModelHash(model) : null;
+                        var shape = await Task.Run(() =>
+                        {
+                            using var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(file)));
+                            return new string(r.ReadChars(4)) == "FIT1" && r.ReadBytes(32).SequenceEqual(own ?? ModelHash(model)) && r.ReadInt32() == count
+                                ? FitShape.Read(r, count) : null;
+                        });
+                        if (shape != null)
+                        {
+                            await CharacterPacks.PackPace.Turn();
+                            float from = Time.realtimeSinceStartup;
+                            pack.Shapes[cacheKey] = shape.Make(key);
+                            CharacterPacks.Slow("the garment " + key + " of " + pack.Id, from);
+                        }
+                    }
+                    foreach (string stem in part.Materials.Select(Stem).Where(s => s.Length > 0).Distinct().ToList()) await pack.ReadSkin(outfit, stem);
+                }
+                var exposed = pack.Exposed(outfit);
+                if (exposed == null) return;
+                foreach (var renderer in pack.Template.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (!Cuttable(pack, renderer, exposed, out var entry) || entry.count != renderer.sharedMesh.vertexCount || pack.Cuts.ContainsKey(CutKey(renderer, outfit))) continue;
+                    await CharacterPacks.PackPace.Turn();
+                    float from = Time.realtimeSinceStartup;
+                    Cut(pack, renderer, outfit, entry.hidden);
+                    CharacterPacks.Slow("the body of " + pack.Id + " under " + outfit, from);
+                }
+            }
+            catch (Exception e) { Debug.LogWarning($"[OpenVCO] character pack {pack.Id}: {outfit} not prepared, {e.Message}"); }
+        }
+
+        /// <summary>The name of a material's 0.70 texture, by which a pack has skin pictures for it.</summary>
+        static string Stem(Material material)
+        {
+            var stock = material ? material.GetTexture("_BaseMap") : null;
+            return stock ? stock.name.Split('.')[0].ToLowerInvariant() : "";
         }
 
         void AddFitted(CharacterPack pack, ActorFactory.PartData part, Mesh mesh, int outfit, Transform[] bones, Transform modelRoot, Transform parent)
@@ -430,9 +548,8 @@ namespace OpenVCO.World
             bool exposed = pack.Exposed(outfit) != null;
             for (int s = 0; s < mesh.subMeshCount && s < part.Materials.Length; s++)
             {
-                var stock = part.Materials[s] ? part.Materials[s].GetTexture("_BaseMap") : null;
-                string stem = stock ? stock.name.Split('.')[0].ToLowerInvariant() : "";
-                var tone = stem.Length > 0 ? pack.Texture(Path.Combine("SkinTones", stem + ".png")) : null;
+                string stem = Stem(part.Materials[s]);
+                var tone = stem.Length > 0 ? pack.Texture(CharacterPack.SkinToneFile(stem)) : null;
                 var mask = tone == null && stem.Length > 0 ? pack.SkinMask(outfit, stem) : null;
                 if (!gloss && tone == null && mask == null) continue;
                 var block = new MaterialPropertyBlock();
@@ -464,30 +581,45 @@ namespace OpenVCO.World
                     if (pack.BodyMeshes != null && pack.BodyMeshes.IsMatch(renderer.name)) renderer.enabled = false;
                     continue;
                 }
-                if (pack.ExposureMeshes == null || !pack.ExposureMeshes.IsMatch(renderer.name)) continue;
+                if (!Cuttable(pack, renderer, data, out var entry)) continue;
                 int vc = full.vertexCount;
-                if (!data.TryGetValue(renderer.name + "#" + vc, out var entry) && !data.TryGetValue(full.name + "#" + vc, out entry)
-                    && !data.TryGetValue(renderer.name, out entry) && !data.TryGetValue(full.name, out entry)) continue;
                 if (entry.count != vc) { Debug.LogWarning($"[OpenVCO] character pack {pack.Id}: exposure {outfit} {renderer.name} has {vc} vertices, data {entry.count}"); continue; }
-                string key = outfit + "/" + full.name + "#" + vc + "/" + renderer.name;
-                if (!pack.Cuts.TryGetValue(key, out var cut))
-                {
-                    cut = Instantiate(full);
-                    cut.name = full.name + " exposed " + outfit;
-                    for (int s = 0; s < full.subMeshCount; s++)
-                    {
-                        var all = full.GetTriangles(s);
-                        var keep = new List<int>(all.Length);
-                        for (int i = 0; i < all.Length; i += 3)
-                            if (!(Hidden(entry.hidden, all[i]) && Hidden(entry.hidden, all[i + 1]) && Hidden(entry.hidden, all[i + 2])))
-                            { keep.Add(all[i]); keep.Add(all[i + 1]); keep.Add(all[i + 2]); }
-                        cut.SetTriangles(keep, s, false);
-                    }
-                    pack.Cuts[key] = cut;
-                }
+                if (!pack.Cuts.TryGetValue(CutKey(renderer, outfit), out var cut)) cut = Cut(pack, renderer, outfit, entry.hidden);
                 renderer.sharedMesh = cut;
                 if (dressedSkin != null) DressedSkin(renderer, dressedSkin, pack.Manifest.dressedSkinTexture);
             }
+        }
+
+        static string CutKey(SkinnedMeshRenderer renderer, int outfit)
+            => outfit + "/" + renderer.sharedMesh.name + "#" + renderer.sharedMesh.vertexCount + "/" + renderer.name;
+
+        /// <summary>The exposure data of one mesh of the pack, if it is one that is cut.</summary>
+        static bool Cuttable(CharacterPack pack, SkinnedMeshRenderer renderer, Dictionary<string, (int count, byte[] hidden)> data, out (int count, byte[] hidden) entry)
+        {
+            entry = default;
+            var full = renderer.sharedMesh;
+            if (!full || pack.ExposureMeshes == null || !pack.ExposureMeshes.IsMatch(renderer.name)) return false;
+            int vc = full.vertexCount;
+            return data.TryGetValue(renderer.name + "#" + vc, out entry) || data.TryGetValue(full.name + "#" + vc, out entry)
+                || data.TryGetValue(renderer.name, out entry) || data.TryGetValue(full.name, out entry);
+        }
+
+        /// <summary>The mesh without the triangles the garment hides, made once and kept with the pack.</summary>
+        static Mesh Cut(CharacterPack pack, SkinnedMeshRenderer renderer, int outfit, byte[] hidden)
+        {
+            var full = renderer.sharedMesh;
+            var cut = Instantiate(full);
+            cut.name = full.name + " exposed " + outfit;
+            for (int s = 0; s < full.subMeshCount; s++)
+            {
+                var all = full.GetTriangles(s);
+                var keep = new List<int>(all.Length);
+                for (int i = 0; i < all.Length; i += 3)
+                    if (!(Hidden(hidden, all[i]) && Hidden(hidden, all[i + 1]) && Hidden(hidden, all[i + 2])))
+                    { keep.Add(all[i]); keep.Add(all[i + 1]); keep.Add(all[i + 2]); }
+                cut.SetTriangles(keep, s, false);
+            }
+            return pack.Cuts[CutKey(renderer, outfit)] = cut;
         }
 
         static bool Hidden(byte[] bits, int i) => (bits[i >> 3] & (1 << (i & 7))) != 0;
@@ -514,10 +646,36 @@ namespace OpenVCO.World
         {
             if (_retarget == null || !Model) return;
             _retarget.Apply();
+            HoldPistol();
             Posed?.Invoke();
             foreach (var g in _sockets)
-                if (g.socket) g.socket.SetPositionAndRotation(g.driver.position + (g.wrist.position - g.nativeWrist.position), g.driver.rotation);
+                if (g.socket) g.socket.SetPositionAndRotation(g.driver.position + (g.wrist.position - g.nativeWrist.position) + (g.wrist == _retarget.Hand(0) ? _moved : Vector3.zero), g.driver.rotation);
         }
+
+        ActorAnimator _for;
+        SheathedWeapon _main;
+        bool _pistol, _sought;
+        float _holds;
+        Vector3 _moved;
+
+        // One pistol: the weapon hand closes round its grip, and while both hands hold it the second one closes round the first.
+        void HoldPistol()
+        {
+            _moved = Vector3.zero;
+            if (!_pistol || !_for) return;
+            if (!_sought) { _sought = true; _main = GetComponentInParent<SheathedWeapon>(); }
+            bool held = !_for.HandsFree && !_for.OnChair && (!_main || !_main.Has || _main.Drawn);
+            _holds = Mathf.MoveTowards(_holds, held ? 1f : 0f, Time.deltaTime / .2f);
+            if (_holds <= 0f) return;
+            var bones = _for.Bones;
+            _moved = _retarget.Grip(_holds);
+            _apart = transform.InverseTransformVector(bones[24].position - bones[19].position).magnitude;
+            _retarget.Cup(_holds * PistolCup.Share(_apart));
+        }
+
+        float _apart;
+        /// <summary>For films and measurements: how the two hands hold one pistol.</summary>
+        internal string DescribeHold() => _retarget == null || !_pistol ? "no single pistol" : FormattableString.Invariant($"hold {_holds:0.00} share {PistolCup.Share(_apart):0.00} figure's wrists {_apart * 100f:0.0} cm apart, ") + _retarget.DescribeHands();
 
         void OnDestroy()
         {

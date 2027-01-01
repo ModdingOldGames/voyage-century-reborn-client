@@ -53,6 +53,31 @@ namespace OpenVCO.ClientChecks
                 check(Foes.IsFoe(c.E) == c.Foe && Foes.TabMayChoose(c.E) == c.Tab, "enemies: " + c.What + (c.Tab ? " is chosen by TAB" : " is not chosen by TAB"));
             check(!Foes.IsFoe(null) && !Foes.Fights(null), "enemies: nobody is no enemy");
 
+            // whom the auto fire may choose by itself at sea, as ClientSession.SendSeaNpc marks the ships
+            var ships = new (string What, Entity E, bool Chosen)[]
+            {
+                ("a raider of the world map", Make(1, ObjectKind.OceanNpc, 0, ("SelectState", 3), ("Notoriety", 1)), true),
+                ("a peaceful merchant of the world map", Make(2, ObjectKind.OceanNpc, 0, ("SelectState", 3), ("Notoriety", 0)), false),
+                ("a patrol of an older server that hunts the captain", Make(3, ObjectKind.OceanNpc, 0, ("SelectState", 3), ("Notoriety", 1), ("RatioHP", 40)), true),
+                ("a raider already sunk", Make(4, ObjectKind.OceanNpc, 0, ("SelectState", 3), ("Notoriety", 1), ("Dead", 1)), false),
+                ("a drifter", Make(5, ObjectKind.OceanNpc, 0, ("SelectState", 12), ("Notoriety", 0)), false),
+                ("a merchant he attacked himself, in their battle", Make(6, ObjectKind.SeaNpc, 0, ("SelectState", 3), ("Notoriety", 0)), true),
+                ("an ally in a battle", Make(7, ObjectKind.SeaNpc, 0, ("SelectState", 28), ("Notoriety", 0)), false),
+                ("a crate in a battle scene", Make(8, ObjectKind.SeaNpc, 0, ("SelectState", 12), ("Notoriety", 0)), false),
+                ("a hostile nation's cruiser on the world map", Make(10, ObjectKind.OceanNpc, 0, ("SelectState", 3), ("Notoriety", 1), ("GunsHold", 1)), false),
+                ("a hostile nation's cruiser in a battle before her first volley", Make(11, ObjectKind.SeaNpc, 0, ("SelectState", 3), ("Notoriety", 1), ("GunsHold", 1)), false),
+                ("a cruiser that has struck him", Make(12, ObjectKind.SeaNpc, 0, ("SelectState", 3), ("Notoriety", 1), ("GunsHold", 0)), true),
+                ("a merchant he attacked by hand", Make(13, ObjectKind.SeaNpc, 0, ("SelectState", 3), ("Notoriety", 0), ("GunsHold", 0)), true),
+                ("a raider beside the cruiser", Make(14, ObjectKind.SeaNpc, 0, ("SelectState", 3), ("Notoriety", 1), ("GunsHold", 0)), true),
+                ("a monster on land", Make(9, ObjectKind.Npc, Creature, ("SelectState", 3)), false),
+            };
+            foreach (var s in ships)
+                check(Foes.GunsMayChoose(s.E) == s.Chosen, "auto fire: " + s.What + (s.Chosen ? " is chosen" : " is left alone"));
+            foreach (string file in new[] { "Game/WorldController.cs", "UI/Panels/AutoPanels070.cs" })
+                check(File.ReadAllText(Path.Combine(runtime, file)).Contains("Foes.GunsMayChoose(e)"), "auto fire: " + Path.GetFileName(file) + " asks the same rule");
+            string hud = File.ReadAllText(Path.Combine(runtime, "UI/Screens/HudScreen.cs"));
+            check(Regex.IsMatch(hud, "void TickAmmo\\([\\s\\S]{0,400}UiData\\.Item\\(9, "), "guns: the number beside them is the magazine's, not the bag's");
+
             // the bots' and the autopilot's rule stands in the library; it comes with the branch of the following monsters
             var library = typeof(Entity).GetProperty("IsFoe");
             if (library == null) Console.WriteLine("  (the library has no Entity.IsFoe yet: its rule was not compared)");

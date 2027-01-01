@@ -15,7 +15,7 @@ namespace OpenVCO.ClientChecks
         {
             string panel = File.ReadAllText(Path.Combine(runtime, "UI", "Panels", "FleetPanel.cs"));
             string cells = File.ReadAllText(Path.Combine(runtime, "UI", "ShipCells.cs"));
-            check(Regex.IsMatch(panel, @"\(""OTHER3"", 6, ""Other_00000277_S/Hook"", ""Grappling hook \(one only\)""\)"), "ship window: the grappling cell shows the plain hook, no words");
+            check(Regex.IsMatch(panel, @"\(""OTHER3"", 6, ""Other_00000277_S/Hook"", ""Grappling hook or thrower \(one of the two\)""\)"), "ship window: the grappling cell shows the plain hook, no words");
             foreach (string cell in new[] { @"""OTHER2"", 7", @"""OTHER1"", 8", @"""TORPEDO"", 9" })
                 check(Regex.IsMatch(panel, @"\(" + cell + @", EmptyFrame, AuxiliaryTip\)"), "ship window: auxiliary cell " + cell + " is like the other two");
             check(!Regex.IsMatch(panel, @"\d, ""adminicle"), "ship window: no hook-and-net picture and no painted words");

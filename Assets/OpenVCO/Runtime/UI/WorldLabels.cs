@@ -493,11 +493,13 @@ namespace OpenVCO.UI
         {
             int top = e.Int(max);
             int pct = e.Int(ratio, 100);
-            fill = Mathf.Clamp01(pct / 100f);
+            // what blows still on their way have taken does not show yet (World/HealthDelay)
+            float unseen = now == "HP" ? World.CombatFx.Unseen(e) : 0f;
+            fill = Mathf.Clamp01(pct / 100f + unseen);
             if (top <= 0) return "";
             int value = e.Properties.ContainsKey(now) ? e.Int(now) : top * pct / 100;
             if (Mathf.Abs(100f * value / top - pct) > 1.5f) value = Mathf.RoundToInt(top * pct / 100f);
-            value = Mathf.Clamp(value, 0, top);
+            value = Mathf.Clamp(value + Mathf.RoundToInt(unseen * top), 0, top);
             fill = Mathf.Clamp01((float)value / top);
             return value + "/" + top;
         }

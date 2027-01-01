@@ -185,6 +185,9 @@ namespace OpenVCO.World
             return times.ToArray();
         }
 
+        /// <summary>The movement of the last <see cref="Strike"/>, as <see cref="Performs"/> knows it.</summary>
+        internal string Asked => _asked;
+
         /// <summary>QA: only the arm strikes, as before, to compare.</summary>
         public static bool ArmOnly;
         readonly LeftBlow _body = new LeftBlow();
@@ -433,6 +436,7 @@ namespace OpenVCO.World
             _item = animator.OffHandItem ? animator.OffHandItem.GetComponent<SkinnedMeshRenderer>() : null;
             _sheath = animator.OffHandSheath ? animator.OffHandSheath.GetComponent<SkinnedMeshRenderer>() : null;
             _handBones = _item ? _item.bones : null;
+            if (_item && LentBones<SkinnedMeshRenderer, Transform>.Heal(_handBones, animator.Bones, b => b)) _item.bones = _handBones;
             _held = true;
             Transform Holder(string name) { var t = new GameObject(name).transform; t.SetParent(animator.transform, false); return t; }
             if (_item) _itemHolder = Holder("second weapon");
@@ -767,6 +771,7 @@ namespace OpenVCO.World
             if (!animator.isActiveAndEnabled) return;
             var item = animator.OffHandItem;
             if (_clips == null) { if (item && !animator.HandsFree && !item.activeSelf) item.SetActive(true); return; }
+            if (_item && (!_handBones[Hand] || !_itemHolder)) Hang(animator); // the hand it hung on is gone
             Move(animator, item);
             if (animator.OnChair && _weapon.Blade && _inHand && _worn != null && !animator.HandsFree)
             {
@@ -784,6 +789,7 @@ namespace OpenVCO.World
                 StandReady(animator);
                 ClearFace(animator);
                 KeepShoulder(animator);
+                ClearBody(animator);
                 GuardSwords(animator);
                 if (!_inHand && _worn != null && _right && _view && !animator.HandsFree &&
                     !_view.InAction && !_view.Reacting && !animator.OnChair &&
@@ -964,12 +970,15 @@ namespace OpenVCO.World
         bool Aimed => _now != null && _now.AimFrom >= 0 && _time * _now.Fps >= Mathf.Lerp(_now.Volley?.End ?? _now.AimTo, _now.Frames.Length - 1f, .5f);
 
         PairGuard _ready;
-        float _readyWeight, _readyArm, _readyLeft = 1f, _readyMix = 1f, _readyUntil, _readySince;
+        float _calm = 1f, _readyWeight, _readyArm, _readyLeft = 1f, _readyMix = 1f, _readyUntil, _readySince;
         int _readyFrom, _readyTo = -1;
         readonly System.Numerics.Quaternion[] _readyPose = new System.Numerics.Quaternion[OtherSide.Bones];
 
         // Nothing of its own to do: low, cocking after a shot, or flinching with the body.
         bool Idle => _now != null && (_now.Name == RestClip || _now.Name == AfterClip || _now.Name == FlinchClip);
+
+        // Seconds to leave the guard: a pistol beside the face has a long way down to the walk's swing.
+        float Lowers => _view && _view.State is WalkClip or RunClip && (!_weapon.Blade || _view.PreviewSet == 5) ? .4f : .2f;
 
         // The guard between the blows (PairGuard). It fades over whatever he does next.
         void StandReady(ActorAnimator animator)
@@ -983,7 +992,7 @@ namespace OpenVCO.World
             bool strikes = animator.Together && _held && _inHand && main is (2 or 4 or 5 or 8);
             // a blow of the left hand takes the body out of the guard and gives it back; the clip's own low guard never shows in between
             bool lent = _body.On && (!_body.Full || _body.Ends(_bodyTime, .25f));
-            _readyWeight = Mathf.MoveTowards(_readyWeight, stands || strikes || lent ? 1f : 0f, Time.deltaTime / (_body.On && !lent ? .13f : stands || strikes || lent ? .4f : .2f));
+            _readyWeight = Mathf.MoveTowards(_readyWeight, stands || strikes || lent ? 1f : 0f, Time.deltaTime / (_body.On && !lent ? .13f : stands || strikes || lent ? .4f : Lowers));
             // a blow of the right hand ends in the guard as well, and the left arm does not leave it
             float back = !stands && !strikes && main is (2 or 4 or 5 or 8) && _held && _inHand && _weight >= .99f && Changing == null && Idle &&
                 !(_right && _right.Moves) && !animator.HandsFree && !animator.OnChair && !_body.On && PairGuard.Stands(_view.State, _view.Reacting) ? animator.ComingBack : -1f;
@@ -993,16 +1002,22 @@ namespace OpenVCO.World
                 // the shots of 0.70 end with the hand low at the hip, which on a turned chest is behind the back: the guard takes the arm before that
                 main is (2 or 4 or 5 or 8) && _inHand && _body.On && Aimed ? Mathf.MoveTowards(_readyArm, 1f, Time.deltaTime / .15f) : strikes ? _readyWeight : // after its own blow the arm comes back, it does not jump
                 _view && _view.Reacting && _held && _inHand && Idle ? _readyArm : // hit: the body flinches, the weapon stays up
-                Mathf.MoveTowards(_readyArm, 0f, Time.deltaTime / .2f);
+                Mathf.MoveTowards(_readyArm, 0f, Time.deltaTime / Lowers);
             // after a shot the left hand cocks the pistol while the rest of him already stands in the guard, but not under a blow of the right hand
             // ... and what a blow has covered is not taken up again: the pistol stays level until the next strike
             bool pistol = !_weapon.Blade;
             if (pistol && back >= 0f) { _cocked = true; _levelUntil = Time.time + 3f; }
             _level = Mathf.MoveTowards(_level, pistol && !strikes && !_body.On && Time.time < _levelUntil ? 1f : 0f, Time.deltaTime / .4f);
             _readyLeft = Mathf.MoveTowards(_readyLeft, back < 0f && !_cocked && _now != null && _now.Name != RestClip && _now.Name == AfterClip ? 0f : 1f, Time.deltaTime / .3f);
+            _calm = Mathf.MoveTowards(_calm, main == 5 && pistol && !_view.Fights ? 1f : 0f, Time.deltaTime / (_view.Fights ? .3f : .6f));
             float share = _readyWeight * animator.GuardShare;
             float arm = strikes ? share : _readyArm;
-            if (share <= 0f && arm <= 0f) return;
+            // two pistols stay upright while he walks and runs; the arms go over to the guard only once that has them
+            bool strides = main == 5 && pistol && _held && _inHand && _weight >= .99f && Changing == null && (Idle || _now != null && _now.Stride) &&
+                !(_right && _right.Moves) && !animator.HandsFree && !animator.OnChair && !animator.Overlaid && !animator.Together && !_body.On && !_view.Reacting && _view.State is WalkClip or RunClip &&
+                (clip.StartsWith("walking", StringComparison.OrdinalIgnoreCase) || clip.StartsWith("running", StringComparison.OrdinalIgnoreCase));
+            _carry = Mathf.MoveTowards(_carry, strides || stands && _readyWeight < 1f && _carry > 0f ? 1f : 0f, Time.deltaTime / (strides && _calm <= 0f ? .2f : .3f));
+            if (share <= 0f && arm <= 0f && _carry <= 0f) return;
             if (_ready == null)
             {
                 _ready = new PairGuard(_data.Skeleton.Skeleton, _data.Skeleton.Clips.Find(OtherSide.JointGuard(main)));
@@ -1023,20 +1038,53 @@ namespace OpenVCO.World
             if (main == 5)
             {
                 // the left pistol's barrel, mirrored
-                if (_ownBarrel == Vector3.zero)
-                {
-                    var a = Load("offhand_pistol." + Sex(_for, _data) + ".json", Modern(_data))["aim"]["axis"];
-                    _ownBarrel = new Vector3(a[0].Float(), -a[1].Float(), a[2].Float()).normalized;
-                }
+                if (_ownBarrel == Vector3.zero) _ownBarrel = RightBarrel(Sex(_for, _data), Modern(_data));
                 gun = LeftBlow.N(_ownBarrel);
             }
             var second = _weapon.Blade ? new System.Numerics.Vector3(OtherSide.Blade.X, -OtherSide.Blade.Y, OtherSide.Blade.Z) : LeftBlow.N(_barrel);
-            _ready.Lay(_readyPose, ref root, Time.time - _readySince, share, _readyFrom, _readyTo, _readyMix, main, Stance, gun, second, arm, _level);
+            _ready.Hat = main == 5 || pistol ? _hatWorn.Of(animator.gameObject, _data, bones[HeadBone]) : null;
+            _ready.Lay(_readyPose, ref root, Time.time - _readySince, share, _readyFrom, _readyTo, _readyMix, main, Stance, gun, second, arm, _level, _calm);
+            if (_carry > 0f) _ready.Carry(_readyPose, Time.time - _readySince, _carry, 1f, _readyFrom, _readyTo, _readyMix, gun, second);
             float leftToo = strikes ? 1f : Mathf.SmoothStep(0f, 1f, _readyLeft);
             for (int b = 0; b < OtherSide.Bones; b++) bones[b].localRotation = b < First || leftToo >= 1f ? LeftBlow.Q(_readyPose[b]) : Quaternion.Slerp(bones[b].localRotation, LeftBlow.Q(_readyPose[b]), leftToo);
             bones[0].localPosition = LeftBlow.V(root);
         }
+        // No forearm, hand or pistol in the body that is drawn, a pack's or 0.70's (BodyRoom). Not where a hand has to be at a belt,
+        // a chair's arm or a mouth.
+        void ClearBody(ActorAnimator animator)
+        {
+            int main = _view && _view.Entity != null ? _view.PreviewSet : 0;
+            bool on = _held && _inHand && Changing == null && !animator.HandsFree && !animator.OnChair && !(_right && _right.Moves);
+            _clears = Mathf.MoveTowards(_clears, on && (main == 5 || !_weapon.Blade) ? 1f : 0f, Time.deltaTime / .2f);
+            if (_clears <= 0f) return;
+            var room = _drawn.Of(animator.gameObject, _data);
+            if (room == null) return;
+            var bones = animator.Bones;
+            for (int b = 0; b < OtherSide.Bones; b++) _keptPose[b] = LeftBlow.N(bones[b].localRotation);
+            float share = Mathf.SmoothStep(0f, 1f, _clears);
+            // a blow keeps its way; it gives only where a little is enough
+            _roomy = Mathf.MoveTowards(_roomy, _body.On || animator.Together || _view && _view.InAction ? 12f : BodyRoom.Most, Time.deltaTime * 120f);
+            if (main == 5)
+            {
+                if (_ownBarrel == Vector3.zero) _ownBarrel = RightBarrel(Sex(_for, _data), Modern(_data));
+                if (room.Clear(_data.Skeleton.Skeleton, _keptPose, false, LeftBlow.N(_ownBarrel), share, Time.time, _roomy) != System.Numerics.Vector3.Zero)
+                    for (int b = SwordFirst; b < SwordFirst + 3; b++) bones[b].localRotation = LeftBlow.Q(_keptPose[b]);
+            }
+            if (!_weapon.Blade && room.Clear(_data.Skeleton.Skeleton, _keptPose, true, LeftBlow.N(_barrel), share * Mathf.SmoothStep(0f, 1f, _weight), Time.time, _roomy) != System.Numerics.Vector3.Zero)
+                for (int b = First; b < First + 3; b++) bones[b].localRotation = LeftBlow.Q(_keptPose[b]);
+        }
+        float _clears, _carry, _roomy = BodyRoom.Most;
+        readonly DrawnBody _drawn = new DrawnBody();
+
+        /// <summary>A pistol's barrel in the right hand.</summary>
+        internal static Vector3 RightBarrel(string sex, bool modern)
+        {
+            var a = Load("offhand_pistol." + sex + ".json", modern)["aim"]["axis"];
+            return a.Count == 3 ? new Vector3(a[0].Float(), -a[1].Float(), a[2].Float()).normalized : Vector3.zero;
+        }
+
         Vector3 _ownBarrel;
+        readonly WornHat _hatWorn = new WornHat();
         const int HeadBone = 15;
         bool _cocked;
         float _level, _levelUntil, _aside;

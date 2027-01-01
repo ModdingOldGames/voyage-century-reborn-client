@@ -116,12 +116,13 @@ namespace OpenVCO.UI
             // the bag's size (the server's 18 per tab) are drawn locked, as the 0.70 client draws them.
             _v070 = Client070Dialogs.Available;
             int cols = _v070 ? 9 : 6, rows = _v070 ? 4 : 3;
-            float x0 = _v070 ? 19 : 110, y0 = _v070 ? 31 : 33, pitchX = _v070 ? 325f / 9 : 39, pitchY = _v070 ? 150f / 4 : 42, size = _v070 ? 34 : 36;
+            float size = _v070 ? SlotFit.BagCell : 36;
             var holder = UiKit.Node(w.transform, "cells", 0, 0, 349, 188);
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < cols; c++)
                 {
-                    var cell = UiKit.Slot(holder, Mathf.Round(x0 + c * pitchX), Mathf.Round(y0 + r * pitchY), size, false, "cell" + (r * cols + c));
+                    var at = _v070 ? SlotFit.Bag(c, r) : (X: 110 + 39 * c, Y: 33 + 42 * r);
+                    var cell = UiKit.Slot(holder, at.X, at.Y, size, false, "cell" + (r * cols + c));
                     cell.ShowDurability = true;
                     cell.Index = r * cols + c + 1;
                     cell.LeftClick = Click;

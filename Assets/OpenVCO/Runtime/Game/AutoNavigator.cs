@@ -142,8 +142,65 @@ namespace OpenVCO.Game
             }
         }
 
+        /// <summary>Sails to any point of a chart, discovered or not: nothing is said about what lies there.</summary>
+        public bool SetPoint(int chart, float x, float z)
+        {
+            if (!OptionOn) { Note("Auto Navigate is switched off in the Control Panel."); return false; }
+            var point = SeaChart.PointAt(AutoPilot.Instance.Atlas, Cfg.ClientPath, chart, x, z);
+            return point != null && SetCourse(point);
+        }
+
+        // ---- the way on the chart -------------------------------------------------------------------------------------
+
+        List<(int Scene, List<(float X, float Z)> Line)> _way;
+        PortDestination _wayTo;
+        int _wayFrom;
+
+        /// <summary>The mark of the voyage on a chart and the way still to go there; false when none lies on it.</summary>
+        public bool WayOn(int chart, List<Vector2> line, out Vector2 mark, out bool marked)
+        {
+            line.Clear();
+            mark = default;
+            marked = false;
+            var to = _pilot != null && (_pilot.State == VoyageState.Sailing || _pilot.State == VoyageState.Stopped) ? _pilot.Destination : null;
+            if (to == null || _client == null || _client.World.SceneId == 0) { _way = null; return false; }
+            marked = to.OceanScene == chart;
+            mark = new Vector2(to.X, to.Z);
+            int scene = _client.World.SceneId;
+            var (x, z) = _client.World.Self.PositionAt(GameClient.Now);
+            if (_way == null || _wayTo != to || _wayFrom != scene)
+            {
+                _wayTo = to;
+                _wayFrom = scene;
+                _way = SeaChart.Way(AutoPilot.Instance.Atlas, Cfg.ClientPath, scene, x, z, to);
+            }
+            foreach (var part in _way)
+            {
+                if (part.Scene != chart) continue;
+                int from = 0;
+                if (chart == scene)
+                {
+                    // what lies behind her is not drawn: on from the stretch she is on
+                    float near = float.MaxValue;
+                    for (int i = 1; i < part.Line.Count; i++)
+                    {
+                        var a = new Vector2(part.Line[i - 1].X, part.Line[i - 1].Z);
+                        var b = new Vector2(part.Line[i].X, part.Line[i].Z);
+                        var p = new Vector2(x, z);
+                        float k = Mathf.Clamp01(Vector2.Dot(p - a, b - a) / Mathf.Max(0.01f, (b - a).sqrMagnitude));
+                        float d = (a + (b - a) * k - p).sqrMagnitude;
+                        if (d < near) { near = d; from = i; }
+                    }
+                    line.Add(new Vector2(x, z));
+                }
+                for (int i = from; i < part.Line.Count; i++) line.Add(new Vector2(part.Line[i].X, part.Line[i].Z));
+            }
+            return marked || line.Count > 1;
+        }
+
         void Remember(PortDestination port)
         {
+            if (port.IsPoint) return;
             var list = new List<int> { port.DockScene };
             foreach (int d in Cfg.AutoNavigateRecent ?? new int[0]) if (d != port.DockScene && list.Count < RecentMax) list.Add(d);
             Cfg.AutoNavigateRecent = list.ToArray();
@@ -244,6 +301,7 @@ namespace OpenVCO.Game
                     {
                         var d = _pilot.Destination;
                         Estimate(d, out float eta);
+                        if (d.IsPoint) return NpcFinderController.Say(eta >= 0 ? "Auto Navigate to the marked point, about {0} left  - click to cancel" : "Auto Navigate to the marked point  - click to cancel", VoyagePilot.Eta(eta));
                         return eta >= 0 ? NpcFinderController.Say("Auto Navigate to {0}, about {1} left  - click to cancel", d.Name, VoyagePilot.Eta(eta))
                             : NpcFinderController.Say("Auto Navigate to {0}  - click to cancel", d.Name);
                     }

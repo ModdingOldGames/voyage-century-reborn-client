@@ -289,9 +289,10 @@ namespace OpenVCO.Rendering
             }
 
             Badge = (parts.Select(StepOf).ToArray(), ours?.Info.Json["emblem_sail"].Text(""));
-            BuildSails(root.transform, labels, prop, npc, ours?.Sails, owners);
+            var clews = new List<(string Name, Vector3 Set, Vector3 Furled)>();
+            BuildSails(root.transform, labels, prop, npc, ours?.Sails, owners, clews);
             BuildFlags(root.transform, labels, prop);
-            ShipRigging.Build(root.transform, labels);
+            ShipRigging.Build(root.transform, labels, clews);
 
             var hb = hull.Transform.GetComponent<MeshFilter>().sharedMesh.bounds;
             info.Bounds = hb;
@@ -653,7 +654,7 @@ namespace OpenVCO.Rendering
 
         // ---- sails ------------------------------------------------------------------------------------------------
 
-        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop, bool npc, GmModel modelled = null, List<int> owners = null)
+        static void BuildSails(Transform root, List<(string Node, string Name, Vector3 Pos)> labels, Func<string, int?> prop, bool npc, GmModel modelled = null, List<int> owners = null, List<(string Name, Vector3 Set, Vector3 Furled)> clews = null)
         {
             var groups = new Dictionary<string, SortedDictionary<int, Vector3>>();
             var sailLabels = new List<(int Part, string Name)>();
@@ -675,6 +676,7 @@ namespace OpenVCO.Rendering
                 g[corner] = l.Pos;
             }
             if (groups.Count == 0 && modelled == null) return;
+            RiggingIni.Ensure();
             // a ship without a sail item (S/SailTex 0) shows bare masts and yards, as the original does
             int? sailItem = prop("S/SailTex");
             if (sailItem.HasValue && sailItem.Value <= 0) return;
@@ -691,26 +693,36 @@ namespace OpenVCO.Rendering
             if (modelled != null) ModelledSails(root, modelled, mat, damage, junk, CompanyShips.PlainField(tex));
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
             var cloth = new List<Vector4>(); // SailFlutter data per vertex (column, weight, square, height)
+            var roll = new List<Vector3>(); var rollN = new List<Vector3>(); // the same vertices with the sails furled
             string badge = ItemModelIds.IsOurs(tex) ? BadgeSail(groups, labels, owners) : null;
             int badgeFrom = 0; // the sail with the badge comes last: its triangles start here
             foreach (var g in groups.OrderBy(g => g.Key == badge))
             {
                 if (g.Key == badge) badgeFrom = t.Count;
+                string sailNo = g.Key.Substring(g.Key.LastIndexOf('/') + 3);
                 // 2011009 counts the corners of its sails from the foot up: our cloths have a top
                 if (ItemModelIds.IsOurs(tex) && g.Value.Count == 4 && g.Value.ContainsKey(1) && g.Value.ContainsKey(2) && g.Value.ContainsKey(3) && g.Value.ContainsKey(4) && g.Value[1].y + g.Value[2].y < g.Value[3].y + g.Value[4].y)
                 {
-                    Square(g.Value[4], g.Value[3], g.Value[2], g.Value[1], damage, junk, v, uv, t, cloth);
+                    Square(g.Value[4], g.Value[3], g.Value[2], g.Value[1], damage, junk, v, uv, t, cloth, roll, rollN);
+                    Clews(sailNo, g.Value, clews);
                     continue;
                 }
                 if (g.Value.Count >= 4 && g.Value.ContainsKey(1) && g.Value.ContainsKey(2) && g.Value.ContainsKey(3) && g.Value.ContainsKey(4))
-                    Square(g.Value[1], g.Value[2], g.Value[3], g.Value[4], damage, junk, v, uv, t, cloth);
+                {
+                    Square(g.Value[1], g.Value[2], g.Value[3], g.Value[4], damage, junk, v, uv, t, cloth, roll, rollN);
+                    Clews(sailNo, g.Value, clews);
+                }
                 else if (g.Value.Count == 3 && g.Value.ContainsKey(1) && g.Value.ContainsKey(2) && g.Value.ContainsKey(3))
-                    Triangle(g.Value[1], g.Value[2], g.Value[3], damage, junk, v, uv, t, cloth);
+                {
+                    Triangle(g.Value[1], g.Value[2], g.Value[3], damage, junk, v, uv, t, cloth, roll, rollN);
+                    Clews(sailNo, g.Value, clews);
+                }
             }
             if (t.Count == 0) return;
             var mesh = new Mesh { name = "sails" };
             mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetUVs(2, cloth); mesh.SetTriangles(t, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            if (badge != null) BadgeFaces(mesh, v, uv, t, cloth, damage, badgeFrom);
+            if (badge != null) BadgeFaces(mesh, v, uv, t, cloth, damage, badgeFrom, roll, rollN);
+            mesh.SetUVs(SailFlutter.FurledPlace, roll); mesh.SetUVs(SailFlutter.FurledNormal, rollN);
             var go = new GameObject("sails");
             go.transform.SetParent(root, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -772,7 +784,7 @@ namespace OpenVCO.Rendering
         /// cloth and holes, the badge turned round), because its cell has only one half. Both faces keep the normals of the one sheet,
         /// so light and flutter stay those of any other sail. Submesh 0 is the plain sails, 1 the badge, 2 its triangular back.
         /// </summary>
-        static void BadgeFaces(Mesh mesh, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector4> cloth, int damage, int from)
+        static void BadgeFaces(Mesh mesh, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector4> cloth, int damage, int from, List<Vector3> roll, List<Vector3> rollN)
         {
             var normals = new List<Vector3>(mesh.normals);
             float turn = (damage % 3 * 2 + 1) / 3f; // u of the cell's two edges added up
@@ -780,7 +792,7 @@ namespace OpenVCO.Rendering
             bool square = n > 0 && cloth[first].z > 0.5f;
             for (int i = first; i < first + n; i++)
             {
-                v.Add(v[i]); normals.Add(normals[i]); cloth.Add(cloth[i]);
+                v.Add(v[i]); normals.Add(normals[i]); cloth.Add(cloth[i]); roll.Add(roll[i]); rollN.Add(rollN[i]);
                 uv.Add(square ? new Vector2(turn - uv[i].x, uv[i].y) : uv[i]);
             }
             var face = new List<int>(); var back = new List<int>();
@@ -804,14 +816,38 @@ namespace OpenVCO.Rendering
             var mesh = VcoAssets.BuildMesh(gm, "modelled sails", out var parts, false);
             float rowH = junk ? 0.5f : 1f / 3f;
             var uv = mesh.uv;
+            var furled = new SN.Vector3[uv.Length]; var normals = new SN.Vector3[uv.Length];
+            SailRoll.FurlGrids(mesh.vertices.Select(Sn).ToList(), uv.Select(p => new SN.Vector2(p.x * 3f, (1f - p.y) * 2f)).ToList(), mesh.triangles, furled, normals);
+            mesh.SetUVs(SailFlutter.FurledPlace, furled.Select(Un).ToList()); mesh.SetUVs(SailFlutter.FurledNormal, normals.Select(Un).ToList());
             for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2((Mathf.Lerp(field.From, field.To, uv[i].x * 3f) + damage % 3) / 3f, 1f - ((1f - uv[i].y) * rowH * 2f + damage / 3 * rowH));
             mesh.uv = uv;
             var go = new GameObject("modelled sails");
             go.transform.SetParent(root, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<SailFlutter>();
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterials = Enumerable.Repeat(mat, Math.Max(1, parts.Length)).ToArray();
             OpenVCO.World.LitShadows.Register(mr);
+        }
+
+        static SN.Vector3 Sn(Vector3 v) => new SN.Vector3(v.x, v.y, v.z);
+        static Vector3 Un(SN.Vector3 v) => new Vector3(v.X, v.Y, v.Z);
+
+        /// <summary>The corners of a sail that come up to its yard: 3 and 4, or 1 and 2 where the corners count from the foot up.</summary>
+        static void Clews(string sail, SortedDictionary<int, Vector3> c, List<(string Name, Vector3 Set, Vector3 Furled)> clews)
+        {
+            if (clews == null) return;
+            if (c.Count == 3) { clews.Add((sail + "_3", c[3], c[2])); return; }
+            bool fromFoot = c[1].y + c[2].y < c[3].y + c[4].y;
+            foreach (int low in fromFoot ? new[] { 1, 2 } : new[] { 3, 4 }) clews.Add((sail + "_" + low, c[low], c[5 - low]));
+        }
+
+        /// <summary>Adds the place and the normal a vertex has with the sail furled to the yard a-b (<see cref="SailRoll"/>).</summary>
+        static void Furl(Vector3 a, Vector3 b, Vector3 foot, float t, float s, float height, List<Vector3> roll, List<Vector3> rollN)
+        {
+            var down = SailRoll.Down(Sn(a), Sn(b), Sn(foot), out var along);
+            roll.Add(Un(SailRoll.Furled(Sn(Vector3.Lerp(a, b, t)), along, down, t, s, height, out var n)));
+            rollN.Add(Un(n));
         }
 
         const int SailGrid = 8;
@@ -846,7 +882,7 @@ namespace OpenVCO.Rendering
             return new Vector4(col, w, square ? 1f : 0f, height);
         }
 
-        static void Square(Vector3 p1, Vector3 p2, Vector3 p3, Vector3 p4, int damage, bool junk, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector4> cloth)
+        static void Square(Vector3 p1, Vector3 p2, Vector3 p3, Vector3 p4, int damage, bool junk, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector4> cloth, List<Vector3> roll, List<Vector3> rollN)
         {
             float height = 0.5f * ((p4 - p1).magnitude + (p3 - p2).magnitude);
             var n = Belly(p1, p2, p4);
@@ -864,6 +900,9 @@ namespace OpenVCO.Rendering
                 v.Add(p);
                 uv.Add(new Vector2(Mathf.Lerp(u0, u1, a), 1f - Mathf.Lerp(i0, i1, b))); // image top at v = 1 (VcoAssets.Upload)
                 cloth.Add(Cloth(a, b, true, height));
+                // the yard is the upper edge, also where the corners count from the foot up (2011009)
+                if (p1.y + p2.y >= p3.y + p4.y) Furl(p1, p2, (p3 + p4) * 0.5f, a, b, height, roll, rollN);
+                else Furl(p4, p3, (p1 + p2) * 0.5f, a, 1f - b, height, roll, rollN);
             }
             int w = SailGrid + 1;
             for (int y = 0; y < SailGrid; y++)
@@ -876,7 +915,7 @@ namespace OpenVCO.Rendering
         }
 
         /// <summary>Triangular (lateen) sail: 1 head, 2 tack, 3 clew; texture triangle (top-right, bottom-left, bottom-right) of a triangle cell (<see cref="JunkCloth"/>).</summary>
-        static void Triangle(Vector3 p1, Vector3 p2, Vector3 p3, int damage, bool junk, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector4> cloth)
+        static void Triangle(Vector3 p1, Vector3 p2, Vector3 p3, int damage, bool junk, List<Vector3> v, List<Vector2> uv, List<int> t, List<Vector4> cloth, List<Vector3> roll, List<Vector3> rollN)
         {
             float height = Mathf.Max((p2 - p1).magnitude, (p3 - p1).magnitude);
             var n = Belly(p1, p2, p3);
@@ -901,6 +940,8 @@ namespace OpenVCO.Rendering
                 float down = a + b, across = down > 1e-4f ? b / down : 0.5f;
                 var cw = Cloth(across, Mathf.Clamp01(down), false, height);
                 cloth.Add(cw);
+                // furled to the yard from head to tack; the cloth comes in along the foot, as in Rigging.dll
+                Furl(p1, p2, p3, down, down > 1e-4f ? across : 0f, (p3 - p2).magnitude, roll, rollN);
             }
             for (int i = 0; i < SailGrid; i++)
             for (int j = 0; j < SailGrid - i; j++)

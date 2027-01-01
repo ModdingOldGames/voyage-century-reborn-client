@@ -55,6 +55,18 @@ namespace OpenVCO.Game
         void Start()
         {
             _cam = Camera.main != null ? Camera.main.GetComponent<OrbitCamera>() ?? Camera.main.gameObject.AddComponent<OrbitCamera>() : null;
+            if (GetComponent<ShipKeys>() == null) gameObject.AddComponent<ShipKeys>();
+        }
+
+        /// <summary>The player takes the helm by key: Auto Navigate, the scripts and the automatic turning broadside on give it up,
+        /// but a ship under way keeps her way and the automatic fire stays on: he steers to bring the guns to bear.</summary>
+        public void TakeHelm()
+        {
+            OpenVCO.Bots.Navigation.Navigator.KeepWay = true;
+            try { PlayerOrder?.Invoke(); }
+            finally { OpenVCO.Bots.Navigation.Navigator.KeepWay = false; }
+            _fireSteers = false;
+            HideMoveMarker();
         }
 
         void Hook(GameClient c)
@@ -268,9 +280,11 @@ namespace OpenVCO.Game
             env.SetScene(sceneId, _scene);
             int hour = env.HourOverride ?? SceneEnvironment.SceneInt(c?.World.SceneProperties, "Hour", 12);
             int col = WeatherProfile.ColIndexForHour(hour);
+            float entered = Time.unscaledTime, asked = 0f;
             var building = SceneBuilder.BuildAsync(sceneId, col);
             while (!building.IsCompleted)
             {
+                if (seq == _sceneLoadSeq && Time.unscaledTime >= asked) { asked = Time.unscaledTime + 0.25f; ReadPacksNear(seq, env.SeaScene); }
                 if (seq == _sceneLoadSeq) LoadProgress = 0.05f + 0.7f * SceneBuilder.BuildProgress;
                 await Awaitable.NextFrameAsync();
             }
@@ -309,7 +323,7 @@ namespace OpenVCO.Game
             FaceDeckMiddle(sceneId);
             // No pop-in: the loading picture stays up until the own ship / character, the actors around it and the shore
             // water are loaded, the camera has drawn the scene under it, and then the world fades in at once.
-            await WaitForActors(seq, env.SeaScene);
+            await WaitForActors(seq, env.SeaScene, Time.unscaledTime - entered);
             if (seq != _sceneLoadSeq) return;
             ItemModels.ItemModelLibrary.SceneReady();
             LoadProgress = 1f;
@@ -317,15 +331,35 @@ namespace OpenVCO.Game
             SceneReveal.FadeIn();
         }
 
+        /// <summary>The packs of the people near the player are read while the place is still being built.</summary>
+        void ReadPacksNear(int seq, bool sea)
+        {
+            var c = NetSession.Instance.Client;
+            if (c == null || sea) return;
+            float Far(OpenVCO.Client.World.Entity e)
+            {
+                if (seq != _sceneLoadSeq || e != c.World.Self && !c.World.Entities.ContainsKey(e.Id)) return float.PositiveInfinity;
+                var (x, z) = e.PositionAt(GameClient.Now);
+                var (mx, mz) = c.World.Self.PositionAt(GameClient.Now);
+                return Mathf.Sqrt((x - mx) * (x - mx) + (z - mz) * (z - mz));
+            }
+            if (PackAvatar.PackIdOf(c.World.Self.Properties) is string own) _ = CharacterPacks.LoadAsync(own);
+            foreach (var e in c.World.Entities.Values)
+                if (PackAvatar.PackIdOf(e.Properties) is string id && CharacterPacks.Loaded(id) == null && Far(e) <= LandRevealRadius)
+                    _ = CharacterPacks.LoadAsync(id, () => Far(e));
+        }
+
         /// <summary>Waits (up to SceneReveal.Timeout) until the own view and every view within the reveal radius have their
-        /// model, and the shore field of the enhanced water is built; logs what was still missing on a timeout.</summary>
-        async Task WaitForActors(int seq, bool sea)
+        /// model, and the shore field of the enhanced water is built; logs what was still missing on a timeout. Whoever only
+        /// waits for a character pack, or came after the build, gets a moment and then appears by himself (EntryWait).</summary>
+        async Task WaitForActors(int seq, bool sea, float built)
         {
             float start = Time.unscaledTime, radius = sea ? SeaRevealRadius : LandRevealRadius;
-            int warm = 0;
+            var wait = new EntryWait();
+            var first = new HashSet<EntityView>(_views.Values);
             while (seq == _sceneLoadSeq)
             {
-                int total = 0, done = 0;
+                int total = 0, done = 0, later = 0;
                 var near = new List<string>();
                 Vector3 me = _self != null ? _self.transform.position : Vector3.zero;
                 foreach (var v in _views.Values)
@@ -334,21 +368,17 @@ namespace OpenVCO.Game
                     if (v != _self && (_self == null || (v.transform.position - me).sqrMagnitude > radius * radius)) continue;
                     total++;
                     if (v.Loaded) done++;
+                    else if (v != _self && (v.AwaitsPack || !first.Contains(v))) later++;
                     else if (near.Count < 8) near.Add((v.Entity != null ? v.Entity.Name + " #" + v.Entity.Id : v.name));
                 }
                 bool shore = ShoreField.Building;
                 LoadProgress = 0.75f + 0.23f * (total > 0 ? (float)done / total : 1f);
-                if (done == total && !shore)
+                if (wait.Over(Time.unscaledTime, total - done - later + (shore ? 1 : 0), later))
                 {
-                    // two frames drawn from the entry camera under the loading picture: first use of the scene's materials,
-                    // shader variants and textures happens there
-                    if (++warm > 2)
-                    {
-                        Debug.Log($"[OpenVCO] scene {_loadedScene}: {total} actors in view loaded {Time.unscaledTime - start:0.00} s after the build, revealed");
-                        return;
-                    }
+                    Debug.Log($"[OpenVCO] scene {_loadedScene}: {done} actors in view loaded {Time.unscaledTime - start:0.00} s after the build, revealed"
+                        + $" (build {built:0.00} s, {later} more follow)");
+                    return;
                 }
-                else warm = 0;
                 if (Time.unscaledTime - start > SceneReveal.Timeout)
                 {
                     Debug.LogWarning($"[OpenVCO] scene {_loadedScene}: shown after {SceneReveal.Timeout:0} s with {total - done} of {total} actors still loading"
@@ -617,6 +647,8 @@ namespace OpenVCO.Game
 
         bool _scriptBattle;
         float _nextFire, _nextSteer, _nextMark;
+        /// <summary>The automatic fire also turns the ship broadside on; not once the player steers by key.</summary>
+        bool _fireSteers;
 
         /// <summary>Land target of the server-side auto-attack (0 = none). One click on a monster sends one Interact; the
         /// server walks the character into reach and keeps swinging (audit 2, 31a.9), names the target with 3DCO and ends
@@ -746,6 +778,7 @@ namespace OpenVCO.Game
         public void SetAutoFire(bool on, int target)
         {
             AutoFire = on;
+            _fireSteers = on;
             if (on && target != 0) FireTarget = target;
             _nextFire = 0f;
         }
@@ -793,7 +826,7 @@ namespace OpenVCO.Game
             bool bears = Mathf.Abs(angle - 90f) <= half && (right ? armedR : armedL);
             // strictly within range, as the server (ClientSession.FireBroadside) and the 0.70/BBO dlgAutoPlay check
             if (d < FireRange && bears) { c.Interact(t.Id); return; }
-            if (Time.time < _nextSteer) return;
+            if (!_fireSteers || Time.time < _nextSteer) return;
             _nextSteer = Time.time + 3f;
             Vector3 goal;
             if (d > FireRange) goal = tv.transform.position - to.normalized * FireRange * 0.6f; // close in
@@ -818,9 +851,8 @@ namespace OpenVCO.Game
             float bd = within * within;
             foreach (var e in c.World.Entities.Values)
             {
-                if ((e.Kind != ObjectKind.SeaNpc && e.Kind != ObjectKind.OceanNpc) || StormCloud.Is(e) || !Alive(e)) continue;
-                // an ally or a protected ship of a quest battle carries the friendly arrow: never a target for auto fire
-                if (e.Int("SelectState", 3) == FriendlySelectState) continue;
+                // never an ally, a drifter or a peaceful merchant of the world map
+                if (StormCloud.Is(e) || !World.Foes.GunsMayChoose(e)) continue;
                 var v = ViewOf(e.Id);
                 if (v == null) continue;
                 float d = (v.transform.position - _self.transform.position).sqrMagnitude;
